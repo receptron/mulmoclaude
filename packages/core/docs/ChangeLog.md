@@ -2,6 +2,24 @@
 
 Newest first. Each entry corresponds to a tagged release. Written in English.
 
+## @mulmoclaude/core@7.4.0 — 2026-11-30
+
+**New subpath: `@mulmoclaude/core/runtime-plugins`** (#3690, PR #3691). The runtime-plugin ledger and loader that MulmoClaude kept in its host now live in core, so every host that opens the same workspace — MulmoTerminal is the second (receptron/mulmoterminal#3642) — reads `plugins/plugins.json`, extracts each plugin's tgz and loads it with the same code. A plugin installed through one app then loads the same way in the other.
+
+The subpath is server-only and exports:
+
+- `parseLedger(raw)`, `isLedgerEntry`, `LedgerEntry` — the entries of a parsed ledger that count; a non-array reads as empty.
+- `toPackageJson`, `resolveEntrySpecifier` — the fields the loader reads from a plugin's `package.json`, and its entry point across the four legal `exports` forms plus `module` / `main`.
+- `extractTgz`, `isCacheValid`, `EXTRACT_MARKER` — extraction into the version-keyed cache slot, with a completion marker so a partial extract is redone.
+- `prepareLedgerEntry(entry, roots, log)` — both of an entry's paths anchored inside their roots before any disk probe, the tgz present, and extracted unless a complete extract is already there.
+- `loadPluginFromCacheDir(name, version, cachePath, { runtimeFor, log })`, `resolveExecute`, `ensureInsideBase`, `RuntimePlugin` — loading the `TOOL_DEFINITION` and handler of a factory or legacy plugin.
+
+The host injects what is its own: the logger, and the runtime a factory plugin is built with. The code moved verbatim from MulmoClaude's `server/plugins/runtime-loader.ts` and `server/utils/files/plugins-io.ts`, and MulmoClaude now uses it; behaviour there is unchanged, which was checked by running the old code beside the new over generated ledgers, `package.json` files and plugin modules.
+
+Every workspace consumer's core range moves to `^7.4.0` with this release.
+
+📦 **npm**: [`@mulmoclaude/core@7.4.0`](https://www.npmjs.com/package/@mulmoclaude/core/v/7.4.0)
+
 ## @mulmoclaude/core@4.5.0 — 2026-08-30
 
 Three new modules ship here, and the collection plugin and the host both depend on them — this release has to land before either.
