@@ -59,6 +59,8 @@ export default defineConfig({
         "scheduler/index": "src/scheduler/index.ts",
         "whisper/index": "src/whisper/index.ts",
         "whisper/client": "src/whisper/client.ts",
+        // Server-only runtime-plugin ledger + loader, shared by every host reading the same workspace.
+        "runtime-plugins/index": "src/runtime-plugins/index.ts",
         "translation/client": "src/translation/client.ts",
         // Browser-safe Vue composables shared by plugin Views and the host
         // (useFileWatch / useMarkdownDoc / useClipboardCopy). `vue` +

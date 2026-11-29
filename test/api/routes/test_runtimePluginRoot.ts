@@ -21,7 +21,7 @@ import runtimePluginRouter, { pluginAssetScope } from "../../../server/api/route
 import { scopeRealpath } from "@mulmoclaude/core/files";
 import { workspacePath } from "../../../server/workspace/workspace.ts";
 import { registerRuntimePlugins, _resetRuntimeRegistryForTest } from "../../../server/plugins/runtime-registry.ts";
-import type { RuntimePlugin } from "../../../server/plugins/runtime-loader.ts";
+import type { RuntimePlugin } from "@mulmoclaude/core/runtime-plugins";
 
 let fixtureDir: string;
 let outsideDir: string;

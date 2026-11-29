@@ -13,7 +13,7 @@
 // match without IPC.
 
 import type { ToolDefinition } from "gui-chat-protocol";
-import type { RuntimePlugin } from "./runtime-loader.js";
+import type { RuntimePlugin } from "@mulmoclaude/core/runtime-plugins";
 import { log } from "../system/logger/index.js";
 
 const LOG_PREFIX = "plugins/registry";

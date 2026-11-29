@@ -19,32 +19,12 @@ import path from "node:path";
 import type { VerifiedScope } from "@mulmoclaude/core/files";
 import { openArtifactFile } from "./artifactMount.js";
 import { loadJsonFile } from "./json.js";
-import { hasStringProp } from "../types.js";
+import { parseLedger, type LedgerEntry } from "@mulmoclaude/core/runtime-plugins";
 import { WORKSPACE_PATHS } from "../../workspace/paths.js";
-
-export interface LedgerEntry {
-  /** npm package name, e.g. `@gui-chat-plugin/weather`. */
-  name: string;
-  /** Semver string from the tgz's `package.json`, e.g. `0.1.0`. */
-  version: string;
-  /** Basename of the tgz inside `plugins/`. Joined with
-   *  `WORKSPACE_PATHS.plugins` to read. */
-  tgz: string;
-  /** ISO 8601 timestamp of the install. */
-  installedAt: string;
-}
-
-const isLedgerEntry = (value: unknown): value is LedgerEntry =>
-  hasStringProp(value, "name") && hasStringProp(value, "version") && hasStringProp(value, "tgz") && hasStringProp(value, "installedAt");
-
-const sanitiseLedger = (raw: unknown): LedgerEntry[] => {
-  if (!Array.isArray(raw)) return [];
-  return raw.filter(isLedgerEntry);
-};
 
 export function readLedger(): LedgerEntry[] {
   const raw = loadJsonFile<unknown>(WORKSPACE_PATHS.pluginsLedger, []);
-  return sanitiseLedger(raw);
+  return parseLedger(raw);
 }
 
 /** Read a runtime-plugin asset (extracted under

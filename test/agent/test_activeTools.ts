@@ -15,7 +15,7 @@ import type { Role } from "../../src/config/roles.ts";
 import type { ToolDefinition } from "gui-chat-protocol";
 import { getActiveToolDescriptors, isMcpToolOfferedTo, isStaticPluginEnabled, MCP_SERVER_ID } from "../../server/agent/activeTools.ts";
 import { registerRuntimePlugins, _resetRuntimeRegistryForTest } from "../../server/plugins/runtime-registry.ts";
-import type { RuntimePlugin } from "../../server/plugins/runtime-loader.ts";
+import type { RuntimePlugin } from "@mulmoclaude/core/runtime-plugins";
 
 const fakeDef = (name: string, description = `tool ${name}`, prompt?: string): ToolDefinition => ({
   type: "function",

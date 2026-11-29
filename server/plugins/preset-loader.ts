@@ -37,7 +37,8 @@ import { PRESET_PLUGINS, type PresetPlugin } from "./preset-list.js";
 // (logger, plugin registry). Re-exported so existing imports of
 // `resolvePresetRoot` from this file keep working.
 import { resolvePresetRoot } from "./resolvePresetRoot.js";
-import { loadPluginFromCacheDir, type LoaderDeps, type RuntimePlugin } from "./runtime-loader.js";
+import type { RuntimePlugin } from "@mulmoclaude/core/runtime-plugins";
+import { loadPluginFromCacheDir, type LoaderDeps } from "./runtime-loader.js";
 import { log } from "../system/logger/index.js";
 import { isRecord } from "../utils/types.js";
 
