@@ -24,7 +24,8 @@ import { existsSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-import { loadPluginFromCacheDir, type LoaderDeps, type RuntimePlugin } from "./runtime-loader.js";
+import type { RuntimePlugin } from "@mulmoclaude/core/runtime-plugins";
+import { loadPluginFromCacheDir, type LoaderDeps } from "./runtime-loader.js";
 import { log } from "../system/logger/index.js";
 import { isRecord } from "../utils/types.js";
 

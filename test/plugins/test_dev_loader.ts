@@ -14,7 +14,7 @@ import {
   parseDevPluginsEnv,
   validateDevPluginPath,
 } from "../../server/plugins/dev-loader.js";
-import type { RuntimePlugin } from "../../server/plugins/runtime-loader.js";
+import type { RuntimePlugin } from "@mulmoclaude/core/runtime-plugins";
 import { makeTempDir } from "../helpers/tempDir.js";
 
 interface FixtureOpts {

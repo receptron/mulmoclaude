@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { loadPluginFromCacheDir, isCacheValid, EXTRACT_MARKER, ensureInsideBase, resolveExecute, toPackageJson } from "../../server/plugins/runtime-loader.js";
+import { isCacheValid, EXTRACT_MARKER, ensureInsideBase, resolveExecute, toPackageJson } from "@mulmoclaude/core/runtime-plugins";
+import { loadPluginFromCacheDir } from "../../server/plugins/runtime-loader.js";
 import { makeTempDir } from "../helpers/tempDir.js";
 
 interface FixtureOpts {

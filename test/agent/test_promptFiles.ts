@@ -20,7 +20,7 @@ import { isRecord } from "../../server/utils/types.ts";
 import { TOOL_DEFINITION as MULMOSCRIPT_DEFINITION } from "@mulmoclaude/mulmoscript-plugin";
 import { buildPluginPromptSections } from "../../server/agent/prompt.ts";
 import { registerRuntimePlugins, _resetRuntimeRegistryForTest } from "../../server/plugins/runtime-registry.ts";
-import type { RuntimePlugin } from "../../server/plugins/runtime-loader.ts";
+import type { RuntimePlugin } from "@mulmoclaude/core/runtime-plugins";
 
 const PACKAGE = "@example/split-plugin";
 const TOOL = "presentSplitThing";

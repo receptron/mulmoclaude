@@ -17,7 +17,7 @@
 import { watch, type FSWatcher } from "node:fs";
 import path from "node:path";
 
-import type { RuntimePlugin } from "./runtime-loader.js";
+import type { RuntimePlugin } from "@mulmoclaude/core/runtime-plugins";
 import { DEV_PLUGIN_WATCH_DEBOUNCE_MS } from "../utils/time.js";
 
 // Relative path (within `dist/`) of the server entry. Only the root

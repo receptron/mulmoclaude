@@ -15,7 +15,7 @@ import {
   type VerifiedScope,
 } from "@mulmoclaude/core/files";
 import { isEnoent, resolveWriteWithinRoot } from "../utils/files/safe.js";
-import { ensureInsideBase } from "./runtime-loader.js";
+import { ensureInsideBase } from "@mulmoclaude/core/runtime-plugins";
 
 // ─────────────────────────────────────────────────────────────────────
 // Path normalisation contract (see plans/done/feat-plugin-runtime-extensions-1110.md)

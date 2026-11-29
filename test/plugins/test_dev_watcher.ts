@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 
 import { watchDevPlugins, summarizeChangedFiles } from "../../server/plugins/dev-watcher.js";
-import type { RuntimePlugin } from "../../server/plugins/runtime-loader.js";
+import type { RuntimePlugin } from "@mulmoclaude/core/runtime-plugins";
 
 // Make a fake `FSWatcher`. `node:fs.watch` returns an EventEmitter +
 // `.close()`; tests push synthetic file changes through `onChange`

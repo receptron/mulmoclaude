@@ -163,6 +163,12 @@
       "require": "./dist/whisper/index.cjs",
       "default": "./dist/whisper/index.js"
     },
+    "./runtime-plugins": {
+      "types": "./dist/runtime-plugins/index.d.ts",
+      "import": "./dist/runtime-plugins/index.js",
+      "require": "./dist/runtime-plugins/index.cjs",
+      "default": "./dist/runtime-plugins/index.js"
+    },
     "./whisper/client": {
       "types": "./dist/whisper/client.d.ts",
       "import": "./dist/whisper/client.js",

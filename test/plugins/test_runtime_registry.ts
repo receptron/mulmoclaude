@@ -8,7 +8,7 @@ import {
   getRuntimeToolDefinitions,
   _resetRuntimeRegistryForTest,
 } from "../../server/plugins/runtime-registry.js";
-import type { RuntimePlugin } from "../../server/plugins/runtime-loader.js";
+import type { RuntimePlugin } from "@mulmoclaude/core/runtime-plugins";
 
 const fakeDef = (name: string): ToolDefinition => ({
   type: "function",

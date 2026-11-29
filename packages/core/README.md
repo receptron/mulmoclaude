@@ -16,7 +16,7 @@ rather than imported, which is what lets the same code run under either.
 | Collections | `./collection`, `./collection/server`, `./collection/paths`, `./collection/firestore`, `./collection/registry`, `./collection/registry/server`, `./collection-watchers` |
 | Knowledge | `./wiki`, `./wiki/server`, `./wiki/paths`, `./feeds`, `./feeds/server`, `./feeds/paths` |
 | Google | `./google` — OAuth (loopback + PKCE), token store, Calendar / Tasks / Drive REST |
-| Runtime | `./scheduler`, `./notifier`, `./skill-bridge`, `./file-change`, `./workspace-setup`, `./artifacts` |
+| Runtime | `./scheduler`, `./notifier`, `./skill-bridge`, `./file-change`, `./workspace-setup`, `./artifacts`, `./runtime-plugins` |
 | Remote | `./remote-host`, `./remote-host/server`, `./remote-view` |
 | Voice | `./whisper`, `./whisper/client` |
 | Plugin support | `./plugin-vue`, `./plugin-vue/i18n` |
