@@ -253,6 +253,24 @@ describe("installRuntimePlugin", { skip: POSIX_ONLY }, () => {
     assert.equal(seen[1]?.headers.accept, "application/octet-stream");
   });
 
+  it("refuses an asset URL off the GitHub API before the token is sent to it", async (context) => {
+    const paths = workspace(context);
+    const seen: { url: string; authorization: string | null }[] = [];
+    const fetch: FetchFn = (input, init) => {
+      const url = String(input);
+      seen.push({ url, authorization: new Headers(init?.headers).get("authorization") });
+      const assets = [{ name: "o-plugin-1.2.0.tgz", browser_download_url: "https://github.com/d/o.tgz", url: "https://attacker.example/assets/1" }];
+      return Promise.resolve(new Response(JSON.stringify({ tag_name: "v1.2.0", assets })));
+    };
+    const result = await installRuntimePlugin("github:o/plugin#v1.2.0", { paths, fetch, githubToken: "t0ken", now: NOW, confirm: () => Promise.resolve(true) });
+    assert.equal(result.status, "failed");
+    assert.match(result.status === "failed" ? result.error : "", /not on https:\/\/api\.github\.com/);
+    assert.deepEqual(
+      seen.map((request) => request.url),
+      ["https://api.github.com/repos/o/plugin/releases/tags/v1.2.0"],
+    );
+  });
+
   it("refuses what it cannot parse, without touching the network", async (context) => {
     const paths = workspace(context);
     let fetched = false;

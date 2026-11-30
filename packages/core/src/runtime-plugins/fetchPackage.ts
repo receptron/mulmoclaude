@@ -147,16 +147,24 @@ function githubHeaders(deps: FetchDeps, accept: string): Record<string, string> 
   return headers;
 }
 
+// The token goes only to the API it was given for: an asset URL in the release's answer that names
+// another host is refused rather than handed the token, whatever scheme it uses.
+function assetUrl(asset: GithubAsset, deps: FetchDeps, apiBase: string): string {
+  if (!deps.githubToken) return asset.downloadUrl;
+  if (new URL(asset.apiUrl).origin !== new URL(apiBase).origin) throw new DownloadError(`release ${asset.tag}'s asset URL is not on ${apiBase}`);
+  return asset.apiUrl;
+}
+
 async function fetchGithub(source: Extract<InstallSource, { kind: "github" }>, deps: FetchDeps): Promise<FetchedPackage> {
   const repo = `${encodeURIComponent(source.owner)}/${encodeURIComponent(source.repo)}`;
   const which = source.tag === null ? "latest" : `tags/${encodeURIComponent(source.tag)}`;
-  const releaseUrl = `${httpsBase(deps.githubApi ?? GITHUB_API, "the GitHub API")}/repos/${repo}/releases/${which}`;
+  const apiBase = httpsBase(deps.githubApi ?? GITHUB_API, "the GitHub API");
+  const releaseUrl = `${apiBase}/repos/${repo}/releases/${which}`;
   const release = await downloadJson(deps.fetch, releaseUrl, githubHeaders(deps, "application/vnd.github+json"), METADATA_LIMITS);
   const resolved = resolveGithubAsset(release);
   if (!resolved.ok) throw new DownloadError(`${source.owner}/${source.repo}: ${resolved.error}`);
   const asset = resolved.value;
-  const url = deps.githubToken ? asset.apiUrl : asset.downloadUrl;
-  const bytes = await downloadBytes(deps.fetch, url, githubHeaders(deps, "application/octet-stream"), PACKAGE_LIMITS);
+  const bytes = await downloadBytes(deps.fetch, assetUrl(asset, deps, apiBase), githubHeaders(deps, "application/octet-stream"), PACKAGE_LIMITS);
   const mismatch = verifyGithubBytes(bytes, asset);
   if (mismatch !== null) throw new DownloadError(`${source.owner}/${source.repo}: ${mismatch}`);
   return { bytes, resolved: asset.tag };
