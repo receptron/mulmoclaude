@@ -53,7 +53,7 @@ export async function runCli(argv: readonly string[], cwd: string, write: (outpu
     return { exitCode: 1 };
   }
   await scaffoldInto(target, packageName);
-  write(formatSuccessMessage(dirName, packageName));
+  write(formatSuccessMessage(dirName));
   return { exitCode: 0 };
 }
 
@@ -75,7 +75,7 @@ async function pathExists(target: string): Promise<boolean> {
   }
 }
 
-function formatSuccessMessage(dirName: string, packageName: string): string {
+function formatSuccessMessage(dirName: string): string {
   return [
     "",
     `✓ Created ${dirName}/`,
@@ -86,14 +86,16 @@ function formatSuccessMessage(dirName: string, packageName: string): string {
     "  yarn install",
     "  yarn build",
     "",
-    "  # Link into mulmoclaude for local dev (PR2 of receptron/mulmoclaude#1159 will replace this with a UI install-from-path mode):",
-    "  yarn link",
-    `  cd ../mulmoclaude && yarn link ${packageName}`,
+    "  # Develop against mulmoclaude, in two terminals from this directory:",
+    "  yarn dev                     # rebuilds dist/ on save",
+    "  mulmoclaude --dev-plugin .",
     "",
-    "  # Publish when ready:",
-    "  npm publish",
+    "  # Publish when ready — to npm, or push a tag (from a GitHub repository holding",
+    "  # this folder) and the release workflow attaches the package:",
+    "  npm publish --access public",
+    "  git tag v0.1.0 && git push origin v0.1.0",
     "",
-    "Read the README in the new directory for the full dev loop.",
+    "Read the README in the new directory for the full dev loop and how users install it.",
     "",
   ].join("\n");
 }

@@ -11,6 +11,7 @@ describe("TEMPLATE_FILES — shape", () => {
     assert.deepEqual(
       paths,
       [
+        ".github/workflows/release.yml",
         ".gitignore",
         "README.md",
         "eslint.config.mjs",
@@ -93,6 +94,22 @@ describe("template — server / browser entry shape", () => {
     assert.match(vueTs.content, /viewComponent/);
   });
 
+  it("every answer carries `data`, which is what a host draws — without it no card appears", () => {
+    const indexTs = TEMPLATE_FILES.find((entry) => entry.path === "src/index.ts");
+    assert.ok(indexTs);
+    assert.match(indexTs.content, /data: \{ counter \}/);
+    assert.equal(indexTs.content.match(/return answer\(/g)?.length, 3, "increment, reset and get all answer through answer()");
+    assert.doesNotMatch(indexTs.content, /return \{ ok: true, counter/);
+  });
+
+  it("View reads the counter from the result's `data`, where the host puts the payload", () => {
+    const view = TEMPLATE_FILES.find((entry) => entry.path === "src/View.vue");
+    assert.ok(view);
+    assert.match(view.content, /props\.selectedResult\.data\?\.counter/);
+    assert.doesNotMatch(view.content, /props\.selectedResult\.counter/);
+    assert.doesNotMatch(view.content, /result\.counter\b/);
+  });
+
   it("View uses the runtime composable", () => {
     const view = TEMPLATE_FILES.find((entry) => entry.path === "src/View.vue");
     assert.ok(view);
@@ -127,5 +144,62 @@ describe("template — server / browser entry shape", () => {
     assert.ok(lang);
     assert.match(lang.content, /Object\.hasOwn\(MESSAGES, value\)/);
     assert.doesNotMatch(lang.content, /return value in MESSAGES/);
+  });
+});
+
+describe("template — release workflow", () => {
+  const workflow = TEMPLATE_FILES.find((entry) => entry.path === ".github/workflows/release.yml");
+
+  it("runs on a version tag", () => {
+    assert.ok(workflow);
+    assert.match(workflow.content, /tags: \["v\*"\]/);
+  });
+
+  it("refuses a tag that is not v + package.json's version", () => {
+    assert.ok(workflow);
+    assert.match(workflow.content, /version="v\$\(node -p "require\('\.\/package\.json'\)\.version"\)"/);
+    assert.match(workflow.content, /"\$version" != "\$GITHUB_REF_NAME"/);
+  });
+
+  it("attaches exactly the one file npm pack makes, to the tag's release", () => {
+    assert.ok(workflow);
+    assert.match(workflow.content, /tgz="\$\(npm pack --silent\)"/);
+    assert.match(workflow.content, /gh release upload "\$GITHUB_REF_NAME" "\$tgz" --clobber/);
+    assert.match(workflow.content, /gh release create "\$GITHUB_REF_NAME" "\$tgz"/);
+  });
+
+  it("installs from the committed lockfile and stops when there is none", () => {
+    assert.ok(workflow);
+    assert.match(workflow.content, /if \[ -f package-lock\.json \]; then\n\s+npm ci\n/);
+    assert.match(workflow.content, /elif \[ -f yarn\.lock \]; then\n\s+yarn install --frozen-lockfile\n/);
+    assert.match(workflow.content, /else\n\s+echo "commit yarn\.lock[^"]*" >&2\n\s+exit 1\n/);
+    assert.doesNotMatch(workflow.content, /run: yarn install/, "an unconditional install re-resolves when no lockfile is committed");
+  });
+
+  it("refuses a release that already holds a different .tgz, since a host installs from exactly one", () => {
+    assert.ok(workflow);
+    // The listing is its own assignment: piped into \`|| true\`, a failed listing would read as "no other assets".
+    const listing = workflow.content.split("\n").find((line) => line.includes("gh release view") && line.includes("--json assets"));
+    assert.equal(listing?.trim(), `tgzs="$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name | select(endswith(".tgz"))')"`);
+    assert.match(workflow.content, /others="\$\(printf '%s\\n' "\$tgzs" \| grep -vxF "\$tgz" \|\| true\)"/);
+    assert.doesNotMatch(workflow.content, /gh release view[^\n]*\|\| true/);
+    assert.match(workflow.content, /if \[ -n "\$others" \]; then\n[^\n]*\n\s+exit 1\n\s+fi\n\s+gh release upload/);
+  });
+
+  it("reads by default and writes contents only in the job, without persisted credentials", () => {
+    assert.ok(workflow);
+    assert.match(workflow.content, /^permissions:\n {2}contents: read$/m);
+    assert.match(workflow.content, /^ {4}permissions:\n {6}contents: write$/m);
+    assert.match(workflow.content, /persist-credentials: false/);
+  });
+
+  it("keeps the GitHub expression literal (not a template-string interpolation)", () => {
+    assert.ok(workflow);
+    assert.match(workflow.content, /GH_TOKEN: \$\{\{ github\.token \}\}/);
+  });
+
+  it("publishes nothing to npm — no token lives in the plugin's repository", () => {
+    assert.ok(workflow);
+    assert.doesNotMatch(workflow.content, /npm publish|NPM_TOKEN|NODE_AUTH_TOKEN/);
   });
 });

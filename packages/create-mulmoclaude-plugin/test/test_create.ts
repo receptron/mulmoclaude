@@ -39,6 +39,7 @@ describe("runCli — happy path", () => {
       "vite.config.ts",
       "eslint.config.mjs",
       ".gitignore",
+      ".github/workflows/release.yml",
       "README.md",
       "src/index.ts",
       "src/definition.ts",
@@ -65,6 +66,12 @@ describe("runCli — happy path", () => {
     const allOutput = outputs.join("");
     assert.match(allOutput, /Created my-plugin/);
     assert.match(allOutput, /yarn build/);
+    // The current paths: --dev-plugin for development, a tag for a GitHub release — not yarn link.
+    assert.match(allOutput, /mulmoclaude --dev-plugin \./);
+    assert.match(allOutput, /git tag v0\.1\.0/);
+    // A scoped name is installable by others only when published public.
+    assert.match(allOutput, /npm publish --access public/);
+    assert.doesNotMatch(allOutput, /yarn link/);
   });
 
   it("creates a directory matching the local part for a scoped name", async () => {
