@@ -1,6 +1,6 @@
 import type { ToolDefinition } from "gui-chat-protocol";
-import { META } from "./meta";
-import type { ResolvedRoute } from "../meta-types";
+import { META } from "./meta.js";
+import type { ResolvedRoute } from "../meta-types.js";
 
 export const TOOL_NAME = META.toolName;
 export type SkillsEndpoints = { readonly [K in keyof typeof META.apiRoutes]: ResolvedRoute };

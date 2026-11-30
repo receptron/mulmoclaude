@@ -152,7 +152,7 @@ async function findMetas(pluginDir: string): Promise<MetaEntry[]> {
       pluginDir,
       file: `${pluginDir}/${file}`,
       importName,
-      importPath: `../${pluginDir}/${file.replace(/\.ts$/, "")}`,
+      importPath: `../${pluginDir}/${file.replace(/\.ts$/, ".js")}`,
       apiNamespace: dispatch.apiNamespace,
       mcpDispatch: dispatch.mcpDispatch,
     });
@@ -171,7 +171,7 @@ function findDefinitions(pluginDir: string): DefEntry[] {
       pluginDir,
       file: `${pluginDir}/${file}`,
       importName,
-      importPath: `../${pluginDir}/${file.replace(/\.ts$/, "")}`,
+      importPath: `../${pluginDir}/${file.replace(/\.ts$/, ".js")}`,
       role,
     };
   });
@@ -222,7 +222,7 @@ function emitMetasBarrel(metas: readonly MetaEntry[]): string {
   const arrayBody = metas.map((meta) => `  ${meta.importName},`).join("\n");
   return [
     HEADER,
-    'import type { PluginMeta } from "../meta-types";',
+    'import type { PluginMeta } from "../meta-types.js";',
     "",
     imports,
     "",
@@ -302,8 +302,8 @@ function emitServerBindingsBarrel(definitions: readonly DefEntry[], metas: reado
   const rows = pairs.map(({ def, meta }) => `  mcpBinding(${def.importName}, ${meta.importName}),`).join("\n");
   return [
     HEADER,
-    'import type { ServerPluginBinding } from "../server-bindings-types";',
-    'import { mcpBinding } from "../server-bindings-types";',
+    'import type { ServerPluginBinding } from "../server-bindings-types.js";',
+    'import { mcpBinding } from "../server-bindings-types.js";',
     "",
     defImports.join("\n"),
     metaImports.join("\n"),

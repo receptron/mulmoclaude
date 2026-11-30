@@ -21,8 +21,8 @@
 // the host aggregator picks it up automatically.
 
 import { CHAT_SERVICE_ROUTES } from "@mulmobridge/protocol";
-import { BUILT_IN_PLUGIN_METAS, defineHostAggregate, type BuiltInPluginMetas, type HostPluginCollision, type IntraPluginCollision } from "../plugins/metas";
-import type { ResolvedRoute, RouteSpec } from "../plugins/meta-types";
+import { BUILT_IN_PLUGIN_METAS, defineHostAggregate, type BuiltInPluginMetas, type HostPluginCollision, type IntraPluginCollision } from "../plugins/metas.js";
+import type { ResolvedRoute, RouteSpec } from "../plugins/meta-types.js";
 
 // Plugin-owned API routes auto-merged from each plugin's META. Each
 // plugin's `apiNamespace` becomes the outer key under `API_ROUTES`

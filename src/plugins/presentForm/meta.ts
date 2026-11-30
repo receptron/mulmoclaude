@@ -1,4 +1,4 @@
-import { definePluginMeta } from "../meta-types";
+import { definePluginMeta } from "../meta-types.js";
 
 export const META = definePluginMeta({
   toolName: "presentForm",

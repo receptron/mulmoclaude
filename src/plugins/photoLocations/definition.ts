@@ -8,7 +8,7 @@
 // (backfill sidecars for old uploads) ride a follow-up PR.
 
 import type { ToolDefinition } from "gui-chat-protocol";
-import { META } from "./meta";
+import { META } from "./meta.js";
 
 export const TOOL_NAME = META.toolName;
 

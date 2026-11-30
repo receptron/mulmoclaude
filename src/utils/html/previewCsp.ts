@@ -11,7 +11,7 @@
 // audited: every entry is a potential supply-chain surface.
 
 import { SANDBOXED_VIEW_CDN_ALLOWLIST } from "@mulmoclaude/core/remote-view";
-import { isRecord } from "../types";
+import { isRecord } from "../types.js";
 
 export const HTML_PREVIEW_CSP_ALLOWED_CDNS: readonly string[] = SANDBOXED_VIEW_CDN_ALLOWLIST;
 

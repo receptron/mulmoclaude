@@ -1,5 +1,5 @@
-import { META } from "./meta";
-import type { ResolvedRoute } from "../meta-types";
+import { META } from "./meta.js";
+import type { ResolvedRoute } from "../meta-types.js";
 import { TOOL_DEFINITION } from "@mulmoclaude/core/collection";
 
 // presentCollection's tool schema + executor now live in the shared

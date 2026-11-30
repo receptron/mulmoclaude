@@ -1,4 +1,4 @@
-import { injectBeforeBodyClose } from "../html/injectBeforeBodyClose";
+import { injectBeforeBodyClose } from "../html/injectBeforeBodyClose.js";
 
 // Inline-script flavour of the image-self-repair behaviour the app
 // shell already runs via `useGlobalImageErrorRepair` (see

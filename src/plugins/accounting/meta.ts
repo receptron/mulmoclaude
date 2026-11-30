@@ -14,7 +14,7 @@
 //
 // Browser-safe: no Vue imports, no server-only imports.
 
-import { definePluginMeta } from "../meta-types";
+import { definePluginMeta } from "../meta-types.js";
 import { ACCOUNTING_DIRS } from "@mulmoclaude/accounting-plugin/shared";
 
 /** Single object the host aggregators iterate over. `definePluginMeta`

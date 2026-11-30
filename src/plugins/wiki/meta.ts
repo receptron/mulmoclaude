@@ -1,4 +1,4 @@
-import { definePluginMeta } from "../meta-types";
+import { definePluginMeta } from "../meta-types.js";
 
 // View-only registry entry (Stage 3b, #963). The MCP tool was removed
 // from the LLM but the plugin entry stays so server-emitted
