@@ -2,11 +2,11 @@
 // returned by the server's session routes.
 
 import type { ToolResultComplete } from "gui-chat-protocol/vue";
-import { EVENT_TYPES, type PendingGeneration } from "./events";
-import type { ChatModel } from "../config/models";
-import type { ToolCallHistoryItem } from "./toolCallHistory";
-import type { PersistedAttachment } from "./attachment";
-import { isRecord } from "../utils/types";
+import { EVENT_TYPES, type PendingGeneration } from "./events.js";
+import type { ChatModel } from "../config/models.js";
+import type { ToolCallHistoryItem } from "./toolCallHistory.js";
+import type { PersistedAttachment } from "./attachment.js";
+import { isRecord } from "../utils/types.js";
 
 // ── Session origin (#486) ───────────────────────────────────
 

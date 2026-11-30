@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { ALL_TOOL_NAMES, TOOL_NAMES } from "./toolNames";
-import { CHAT_MODELS } from "./models";
+import { ALL_TOOL_NAMES, TOOL_NAMES } from "./toolNames.js";
+import { CHAT_MODELS } from "./models.js";
 
 // `availablePlugins` accepts every literal listed in `TOOL_NAMES`.
 // Compile time: roles.ts static definitions below get typed as

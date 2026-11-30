@@ -1,7 +1,7 @@
 import type { ToolDefinition } from "gui-chat-protocol";
-import { SCHEDULER_ACTIONS } from "./actions";
-import { META as automationsMeta } from "./automationsMeta";
-import type { ResolvedRoute } from "../meta-types";
+import { SCHEDULER_ACTIONS } from "./actions.js";
+import { META as automationsMeta } from "./automationsMeta.js";
+import type { ResolvedRoute } from "../meta-types.js";
 
 export const TOOL_NAME = "manageAutomations";
 

@@ -1,0 +1,18 @@
+// Type declarations for compileServer.mjs. Sidecar keeps the script plain JS
+// (no build step on the pack path) while tests get a typed surface.
+
+export function listTsSources(dir: string): string[];
+
+/** Transpile every `.ts` under `rootDir/<dirs>` to a sibling `.js`, delete the `.ts`, return how many. */
+export function compileInPlace(rootDir: string, dirs: readonly string[]): Promise<number>;
+
+export function relativeSpecifiers(code: string): string[];
+
+export interface UnresolvedImport {
+  importer: string;
+  specifier: string;
+}
+
+export function findUnresolvedImports(entries: readonly string[]): UnresolvedImport[];
+
+export function nodeTargetFor(enginesRange: string | undefined): string;

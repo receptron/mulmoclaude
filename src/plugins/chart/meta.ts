@@ -5,7 +5,7 @@
 //
 // Browser-safe: no Vue / no Node-only imports.
 
-import { definePluginMeta } from "../meta-types";
+import { definePluginMeta } from "../meta-types.js";
 
 export const META = definePluginMeta({
   toolName: "presentChart",

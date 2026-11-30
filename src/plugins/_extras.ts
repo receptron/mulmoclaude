@@ -18,17 +18,17 @@
 // (one dir, one META with apiNamespace+mcpDispatch). The extras list
 // is meant to be small and stable.
 
-import type { PluginRegistration } from "../tools/types";
-import type { ServerPluginBinding } from "./server-bindings-types";
-import { TOOL_NAMES } from "../config/toolNames";
-import { API_ROUTES } from "../config/apiRoutes";
+import type { PluginRegistration } from "../tools/types.js";
+import type { ServerPluginBinding } from "./server-bindings-types.js";
+import { TOOL_NAMES } from "../config/toolNames.js";
+import { API_ROUTES } from "../config/apiRoutes.js";
 
 import { TOOL_DEFINITION as createMindMapDef } from "@gui-chat-plugin/mindmap";
 import { TOOL_DEFINITION as putQuestionsDef } from "@mulmochat-plugin/quiz";
 import { TOOL_DEFINITION as mapControlDef } from "@gui-chat-plugin/google-map";
 
-import generateImageDef from "./generateImage/definition";
-import editImagesDef from "./editImages/definition";
+import generateImageDef from "./generateImage/definition.js";
+import editImagesDef from "./editImages/definition.js";
 
 import MindMapPlugin from "@gui-chat-plugin/mindmap/vue";
 import QuizPlugin from "@mulmochat-plugin/quiz/vue";

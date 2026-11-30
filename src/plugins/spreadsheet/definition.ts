@@ -1,7 +1,7 @@
 import { TOOL_DEFINITION as PACKAGE_TOOL_DEFINITION } from "@gui-chat-plugin/spreadsheet";
 import type { ToolDefinition } from "gui-chat-protocol";
-import { META } from "./meta";
-import type { ResolvedRoute } from "../meta-types";
+import { META } from "./meta.js";
+import type { ResolvedRoute } from "../meta-types.js";
 
 // presentSpreadsheet's schema, validation, engine and View live in
 // @gui-chat-plugin/spreadsheet (also consumed by MulmoTerminal). This built-in

@@ -19,7 +19,7 @@
 //
 // First slice of issue #289 (item 4: tool name literals).
 
-import { BUILT_IN_PLUGIN_METAS, defineHostAggregate, type BuiltInPluginMetas, type HostPluginCollision, type IntraPluginCollision } from "../plugins/metas";
+import { BUILT_IN_PLUGIN_METAS, defineHostAggregate, type BuiltInPluginMetas, type HostPluginCollision, type IntraPluginCollision } from "../plugins/metas.js";
 
 const HOST_TOOL_NAMES = {
   // Text / base

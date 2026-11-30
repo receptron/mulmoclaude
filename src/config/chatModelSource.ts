@@ -12,7 +12,7 @@
 // than carrying a guess: at this layer the value genuinely is not known, and
 // only the CLI's own `system`/`init` frame can report it (#2554).
 
-import type { ChatModel } from "./models";
+import type { ChatModel } from "./models.js";
 
 export type ChatModelSource = "session" | "role" | "global" | "shared";
 

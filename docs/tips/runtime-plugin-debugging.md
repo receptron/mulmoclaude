@@ -163,7 +163,7 @@ const result = await plugin.execute(context, args);
 
 ### `prepare-dist.js` の存在を忘れるとサーバはずっと古いコードを動かす
 
-`packages/mulmoclaude/server/`, `src/` は dev 時は **リポジトリ root からコピーされたスナップショット**。`prepare-dist.js` がコピーする。bin script は `packages/mulmoclaude/server/index.ts` を起動するので、リポジトリ root のソースを編集しただけではサーバ再起動しても反映されない。
+`packages/mulmoclaude/server/`, `src/` は dev 時は **リポジトリ root からコピーされたスナップショット**。`prepare-dist.js` がコピーする。bin script は `packages/mulmoclaude/server/index.js`（コピー後に JS へ変換したもの）を起動するので、リポジトリ root のソースを編集しただけではサーバ再起動しても反映されない。
 
 ```
 node packages/mulmoclaude/bin/prepare-dist.js  # 必須
@@ -185,7 +185,7 @@ build: {
 
 ### bin script の `cwd: PKG_DIR` は触らない
 
-`packages/mulmoclaude/bin/mulmoclaude.js` が `spawn(node, [tsx, SERVER_ENTRY], { cwd: PKG_DIR })` で chdir するのには **理由がある**（パッケージ内の相対パスが効く前提のコードがある）。「cwd 問題を直す」で bin 側を変えるのではなく、**サーバ側で project root を `cwd` に依存しない方法で求める**のが正解。
+`packages/mulmoclaude/bin/mulmoclaude.js` が `spawn(node, [SERVER_ENTRY], { cwd: PKG_DIR })` で chdir するのには **理由がある**（パッケージ内の相対パスが効く前提のコードがある）。「cwd 問題を直す」で bin 側を変えるのではなく、**サーバ側で project root を `cwd` に依存しない方法で求める**のが正解。
 
 ## まとめ
 

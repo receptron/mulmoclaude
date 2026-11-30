@@ -1,5 +1,5 @@
-import { META } from "./meta";
-import type { ResolvedRoute } from "../meta-types";
+import { META } from "./meta.js";
+import type { ResolvedRoute } from "../meta-types.js";
 import { TOOL_DEFINITION } from "kenteiscript/plugin";
 
 // manageKenteiScript's tool schema, KenteiScript validation, JEV grading, View

@@ -3,7 +3,7 @@
 // session domain types, the pending-calls helper, etc.) can refer
 // to it without depending on a Vue file.
 
-import type { McpHint } from "../utils/agent/mcpHint";
+import type { McpHint } from "../utils/agent/mcpHint.js";
 
 export interface ToolCallHistoryItem {
   toolUseId: string;

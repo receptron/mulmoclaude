@@ -19,9 +19,9 @@
 // npm plugins (mindmap / quiz / googleMap) live in `_extras.ts`.
 // Adding a standard plugin requires no edit here.
 
-import { ServerPluginBinding } from "./server-bindings-types";
-import { GENERATED_SERVER_BINDINGS } from "./_generated/server-bindings";
-import { EXTRA_SERVER_BINDINGS } from "./_extras";
+import { ServerPluginBinding } from "./server-bindings-types.js";
+import { GENERATED_SERVER_BINDINGS } from "./_generated/server-bindings.js";
+import { EXTRA_SERVER_BINDINGS } from "./_extras.js";
 
 export type { ServerPluginBinding };
 

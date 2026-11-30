@@ -6,6 +6,7 @@
     "allowSyntheticDefaultImports": true,
     "esModuleInterop": true,
     "sourceMap": true,
+    "isolatedModules": true,
     "outDir": "../dist/server",
     "rootDir": "..",
     "strict": true,

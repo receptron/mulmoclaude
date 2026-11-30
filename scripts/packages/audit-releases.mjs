@@ -65,7 +65,15 @@ export const shippedRoots = (pkg) => (Array.isArray(pkg.files) ? pkg.files : [])
 // could ship sat unshipped (#2827). The root `package.json` is deliberately
 // absent: it is not part of the tarball.
 export const EXTERNAL_SOURCE_ROOTS = {
-  mulmoclaude: ["server", "src", "Dockerfile.sandbox", "sandbox-entrypoint.sh"],
+  mulmoclaude: [
+    "server",
+    "src",
+    "Dockerfile.sandbox",
+    "sandbox-entrypoint.sh",
+    "scripts/mulmoclaude/compileServer.mjs",
+    "scripts/build-hooks.mjs",
+    "scripts/build-mcp-broker.mjs",
+  ],
 };
 
 export const externalSourceRoots = (pkg) => EXTERNAL_SOURCE_ROOTS[pkg.name] ?? [];

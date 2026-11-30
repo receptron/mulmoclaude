@@ -8,8 +8,8 @@
 
 import type { ToolDefinition } from "gui-chat-protocol";
 import { isRecord } from "@mulmoclaude/common";
-import { API_ROUTES } from "../config/apiRoutes";
-import type { PluginMeta } from "./meta-types";
+import { API_ROUTES } from "../config/apiRoutes.js";
+import type { PluginMeta } from "./meta-types.js";
 
 export interface ServerPluginBinding {
   /** ToolDefinition object — the plugin's MCP-facing schema. The

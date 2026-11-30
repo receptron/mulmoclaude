@@ -10,7 +10,7 @@
 //
 // Browser-safe: no Vue imports, no server-only imports.
 
-import { definePluginMeta } from "../meta-types";
+import { definePluginMeta } from "../meta-types.js";
 
 export const META = definePluginMeta({
   toolName: "managePhotoLocations",

@@ -1,5 +1,5 @@
 import type { ToolDefinition } from "gui-chat-protocol";
-import { META } from "./meta";
+import { META } from "./meta.js";
 import {
   ACCOUNTING_ACTIONS,
   SUPPORTED_COUNTRY_CODES,

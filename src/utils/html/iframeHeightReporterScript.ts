@@ -1,4 +1,4 @@
-import { injectBeforeBodyClose } from "./injectBeforeBodyClose";
+import { injectBeforeBodyClose } from "./injectBeforeBodyClose.js";
 
 // Tiny inline script injected into every `/artifacts/html/...` document
 // so the parent (StackView in chat) can size each iframe to its

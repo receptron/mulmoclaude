@@ -268,7 +268,7 @@ export const TOOL_DEFINITION = { type: "function", name: "fetchWeather", descrip
 export async function fetchWeather(_context: unknown, args: { city: string }) { /* … */ }
 ```
 
-The package's `dist/index.js` is what the server dynamic-imports for `TOOL_DEFINITION`; `dist/vue.js` is what the browser dynamic-imports for the components. Both must be pre-bundled (no bare imports beyond `vue` and `gui-chat-protocol*`, which the host resolves via importmap / its own `node_modules`).
+The package's `dist/index.js` is what the server dynamic-imports for `TOOL_DEFINITION`; `dist/vue.js` is what the browser dynamic-imports for the components. Both must be pre-bundled (no bare imports beyond `vue` and `gui-chat-protocol*`, which the host resolves via importmap / its own `node_modules`). Under `npx mulmoclaude` the server runs on plain `node`, not `tsx`: `dist/index.js` must be loadable as-is, so every relative import names its file (`./x.js`, never `./x`) and a JSON import carries `with { type: "json" }`.
 
 ### Reference plugin
 

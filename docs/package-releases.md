@@ -145,14 +145,17 @@ git diff "@scope/name@$(npm view @scope/name version)" HEAD -- packages/<dir>
 
 # the launcher is the exception — its shipped source is not all under its own dir
 git diff "mulmoclaude@$(npm view mulmoclaude version)" HEAD -- \
-  packages/mulmoclaude server src Dockerfile.sandbox sandbox-entrypoint.sh
+  packages/mulmoclaude server src Dockerfile.sandbox sandbox-entrypoint.sh \
+  scripts/mulmoclaude/compileServer.mjs scripts/build-hooks.mjs scripts/build-mcp-broker.mjs
 ```
 
 **The launcher is audited across the repo root too.** `packages/mulmoclaude/server/`
 and `src/` are not in git — `prepack` copies them in from the repo root at pack time —
 so a diff scoped to `packages/mulmoclaude` sees none of the app code. The audit widens
 the launcher's pathspec to the roots `bin/prepare-dist.js` copies (`server`, `src`,
-`Dockerfile.sandbox`, `sandbox-entrypoint.sh`); every other workspace stays scoped to
+`Dockerfile.sandbox`, `sandbox-entrypoint.sh`) and the scripts that turn them into what ships
+(`scripts/mulmoclaude/compileServer.mjs`, `scripts/build-hooks.mjs`,
+`scripts/build-mcp-broker.mjs`); every other workspace stays scoped to
 its own directory. Without this the launcher read `clean` while the change only it
 could ship sat undelivered (#2827).
 

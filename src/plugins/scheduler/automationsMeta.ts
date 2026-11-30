@@ -1,4 +1,4 @@
-import { definePluginMeta } from "../meta-types";
+import { definePluginMeta } from "../meta-types.js";
 
 // Automations owns the shared `/api/scheduler` namespace. The route
 // block + `mcpDispatch` were relocated here from the (deleted)

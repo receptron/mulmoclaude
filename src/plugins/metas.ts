@@ -17,8 +17,8 @@
 // hooks). Adding a plugin means dropping a `meta.ts` into the new
 // `src/plugins/<name>/` directory; this file does not need editing.
 
-import type { PluginMeta } from "./meta-types";
-import { GENERATED_PLUGIN_METAS } from "./_generated/metas";
+import type { PluginMeta } from "./meta-types.js";
+import { GENERATED_PLUGIN_METAS } from "./_generated/metas.js";
 
 export const BUILT_IN_PLUGIN_METAS = GENERATED_PLUGIN_METAS;
 export type BuiltInPluginMetas = typeof BUILT_IN_PLUGIN_METAS;

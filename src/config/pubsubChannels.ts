@@ -18,8 +18,8 @@
 //
 // First slice of issue #289 (item 6: pub-sub channels).
 
-import { BUILT_IN_PLUGIN_METAS, defineHostAggregate, type BuiltInPluginMetas, type HostPluginCollision, type IntraPluginCollision } from "../plugins/metas";
-import { isRecord, isUnknownArray } from "../utils/types";
+import { BUILT_IN_PLUGIN_METAS, defineHostAggregate, type BuiltInPluginMetas, type HostPluginCollision, type IntraPluginCollision } from "../plugins/metas.js";
+import { isRecord, isUnknownArray } from "../utils/types.js";
 
 /**
  * Channel for the per-session event stream. One per chat session.

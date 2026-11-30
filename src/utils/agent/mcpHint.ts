@@ -8,7 +8,7 @@
 // servers return `null` and the UI falls back to the plain error
 // chip.
 
-import { findCatalogEntry, requiredKeysOf } from "../../config/mcpCatalog";
+import { findCatalogEntry, requiredKeysOf } from "../../config/mcpCatalog.js";
 
 export interface McpHint {
   /** Catalog id parsed from the tool name (`notion`, `github`, …). */

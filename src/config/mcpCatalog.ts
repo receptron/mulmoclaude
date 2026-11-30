@@ -25,7 +25,7 @@
 // should pin the exact package + version on merge after checking
 // weekly downloads / last commit.
 
-import type { McpServerSpec } from "./mcpTypes";
+import type { McpServerSpec } from "./mcpTypes.js";
 
 export interface McpConfigField {
   /** Env var name (stdio) or placeholder name referenced as `${KEY}` in
