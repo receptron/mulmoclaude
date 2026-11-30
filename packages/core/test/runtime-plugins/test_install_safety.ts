@@ -9,9 +9,11 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
 import { DownloadError, downloadBytes, type FetchFn } from "../../src/runtime-plugins/download.ts";
 import { verifyGithubBytes, type GithubAsset } from "../../src/runtime-plugins/fetchPackage.ts";
 import { installRuntimePlugin } from "../../src/runtime-plugins/install.ts";
+import { MAX_UNPACKED_BYTES, inflatesWithin } from "../../src/runtime-plugins/inspect.ts";
 import { installedFileName, isExactVersion } from "../../src/runtime-plugins/installSource.ts";
 import { loadPluginFromCacheDir } from "../../src/runtime-plugins/load.ts";
 
@@ -322,6 +324,42 @@ describe("the unpacked copy of the version being installed", { skip: POSIX_ONLY 
       );
     } finally {
       chmodSync(parent, 0o755);
+    }
+  });
+});
+
+describe("a package that expands past the limit", () => {
+  it("is measured while inflating and stopped at the limit", async () => {
+    const bomb = gzipSync(Buffer.alloc(1024 * 1024));
+    assert.ok(bomb.length < 10 * 1024, "a megabyte of zeros compresses to a few kilobytes");
+    assert.equal(await inflatesWithin(bomb, 512 * 1024), false);
+    assert.equal(await inflatesWithin(bomb, 2 * 1024 * 1024), true);
+    await assert.rejects(inflatesWithin(Buffer.from("not gzip"), 1024));
+  });
+
+  it("is refused by the install before anything is unpacked", { skip: POSIX_ONLY }, async (context) => {
+    const paths = workspace(context);
+    const big = tarball(context, "p", "1.0.0", (pkgDir) => writeFileSync(path.join(pkgDir, "zeros.bin"), Buffer.alloc(MAX_UNPACKED_BYTES + 1)));
+    assert.ok(big.length < 2 * 1024 * 1024, "the compressed file is far under the download cap");
+    const result = await installRuntimePlugin("p", { paths, fetch: npmRegistry("1.0.0", big), npmRegistry: "https://registry.example", confirm: yes });
+    assert.match(result.status === "failed" ? result.error : "", /expands to more than/);
+    assert.deepEqual(readdirSync(paths.pluginsDir), []);
+  });
+});
+
+describe("a refused response", () => {
+  it("has its body cancelled", async () => {
+    for (const make of [
+      () => new Response(new ReadableStream(), { status: 500 }),
+      () => new Response(new ReadableStream(), { headers: { "content-length": "999" } }),
+    ]) {
+      let cancelled = false;
+      const response = make();
+      const { body } = response;
+      const original = body?.cancel.bind(body);
+      if (body) body.cancel = (reason?: unknown) => ((cancelled = true), original ? original(reason) : Promise.resolve());
+      await assert.rejects(downloadBytes(() => Promise.resolve(response), "https://x/refused", {}, { timeoutMs: 1000, maxBytes: 10 }));
+      assert.equal(cancelled, true);
     }
   });
 });

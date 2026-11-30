@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { createGunzip } from "node:zlib";
 import { linkLeadingOut, resolvesInside } from "./containment.js";
 import { extractTgz } from "./extract.js";
 import { ensureInsideBase } from "./load.js";
@@ -16,6 +17,28 @@ export interface InspectedPackage {
 }
 
 const TEMP_PREFIX = ".inspect-";
+const ONE_MIB = 1024 * 1024;
+// What a package may expand to. The download is capped compressed; this caps what unpacking it can
+// cost in disk and time. It also bounds the member count, since every tar member is at least 512 bytes.
+export const MAX_UNPACKED_BYTES = 256 * ONE_MIB;
+
+/** Whether the gzip stream expands to at most `maxBytes`, counted while it is inflated so a hostile
+ *  archive is stopped at the limit rather than after it has been written out. */
+export function inflatesWithin(bytes: Uint8Array, maxBytes: number): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const gunzip = createGunzip();
+    let inflated = 0;
+    gunzip.on("data", (chunk: Buffer) => {
+      inflated += chunk.length;
+      if (inflated <= maxBytes) return;
+      gunzip.destroy();
+      resolve(false);
+    });
+    gunzip.on("end", () => resolve(true));
+    gunzip.on("error", reject);
+    gunzip.end(bytes);
+  });
+}
 
 const UNPARSABLE = Symbol("unparsable");
 
@@ -49,6 +72,9 @@ function readPackage(dir: string): Inspected {
 
 /** What the package file says it is, or why it is not a package this loader can use. */
 export async function inspectPackage(bytes: Uint8Array, pluginsDir: string): Promise<Inspected> {
+  const withinLimit = await inflatesWithin(bytes, MAX_UNPACKED_BYTES).catch(() => null);
+  if (withinLimit === null) return refuse("the file is not a gzip package");
+  if (!withinLimit) return refuse(`the package expands to more than ${MAX_UNPACKED_BYTES} bytes`);
   const work = await mkdtemp(path.join(pluginsDir, TEMP_PREFIX));
   try {
     const tgz = path.join(work, "package.tgz");

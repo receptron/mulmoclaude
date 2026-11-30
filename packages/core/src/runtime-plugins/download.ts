@@ -46,10 +46,17 @@ async function collectChunks(reader: ReadableStreamDefaultReader<Uint8Array>, ur
 }
 
 /** The response's body once it is known to be a success within the cap. */
+// A refused response's body is cancelled, so the connection behind it is released rather than left
+// streaming whatever the server keeps sending.
+function refuseResponse(res: Response, message: string): never {
+  res.body?.cancel().catch(() => undefined);
+  throw new DownloadError(message);
+}
+
 function acceptedBody(res: Response, url: string, maxBytes: number): ReadableStream<Uint8Array> {
-  if (!res.ok) throw new DownloadError(`${url} answered HTTP ${res.status}`);
+  if (!res.ok) refuseResponse(res, `${url} answered HTTP ${res.status}`);
   const declared = Number(res.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > maxBytes) throw new DownloadError(`${url} is ${declared} bytes, more than ${maxBytes}`);
+  if (Number.isFinite(declared) && declared > maxBytes) refuseResponse(res, `${url} is ${declared} bytes, more than ${maxBytes}`);
   if (!res.body) throw new DownloadError(`${url} answered with no body`);
   return res.body;
 }
