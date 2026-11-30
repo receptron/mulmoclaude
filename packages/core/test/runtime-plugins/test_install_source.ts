@@ -23,6 +23,11 @@ describe("parseInstallSource — npm", () => {
     }
   });
 
+  it("accepts a leading underscore after a scope, where npm allows it, but not a leading dot", () => {
+    assert.equal(parseInstallSource("@scope/_pkg").ok, true);
+    for (const input of ["_pkg", "@scope/.pkg", "@scope/..", "@scope/."]) assert.equal(parseInstallSource(input).ok, false, input);
+  });
+
   it("refuses what npm would refuse as a name", () => {
     for (const input of ["Weather", ".hidden", "_private", "has space", "@scope", "@scope/", "/name", "a/b", "@a/b/c", "../x", "x".repeat(215), "名前"]) {
       assert.equal(parseInstallSource(input).ok, false, input);

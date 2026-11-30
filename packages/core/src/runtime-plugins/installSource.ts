@@ -11,6 +11,9 @@ const MAX_TAG_LENGTH = 255;
 // URL-safe, optionally `@scope/` first. Split rather than one pattern, so no quantifier nests.
 const NPM_SCOPE_SEGMENT = /^[a-z0-9\-*~][a-z0-9\-*._~]*$/;
 const NPM_NAME_SEGMENT = /^[a-z0-9\-~][a-z0-9\-._~]*$/;
+// npm forbids a leading `_` for the WHOLE name only, so after a scope it is allowed (`@scope/_pkg`).
+// A leading `.` stays refused there: it is what would let the segment read as `.` or `..` in a path.
+const NPM_SCOPED_NAME_SEGMENT = /^[a-z0-9\-~_][a-z0-9\-._~]*$/;
 // semver 2.0.0: a numeric identifier has no leading zero; an identifier is never empty.
 const NUMERIC_IDENTIFIER = /^(?:0|[1-9]\d*)$/;
 const ALPHANUMERIC_IDENTIFIER = /^[0-9A-Za-z-]+$/;
@@ -27,7 +30,7 @@ const refuse = (error: string): ParsedInstallSource => ({ ok: false, error });
 function isNpmNameShape(name: string): boolean {
   if (!name.startsWith("@")) return NPM_NAME_SEGMENT.test(name);
   const slash = name.indexOf("/");
-  return slash > 1 && NPM_SCOPE_SEGMENT.test(name.slice(1, slash)) && NPM_NAME_SEGMENT.test(name.slice(slash + 1));
+  return slash > 1 && NPM_SCOPE_SEGMENT.test(name.slice(1, slash)) && NPM_SCOPED_NAME_SEGMENT.test(name.slice(slash + 1));
 }
 
 export const isNpmPackageName = (name: string): boolean => name.length <= MAX_NPM_NAME_LENGTH && isNpmNameShape(name);
