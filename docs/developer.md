@@ -715,7 +715,7 @@ Plugin-local (lives entirely under `src/plugins/<name>/`):
 
   ```ts
   // src/plugins/markdown/meta.ts
-  import { definePluginMeta } from "../meta-types";
+  import { definePluginMeta } from "../meta-types.js";
   export const META = definePluginMeta({
     toolName: "presentDocument",
     apiNamespace: "markdown", // → /api/markdown
@@ -731,8 +731,8 @@ Plugin-local (lives entirely under `src/plugins/<name>/`):
 
   ```ts
   import type { ToolDefinition } from "gui-chat-protocol";
-  import { META } from "./meta";
-  import type { ResolvedRoute } from "../meta-types";
+  import { META } from "./meta.js";
+  import type { ResolvedRoute } from "../meta-types.js";
 
   export const TOOL_NAME = META.toolName;
   export type DocumentEndpoints = { readonly [K in keyof typeof META.apiRoutes]: ResolvedRoute };

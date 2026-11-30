@@ -14,3 +14,5 @@ export interface UnresolvedImport {
 }
 
 export function findUnresolvedImports(entries: readonly string[]): UnresolvedImport[];
+
+export function nodeTargetFor(enginesRange: string | undefined): string;

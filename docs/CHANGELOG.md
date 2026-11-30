@@ -19,6 +19,9 @@ server on every start. Packing now transpiles them to JS in place, and the launc
 `mulmoclaude token`'s CLI) with plain `node`. Packing fails if any relative import reachable from the launcher would
 not resolve under node, including those behind a lazy `import()`. The MCP broker bundle is rebuilt on every pack,
 since its source fallback is no longer in the package.
+A runtime plugin whose `dist/index.js` only loaded because `tsx` guessed an extension now fails to load
+under `npx mulmoclaude`; [`docs/plugin-runtime.md`](plugin-runtime.md) states what plain `node` needs. If the server
+dies from a signal, the launcher exits with `128` plus the signal number, as it did under `tsx`.
 
 ### Added
 

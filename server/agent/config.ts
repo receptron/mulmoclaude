@@ -319,9 +319,9 @@ function resolvePackageRoot(): string {
 //
 //   - dev (yarn dev) :  <repo>/server/agent/config.ts
 //                       → broker at <repo>/server/agent/mcp-server.ts ✓
-//   - npx packaged   :  <consumer>/node_modules/mulmoclaude/server/agent/config.ts
-//                       → broker at <consumer>/node_modules/mulmoclaude/
-//                         server/agent/mcp-server.ts ✓
+//   - npx packaged   :  <consumer>/node_modules/mulmoclaude/server/agent/config.js
+//                       → the package is compiled to JS and holds no
+//                         mcp-server.ts, so only the bundle below can run there
 //
 // The pre-#1770 code derived the broker path from `resolveProjectRoot()`
 // which anchors to wherever `node_modules/express/` lives. In dev that

@@ -7,6 +7,7 @@
 
 import { execSync, spawn, spawnSync } from "child_process";
 import { existsSync } from "fs";
+import { constants as osConstants } from "os";
 import { createRequire } from "module";
 import { join, dirname, delimiter as PATH_DELIMITER } from "path";
 import { fileURLToPath } from "url";
@@ -22,6 +23,7 @@ import { LAUNCH_ENV_PATH_VAR } from "../server/utils/launch-vars.mjs";
 import { findLiveInstancePort, instanceGuardMessage, serverPortPathIn, shouldStopForRunningInstance } from "../server/utils/instance-guard.mjs";
 import { resolveWorkspacePath } from "../server/utils/workspace-path.mjs";
 import { slowStartMessage, waitUntilReady } from "../server/utils/wait-ready.mjs";
+import { exitCodeOf } from "../server/utils/exit-codes.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -116,7 +118,7 @@ if (args[0] === "token") {
   const result = spawnSync(process.execPath, [join(PKG_DIR, "server", "api", "auth", "clientTokenCli.js"), ...args.slice(1)], {
     stdio: "inherit",
   });
-  process.exit(result.status ?? 1);
+  process.exit(exitCodeOf(result.status, result.signal, osConstants.signals));
 }
 
 const { requestedPort, portExplicit } = parsePortArg();
@@ -304,6 +306,6 @@ process.on("SIGTERM", () => {
   process.exit(0);
 });
 
-server.on("exit", (code) => {
-  process.exit(code ?? 1);
+server.on("exit", (code, signal) => {
+  process.exit(exitCodeOf(code, signal, osConstants.signals));
 });

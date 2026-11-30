@@ -1,14 +1,15 @@
-import { describe, it } from "node:test";
+import { describe, it, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { compileInPlace, findUnresolvedImports, listTsSources, relativeSpecifiers } from "../../../scripts/mulmoclaude/compileServer.mjs";
+import { compileInPlace, findUnresolvedImports, listTsSources, nodeTargetFor, relativeSpecifiers } from "../../../scripts/mulmoclaude/compileServer.mjs";
 
-async function makeTree(files: Record<string, string>): Promise<string> {
+async function makeTree(context: TestContext, files: Record<string, string>): Promise<string> {
   const root = await mkdtemp(path.join(tmpdir(), "compile-server-"));
+  context.after(() => rm(root, { recursive: true, force: true }));
   await Promise.all(
     Object.entries(files).map(async ([relative, body]) => {
       const file = path.join(root, relative);
@@ -39,34 +40,45 @@ describe("relativeSpecifiers", () => {
 });
 
 describe("compileInPlace", () => {
-  it("writes a runnable .js beside each .ts and deletes the .ts", async () => {
-    const root = await makeTree({
+  it("writes a runnable .js beside each .ts and deletes the .ts", async (context) => {
+    const root = await makeTree(context, {
       "server/index.ts": 'import { double } from "./lib/math.js";\nexport const answer: number = double(21);\n',
       "server/lib/math.ts": "export const double = (value: number): number => value * 2;\n",
     });
     assert.equal(await compileInPlace(root, ["server"]), 2);
     assert.deepEqual(listTsSources(path.join(root, "server")), []);
+    // Pins the import scanner against what esbuild actually emits, so the pack-time check cannot pass vacuously.
+    assert.deepEqual(relativeSpecifiers(await readFile(path.join(root, "server", "index.js"), "utf8")), ["./lib/math.js"]);
     const compiled = await import(pathToFileURL(path.join(root, "server", "index.js")).href);
     assert.equal(compiled.answer, 42);
-    await rm(root, { recursive: true, force: true });
   });
 
-  it("drops type-only imports, so a types-only module need not exist at runtime", async () => {
-    const root = await makeTree({
+  it("drops type-only imports, so a types-only module need not exist at runtime", async (context) => {
+    const root = await makeTree(context, {
       "server/types.ts": "export interface Shape { size: number }\n",
       "server/use.ts": 'import { Shape } from "./types.js";\nexport const size = (shape: Shape): number => shape.size;\n',
     });
     await compileInPlace(root, ["server"]);
     assert.deepEqual(relativeSpecifiers(await readFile(path.join(root, "server", "use.js"), "utf8")), []);
-    await rm(root, { recursive: true, force: true });
   });
 
-  it("leaves .d.ts and .mjs files alone", async () => {
-    const root = await makeTree({ "server/a.d.ts": "export declare const a: number;\n", "server/b.mjs": "export const b = 1;\n" });
+  it("leaves .d.ts and .mjs files alone", async (context) => {
+    const root = await makeTree(context, { "server/a.d.ts": "export declare const a: number;\n", "server/b.mjs": "export const b = 1;\n" });
     assert.equal(await compileInPlace(root, ["server"]), 0);
     assert.ok(existsSync(path.join(root, "server", "a.d.ts")));
     assert.ok(existsSync(path.join(root, "server", "b.mjs")));
-    await rm(root, { recursive: true, force: true });
+  });
+});
+
+describe("nodeTargetFor", () => {
+  it("takes the lowest version an engines range admits", () => {
+    assert.equal(nodeTargetFor("^24.15.0 || >=26.0.0"), "node24.15.0");
+    assert.equal(nodeTargetFor(">=22"), "node22");
+  });
+
+  it("throws on a range with no version rather than compiling for an unknown target", () => {
+    assert.throws(() => nodeTargetFor(undefined), /no node version/);
+    assert.throws(() => nodeTargetFor("*"), /no node version/);
   });
 });
 
@@ -76,6 +88,8 @@ describe("server-reachable sources", () => {
   // so a new import there that the server reaches would only fail at pack time.
   const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..", "..");
   const SERVER_ENTRIES = ["server/index.ts", "server/api/auth/clientTokenCli.ts"].map((entry) => path.join(REPO_ROOT, entry));
+  // An extname test, not "ends in .something": `./useFileTree.helpers` has a dot and still no extension.
+  const LOADABLE_EXTENSIONS = new Set([".js", ".mjs", ".cjs"]);
   const sourceFor = (importer: string, specifier: string) => {
     const target = path.resolve(path.dirname(importer), specifier);
     // `${target}.ts` keeps the walk going past an extensionless import, so one miss cannot hide those behind it.
@@ -91,7 +105,7 @@ describe("server-reachable sources", () => {
       if (seen.has(file)) continue;
       seen.add(file);
       relativeSpecifiers(await readFile(file, "utf8")).forEach((specifier) => {
-        if (!/\.[a-z]+$/.test(specifier)) extensionless.push(`${path.relative(REPO_ROOT, file)}: ${specifier}`);
+        if (!LOADABLE_EXTENSIONS.has(path.extname(specifier))) extensionless.push(`${path.relative(REPO_ROOT, file)}: ${specifier}`);
         const source = sourceFor(file, specifier);
         if (source) queue.push(source);
       });
@@ -102,22 +116,23 @@ describe("server-reachable sources", () => {
 });
 
 describe("findUnresolvedImports", () => {
-  it("returns nothing when every relative import, including a cycle, resolves", async () => {
-    const root = await makeTree({ "a.js": 'import "./b.js";\n', "b.js": 'export * from "./a.js";\n' });
+  it("returns nothing when every relative import, including a cycle, resolves", async (context) => {
+    const root = await makeTree(context, { "a.js": 'import "./b.js";\n', "b.js": 'export * from "./a.js";\n' });
     assert.deepEqual(findUnresolvedImports([path.join(root, "a.js")]), []);
-    await rm(root, { recursive: true, force: true });
   });
 
-  it("reports a missing target behind a lazy import() that booting would not reach", async () => {
-    const root = await makeTree({ "entry.js": 'import "./ok.js";\n', "ok.js": 'export const later = () => import("./gone.js");\n' });
+  it("reports a missing target behind a lazy import() that booting would not reach", async (context) => {
+    const root = await makeTree(context, { "entry.js": 'import "./ok.js";\n', "ok.js": 'export const later = () => import("./gone.js");\n' });
     assert.deepEqual(findUnresolvedImports([path.join(root, "entry.js")]), [{ importer: path.join(root, "ok.js"), specifier: "./gone.js" }]);
-    await rm(root, { recursive: true, force: true });
   });
 
-  it("reports a .js import whose only target is a .ts source, and a directory import", async () => {
-    const root = await makeTree({ "entry.js": 'import "./still-ts.js";\nimport "./dir";\n', "still-ts.ts": "export {};\n", "dir/index.js": "export {};\n" });
+  it("reports a .js import whose only target is a .ts source, and a directory import", async (context) => {
+    const root = await makeTree(context, {
+      "entry.js": 'import "./still-ts.js";\nimport "./dir";\n',
+      "still-ts.ts": "export {};\n",
+      "dir/index.js": "export {};\n",
+    });
     const specifiers = findUnresolvedImports([path.join(root, "entry.js")]).map(({ specifier }) => specifier);
     assert.deepEqual(specifiers, ["./still-ts.js", "./dir"]);
-    await rm(root, { recursive: true, force: true });
   });
 });

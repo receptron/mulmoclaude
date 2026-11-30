@@ -33,6 +33,13 @@ The repository itself is unchanged: `yarn dev`, tests and the e2e fixtures still
 - `packages/mulmoclaude/bin/mulmoclaude.js`: start `server/index.js` and `clientTokenCli.js` with
   `node`; drop the `tsx` lookup.
 - `server/tsconfig.json`: `isolatedModules: true`.
+- The esbuild target is derived from the launcher's `engines.node`, so the two cannot drift.
+- `scripts/packages/audit-releases.mjs`: the launcher's audited roots include the compiler and the two bundle builders,
+  because they now produce what npm users run.
+- `server/utils/exit-codes.mjs` `exitCodeOf`: a signal death of the server or the token CLI exits the launcher with
+  128 + the signal number, as `tsx` did.
+- Docs: the launcher README, the plugin template in `docs/developer.md`, and `docs/plugin-runtime.md` (a runtime
+  plugin's `dist/index.js` must load under plain node).
 - `src/`: the files the server reaches gain `.js` on their extensionless relative imports. tsx and
   Vite guess the extension; plain node does not, and the import check caught every one on the first pack.
   Files the server does not reach keep the extensionless habit.

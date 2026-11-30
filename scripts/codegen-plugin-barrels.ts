@@ -49,7 +49,7 @@ interface MetaEntry {
   file: string;
   /** identifier used in generated code, e.g. "accountingMeta" or "schedulerCalendarMeta" */
   importName: string;
-  /** import path from `_generated/*.ts`, e.g. "../accounting/meta" */
+  /** import path from `_generated/*.ts`, e.g. "../accounting/meta.js" */
   importPath: string;
   /** value from `apiNamespace: "..."` in source, or null */
   apiNamespace: string | null;

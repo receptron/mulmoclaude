@@ -7,7 +7,7 @@
 // From the repo root:
 //
 //   yarn build                                       # 1. Vite build → dist/client/
-//   yarn install                                     # 2. brings in tsx (runtime)
+//   yarn install                                     # 2. brings in esbuild (compiles the server)
 //   node packages/mulmoclaude/bin/prepare-dist.js    # 3. copy into this pkg
 //   node packages/mulmoclaude/bin/mulmoclaude.js --no-open --port 3099
 //
@@ -66,7 +66,7 @@ for (const file of ["Dockerfile.sandbox", "sandbox-entrypoint.sh"]) {
 // ── Client dist (Vite build output) ─────────────────────────
 // Copied to `client/` (not `dist/client/`) so the server's
 // `path.join(__dirname, "../client")` resolves correctly when
-// tsx runs `server/index.ts` directly from this package.
+// node runs the compiled `server/index.js` from this package.
 
 const clientDist = join(rootDir, "dist", "client");
 if (!existsSync(clientDist)) {
@@ -104,7 +104,7 @@ cpSync(join(rootDir, "src"), join(pkgDir, "src"), {
 });
 console.log("✓ shared src/");
 
-// ── Compile to JS (#3694) ───────────────────────────────────
+// ── Compile to JS ─────────────────────────────────────────
 // npm users start the server with plain node. In place, so every
 // import.meta.url-relative path and `.js` import resolves as before.
 

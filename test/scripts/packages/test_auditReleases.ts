@@ -24,7 +24,15 @@ const plugin = {
 
 describe("externalSourceRoots", () => {
   it("gives the launcher the repo-root dirs prepack copies in", () => {
-    assert.deepEqual(externalSourceRoots(launcher), ["server", "src", "Dockerfile.sandbox", "sandbox-entrypoint.sh"]);
+    assert.deepEqual(externalSourceRoots(launcher), [
+      "server",
+      "src",
+      "Dockerfile.sandbox",
+      "sandbox-entrypoint.sh",
+      "scripts/mulmoclaude/compileServer.mjs",
+      "scripts/build-hooks.mjs",
+      "scripts/build-mcp-broker.mjs",
+    ]);
   });
 
   it("gives every other workspace none", () => {

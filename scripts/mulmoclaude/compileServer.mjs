@@ -1,6 +1,5 @@
 // Transpile the launcher's packaged copy of server/ and src/ from TypeScript to
-// JS in place, so npm users start the server with plain node instead of tsx
-// (#3694). Runs from packages/mulmoclaude/bin/prepare-dist.js after the copy.
+// JS in place, so npm users start the server with plain node instead of tsx.
 //
 // In place, not into an outDir: the server locates prompts, package.json and
 // server/build/*.mjs relative to import.meta.url, and every relative import
@@ -10,8 +9,20 @@ import { build } from "esbuild";
 import { readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 
-/** Node 24.15 is the launcher's engines floor. */
-const NODE_TARGET = "node24";
+const LAUNCHER_MANIFEST = new URL("../../packages/mulmoclaude/package.json", import.meta.url);
+
+/** esbuild target for the lowest node the launcher's `engines` admits, e.g. `node24.15.0`. */
+export function nodeTargetFor(enginesRange) {
+  const floor = /\d[\d.]*/
+    .exec(enginesRange ?? "")?.[0]
+    .split(".")
+    .filter((part) => part !== "")
+    .join(".");
+  if (!floor) throw new Error(`no node version in engines range: ${enginesRange}`);
+  return `node${floor}`;
+}
+
+const NODE_TARGET = nodeTargetFor(JSON.parse(readFileSync(LAUNCHER_MANIFEST, "utf8")).engines?.node);
 
 const isTsSource = (file) => file.endsWith(".ts") && !file.endsWith(".d.ts");
 
