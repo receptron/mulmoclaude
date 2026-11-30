@@ -39,6 +39,14 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const pkgDir = join(__dirname, "..");
 const rootDir = join(pkgDir, "..", "..");
 
+// Git-ignored, so only `yarn build` makes it; the server merely warns when it is
+// missing, which would ship a launcher that installs no workspace hook.
+const dispatcherBundle = join(rootDir, "server", "build", "dispatcher.mjs");
+if (!existsSync(dispatcherBundle)) {
+  console.error("server/build/dispatcher.mjs not found. Run `yarn build` first.");
+  process.exit(1);
+}
+
 // ── Clean ───────────────────────────────────────────────────
 
 // Include `dist` so leftovers from the older pre-built-JS layout are

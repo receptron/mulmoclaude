@@ -26,38 +26,18 @@ Tiers 3 and 4 are auto-discovered by `scripts/build-workspaces.mjs`. Tiers 0-2 s
 
 NEVER name a non-runtime-plugin package `@mulmoclaude/foo-plugin` (e.g. a helper library). The build driver will try to run its `build` script in tier 4, after every consumer has already been built. Pick a different name (`@mulmoclaude/foo`, `@mulmoclaude/foo-helpers`, …) or fold it into `@mulmoclaude/core`.
 
-## Touching `packages/core` invalidates a committed artifact
+## The hook dispatcher bundle is built, not committed
 
-`server/build/dispatcher.mjs` is an esbuild bundle **committed to git**, and CI
-gates it (`Verify built hook bundles are up-to-date` runs `yarn build` then
-`git diff --exit-code`). The bundle records core's vite chunk filename as a
-source annotation, so **any** change to `packages/core` — or to what it bundles
-in, i.e. `@mulmoclaude/common` and `@mulmoclaude/markdown-utils` — shifts that
-line and the gate fails with a one-line diff:
+`server/build/dispatcher.mjs` is an esbuild bundle of `server/workspace/hooks/dispatcher.ts` that inlines
+`@mulmoclaude/core`, `@mulmoclaude/common` and `@mulmoclaude/markdown-utils`. It is git-ignored, like
+`server/build/mcp-server.mjs` beside it (#3693): esbuild records core's hashed chunk names as comments, so a
+committed copy went stale on every core rebuild.
 
-```diff
--// packages/core/dist/dist-Cwk0e12G.js
-+// packages/core/dist/dist-DfFWwikm.js
-```
-
-Regenerate and commit it in the same PR:
-
-```bash
-yarn build:packages && yarn build:hooks
-git add server/build/dispatcher.mjs
-```
-
-Two traps, both hit repeatedly during #2692:
-
-- **Verify your tree reproduces the CURRENT artifact before trusting a new
-  hash.** In a git worktree whose `node_modules` is a symlink to another
-  checkout, `@mulmoclaude/*` resolves to _that_ checkout's sources, so the hash
-  you generate describes someone else's tree. Revert to the base commit, build,
-  and confirm `git diff --exit-code` passes before generating the real value.
-- **On a merge conflict here, regenerate — don't pick a side.** When two PRs
-  both touch core, each carries a different hash and neither is correct for the
-  merge result. Resolve by running the two commands above on the merged tree;
-  that is the only value the gate accepts.
+- `yarn build` and every `yarn dev` start (`yarn build:hooks`) regenerate it.
+- `packages/mulmoclaude/bin/prepare-dist.js` refuses to pack without it, because the server only warns and
+  installs no workspace hook when the bundle is missing.
+- `test/workspace/hooks/test_provision.ts` reads the real bundle, so run `yarn build:hooks` before a bare
+  `yarn test`.
 
 ## yarn 4 compatibility
 

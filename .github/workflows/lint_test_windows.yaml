@@ -141,11 +141,6 @@ jobs:
       # developer added a plugin dir without re-running the codegen.
       - run: yarn run plugins:codegen:check
       - run: yarn run build
-      # Bundle integrity: `yarn build` regenerates committed esbuild
-      # artifacts. If a developer changed the TS source but forgot to
-      # commit the new bundle, this fails.
-      - name: Verify built hook bundles are up-to-date
-        run: git diff --exit-code -- server/workspace/wiki-history/hook/snapshot.mjs server/build/dispatcher.mjs
       - run: yarn run test:coverage
       # Subprocess-mode env-bound smoke for `requireSameOrigin` (#1463).
       - run: yarn run test:csrf-wiring

@@ -33,9 +33,14 @@ const RESET = "yarn wait:backend --reset";
  *  after the workspace packages it inlines are built. */
 const BROKER = "yarn build:mcp-broker";
 
+/** The hook dispatcher bundle (`server/build/dispatcher.mjs`) is git-ignored
+ *  (#3693), so a fresh clone has none until something builds it; without it the
+ *  server skips provisioning `.claude/hooks/` with only a warning. */
+const HOOKS = "yarn build:hooks";
+
 /** @type {Readonly<Record<string, readonly string[]>>} */
 export const VARIANTS = Object.freeze({
-  dev: Object.freeze(["node scripts/dev-build-if-needed.mjs", BROKER, RESET, bothPanes("server")]),
-  debug: Object.freeze(["node scripts/dev-build-if-needed.mjs", BROKER, RESET, bothPanes("server:debug")]),
-  "full-build": Object.freeze(["yarn build:packages:dev", BROKER, RESET, bothPanes("server")]),
+  dev: Object.freeze(["node scripts/dev-build-if-needed.mjs", HOOKS, BROKER, RESET, bothPanes("server")]),
+  debug: Object.freeze(["node scripts/dev-build-if-needed.mjs", HOOKS, BROKER, RESET, bothPanes("server:debug")]),
+  "full-build": Object.freeze(["yarn build:packages:dev", HOOKS, BROKER, RESET, bothPanes("server")]),
 });

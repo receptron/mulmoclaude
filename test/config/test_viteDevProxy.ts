@@ -103,6 +103,14 @@ describe("published-port following is opt-in per dev script", () => {
       assert.ok(brokerAt > chain.indexOf(steps[0] ?? ""), `${variant} must rebuild it AFTER the workspace packages it inlines`);
     });
 
+    it(`the ${variant} chain builds the hook dispatcher bundle before the server starts`, () => {
+      // The bundle is git-ignored; without it the server provisions no hook, with only a warning.
+      const hooksAt = chain.indexOf("yarn build:hooks");
+      assert.notEqual(hooksAt, -1, `${variant} must build server/build/dispatcher.mjs`);
+      assert.ok(hooksAt < chain.indexOf("concurrently"), `${variant} must build it BEFORE the server pane starts`);
+      assert.ok(hooksAt > chain.indexOf(steps[0] ?? ""), `${variant} must build it AFTER the workspace packages it inlines`);
+    });
+
     it(`the ${variant} chain clears the stale port before either pane starts`, () => {
       const resetAt = chain.indexOf("wait:backend --reset");
       const panesAt = chain.indexOf("concurrently");

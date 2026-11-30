@@ -48,6 +48,8 @@ test-results-live/
 *.heapsnapshot
 
 # Bundled MCP broker (`yarn build:mcp-broker`). ~6 MB and rewritten on every
-# build, so unlike server/build/dispatcher.mjs it is not committed; the spawn
-# path falls back to tsx when it is absent.
+# build; the spawn path falls back to tsx when it is absent.
 /server/build/mcp-server.mjs
+# Bundled hook dispatcher (`yarn build:hooks`). It inlines core, whose hashed
+# chunk names change on every core rebuild; prepare-dist refuses to pack without it.
+/server/build/dispatcher.mjs
