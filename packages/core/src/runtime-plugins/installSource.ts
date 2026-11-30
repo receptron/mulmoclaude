@@ -7,13 +7,15 @@ export type ParsedInstallSource = { ok: true; source: InstallSource } | { ok: fa
 
 const MAX_NPM_NAME_LENGTH = 214;
 const MAX_TAG_LENGTH = 255;
-// npm's own rule for a package name (package-name-regex), one segment at a time: lower case,
-// URL-safe, optionally `@scope/` first. Split rather than one pattern, so no quantifier nests.
-const NPM_SCOPE_SEGMENT = /^[a-z0-9\-*~][a-z0-9\-*._~]*$/;
-const NPM_NAME_SEGMENT = /^[a-z0-9\-~][a-z0-9\-._~]*$/;
+// npm's rule for a NEW package name (validate-npm-package-name), one segment at a time: lower case,
+// URL-safe, optionally `@scope/` first, no leading `.` or `_` for the whole name. Split rather than one
+// pattern, so no quantifier nests.
+// No `~`, `*` (or `'!()`): npm stopped accepting those special characters in new names.
+const NPM_SCOPE_SEGMENT = /^[a-z0-9-][a-z0-9\-._]*$/;
+const NPM_NAME_SEGMENT = /^[a-z0-9-][a-z0-9\-._]*$/;
 // npm forbids a leading `_` for the WHOLE name only, so after a scope it is allowed (`@scope/_pkg`).
 // A leading `.` stays refused there: it is what would let the segment read as `.` or `..` in a path.
-const NPM_SCOPED_NAME_SEGMENT = /^[a-z0-9\-~_][a-z0-9\-._~]*$/;
+const NPM_SCOPED_NAME_SEGMENT = /^[a-z0-9\-_][a-z0-9\-._]*$/;
 // semver 2.0.0: a numeric identifier has no leading zero; an identifier is never empty.
 const NUMERIC_IDENTIFIER = /^(?:0|[1-9]\d*)$/;
 const ALPHANUMERIC_IDENTIFIER = /^[0-9A-Za-z-]+$/;

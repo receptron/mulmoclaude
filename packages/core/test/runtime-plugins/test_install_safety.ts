@@ -15,6 +15,7 @@ import { verifyGithubBytes, type GithubAsset } from "../../src/runtime-plugins/f
 import { installRuntimePlugin } from "../../src/runtime-plugins/install.ts";
 import { MAX_UNPACKED_BYTES, inflatesWithin } from "../../src/runtime-plugins/inspect.ts";
 import { installedFileName, isExactVersion } from "../../src/runtime-plugins/installSource.ts";
+import { extractTgz } from "../../src/runtime-plugins/extract.ts";
 import { loadPluginFromCacheDir } from "../../src/runtime-plugins/load.ts";
 
 const POSIX_ONLY = process.platform === "win32" ? "builds fixtures with POSIX tar, symlinks and modes" : false;
@@ -361,5 +362,21 @@ describe("a refused response", () => {
       await assert.rejects(downloadBytes(() => Promise.resolve(response), "https://x/refused", {}, { timeoutMs: 1000, maxBytes: 10 }));
       assert.equal(cancelled, true);
     }
+  });
+});
+
+describe("a package that ships its own completion marker as a link", { skip: POSIX_ONLY }, () => {
+  it("cannot make the extract write through it — at install, or when it is unpacked to load", async (context) => {
+    const precious = path.join(tempDir(context, "safety-outside-"), "precious.txt");
+    writeFileSync(precious, "keep me");
+    const bytes = tarball(context, "p", "1.0.0", (pkgDir) => symlinkSync(precious, path.join(pkgDir, ".extract-complete")));
+    const paths = workspace(context);
+    const result = await installRuntimePlugin("p", { paths, fetch: npmRegistry("1.0.0", bytes), npmRegistry: "https://registry.example", confirm: yes });
+    assert.equal(readFileSync(precious, "utf-8"), "keep me", "install left the outside file alone");
+    assert.equal(result.status, "installed");
+    const cache = path.join(paths.pluginsDir, ".cache", "p", "1.0.0");
+    extractTgz(path.join(paths.pluginsDir, result.status === "installed" ? result.entry.tgz : ""), cache);
+    assert.equal(readFileSync(precious, "utf-8"), "keep me", "unpacking for load left it alone too");
+    assert.equal(readFileSync(path.join(cache, ".extract-complete"), "utf-8"), "");
   });
 });
