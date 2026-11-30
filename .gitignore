@@ -51,5 +51,5 @@ test-results-live/
 # build; the spawn path falls back to tsx when it is absent.
 /server/build/mcp-server.mjs
 # Bundled hook dispatcher (`yarn build:hooks`). It inlines core, whose hashed
-# chunk names change on every core rebuild; prepare-dist refuses to pack without it.
+# chunk names change on every core rebuild; the server scripts and prepack rebuild it.
 /server/build/dispatcher.mjs

@@ -103,14 +103,6 @@ describe("published-port following is opt-in per dev script", () => {
       assert.ok(brokerAt > chain.indexOf(steps[0] ?? ""), `${variant} must rebuild it AFTER the workspace packages it inlines`);
     });
 
-    it(`the ${variant} chain builds the hook dispatcher bundle before the server starts`, () => {
-      // The bundle is git-ignored; without it the server provisions no hook, with only a warning.
-      const hooksAt = chain.indexOf("yarn build:hooks");
-      assert.notEqual(hooksAt, -1, `${variant} must build server/build/dispatcher.mjs`);
-      assert.ok(hooksAt < chain.indexOf("concurrently"), `${variant} must build it BEFORE the server pane starts`);
-      assert.ok(hooksAt > chain.indexOf(steps[0] ?? ""), `${variant} must build it AFTER the workspace packages it inlines`);
-    });
-
     it(`the ${variant} chain clears the stale port before either pane starts`, () => {
       const resetAt = chain.indexOf("wait:backend --reset");
       const panesAt = chain.indexOf("concurrently");
@@ -125,6 +117,24 @@ describe("published-port following is opt-in per dev script", () => {
     const named = ["dev", "dev:debug", "dev:full-build"].map((name) => (scripts[name] ?? "").replace(/^node scripts\/dev\.mjs ?/, "") || "dev");
     named.forEach((variant) => assert.ok(variant in VARIANTS, `package.json runs dev variant "${variant}", which devChain.mjs does not define`));
     assert.equal(Object.keys(VARIANTS).length, named.length);
+  });
+
+  // server/build/dispatcher.mjs is git-ignored (#3693); a server started without it
+  // provisions no workspace hook, with only a warning in the log.
+  const BUILDS_HOOKS_FIRST = /^yarn build:hooks && /;
+  const startsServer = (command: string) => /server\/index\.ts|scripts\/dev-server\.mjs/.test(command);
+
+  it("every script that starts the server builds the hook bundle first", () => {
+    const serverScripts = Object.entries(scripts).filter(([, command]) => startsServer(command));
+    assert.deepEqual(serverScripts.map(([name]) => name).sort(), ["dev:server", "server", "server:debug"]);
+    serverScripts.forEach(([name, command]) => assert.match(command, BUILDS_HOOKS_FIRST, `${name} must run yarn build:hooks before the server`));
+  });
+
+  Object.entries(VARIANTS).forEach(([variant, steps]) => {
+    it(`the ${variant} chain's server pane runs a script that builds the hook bundle`, () => {
+      const paneScript = /npm run (\S+?)"/.exec(steps.join(" && "))?.[1] ?? "";
+      assert.match(scripts[paneScript] ?? "", BUILDS_HOOKS_FIRST, `${variant} starts "${paneScript}", which must build the hook bundle`);
+    });
   });
 
   ["dev:client", "dev:client:e2e"].forEach((name) => {

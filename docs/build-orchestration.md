@@ -33,9 +33,11 @@ NEVER name a non-runtime-plugin package `@mulmoclaude/foo-plugin` (e.g. a helper
 `server/build/mcp-server.mjs` beside it (#3693): esbuild records core's hashed chunk names as comments, so a
 committed copy went stale on every core rebuild.
 
-- `yarn build` and every `yarn dev` start (`yarn build:hooks`) regenerate it.
-- `packages/mulmoclaude/bin/prepare-dist.js` refuses to pack without it, because the server only warns and
-  installs no workspace hook when the bundle is missing.
+- `yarn build`, every script that starts the server (`dev:server`, `server`, `server:debug`, and through them
+  every `yarn dev` variant) and the e2e-live isolated server regenerate it.
+- `packages/mulmoclaude/bin/prepare-dist.js` (the launcher's `prepack`) rebuilds it too, so a direct `npm pack` /
+  `npm publish` cannot ship one built from older source. The server only warns and installs no workspace hook
+  when the bundle is missing, so nothing downstream would catch it.
 - `test/workspace/hooks/test_provision.ts` reads the real bundle, so run `yarn build:hooks` before a bare
   `yarn test`.
 

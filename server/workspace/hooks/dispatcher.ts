@@ -7,8 +7,8 @@
 //
 // THIS FILE IS THE SOURCE OF TRUTH. Edits here, then run
 // `yarn build:hooks` (or `yarn build`) to regenerate the bundle at
-// `server/build/dispatcher.mjs` (git-ignored; `yarn dev` rebuilds it
-// on every start and the launcher tarball ships it), so
+// `server/build/dispatcher.mjs` (git-ignored; every server start
+// script and the launcher's prepack rebuild it), so
 // `provision.ts` can read it at server startup without invoking
 // esbuild on the runtime path.
 //

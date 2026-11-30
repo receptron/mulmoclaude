@@ -31,6 +31,7 @@
 // ── Publish ───────────────────────────────────────────────────
 //   cd packages/mulmoclaude && npm publish --access public
 
+import { execFileSync } from "child_process";
 import { copyFileSync, cpSync, existsSync, rmSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
@@ -39,13 +40,10 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const pkgDir = join(__dirname, "..");
 const rootDir = join(pkgDir, "..", "..");
 
-// Git-ignored, so only `yarn build` makes it; the server merely warns when it is
-// missing, which would ship a launcher that installs no workspace hook.
-const dispatcherBundle = join(rootDir, "server", "build", "dispatcher.mjs");
-if (!existsSync(dispatcherBundle)) {
-  console.error("server/build/dispatcher.mjs not found. Run `yarn build` first.");
-  process.exit(1);
-}
+// server/build/dispatcher.mjs is git-ignored, and the server only warns when it is
+// missing, so rebuild it here: an existence check would pack one built from older
+// source. Throws (and stops the pack) when the workspace packages it inlines are unbuilt.
+execFileSync(process.execPath, [join(rootDir, "scripts", "build-hooks.mjs")], { cwd: rootDir, stdio: "inherit" });
 
 // ── Clean ───────────────────────────────────────────────────
 
