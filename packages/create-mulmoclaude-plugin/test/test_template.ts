@@ -168,6 +168,20 @@ describe("template — release workflow", () => {
     assert.match(workflow.content, /gh release create "\$GITHUB_REF_NAME" "\$tgz"/);
   });
 
+  it("installs from the committed lockfile and stops when there is none", () => {
+    assert.ok(workflow);
+    assert.match(workflow.content, /if \[ -f package-lock\.json \]; then\n\s+npm ci\n/);
+    assert.match(workflow.content, /elif \[ -f yarn\.lock \]; then\n\s+yarn install --frozen-lockfile\n/);
+    assert.match(workflow.content, /else\n\s+echo "commit yarn\.lock[^"]*" >&2\n\s+exit 1\n/);
+    assert.doesNotMatch(workflow.content, /run: yarn install/, "an unconditional install re-resolves when no lockfile is committed");
+  });
+
+  it("refuses a release that already holds a different .tgz, since a host installs from exactly one", () => {
+    assert.ok(workflow);
+    assert.match(workflow.content, /select\(endswith\("\.tgz"\)\)' \| grep -vxF "\$tgz"/);
+    assert.match(workflow.content, /if \[ -n "\$others" \]; then\n[^\n]*\n\s+exit 1\n\s+fi\n\s+gh release upload/);
+  });
+
   it("reads by default and writes contents only in the job, without persisted credentials", () => {
     assert.ok(workflow);
     assert.match(workflow.content, /^permissions:\n {2}contents: read$/m);

@@ -17,9 +17,11 @@ without the author working out three things alone:
 
 ## Change
 
-- `template.ts` gains `.github/workflows/release.yml`. On a `v*` tag push it installs (frozen
-  lockfile), builds, refuses a tag that is not `v` + `package.json`'s version, runs `npm pack`, and
-  attaches that one `.tgz` to the tag's release, creating the release when the author has not.
+- `template.ts` gains `.github/workflows/release.yml`. On a `v*` tag push it installs from the
+  committed lockfile (`npm ci` or `yarn install --frozen-lockfile`) and stops when there is none,
+  builds, refuses a tag that is not `v` + `package.json`'s version, runs `npm pack`, and attaches
+  that one `.tgz` to the tag's release, creating the release when the author has not. A release that
+  already holds a different `.tgz` is refused, since a host installs from exactly one.
   Permissions: `contents: read` at the top, `contents: write` on the job only; checkout with
   `persist-credentials: false`. npm publishing stays manual: no token lives in the plugin's repo.
 - The sample's handler answers `{ message, data: { counter } }` for every action: `message` is what

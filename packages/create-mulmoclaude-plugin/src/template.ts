@@ -220,8 +220,19 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24.x
-      - run: yarn install --frozen-lockfile
-      - run: yarn build
+      # Built from the committed lockfile, never re-resolved: without one, \`--frozen-lockfile\`
+      # resolves afresh and the release holds whatever versions resolved that day.
+      - name: Install from the lockfile
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          elif [ -f yarn.lock ]; then
+            yarn install --frozen-lockfile
+          else
+            echo "commit yarn.lock (or package-lock.json): the release is built from the lockfile" >&2
+            exit 1
+          fi
+      - run: npm run build
       # The release names the tag, the package names its version; a user installing the tag
       # should get the version it says.
       - name: Check the tag matches package.json
@@ -237,6 +248,13 @@ jobs:
         run: |
           tgz="$(npm pack --silent)"
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            # A host installs from the release's ONE .tgz, so another one already there would
+            # make the release uninstallable. Re-running for the same file replaces it.
+            others="$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name | select(endswith(".tgz"))' | grep -vxF "$tgz" || true)"
+            if [ -n "$others" ]; then
+              echo "release $GITHUB_REF_NAME already holds another .tgz ($others); delete it, then re-run" >&2
+              exit 1
+            fi
             gh release upload "$GITHUB_REF_NAME" "$tgz" --clobber
           else
             gh release create "$GITHUB_REF_NAME" "$tgz" --title "$GITHUB_REF_NAME" --generate-notes
@@ -580,7 +598,9 @@ Either, or both:
   \`.github/workflows/release.yml\` builds the plugin, runs \`npm pack\` and
   attaches that one \`.tgz\` to the tag's release — the file a host
   installs from. It refuses a tag that does not match \`package.json\`'s
-  version. Commit \`yarn.lock\`: the workflow installs from it.
+  version, and a release that already holds a different \`.tgz\`.
+  Commit your lockfile (\`yarn.lock\`, or \`package-lock.json\`): the
+  workflow installs from it and stops when there is none.
 
 ## Install
 

@@ -86,7 +86,9 @@ restart.
 - **GitHub release** — push a tag matching `package.json`'s version
   (`git tag v0.1.0 && git push origin v0.1.0`). The generated
   `release.yml` builds, runs `npm pack`, and attaches that one `.tgz`
-  to the tag's release. A host installs `github:<owner>/<repo>#<tag>`
+  to the tag's release. It builds from the committed lockfile and
+  refuses a release that already holds a different `.tgz`. A host
+  installs `github:<owner>/<repo>#<tag>`
   from exactly that asset (one `.tgz`, no more), so the workflow is
   what makes a GitHub-hosted plugin installable.
 
