@@ -1,6 +1,8 @@
 // Where a runtime plugin is installed from, as a user types it: `<npm name>[@<version or dist-tag>]`
 // or `github:<owner>/<repo>[#<tag>]`. Parsing only — nothing here reaches the network.
 
+import { NPM_BUILTIN_MODULE_NAMES } from "./npmBuiltinNames.js";
+
 export type InstallSource = { kind: "npm"; name: string; spec: string | null } | { kind: "github"; owner: string; repo: string; tag: string | null };
 
 export type ParsedInstallSource = { ok: true; source: InstallSource } | { ok: false; error: string };
@@ -33,7 +35,13 @@ function isNpmNameShape(name: string): boolean {
   return slash > 1 && NPM_SCOPED_SEGMENT.test(name.slice(1, slash)) && NPM_SCOPED_SEGMENT.test(name.slice(slash + 1));
 }
 
-export const isNpmPackageName = (name: string): boolean => name.length <= MAX_NPM_NAME_LENGTH && isNpmNameShape(name);
+// npm refuses these whole names for a new package. npm compares them lower-cased; a name reaching here
+// is already lower case, so an exact match is the same test.
+const NPM_EXCLUDED_NAMES: ReadonlySet<string> = new Set(["node_modules", "favicon.ico"]);
+
+const isNpmReservedName = (name: string): boolean => NPM_EXCLUDED_NAMES.has(name) || NPM_BUILTIN_MODULE_NAMES.has(name);
+
+export const isNpmPackageName = (name: string): boolean => name.length <= MAX_NPM_NAME_LENGTH && isNpmNameShape(name) && !isNpmReservedName(name);
 
 const isVersionCore = (core: string): boolean => {
   const parts = core.split(".");

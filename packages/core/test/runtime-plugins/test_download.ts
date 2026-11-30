@@ -71,6 +71,36 @@ describe("downloadBytes", () => {
     );
   });
 
+  it("holds the deadline when the body's cancel never settles", { timeout: 5000 }, async () => {
+    const neverCancels = (stall: boolean): ReadableStream<Uint8Array> =>
+      new ReadableStream({
+        pull(controller) {
+          if (stall) return new Promise(() => undefined);
+          controller.enqueue(new Uint8Array(11));
+          return undefined;
+        },
+        cancel: () => new Promise(() => undefined),
+      });
+    await assert.rejects(
+      downloadBytes(
+        fakeFetch(() => new Response(neverCancels(false))),
+        "https://x/cap",
+        {},
+        limits,
+      ),
+      /larger than 10 bytes/,
+    );
+    await assert.rejects(
+      downloadBytes(
+        fakeFetch(() => new Response(neverCancels(true))),
+        "https://x/stuck",
+        {},
+        limits,
+      ),
+      (err: unknown) => err instanceof DownloadError && err.message.includes("did not finish within 200ms"),
+    );
+  });
+
   it("reports a network failure as a DownloadError naming the URL", async () => {
     const failing: FetchFn = () => Promise.reject(new Error("ECONNREFUSED"));
     await assert.rejects(

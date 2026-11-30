@@ -22,7 +22,10 @@ All server-only, all with the host's I/O injected (`fetch`, paths) so it runs wi
 in tests.
 
 1. **`parseInstallSource(input)`** (pure) — `<npm name>[@<version or dist-tag>]` or
-   `github:<owner>/<repo>[#<tag>]`, with npm's own name rules; anything else is refused with a reason.
+   `github:<owner>/<repo>[#<tag>]`. An npm name must be valid for a NEW package under
+   validate-npm-package-name 7.0.1 (its reserved names and Node's builtin module names included), and a
+   leading `.` is refused in every segment, which is stricter than npm, for path safety. Anything else is
+   refused with a reason.
 2. **Fetching the package file**
    - npm: the registry's packument → the version (exact, a dist-tag, or `latest`) → its tarball,
      **checked against the packument's `dist.integrity`, by the strongest of sha512 / sha384 / sha256**;

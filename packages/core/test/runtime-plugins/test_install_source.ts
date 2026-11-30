@@ -28,6 +28,12 @@ describe("parseInstallSource — npm", () => {
     for (const input of ["_pkg", "@scope/.pkg", "@scope/..", "@scope/."]) assert.equal(parseInstallSource(input).ok, false, input);
   });
 
+  it("refuses the whole names npm reserves: its exclusions and Node's builtin modules", () => {
+    for (const input of ["node_modules", "favicon.ico", "Favicon.ICO", "fs", "http", "_stream_duplex", "fs@1.0.0"])
+      assert.equal(parseInstallSource(input).ok, false, input);
+    for (const input of ["@scope/fs", "fs-extra", "http2-proxy", "constructor"]) assert.equal(parseInstallSource(input).ok, true, input);
+  });
+
   it("refuses the special characters npm no longer accepts, and a leading hyphen only where npm does", () => {
     for (const input of ["a~b", "a*b", "@s~/p", "@s/p*", "~a", "*", "@*/p"]) assert.equal(parseInstallSource(input).ok, false, input);
     assert.equal(parseInstallSource("-pkg").ok, false);

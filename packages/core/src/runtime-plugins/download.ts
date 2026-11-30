@@ -13,9 +13,9 @@ export interface DownloadLimits {
 
 export class DownloadError extends Error {}
 
-// A pending read is ended when the deadline passes: cancelling the reader settles it, and the abort
-// reason is what is thrown. Not left to the fetch implementation, which may or may not tie its body
-// stream to the signal.
+// A pending read is ended when the deadline passes: cancelling the reader settles it at once (the
+// streams spec closes the reader whatever the source's own cancel does), and the abort reason is thrown.
+// Never awaited, so a body whose cancel never settles cannot hold the install.
 async function readCapped(body: ReadableStream<Uint8Array>, url: string, maxBytes: number, signal: AbortSignal): Promise<Buffer> {
   const reader = body.getReader();
   const onAbort = (): void => {
@@ -38,7 +38,7 @@ async function collectChunks(reader: ReadableStreamDefaultReader<Uint8Array>, ur
     if (done) return Buffer.concat(chunks);
     received += value.byteLength;
     if (received > maxBytes) {
-      await reader.cancel();
+      reader.cancel().catch(() => undefined);
       throw new DownloadError(`${url} is larger than ${maxBytes} bytes`);
     }
     chunks.push(value);
