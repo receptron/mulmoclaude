@@ -12,10 +12,21 @@ export interface LedgerEntry {
   tgz: string;
   /** ISO 8601 timestamp of the install. */
   installedAt: string;
+  /** Where it was installed from — `npm:<name>@<version>` or `github:<owner>/<repo>#<tag>`.
+   *  Optional: entries written by hand or by an older host have none. */
+  source?: string;
 }
 
+// `source` is optional, but when present it must be a string, so the type above tells the truth.
+// No ledger written before the field existed carries one, so this rejects nothing that used to load.
+const hasValidSource = (value: Record<string, unknown>): boolean => !Object.hasOwn(value, "source") || typeof value.source === "string";
+
 export const isLedgerEntry = (value: unknown): value is LedgerEntry =>
-  hasStringProp(value, "name") && hasStringProp(value, "version") && hasStringProp(value, "tgz") && hasStringProp(value, "installedAt");
+  hasStringProp(value, "name") &&
+  hasStringProp(value, "version") &&
+  hasStringProp(value, "tgz") &&
+  hasStringProp(value, "installedAt") &&
+  hasValidSource(value);
 
 /** The well-formed entries of a parsed ledger; anything that is not an array reads as empty. */
 export const parseLedger = (raw: unknown): LedgerEntry[] => {

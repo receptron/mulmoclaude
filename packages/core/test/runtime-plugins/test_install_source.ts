@@ -1,0 +1,104 @@
+// What a user may type as an install source, and what each part becomes.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { isExactVersion, packageFileName, parseInstallSource, sourceLabel } from "../../src/runtime-plugins/installSource.ts";
+
+describe("parseInstallSource — npm", () => {
+  it("reads a name, a scoped name, and an exact version or dist-tag after the last @", () => {
+    assert.deepEqual(parseInstallSource("weather"), { ok: true, source: { kind: "npm", name: "weather", spec: null } });
+    assert.deepEqual(parseInstallSource("@gui-chat-plugin/weather"), { ok: true, source: { kind: "npm", name: "@gui-chat-plugin/weather", spec: null } });
+    assert.deepEqual(parseInstallSource("@gui-chat-plugin/weather@2.1.0"), {
+      ok: true,
+      source: { kind: "npm", name: "@gui-chat-plugin/weather", spec: "2.1.0" },
+    });
+    assert.deepEqual(parseInstallSource("  weather@next  "), { ok: true, source: { kind: "npm", name: "weather", spec: "next" } });
+    assert.deepEqual(parseInstallSource("w@1.0.0-beta.1+build.5"), { ok: true, source: { kind: "npm", name: "w", spec: "1.0.0-beta.1+build.5" } });
+  });
+
+  it("refuses a range, which could resolve differently after the user confirmed", () => {
+    for (const input of ["weather@^1.2.0", "weather@~1", "weather@1.x", "weather@>=1", "weather@1.2", "weather@*", "weather@"]) {
+      const parsed = parseInstallSource(input);
+      assert.equal(parsed.ok, false, input);
+    }
+  });
+
+  it("accepts a leading underscore after a scope, where npm allows it, but not a leading dot", () => {
+    assert.equal(parseInstallSource("@scope/_pkg").ok, true);
+    for (const input of ["_pkg", "@scope/.pkg", "@scope/..", "@scope/."]) assert.equal(parseInstallSource(input).ok, false, input);
+  });
+
+  it("refuses the whole names npm reserves: its exclusions and Node's builtin modules", () => {
+    for (const input of ["node_modules", "favicon.ico", "Favicon.ICO", "fs", "http", "_stream_duplex", "fs@1.0.0"])
+      assert.equal(parseInstallSource(input).ok, false, input);
+    for (const input of ["@scope/fs", "fs-extra", "http2-proxy", "constructor"]) assert.equal(parseInstallSource(input).ok, true, input);
+  });
+
+  it("refuses the special characters npm no longer accepts, and a leading hyphen only where npm does", () => {
+    for (const input of ["a~b", "a*b", "@s~/p", "@s/p*", "~a", "*", "@*/p"]) assert.equal(parseInstallSource(input).ok, false, input);
+    assert.equal(parseInstallSource("-pkg").ok, false);
+    for (const input of ["@-scope/pkg", "@scope/-pkg", "@_scope/pkg"]) assert.equal(parseInstallSource(input).ok, true, input);
+    for (const input of ["@.scope/pkg", "@./pkg", "@../pkg"]) assert.equal(parseInstallSource(input).ok, false, input);
+  });
+
+  it("refuses what npm would refuse as a name", () => {
+    for (const input of ["Weather", ".hidden", "_private", "has space", "@scope", "@scope/", "/name", "a/b", "@a/b/c", "../x", "x".repeat(215), "名前"]) {
+      assert.equal(parseInstallSource(input).ok, false, input);
+    }
+  });
+
+  it("refuses what is not a string, or is empty", () => {
+    for (const input of [undefined, null, 3, {}, [], "", "   "]) assert.equal(parseInstallSource(input).ok, false, JSON.stringify(input));
+  });
+});
+
+describe("parseInstallSource — github", () => {
+  it("reads owner/repo and an optional tag after #", () => {
+    assert.deepEqual(parseInstallSource("github:receptron/weather-plugin"), {
+      ok: true,
+      source: { kind: "github", owner: "receptron", repo: "weather-plugin", tag: null },
+    });
+    assert.deepEqual(parseInstallSource("github:a/b.js#v1.2.0"), { ok: true, source: { kind: "github", owner: "a", repo: "b.js", tag: "v1.2.0" } });
+    assert.deepEqual(parseInstallSource("github:a/b#release/2026-11"), { ok: true, source: { kind: "github", owner: "a", repo: "b", tag: "release/2026-11" } });
+  });
+
+  it("refuses a path that is not exactly owner/repo, or a tag that could climb", () => {
+    for (const input of [
+      "github:",
+      "github:a",
+      "github:a/",
+      "github:/b",
+      "github:a/b/c",
+      "github:-a/b",
+      "github:a/..",
+      "github:a/.",
+      "github:a/b#",
+      "github:a/b#../x",
+      "github:a/b#x/../y",
+      "github:a/b#with space",
+      "github:a/b#a//b",
+      `github:${"a".repeat(40)}/b`,
+    ]) {
+      assert.equal(parseInstallSource(input).ok, false, input);
+    }
+  });
+});
+
+describe("sourceLabel and packageFileName", () => {
+  it("label what was resolved, in the ledger's form", () => {
+    assert.equal(sourceLabel({ kind: "npm", name: "@s/p", spec: null }, "1.2.3"), "npm:@s/p@1.2.3");
+    assert.equal(sourceLabel({ kind: "github", owner: "o", repo: "r", tag: null }, "v2"), "github:o/r#v2");
+  });
+
+  it("name the file as npm pack does", () => {
+    assert.equal(packageFileName("@gui-chat-plugin/weather", "2.1.0"), "gui-chat-plugin-weather-2.1.0.tgz");
+    assert.equal(packageFileName("weather", "0.1.0"), "weather-0.1.0.tgz");
+  });
+});
+
+describe("isExactVersion", () => {
+  it("accepts an exact version only", () => {
+    for (const version of ["1.0.0", "0.0.1-rc.1", "10.20.30+meta"]) assert.equal(isExactVersion(version), true, version);
+    for (const version of ["1.0", "latest", "^1.0.0", "1.0.0/../x", "", "v1.0.0"]) assert.equal(isExactVersion(version), false, version);
+  });
+});

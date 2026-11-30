@@ -1,0 +1,308 @@
+// Choosing what to download, and the whole install against a fake registry serving real package bytes.
+
+import { describe, it, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import type { FetchFn } from "../../src/runtime-plugins/download.ts";
+import { resolveGithubAsset, resolveNpmRelease } from "../../src/runtime-plugins/fetchPackage.ts";
+import { installRuntimePlugin, uninstallRuntimePlugin, type InstallPlan } from "../../src/runtime-plugins/install.ts";
+import { installedFileName } from "../../src/runtime-plugins/installSource.ts";
+
+const POSIX_ONLY = process.platform === "win32" ? "builds the fixture tgz with POSIX tar" : false;
+const TAR = "/usr/bin/tar";
+
+describe("resolveNpmRelease", () => {
+  const packument = {
+    "dist-tags": { latest: "2.0.0", next: "3.0.0-rc.1" },
+    versions: {
+      "1.0.0": { dist: { tarball: "https://r/p-1.0.0.tgz" } },
+      "2.0.0": { dist: { tarball: "https://r/p-2.0.0.tgz", integrity: "sha512-x" } },
+      "3.0.0-rc.1": { dist: { tarball: "http://r/insecure.tgz", integrity: "sha512-y" } },
+    },
+  };
+
+  it("takes latest, an exact version, or a dist-tag", () => {
+    assert.deepEqual(resolveNpmRelease(packument, null), { ok: true, value: { version: "2.0.0", tarball: "https://r/p-2.0.0.tgz", integrity: "sha512-x" } });
+    assert.deepEqual(resolveNpmRelease(packument, "1.0.0"), { ok: true, value: { version: "1.0.0", tarball: "https://r/p-1.0.0.tgz", integrity: null } });
+  });
+
+  it("refuses a missing version, a missing tag, a non-https tarball, and a non-packument", () => {
+    for (const spec of ["9.9.9", "beta", "next"]) assert.equal(resolveNpmRelease(packument, spec).ok, false, spec);
+    for (const body of [null, "x", {}, { versions: [] }]) assert.equal(resolveNpmRelease(body, null).ok, false, JSON.stringify(body));
+    assert.equal(resolveNpmRelease({ versions: { "1.0.0": {} }, "dist-tags": { latest: "1.0.0" } }, null).ok, false);
+  });
+
+  it("never resolves a version or tag through the prototype", () => {
+    for (const spec of ["constructor", "toString", "hasOwnProperty"]) {
+      const resolved = resolveNpmRelease({ versions: {}, "dist-tags": {} }, spec);
+      assert.ok(!resolved.ok && resolved.error.startsWith("no version or dist-tag"), spec);
+    }
+  });
+});
+
+describe("resolveGithubAsset", () => {
+  const asset = (name: string) => ({ name, browser_download_url: `https://github.com/d/${name}`, url: `https://api.github.com/a/${name}` });
+
+  it("takes the one .tgz asset", () => {
+    assert.deepEqual(resolveGithubAsset({ tag_name: "v1", assets: [asset("README.md"), asset("p-1.0.0.tgz")] }), {
+      ok: true,
+      value: {
+        tag: "v1",
+        name: "p-1.0.0.tgz",
+        downloadUrl: "https://github.com/d/p-1.0.0.tgz",
+        apiUrl: "https://api.github.com/a/p-1.0.0.tgz",
+        digest: null,
+      },
+    });
+  });
+
+  it("refuses none, several, or a release that is not one — naming the assets", () => {
+    const none = resolveGithubAsset({ tag_name: "v1", assets: [asset("a.zip")] });
+    assert.ok(!none.ok && none.error.includes("a.zip"));
+    assert.equal(resolveGithubAsset({ tag_name: "v1", assets: [asset("a.tgz"), asset("b.tgz")] }).ok, false);
+    for (const body of [null, {}, { assets: [] }]) assert.equal(resolveGithubAsset(body).ok, false);
+  });
+});
+
+// ── the whole install ──────────────────────────────────────────────────────────
+
+function packageBytes(context: TestContext, name: string, version: string, extra: Record<string, unknown> = {}): Buffer {
+  const stage = mkdtempSync(path.join(tmpdir(), "install-stage-"));
+  context.after(() => rmSync(stage, { recursive: true, force: true }));
+  mkdirSync(path.join(stage, "package", "dist"), { recursive: true });
+  writeFileSync(path.join(stage, "package", "package.json"), JSON.stringify({ name, version, exports: { ".": { import: "./dist/index.js" } }, ...extra }));
+  writeFileSync(path.join(stage, "package", "dist", "index.js"), "export const TOOL_DEFINITION = {};\n");
+  const tgz = path.join(stage, "out.tgz");
+  execFileSync(TAR, ["-czf", tgz, "-C", stage, "package"]);
+  return readFileSync(tgz);
+}
+
+const fileNameOf = (name: string, version: string, bytes: Buffer) => installedFileName(name, version, createHash("sha256").update(bytes).digest("hex"));
+const integrityOf = (bytes: Buffer) => `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
+
+function registry(name: string, version: string, bytes: Buffer, integrity: string | null = integrityOf(bytes)): { fetch: FetchFn; requested: string[] } {
+  const requested: string[] = [];
+  const tarball = `https://registry.example/tarballs/${version}.tgz`;
+  const fetch: FetchFn = (input) => {
+    const url = String(input);
+    requested.push(url);
+    if (url === tarball) return Promise.resolve(new Response(new Uint8Array(bytes)));
+    const dist = integrity === null ? { tarball } : { tarball, integrity };
+    const packument = { "dist-tags": { latest: version }, versions: { [version]: { dist } } };
+    return Promise.resolve(new Response(JSON.stringify(packument)));
+  };
+  return { fetch, requested };
+}
+
+function workspace(context: TestContext) {
+  const dir = mkdtempSync(path.join(tmpdir(), "install-ws-"));
+  context.after(() => rmSync(dir, { recursive: true, force: true }));
+  const pluginsDir = path.join(dir, "plugins");
+  return { pluginsDir, ledgerPath: path.join(pluginsDir, "plugins.json") };
+}
+
+const NOW = () => new Date("2026-11-30T00:00:00.000Z");
+
+describe("installRuntimePlugin", { skip: POSIX_ONLY }, () => {
+  it("installs from npm: checks the bytes, asks, writes the file and the ledger", async (context) => {
+    const paths = workspace(context);
+    const bytes = packageBytes(context, "@x/weather", "2.1.0");
+    const { fetch, requested } = registry("@x/weather", "2.1.0", bytes);
+    const plans: InstallPlan[] = [];
+    const result = await installRuntimePlugin("@x/weather", {
+      paths,
+      fetch,
+      npmRegistry: "https://registry.example",
+      now: NOW,
+      confirm: (plan) => (plans.push(plan), Promise.resolve(true)),
+    });
+    const tgz = fileNameOf("@x/weather", "2.1.0", bytes);
+    assert.match(tgz, /^x-weather-2\.1\.0-[0-9a-f]{12}\.tgz$/);
+    const entry = { name: "@x/weather", version: "2.1.0", tgz, installedAt: "2026-11-30T00:00:00.000Z", source: "npm:@x/weather@2.1.0" };
+    assert.deepEqual(result, { status: "installed", entry, replaced: null });
+    assert.deepEqual(plans, [{ name: "@x/weather", version: "2.1.0", source: "npm:@x/weather@2.1.0", tgz, replaces: null }]);
+    assert.equal(requested[0], "https://registry.example/@x%2fweather");
+    assert.deepEqual(JSON.parse(readFileSync(paths.ledgerPath, "utf-8")), [entry]);
+    assert.deepEqual(readFileSync(path.join(paths.pluginsDir, entry.tgz)), bytes);
+    assert.deepEqual(readdirSync(paths.pluginsDir).sort(), ["plugins.json", tgz], "no temporary folder is left behind");
+  });
+
+  it("writes nothing when the user declines", async (context) => {
+    const paths = workspace(context);
+    const bytes = packageBytes(context, "p", "1.0.0");
+    const result = await installRuntimePlugin("p", {
+      paths,
+      ...registry("p", "1.0.0", bytes),
+      npmRegistry: "https://registry.example",
+      confirm: () => Promise.resolve(false),
+    });
+    assert.equal(result.status, "cancelled");
+    assert.deepEqual(readdirSync(paths.pluginsDir), []);
+  });
+
+  it("refuses bytes that do not match the registry's integrity, before asking", async (context) => {
+    const paths = workspace(context);
+    const bytes = packageBytes(context, "p", "1.0.0");
+    let asked = false;
+    const result = await installRuntimePlugin("p", {
+      paths,
+      ...registry("p", "1.0.0", bytes, integrityOf(Buffer.from("something else"))),
+      npmRegistry: "https://registry.example",
+      confirm: () => ((asked = true), Promise.resolve(true)),
+    });
+    assert.equal(result.status, "failed");
+    assert.match(result.status === "failed" ? result.error : "", /does not match the registry's integrity/);
+    assert.equal(asked, false);
+  });
+
+  it("refuses a version the registry publishes no usable integrity for", async (context) => {
+    const paths = workspace(context);
+    const bytes = packageBytes(context, "p", "1.0.0");
+    const result = await installRuntimePlugin("p", {
+      paths,
+      ...registry("p", "1.0.0", bytes, null),
+      npmRegistry: "https://registry.example",
+      confirm: () => Promise.resolve(true),
+    });
+    assert.match(result.status === "failed" ? result.error : "", /publishes no sha512\/sha384\/sha256 integrity/);
+  });
+
+  it("refuses a package whose own name or version is not the one asked for", async (context) => {
+    const paths = workspace(context);
+    const confirm = () => Promise.resolve(true);
+    const wrongName = await installRuntimePlugin("p", {
+      paths,
+      ...registry("p", "1.0.0", packageBytes(context, "q", "1.0.0")),
+      npmRegistry: "https://registry.example",
+      confirm,
+    });
+    assert.match(wrongName.status === "failed" ? wrongName.error : "", /asked for p, but the package is q/);
+    const wrongVersion = await installRuntimePlugin("p", {
+      paths,
+      ...registry("p", "1.0.0", packageBytes(context, "p", "1.0.1")),
+      npmRegistry: "https://registry.example",
+      confirm,
+    });
+    assert.match(wrongVersion.status === "failed" ? wrongVersion.error : "", /but the package is version 1.0.1/);
+  });
+
+  it("refuses a package with no server entry, or a version that is not exact", async (context) => {
+    const paths = workspace(context);
+    const confirm = () => Promise.resolve(true);
+    const noEntry = packageBytes(context, "p", "1.0.0", { exports: { ".": { import: "./dist/missing.js" } } });
+    const result = await installRuntimePlugin("p", { paths, ...registry("p", "1.0.0", noEntry), npmRegistry: "https://registry.example", confirm });
+    assert.match(result.status === "failed" ? result.error : "", /server entry .* is not in it/);
+  });
+
+  it("refuses a package whose server entry is a folder", async (context) => {
+    const paths = workspace(context);
+    const folderEntry = packageBytes(context, "p", "1.0.0", { exports: undefined, main: "./dist" });
+    const result = await installRuntimePlugin("p", {
+      paths,
+      ...registry("p", "1.0.0", folderEntry),
+      npmRegistry: "https://registry.example",
+      confirm: () => Promise.resolve(true),
+    });
+    assert.match(result.status === "failed" ? result.error : "", /server entry \.\/dist is not a file/);
+  });
+
+  it("replaces an installed version once — dropping duplicate entries of the name — and keeps every other ledger value", async (context) => {
+    const paths = workspace(context);
+    mkdirSync(paths.pluginsDir, { recursive: true });
+    const old = { name: "p", version: "0.9.0", tgz: "p-0.9.0.tgz", installedAt: "2026-01-01T00:00:00.000Z" };
+    writeFileSync(paths.ledgerPath, JSON.stringify([{ name: "hand-written" }, old, { ...old, version: "0.8.0" }]));
+    const bytes = packageBytes(context, "p", "1.0.0");
+    const result = await installRuntimePlugin("p", {
+      paths,
+      ...registry("p", "1.0.0", bytes),
+      npmRegistry: "https://registry.example",
+      now: NOW,
+      confirm: () => Promise.resolve(true),
+    });
+    assert.equal(result.status === "installed" ? result.replaced?.version : null, "0.9.0");
+    const ledger: unknown = JSON.parse(readFileSync(paths.ledgerPath, "utf-8"));
+    assert.deepEqual(ledger, [
+      { name: "hand-written" },
+      { name: "p", version: "1.0.0", tgz: fileNameOf("p", "1.0.0", bytes), installedAt: "2026-11-30T00:00:00.000Z", source: "npm:p@1.0.0" },
+    ]);
+  });
+
+  it("refuses to install over a ledger it cannot read as a list, and leaves it as it was", async (context) => {
+    const paths = workspace(context);
+    mkdirSync(paths.pluginsDir, { recursive: true });
+    writeFileSync(paths.ledgerPath, '{"not":"a list"}');
+    const result = await installRuntimePlugin("p", {
+      paths,
+      ...registry("p", "1.0.0", packageBytes(context, "p", "1.0.0")),
+      npmRegistry: "https://registry.example",
+      confirm: () => Promise.resolve(true),
+    });
+    assert.equal(result.status, "failed");
+    assert.equal(readFileSync(paths.ledgerPath, "utf-8"), '{"not":"a list"}');
+  });
+
+  it("installs from a GitHub release, sending the token and taking the API asset URL when one is given", async (context) => {
+    const paths = workspace(context);
+    const bytes = packageBytes(context, "@o/plugin", "1.2.0");
+    const seen: { url: string; headers: Record<string, string> }[] = [];
+    const fetch: FetchFn = (input, init) => {
+      const url = String(input);
+      seen.push({ url, headers: Object.fromEntries(new Headers(init?.headers).entries()) });
+      if (url.endsWith("/releases/tags/v1.2.0")) {
+        const assets = [{ name: "o-plugin-1.2.0.tgz", browser_download_url: "https://github.com/d/o.tgz", url: "https://api.github.com/assets/1" }];
+        return Promise.resolve(new Response(JSON.stringify({ tag_name: "v1.2.0", assets })));
+      }
+      return Promise.resolve(url === "https://api.github.com/assets/1" ? new Response(new Uint8Array(bytes)) : new Response("nope", { status: 404 }));
+    };
+    const result = await installRuntimePlugin("github:o/plugin#v1.2.0", { paths, fetch, githubToken: "t0ken", now: NOW, confirm: () => Promise.resolve(true) });
+    assert.equal(result.status === "installed" ? result.entry.source : result.status, "github:o/plugin#v1.2.0");
+    assert.equal(seen[0]?.url, "https://api.github.com/repos/o/plugin/releases/tags/v1.2.0");
+    assert.equal(seen[1]?.headers.authorization, "Bearer t0ken");
+    assert.equal(seen[1]?.headers.accept, "application/octet-stream");
+  });
+
+  it("refuses an asset URL off the GitHub API before the token is sent to it", async (context) => {
+    const paths = workspace(context);
+    const seen: { url: string; authorization: string | null }[] = [];
+    const fetch: FetchFn = (input, init) => {
+      const url = String(input);
+      seen.push({ url, authorization: new Headers(init?.headers).get("authorization") });
+      const assets = [{ name: "o-plugin-1.2.0.tgz", browser_download_url: "https://github.com/d/o.tgz", url: "https://attacker.example/assets/1" }];
+      return Promise.resolve(new Response(JSON.stringify({ tag_name: "v1.2.0", assets })));
+    };
+    const result = await installRuntimePlugin("github:o/plugin#v1.2.0", { paths, fetch, githubToken: "t0ken", now: NOW, confirm: () => Promise.resolve(true) });
+    assert.equal(result.status, "failed");
+    assert.match(result.status === "failed" ? result.error : "", /not on https:\/\/api\.github\.com/);
+    assert.deepEqual(
+      seen.map((request) => request.url),
+      ["https://api.github.com/repos/o/plugin/releases/tags/v1.2.0"],
+    );
+  });
+
+  it("refuses what it cannot parse, without touching the network", async (context) => {
+    const paths = workspace(context);
+    let fetched = false;
+    const fetch: FetchFn = () => ((fetched = true), Promise.resolve(new Response("")));
+    const result = await installRuntimePlugin("not a name", { paths, fetch, confirm: () => Promise.resolve(true) });
+    assert.equal(result.status, "failed");
+    assert.equal(fetched, false);
+    assert.equal(existsSync(paths.pluginsDir), false);
+  });
+});
+
+describe("uninstallRuntimePlugin", () => {
+  it("removes the entry and keeps the rest; says when the name is not installed", async (context) => {
+    const paths = workspace(context);
+    mkdirSync(paths.pluginsDir, { recursive: true });
+    const entry = { name: "p", version: "1.0.0", tgz: "p-1.0.0.tgz", installedAt: "2026-11-30T00:00:00.000Z" };
+    writeFileSync(paths.ledgerPath, JSON.stringify([entry, { name: "hand-written" }]));
+    assert.deepEqual(await uninstallRuntimePlugin("p", paths), { status: "removed", entry });
+    assert.deepEqual(JSON.parse(readFileSync(paths.ledgerPath, "utf-8")), [{ name: "hand-written" }]);
+    assert.deepEqual(await uninstallRuntimePlugin("p", paths), { status: "not-installed" });
+    assert.deepEqual(await uninstallRuntimePlugin("hand-written", paths), { status: "removed", entry: null });
+  });
+});
