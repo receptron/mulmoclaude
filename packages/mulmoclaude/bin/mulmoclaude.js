@@ -2,8 +2,8 @@
 
 // MulmoClaude launcher — `npx mulmoclaude` entry point.
 //
-// Ships with server source (TypeScript) + pre-built client (Vite).
-// Runs the server via tsx (TypeScript executor).
+// Ships with the server compiled to JS by prepare-dist.js + pre-built client
+// (Vite), and runs the server with plain node.
 
 import { execSync, spawn, spawnSync } from "child_process";
 import { existsSync } from "fs";
@@ -27,7 +27,7 @@ const require = createRequire(import.meta.url);
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PKG_DIR = join(__dirname, "..");
-const SERVER_ENTRY = join(PKG_DIR, "server", "index.ts");
+const SERVER_ENTRY = join(PKG_DIR, "server", "index.js");
 const DEFAULT_PORT = 3001;
 
 // ── Helpers ─────────────────────────────────────────────────
@@ -64,24 +64,6 @@ function printReadyBanner(url) {
   console.log(`\x1b[32m  Press Ctrl+C to stop.\x1b[0m`);
   console.log(`\x1b[32m${bar}\x1b[0m`);
   console.log("");
-}
-
-// Resolve tsx's CLI entry via Node's module resolution so this works
-// whether tsx is nested (`npx`/local install) or hoisted (`npm i -g`).
-// tsx doesn't export `./cli`, so locate via its package.json + `bin`.
-function resolveTsxCli() {
-  try {
-    const tsxPkgJson = require.resolve("tsx/package.json");
-    // Path is the resolved location of tsx's own package.json under
-    // node_modules — not user-influenced, so the dynamic require is
-    // safe. require.resolve already validated the path.
-    // eslint-disable-next-line security/detect-non-literal-require -- resolved package.json path from require.resolve, not user input
-    const tsxPkg = require(tsxPkgJson);
-    return join(dirname(tsxPkgJson), tsxPkg.bin);
-  } catch {
-    error("Failed to locate 'tsx' — the package may be installed incorrectly.");
-    return process.exit(1);
-  }
 }
 
 // ── Parse args ──────────────────────────────────────────────
@@ -131,7 +113,7 @@ if (args[0] === "create-shortcut") {
 // Edits the client-token store and exits — it never starts a server, and a
 // running one picks the change up on its next request.
 if (args[0] === "token") {
-  const result = spawnSync(process.execPath, [resolveTsxCli(), join(PKG_DIR, "server", "api", "auth", "clientTokenCli.ts"), ...args.slice(1)], {
+  const result = spawnSync(process.execPath, [join(PKG_DIR, "server", "api", "auth", "clientTokenCli.js"), ...args.slice(1)], {
     stdio: "inherit",
   });
   process.exit(result.status ?? 1);
@@ -245,8 +227,6 @@ async function chooseAvailablePort(requested, explicit) {
 
 log(`Starting MulmoClaude on port ${port}...`);
 
-const tsxCli = resolveTsxCli();
-
 const serverEnv = {
   ...baseEnv,
   NODE_ENV: "production",
@@ -282,7 +262,7 @@ for (const [flagEnv, value] of Object.entries(flagEnvOverrides(args))) {
   log(`[flag] ${flagEnv}=${value}`);
 }
 
-const server = spawn(process.execPath, [tsxCli, SERVER_ENTRY], {
+const server = spawn(process.execPath, [SERVER_ENTRY], {
   cwd: PKG_DIR,
   env: serverEnv,
   stdio: "inherit",

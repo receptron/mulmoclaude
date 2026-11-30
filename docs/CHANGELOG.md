@@ -10,6 +10,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 Ships `@mulmoclaude/accounting-plugin@6.1.0`, `@mulmoclaude/chart-plugin@6.0.2`, `@mulmoclaude/collection-plugin@7.2.0`, `@mulmoclaude/common@1.6.0`, `@mulmoclaude/core@7.5.0`, `@mulmoclaude/form-plugin@2.2.0`, `@mulmoclaude/google-plugin@6.0.2`, `@mulmoclaude/html-plugin@7.0.2`, `@mulmoclaude/markdown-plugin@7.0.2`, `@mulmoclaude/markdown-utils@3.0.4`, `@mulmoclaude/mulmoscript-plugin@7.0.2`, `@mulmoclaude/spotify-plugin@2.0.4`, `@mulmoclaude/x-plugin@1.0.5`.
 
+### Changed
+
+#### `npx mulmoclaude` runs the server as JS with plain node (#3694)
+
+The launcher used to ship `server/` and `src/` as TypeScript and start them through `tsx`, which transpiled the
+server on every start. Packing now transpiles them to JS in place, and the launcher starts `server/index.js` (and
+`mulmoclaude token`'s CLI) with plain `node`. Packing fails if any relative import reachable from the launcher would
+not resolve under node, including those behind a lazy `import()`. The MCP broker bundle is rebuilt on every pack,
+since its source fallback is no longer in the package.
+
 ### Added
 
 #### Installing a runtime plugin is shared through `@mulmoclaude/core/runtime-plugins` (#3690)

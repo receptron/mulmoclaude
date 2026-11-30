@@ -35,6 +35,7 @@ import { execFileSync } from "child_process";
 import { copyFileSync, cpSync, existsSync, rmSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
+import { compileInPlace, findUnresolvedImports } from "../../../scripts/mulmoclaude/compileServer.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const pkgDir = join(__dirname, "..");
@@ -44,6 +45,9 @@ const rootDir = join(pkgDir, "..", "..");
 // missing, so rebuild it here: an existence check would pack one built from older
 // source. Throws (and stops the pack) when the workspace packages it inlines are unbuilt.
 execFileSync(process.execPath, [join(rootDir, "scripts", "build-hooks.mjs")], { cwd: rootDir, stdio: "inherit" });
+// Same for the MCP broker bundle: the packaged server is compiled below, so the
+// broker's source fallback (tsx + mcp-server.ts) does not exist in the package.
+execFileSync(process.execPath, [join(rootDir, "scripts", "build-mcp-broker.mjs")], { cwd: rootDir, stdio: "inherit" });
 
 // ── Clean ───────────────────────────────────────────────────
 
@@ -72,7 +76,7 @@ if (!existsSync(clientDist)) {
 cpSync(clientDist, join(pkgDir, "client"), { recursive: true });
 console.log("✓ client");
 
-// ── Server source (TypeScript — run via tsx) ────────────────
+// ── Server source (compiled to JS below) ────────────────────
 
 cpSync(join(rootDir, "server"), join(pkgDir, "server"), {
   recursive: true,
@@ -99,6 +103,22 @@ cpSync(join(rootDir, "src"), join(pkgDir, "src"), {
   filter: (src) => !src.endsWith(".map"),
 });
 console.log("✓ shared src/");
+
+// ── Compile to JS (#3694) ───────────────────────────────────
+// npm users start the server with plain node. In place, so every
+// import.meta.url-relative path and `.js` import resolves as before.
+
+const compiledCount = await compileInPlace(pkgDir, ["server", "src"]);
+const unresolved = findUnresolvedImports([
+  join(pkgDir, "bin", "mulmoclaude.js"),
+  join(pkgDir, "server", "index.js"),
+  join(pkgDir, "server", "api", "auth", "clientTokenCli.js"),
+]);
+if (unresolved.length > 0) {
+  unresolved.forEach(({ importer, specifier }) => console.error(`unresolved import ${specifier} in ${importer}`));
+  process.exit(1);
+}
+console.log(`✓ compiled ${compiledCount} TypeScript files to JS`);
 
 // ── Sandbox build context ───────────────────────────────────
 // `server/system/docker.ts` builds the sandbox image via `docker build
