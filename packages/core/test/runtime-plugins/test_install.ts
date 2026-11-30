@@ -10,6 +10,7 @@ import path from "node:path";
 import type { FetchFn } from "../../src/runtime-plugins/download.ts";
 import { resolveGithubAsset, resolveNpmRelease } from "../../src/runtime-plugins/fetchPackage.ts";
 import { installRuntimePlugin, uninstallRuntimePlugin, type InstallPlan } from "../../src/runtime-plugins/install.ts";
+import { installedFileName } from "../../src/runtime-plugins/installSource.ts";
 
 const POSIX_ONLY = process.platform === "win32" ? "builds the fixture tgz with POSIX tar" : false;
 const TAR = "/usr/bin/tar";
@@ -54,6 +55,7 @@ describe("resolveGithubAsset", () => {
         name: "p-1.0.0.tgz",
         downloadUrl: "https://github.com/d/p-1.0.0.tgz",
         apiUrl: "https://api.github.com/a/p-1.0.0.tgz",
+        digest: null,
       },
     });
   });
@@ -79,6 +81,7 @@ function packageBytes(context: TestContext, name: string, version: string, extra
   return readFileSync(tgz);
 }
 
+const fileNameOf = (name: string, version: string, bytes: Buffer) => installedFileName(name, version, createHash("sha256").update(bytes).digest("hex"));
 const integrityOf = (bytes: Buffer) => `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
 
 function registry(name: string, version: string, bytes: Buffer, integrity: string | null = integrityOf(bytes)): { fetch: FetchFn; requested: string[] } {
@@ -117,13 +120,15 @@ describe("installRuntimePlugin", { skip: POSIX_ONLY }, () => {
       now: NOW,
       confirm: (plan) => (plans.push(plan), Promise.resolve(true)),
     });
-    const entry = { name: "@x/weather", version: "2.1.0", tgz: "x-weather-2.1.0.tgz", installedAt: "2026-11-30T00:00:00.000Z", source: "npm:@x/weather@2.1.0" };
+    const tgz = fileNameOf("@x/weather", "2.1.0", bytes);
+    assert.match(tgz, /^x-weather-2\.1\.0-[0-9a-f]{12}\.tgz$/);
+    const entry = { name: "@x/weather", version: "2.1.0", tgz, installedAt: "2026-11-30T00:00:00.000Z", source: "npm:@x/weather@2.1.0" };
     assert.deepEqual(result, { status: "installed", entry, replaced: null });
-    assert.deepEqual(plans, [{ name: "@x/weather", version: "2.1.0", source: "npm:@x/weather@2.1.0", tgz: "x-weather-2.1.0.tgz", replaces: null }]);
+    assert.deepEqual(plans, [{ name: "@x/weather", version: "2.1.0", source: "npm:@x/weather@2.1.0", tgz, replaces: null }]);
     assert.equal(requested[0], "https://registry.example/@x%2fweather");
     assert.deepEqual(JSON.parse(readFileSync(paths.ledgerPath, "utf-8")), [entry]);
     assert.deepEqual(readFileSync(path.join(paths.pluginsDir, entry.tgz)), bytes);
-    assert.deepEqual(readdirSync(paths.pluginsDir).sort(), ["plugins.json", "x-weather-2.1.0.tgz"], "no temporary folder is left behind");
+    assert.deepEqual(readdirSync(paths.pluginsDir).sort(), ["plugins.json", tgz], "no temporary folder is left behind");
   });
 
   it("writes nothing when the user declines", async (context) => {
@@ -193,14 +198,15 @@ describe("installRuntimePlugin", { skip: POSIX_ONLY }, () => {
     assert.match(result.status === "failed" ? result.error : "", /server entry .* is not in it/);
   });
 
-  it("replaces an installed version and keeps every other ledger value", async (context) => {
+  it("replaces an installed version once — dropping duplicate entries of the name — and keeps every other ledger value", async (context) => {
     const paths = workspace(context);
     mkdirSync(paths.pluginsDir, { recursive: true });
     const old = { name: "p", version: "0.9.0", tgz: "p-0.9.0.tgz", installedAt: "2026-01-01T00:00:00.000Z" };
-    writeFileSync(paths.ledgerPath, JSON.stringify([{ name: "hand-written" }, old]));
+    writeFileSync(paths.ledgerPath, JSON.stringify([{ name: "hand-written" }, old, { ...old, version: "0.8.0" }]));
+    const bytes = packageBytes(context, "p", "1.0.0");
     const result = await installRuntimePlugin("p", {
       paths,
-      ...registry("p", "1.0.0", packageBytes(context, "p", "1.0.0")),
+      ...registry("p", "1.0.0", bytes),
       npmRegistry: "https://registry.example",
       now: NOW,
       confirm: () => Promise.resolve(true),
@@ -209,7 +215,7 @@ describe("installRuntimePlugin", { skip: POSIX_ONLY }, () => {
     const ledger: unknown = JSON.parse(readFileSync(paths.ledgerPath, "utf-8"));
     assert.deepEqual(ledger, [
       { name: "hand-written" },
-      { name: "p", version: "1.0.0", tgz: "p-1.0.0.tgz", installedAt: "2026-11-30T00:00:00.000Z", source: "npm:p@1.0.0" },
+      { name: "p", version: "1.0.0", tgz: fileNameOf("p", "1.0.0", bytes), installedAt: "2026-11-30T00:00:00.000Z", source: "npm:p@1.0.0" },
     ]);
   });
 

@@ -2,19 +2,24 @@
 // user typed, fetch the package file, read what it says it is, let the host ask the user, then put
 // the file in `plugins/` and the entry in the ledger. Nothing here runs the plugin's code — the host
 // loads it at its next start, which is where a tool-name collision is refused, as it is today.
-import { mkdir } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
+import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { writeFileAtomic } from "../files/atomic.js";
 import { DownloadError } from "./download.js";
 import { fetchPackage, type FetchDeps } from "./fetchPackage.js";
 import { inspectPackage } from "./inspect.js";
-import { isExactVersion, isNpmPackageName, packageFileName, parseInstallSource, sourceLabel, type InstallSource } from "./installSource.js";
+import { installedFileName, isExactVersion, isNpmPackageName, parseInstallSource, sourceLabel, type InstallSource } from "./installSource.js";
 import { parseLedger, type LedgerEntry } from "./ledger.js";
 import { readLedgerForWrite, withLedgerEntry, withoutLedgerEntry, writeLedger } from "./ledgerWrite.js";
+import { ensureInsideBase } from "./load.js";
 
 export interface RuntimePluginInstallPaths {
   pluginsDir: string;
   ledgerPath: string;
+  /** Where packages are unpacked for loading; `<pluginsDir>/.cache` when absent, the hosts' layout. */
+  cacheDir?: string;
 }
 
 /** What is about to be installed, for the host to show before it asks. */
@@ -57,16 +62,34 @@ async function preparePlan(source: InstallSource, deps: InstallDeps): Promise<{ 
   const inspected = inspection.value;
   checkIdentity(source, fetched.resolved, inspected.name, inspected.version);
   const replaces = parseLedger(ledger.raw).find((entry) => entry.name === inspected.name) ?? null;
-  const tgz = packageFileName(inspected.name, inspected.version);
+  const tgz = installedFileName(inspected.name, inspected.version, createHash("sha256").update(fetched.bytes).digest("hex"));
   const plan = { name: inspected.name, version: inspected.version, source: sourceLabel(source, fetched.resolved), tgz, replaces };
   return { plan, bytes: fetched.bytes, raw: ledger.raw };
 }
 
+// The unpacked copy is keyed by name and version, so a replacement with the same version but other
+// bytes would keep loading the old copy; it is removed so the next start unpacks the new file.
+async function dropStaleCache(plan: InstallPlan, paths: RuntimePluginInstallPaths): Promise<void> {
+  if (plan.replaces?.version !== plan.version || plan.replaces.tgz === plan.tgz) return;
+  const cacheDir = paths.cacheDir ?? path.join(paths.pluginsDir, ".cache");
+  const stale = path.join(cacheDir, plan.name, plan.version);
+  if (ensureInsideBase(stale, cacheDir)) await rm(stale, { recursive: true, force: true });
+}
+
 async function commit(plan: InstallPlan, bytes: Buffer, raw: unknown[], deps: InstallDeps): Promise<LedgerEntry> {
-  await writeFileAtomic(path.join(deps.paths.pluginsDir, plan.tgz), bytes);
+  const tgzPath = path.join(deps.paths.pluginsDir, plan.tgz);
+  const fileWasThere = existsSync(tgzPath);
+  await writeFileAtomic(tgzPath, bytes);
   const installedAt = (deps.now ?? (() => new Date()))().toISOString();
   const entry: LedgerEntry = { name: plan.name, version: plan.version, tgz: plan.tgz, installedAt, source: plan.source };
-  await writeLedger(deps.paths.ledgerPath, withLedgerEntry(raw, entry));
+  try {
+    await writeLedger(deps.paths.ledgerPath, withLedgerEntry(raw, entry));
+  } catch (err) {
+    // The ledger still names what it named; a new file nothing points at is taken back out.
+    if (!fileWasThere) await rm(tgzPath, { force: true });
+    throw err;
+  }
+  await dropStaleCache(plan, deps.paths);
   return entry;
 }
 

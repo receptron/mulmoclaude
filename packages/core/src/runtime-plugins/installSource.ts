@@ -11,8 +11,10 @@ const MAX_TAG_LENGTH = 255;
 // URL-safe, optionally `@scope/` first. Split rather than one pattern, so no quantifier nests.
 const NPM_SCOPE_SEGMENT = /^[a-z0-9\-*~][a-z0-9\-*._~]*$/;
 const NPM_NAME_SEGMENT = /^[a-z0-9\-~][a-z0-9\-._~]*$/;
-const VERSION_CORE = /^\d+\.\d+\.\d+$/;
-const VERSION_LABEL = /^[0-9A-Za-z.-]+$/;
+// semver 2.0.0: a numeric identifier has no leading zero; an identifier is never empty.
+const NUMERIC_IDENTIFIER = /^(?:0|[1-9]\d*)$/;
+const ALPHANUMERIC_IDENTIFIER = /^[0-9A-Za-z-]+$/;
+const ALL_DIGITS = /^\d+$/;
 // A dist-tag cannot parse as a version or a range, so one that starts with a letter is unambiguous.
 const DIST_TAG = /^[A-Za-z][A-Za-z0-9._-]*$/;
 const GITHUB_OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
@@ -30,7 +32,16 @@ function isNpmNameShape(name: string): boolean {
 
 export const isNpmPackageName = (name: string): boolean => name.length <= MAX_NPM_NAME_LENGTH && isNpmNameShape(name);
 
-/** `major.minor.patch`, then an optional `-prerelease` and an optional `+build`. */
+const isVersionCore = (core: string): boolean => {
+  const parts = core.split(".");
+  return parts.length === 3 && parts.every((part) => NUMERIC_IDENTIFIER.test(part));
+};
+
+// A prerelease identifier that is all digits is numeric, so no leading zero; a build identifier may have one.
+const isLabel = (label: string, prerelease: boolean): boolean =>
+  label.split(".").every((part) => ALPHANUMERIC_IDENTIFIER.test(part) && (!prerelease || !ALL_DIGITS.test(part) || NUMERIC_IDENTIFIER.test(part)));
+
+/** `major.minor.patch`, then an optional `-prerelease` and an optional `+build`, as semver 2.0.0 defines them. */
 function isSemverShape(version: string): boolean {
   const plus = version.indexOf("+");
   const build = plus === -1 ? null : version.slice(plus + 1);
@@ -38,7 +49,7 @@ function isSemverShape(version: string): boolean {
   const dash = withoutBuild.indexOf("-");
   const core = dash === -1 ? withoutBuild : withoutBuild.slice(0, dash);
   const prerelease = dash === -1 ? null : withoutBuild.slice(dash + 1);
-  return VERSION_CORE.test(core) && (prerelease === null || VERSION_LABEL.test(prerelease)) && (build === null || VERSION_LABEL.test(build));
+  return isVersionCore(core) && (prerelease === null || isLabel(prerelease, true)) && (build === null || isLabel(build, false));
 }
 
 /** A version npm can install as asked: an exact version or a dist-tag. A range is refused, because
@@ -87,3 +98,11 @@ export function sourceLabel(source: InstallSource, resolved: string): string {
 
 /** The file name `npm pack` gives the package — `@scope/name` 1.2.3 → `scope-name-1.2.3.tgz`. */
 export const packageFileName = (name: string, version: string): string => `${name.replace(/^@/, "").replace("/", "-")}-${version}.tgz`;
+
+const CONTENT_ID_LENGTH = 12;
+
+/** `npm pack`'s name with a short hash of the bytes before `.tgz` — `scope-name-1.2.3-0123456789ab.tgz`.
+ *  Two different packages with one name and version (a GitHub tag published again) then never share
+ *  a file, so writing the new one cannot change the bytes an existing ledger entry points at. */
+export const installedFileName = (name: string, version: string, sha256Hex: string): string =>
+  packageFileName(name, version).replace(/\.tgz$/, `-${sha256Hex.slice(0, CONTENT_ID_LENGTH)}.tgz`);

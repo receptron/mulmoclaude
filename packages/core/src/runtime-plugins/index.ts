@@ -15,6 +15,7 @@ export {
   type RuntimePluginRoots,
 } from "./load.js";
 export {
+  installedFileName,
   isExactVersion,
   isNpmPackageName,
   isNpmVersionSpec,
@@ -32,6 +33,7 @@ export {
   fetchPackage,
   resolveGithubAsset,
   resolveNpmRelease,
+  verifyGithubBytes,
   verifyNpmBytes,
   type FetchDeps,
   type FetchedPackage,
@@ -39,6 +41,7 @@ export {
   type NpmRelease,
   type Resolved,
 } from "./fetchPackage.js";
+export { linkLeadingOut, resolvesInside } from "./containment.js";
 export { inspectPackage, type Inspected, type InspectedPackage } from "./inspect.js";
 export {
   installRuntimePlugin,

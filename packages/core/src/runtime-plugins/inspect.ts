@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { linkLeadingOut, resolvesInside } from "./containment.js";
 import { extractTgz } from "./extract.js";
 import { ensureInsideBase } from "./load.js";
 import { resolveEntrySpecifier, toPackageJson } from "./packageJson.js";
@@ -31,6 +32,8 @@ export type Inspected = { ok: true; value: InspectedPackage } | { ok: false; err
 const refuse = (error: string): Inspected => ({ ok: false, error });
 
 function readPackage(dir: string): Inspected {
+  const outward = linkLeadingOut(dir);
+  if (outward !== null) return refuse(`the package holds a link that leads outside it: ${outward}`);
   const pkgPath = path.join(dir, "package.json");
   if (!existsSync(pkgPath)) return refuse("the package has no package.json");
   const parsed = parseJsonFile(pkgPath);
@@ -40,7 +43,7 @@ function readPackage(dir: string): Inspected {
   const entrySpec = resolveEntrySpecifier(pkg);
   if (entrySpec === null) return refuse("the package's package.json names no server entry (exports, module or main)");
   const entryAbs = path.join(dir, entrySpec);
-  if (!ensureInsideBase(entryAbs, dir) || !existsSync(entryAbs)) return refuse(`the package's server entry ${entrySpec} is not in it`);
+  if (!ensureInsideBase(entryAbs, dir) || !resolvesInside(entryAbs, dir)) return refuse(`the package's server entry ${entrySpec} is not in it`);
   return { ok: true, value: { name: pkg.name, version: pkg.version, entrySpec } };
 }
 

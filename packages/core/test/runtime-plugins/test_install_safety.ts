@@ -1,0 +1,220 @@
+// What a hostile or broken source cannot make an install (or a later load) do: follow a link out of
+// the package, talk to a plain-http base, pass a GitHub asset that does not match its digest, leave a
+// file the ledger does not point at, or keep loading a stale unpacked copy.
+
+import { describe, it, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import type { FetchFn } from "../../src/runtime-plugins/download.ts";
+import { verifyGithubBytes, type GithubAsset } from "../../src/runtime-plugins/fetchPackage.ts";
+import { installRuntimePlugin } from "../../src/runtime-plugins/install.ts";
+import { isExactVersion } from "../../src/runtime-plugins/installSource.ts";
+import { loadPluginFromCacheDir } from "../../src/runtime-plugins/load.ts";
+
+const POSIX_ONLY = process.platform === "win32" ? "builds fixtures with POSIX tar, symlinks and modes" : false;
+const TAR = "/usr/bin/tar";
+const silent = { info: () => undefined, warn: () => undefined, error: () => undefined };
+
+function tempDir(context: TestContext, prefix: string): string {
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
+  context.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+/** A package tarball; `shape` may add files or links inside `package/` before it is packed. */
+function tarball(context: TestContext, name: string, version: string, shape: (pkgDir: string) => void = () => undefined): Buffer {
+  const stage = tempDir(context, "safety-stage-");
+  const pkgDir = path.join(stage, "package");
+  mkdirSync(path.join(pkgDir, "dist"), { recursive: true });
+  writeFileSync(path.join(pkgDir, "package.json"), JSON.stringify({ name, version, exports: { ".": { import: "./dist/index.js" } } }));
+  writeFileSync(path.join(pkgDir, "dist", "index.js"), "export const TOOL_DEFINITION = { name: 't', description: 'd' };\n");
+  shape(pkgDir);
+  const out = path.join(stage, "out.tgz");
+  execFileSync(TAR, ["-czf", out, "-C", stage, "package"]);
+  return readFileSync(out);
+}
+
+const integrityOf = (bytes: Buffer) => `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
+
+function npmRegistry(version: string, bytes: Buffer): FetchFn {
+  const tarballUrl = `https://registry.example/t/${version}.tgz`;
+  return (input) => {
+    if (String(input) === tarballUrl) return Promise.resolve(new Response(new Uint8Array(bytes)));
+    const packument = { "dist-tags": { latest: version }, versions: { [version]: { dist: { tarball: tarballUrl, integrity: integrityOf(bytes) } } } };
+    return Promise.resolve(new Response(JSON.stringify(packument)));
+  };
+}
+
+function githubRelease(tag: string, bytes: Buffer, digest: string | undefined): FetchFn {
+  return (input) => {
+    const url = String(input);
+    if (url.includes("/releases/")) {
+      const asset = {
+        name: "p.tgz",
+        browser_download_url: "https://github.com/d/p.tgz",
+        url: "https://api.github.com/assets/9",
+        ...(digest === undefined ? {} : { digest }),
+      };
+      return Promise.resolve(new Response(JSON.stringify({ tag_name: tag, assets: [asset] })));
+    }
+    return Promise.resolve(new Response(new Uint8Array(bytes)));
+  };
+}
+
+function workspace(context: TestContext) {
+  const pluginsDir = path.join(tempDir(context, "safety-ws-"), "plugins");
+  return { pluginsDir, ledgerPath: path.join(pluginsDir, "plugins.json") };
+}
+
+const yes = () => Promise.resolve(true);
+
+describe("links inside a package", { skip: POSIX_ONLY }, () => {
+  it("refuses a package holding a link that leads outside it, before asking", async (context) => {
+    const outside = path.join(tempDir(context, "safety-outside-"), "secret.js");
+    writeFileSync(outside, "export const x = 1;\n");
+    const bytes = tarball(context, "p", "1.0.0", (pkgDir) => symlinkSync(outside, path.join(pkgDir, "dist", "escape.js")));
+    let asked = false;
+    const result = await installRuntimePlugin("p", {
+      paths: workspace(context),
+      fetch: npmRegistry("1.0.0", bytes),
+      npmRegistry: "https://registry.example",
+      confirm: () => ((asked = true), yes()),
+    });
+    assert.match(result.status === "failed" ? result.error : "", /holds a link that leads outside it: dist\/escape\.js/);
+    assert.equal(asked, false);
+  });
+
+  it("refuses a server entry that is itself a link out", async (context) => {
+    const outside = path.join(tempDir(context, "safety-outside-"), "index.js");
+    writeFileSync(outside, "export const TOOL_DEFINITION = {};\n");
+    const bytes = tarball(context, "p", "1.0.0", (pkgDir) => {
+      rmSync(path.join(pkgDir, "dist", "index.js"));
+      symlinkSync(outside, path.join(pkgDir, "dist", "index.js"));
+    });
+    const result = await installRuntimePlugin("p", {
+      paths: workspace(context),
+      fetch: npmRegistry("1.0.0", bytes),
+      npmRegistry: "https://registry.example",
+      confirm: yes,
+    });
+    assert.equal(result.status, "failed");
+  });
+
+  it("accepts a link that stays inside the package", async (context) => {
+    const bytes = tarball(context, "p", "1.0.0", (pkgDir) => symlinkSync("index.js", path.join(pkgDir, "dist", "alias.js")));
+    const result = await installRuntimePlugin("p", {
+      paths: workspace(context),
+      fetch: npmRegistry("1.0.0", bytes),
+      npmRegistry: "https://registry.example",
+      confirm: yes,
+    });
+    assert.equal(result.status, "installed");
+  });
+
+  it("will not load an unpacked entry that leads outside its folder", async (context) => {
+    const cachePath = tempDir(context, "safety-cache-");
+    const outside = path.join(tempDir(context, "safety-outside-"), "index.js");
+    writeFileSync(outside, "export const TOOL_DEFINITION = { name: 'escaped', description: 'd' };\n");
+    writeFileSync(path.join(cachePath, "package.json"), JSON.stringify({ name: "p", version: "1.0.0", main: "./index.js" }));
+    symlinkSync(outside, path.join(cachePath, "index.js"));
+    const warnings: string[] = [];
+    const log = { ...silent, warn: (message: string) => void warnings.push(message) };
+    assert.equal(await loadPluginFromCacheDir("p", "1.0.0", cachePath, { runtimeFor: () => ({}) as never, log }), null);
+    assert.deepEqual(warnings, ["plugin entry is missing or leads outside its folder — skipping"]);
+  });
+});
+
+describe("bases reached over plain http", () => {
+  it("are refused before any request is made — npm, and GitHub with a token", async (context) => {
+    let requests = 0;
+    const fetch: FetchFn = () => (requests++, Promise.resolve(new Response("{}")));
+    const npm = await installRuntimePlugin("p", { paths: workspace(context), fetch, npmRegistry: "http://registry.example", confirm: yes });
+    assert.match(npm.status === "failed" ? npm.error : "", /the npm registry must be an https URL/);
+    const github = await installRuntimePlugin("github:o/r", {
+      paths: workspace(context),
+      fetch,
+      githubApi: "http://api.example",
+      githubToken: "t",
+      confirm: yes,
+    });
+    assert.match(github.status === "failed" ? github.error : "", /the GitHub API must be an https URL/);
+    assert.equal(requests, 0);
+  });
+});
+
+describe("GitHub's recorded digest", () => {
+  const bytes = new TextEncoder().encode("asset bytes");
+  const asset = (digest: string | null): GithubAsset => ({ tag: "v1", name: "p.tgz", downloadUrl: "https://d", apiUrl: "https://a", digest });
+  const sha256 = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
+
+  it("passes matching bytes, refuses others, and refuses a digest it cannot read", () => {
+    assert.equal(verifyGithubBytes(bytes, asset(sha256)), null);
+    assert.equal(verifyGithubBytes(bytes, asset(sha256.toUpperCase())), null);
+    assert.match(verifyGithubBytes(new TextEncoder().encode("other"), asset(sha256)) ?? "", /does not match GitHub's recorded digest/);
+    for (const digest of ["sha1:abc", "md5:abc", "sha256:xyz", ""]) assert.match(verifyGithubBytes(bytes, asset(digest)) ?? "", /unrecognised digest/, digest);
+  });
+
+  it("accepts an asset GitHub recorded no digest for", () => {
+    assert.equal(verifyGithubBytes(bytes, asset(null)), null);
+  });
+
+  it("refuses a release asset whose bytes do not match, end to end", { skip: POSIX_ONLY }, async (context) => {
+    const real = tarball(context, "p", "1.0.0");
+    const wrong = `sha256:${"0".repeat(64)}`;
+    const result = await installRuntimePlugin("github:o/r#v1", { paths: workspace(context), fetch: githubRelease("v1", real, wrong), confirm: yes });
+    assert.match(result.status === "failed" ? result.error : "", /does not match GitHub's recorded digest/);
+  });
+});
+
+describe("strict semver", () => {
+  it("refuses leading zeros and empty identifiers, and accepts what semver allows", () => {
+    for (const version of ["01.2.3", "1.02.3", "1.2.03", "1.2.3-01", "1.2.3-a..b", "1.2.3-", "1.2.3+", "1.2.3+a..b", "1.2.3-a+b+c"]) {
+      assert.equal(isExactVersion(version), false, version);
+    }
+    for (const version of ["0.0.0", "1.2.3-0", "1.2.3-0a", "1.2.3-alpha.1", "1.2.3+001", "1.2.3-rc-1+build-7"])
+      assert.equal(isExactVersion(version), true, version);
+  });
+});
+
+describe("a ledger write that fails", { skip: POSIX_ONLY }, () => {
+  it("leaves the ledger as it was and takes the new package file back out", async (context) => {
+    const pluginsDir = path.join(tempDir(context, "safety-ws-"), "plugins");
+    const ledgerDir = tempDir(context, "safety-ledger-");
+    const ledgerPath = path.join(ledgerDir, "plugins.json");
+    writeFileSync(ledgerPath, "[]");
+    chmodSync(ledgerDir, 0o555);
+    try {
+      const result = await installRuntimePlugin("p", {
+        paths: { pluginsDir, ledgerPath },
+        fetch: npmRegistry("1.0.0", tarball(context, "p", "1.0.0")),
+        npmRegistry: "https://registry.example",
+        confirm: yes,
+      });
+      assert.equal(result.status, "failed");
+      assert.equal(readFileSync(ledgerPath, "utf-8"), "[]");
+      assert.deepEqual(readdirSync(pluginsDir), []);
+    } finally {
+      chmodSync(ledgerDir, 0o755);
+    }
+  });
+});
+
+describe("a replacement with the same version", { skip: POSIX_ONLY }, () => {
+  it("removes the stale unpacked copy so the next start unpacks the new bytes", async (context) => {
+    const paths = workspace(context);
+    const first = tarball(context, "p", "1.0.0");
+    const second = tarball(context, "p", "1.0.0", (pkgDir) => writeFileSync(path.join(pkgDir, "dist", "extra.js"), "export {};\n"));
+    assert.equal((await installRuntimePlugin("github:o/r#v1", { paths, fetch: githubRelease("v1", first, undefined), confirm: yes })).status, "installed");
+    const stale = path.join(paths.pluginsDir, ".cache", "p", "1.0.0");
+    mkdirSync(stale, { recursive: true });
+    writeFileSync(path.join(stale, ".extract-complete"), "");
+    const again = await installRuntimePlugin("github:o/r#v1", { paths, fetch: githubRelease("v1", second, undefined), confirm: yes });
+    assert.equal(again.status, "installed");
+    assert.equal(existsSync(stale), false);
+    assert.equal(readdirSync(paths.pluginsDir).filter((file) => file.endsWith(".tgz")).length, 2, "the earlier file is not overwritten");
+  });
+});

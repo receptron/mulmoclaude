@@ -8,11 +8,15 @@ import type { LedgerEntry } from "./ledger.js";
 
 const isEntryNamed = (value: unknown, name: string): boolean => isRecord(value) && Object.hasOwn(value, "name") && value.name === name;
 
-/** The ledger with `entry` in it: replacing an entry of the same name in place, else appended. */
+/** The ledger with `entry` in it, exactly once: it takes the place of the first entry of the same
+ *  name, any further ones are dropped (each would load another copy), and with none it is appended. */
 export function withLedgerEntry(raw: readonly unknown[], entry: LedgerEntry): unknown[] {
-  const existing = raw.findIndex((value) => isEntryNamed(value, entry.name));
-  if (existing === -1) return [...raw, entry];
-  return raw.map((value, index) => (index === existing ? entry : value));
+  const first = raw.findIndex((value) => isEntryNamed(value, entry.name));
+  if (first === -1) return [...raw, entry];
+  return raw.flatMap((value, index) => {
+    if (index === first) return [entry];
+    return isEntryNamed(value, entry.name) ? [] : [value];
+  });
 }
 
 /** The ledger without any entry named `name`; everything else is kept as it was. */

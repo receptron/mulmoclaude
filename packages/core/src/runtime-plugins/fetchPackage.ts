@@ -1,6 +1,7 @@
 // Fetching a runtime plugin's package file from npm or a GitHub release. Which version / asset to
 // take is decided by pure functions over the registry's answer, so the choice is testable without a
 // network; the fetches around them only move bytes.
+import { createHash } from "node:crypto";
 import { isRecord } from "@mulmoclaude/common";
 import { DownloadError, downloadBytes, downloadJson, matchesIntegrity, type FetchFn } from "./download.js";
 import type { InstallSource } from "./installSource.js";
@@ -70,6 +71,9 @@ export interface GithubAsset {
   downloadUrl: string;
   /** The API URL of the asset, for a download with a token (private repositories). */
   apiUrl: string;
+  /** GitHub's own `sha256:<hex>` for the asset, when the API gives one (assets uploaded before GitHub
+   *  started recording digests have none). */
+  digest: string | null;
 }
 
 const assetsOf = (release: Record<string, unknown>): Record<string, unknown>[] => (Array.isArray(release.assets) ? release.assets.filter(isRecord) : []);
@@ -87,7 +91,19 @@ export function resolveGithubAsset(release: unknown): Resolved<GithubAsset> {
   const apiUrl = stringOrNull(asset?.url);
   if (downloadUrl === null || apiUrl === null || !isHttpsUrl(downloadUrl) || !isHttpsUrl(apiUrl))
     return fail(`release ${release.tag_name}'s .tgz asset has no https download URL`);
-  return { ok: true, value: { tag: release.tag_name, name: String(asset?.name), downloadUrl, apiUrl } };
+  return { ok: true, value: { tag: release.tag_name, name: String(asset?.name), downloadUrl, apiUrl, digest: stringOrNull(asset?.digest) } };
+}
+
+const SHA256_DIGEST = /^sha256:([0-9a-f]{64})$/;
+
+/** Whether the bytes are the asset GitHub recorded. An asset with no digest is accepted — older
+ *  uploads carry none, and the bytes still came over https from GitHub — but a digest that is present
+ *  must be a sha256 and must match. */
+export function verifyGithubBytes(bytes: Uint8Array, asset: GithubAsset): string | null {
+  if (asset.digest === null) return null;
+  const expected = SHA256_DIGEST.exec(asset.digest.toLowerCase())?.[1];
+  if (expected === undefined) return `release ${asset.tag}'s asset has an unrecognised digest ${JSON.stringify(asset.digest)}`;
+  return createHash("sha256").update(bytes).digest("hex") === expected ? null : `the asset does not match GitHub's recorded digest for ${asset.tag}`;
 }
 
 export interface FetchDeps {
@@ -98,12 +114,24 @@ export interface FetchDeps {
   githubApi?: string | undefined;
 }
 
+// The metadata a base serves decides which bytes are trusted (npm's integrity, GitHub's asset URL),
+// and a GitHub token is sent to it, so a base reached over plain http is refused outright.
+function httpsBase(base: string, what: string): string {
+  if (!isHttpsUrl(base)) throw new DownloadError(`${what} must be an https URL, not ${JSON.stringify(base)}`);
+  return base.endsWith("/") ? base.slice(0, -1) : base;
+}
+
 // A scoped name keeps its `@` and has its `/` encoded, which is the form the registry routes.
 const packumentUrl = (registry: string, name: string): string => `${registry}/${name.replace("/", "%2f")}`;
 
 async function fetchNpm(source: Extract<InstallSource, { kind: "npm" }>, deps: FetchDeps): Promise<FetchedPackage> {
   const accept = { accept: "application/vnd.npm.install-v1+json", "user-agent": USER_AGENT };
-  const packument = await downloadJson(deps.fetch, packumentUrl(deps.npmRegistry ?? NPM_REGISTRY, source.name), accept, METADATA_LIMITS);
+  const packument = await downloadJson(
+    deps.fetch,
+    packumentUrl(httpsBase(deps.npmRegistry ?? NPM_REGISTRY, "the npm registry"), source.name),
+    accept,
+    METADATA_LIMITS,
+  );
   const resolved = resolveNpmRelease(packument, source.spec);
   if (!resolved.ok) throw new DownloadError(`${source.name}: ${resolved.error}`);
   const release = resolved.value;
@@ -122,13 +150,15 @@ function githubHeaders(deps: FetchDeps, accept: string): Record<string, string> 
 async function fetchGithub(source: Extract<InstallSource, { kind: "github" }>, deps: FetchDeps): Promise<FetchedPackage> {
   const repo = `${encodeURIComponent(source.owner)}/${encodeURIComponent(source.repo)}`;
   const which = source.tag === null ? "latest" : `tags/${encodeURIComponent(source.tag)}`;
-  const releaseUrl = `${deps.githubApi ?? GITHUB_API}/repos/${repo}/releases/${which}`;
+  const releaseUrl = `${httpsBase(deps.githubApi ?? GITHUB_API, "the GitHub API")}/repos/${repo}/releases/${which}`;
   const release = await downloadJson(deps.fetch, releaseUrl, githubHeaders(deps, "application/vnd.github+json"), METADATA_LIMITS);
   const resolved = resolveGithubAsset(release);
   if (!resolved.ok) throw new DownloadError(`${source.owner}/${source.repo}: ${resolved.error}`);
   const asset = resolved.value;
   const url = deps.githubToken ? asset.apiUrl : asset.downloadUrl;
   const bytes = await downloadBytes(deps.fetch, url, githubHeaders(deps, "application/octet-stream"), PACKAGE_LIMITS);
+  const mismatch = verifyGithubBytes(bytes, asset);
+  if (mismatch !== null) throw new DownloadError(`${source.owner}/${source.repo}: ${mismatch}`);
   return { bytes, resolved: asset.tag };
 }
 
