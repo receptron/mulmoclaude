@@ -122,7 +122,7 @@ function httpsBase(base: string, what: string): string {
 }
 
 // A scoped name keeps its `@` and has its `/` encoded, which is the form the registry routes.
-const packumentUrl = (registry: string, name: string): string => `${registry}/${name.replace("/", "%2f")}`;
+const packumentUrl = (registry: string, name: string): string => `${registry}/${name.replaceAll("/", "%2f")}`;
 
 async function fetchNpm(source: Extract<InstallSource, { kind: "npm" }>, deps: FetchDeps): Promise<FetchedPackage> {
   const accept = { accept: "application/vnd.npm.install-v1+json", "user-agent": USER_AGENT };

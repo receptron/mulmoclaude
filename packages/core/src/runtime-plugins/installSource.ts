@@ -97,7 +97,7 @@ export function sourceLabel(source: InstallSource, resolved: string): string {
 }
 
 /** The file name `npm pack` gives the package — `@scope/name` 1.2.3 → `scope-name-1.2.3.tgz`. */
-export const packageFileName = (name: string, version: string): string => `${name.replace(/^@/, "").replace("/", "-")}-${version}.tgz`;
+export const packageFileName = (name: string, version: string): string => `${name.replace(/^@/, "").replaceAll("/", "-")}-${version}.tgz`;
 
 const CONTENT_ID_LENGTH = 12;
 
