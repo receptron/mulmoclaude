@@ -8,9 +8,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
-Ships `@mulmoclaude/accounting-plugin@6.1.0`, `@mulmoclaude/chart-plugin@6.0.2`, `@mulmoclaude/collection-plugin@7.2.0`, `@mulmoclaude/common@1.6.0`, `@mulmoclaude/core@7.4.0`, `@mulmoclaude/form-plugin@2.2.0`, `@mulmoclaude/google-plugin@6.0.2`, `@mulmoclaude/html-plugin@7.0.2`, `@mulmoclaude/markdown-plugin@7.0.2`, `@mulmoclaude/markdown-utils@3.0.4`, `@mulmoclaude/mulmoscript-plugin@7.0.2`, `@mulmoclaude/spotify-plugin@2.0.4`, `@mulmoclaude/x-plugin@1.0.5`.
+Ships `@mulmoclaude/accounting-plugin@6.1.0`, `@mulmoclaude/chart-plugin@6.0.2`, `@mulmoclaude/collection-plugin@7.2.0`, `@mulmoclaude/common@1.6.0`, `@mulmoclaude/core@7.5.0`, `@mulmoclaude/form-plugin@2.2.0`, `@mulmoclaude/google-plugin@6.0.2`, `@mulmoclaude/html-plugin@7.0.2`, `@mulmoclaude/markdown-plugin@7.0.2`, `@mulmoclaude/markdown-utils@3.0.4`, `@mulmoclaude/mulmoscript-plugin@7.0.2`, `@mulmoclaude/spotify-plugin@2.0.4`, `@mulmoclaude/x-plugin@1.0.5`.
 
 ### Added
+
+#### Installing a runtime plugin is shared through `@mulmoclaude/core/runtime-plugins` (#3690)
+
+`installRuntimePlugin` installs a plugin from npm (`<name>[@<exact version or dist-tag>]`, tarball checked against the
+registry's integrity) or from a GitHub release (`github:<owner>/<repo>[#<tag>]`, its one `.tgz` asset) into the
+workspace ledger, after the host's own confirmation; `uninstallRuntimePlugin` takes an entry out. Ledger entries gain an
+optional `source`. No plugin code runs at install. MulmoClaude has no install command yet; MulmoTerminal's uses this.
 
 #### The runtime-plugin ledger and loader are shared through `@mulmoclaude/core/runtime-plugins` (#3690)
 

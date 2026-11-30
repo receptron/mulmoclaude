@@ -21,7 +21,7 @@ On tool-name collision the preset wins (loaded first). Static built-in MCP tools
 
 [`@gui-chat-plugin/weather`](https://www.npmjs.com/package/@gui-chat-plugin/weather) is a good first plugin to install — it exports `fetchWeather` (Japan Meteorological Agency, free public API, no key required) and ships both the server-side handler and a Vue View, so it exercises the whole runtime pipeline (MCP dispatch + canvas render).
 
-Phase D (the `yarn plugin:install` CLI) is not yet shipped. Until then, the install path is manual:
+MulmoClaude has no install command yet. The install logic itself is in core — `installRuntimePlugin` from `@mulmoclaude/core/runtime-plugins` (see [Installing from code](#installing-from-code)), which MulmoTerminal's install command uses — so until MulmoClaude grows an entry point, the install path here is manual:
 
 ```bash
 mkdir -p ~/mulmoclaude/plugins
@@ -149,6 +149,29 @@ npx tsx --test test/agent/test_mcp_docker_smoke.ts
 ```
 
 Verifies the MCP child process boots inside the Docker sandbox (the runtime loader runs in a `runtimeReady` Promise instead of top-level await because the container's tsx output target is cjs).
+
+## Installing from code
+
+`@mulmoclaude/core/runtime-plugins` writes the ledger the same way for every host:
+
+```ts
+import { installRuntimePlugin, uninstallRuntimePlugin } from "@mulmoclaude/core/runtime-plugins";
+
+const result = await installRuntimePlugin("@gui-chat-plugin/weather@2.1.0", {
+  paths: { pluginsDir: "<workspace>/plugins", ledgerPath: "<workspace>/plugins/plugins.json" },
+  fetch,
+  githubToken: process.env.GITHUB_TOKEN, // optional: rate limits and private repositories
+  confirm: async (plan) => askTheUser(plan), // name, version, source, tgz, and the entry it replaces
+});
+// result.status: "installed" | "cancelled" | "failed"
+```
+
+- The source is `<npm name>[@<exact version or dist-tag>]` or `github:<owner>/<repo>[#<tag>]`. A version range is refused.
+- npm: the tarball is checked against the registry's `dist.integrity` (its strongest of sha512 / sha384 / sha256; sha1 is not accepted). GitHub: the release must carry exactly one `.tgz` asset, and when GitHub recorded a `sha256:` digest for it the bytes must match (an older asset with no digest is accepted). The registry and API bases must be https.
+- The package is unpacked into a temporary folder beside `plugins/` and its `package.json` read — an npm name, an exact semver version, a server entry that exists. A package holding a symlink that leads outside it is refused. For npm the name and version must be the ones asked for. **None of the plugin's code runs at install**; the host loads it at its next start, where a tool-name collision is refused as before, and where an entry whose realpath leaves its unpacked folder is skipped.
+- After `confirm` returns true, the tgz is written into `plugins/` under `npm pack`'s file name plus a short hash of its bytes (`scope-name-1.2.3-0123456789ab.tgz`), so a file an existing entry points at is never overwritten, and the entry goes into the ledger with `source` (`npm:<name>@<version>` / `github:<owner>/<repo>#<tag>`). An entry of the same name takes the first such entry's place and any duplicates are dropped; every other value in the ledger — including entries the parser skips — is kept. A ledger that is not a JSON array is refused, not overwritten. If the ledger write fails, the new file is removed again; when a same-version replacement brings different bytes, the stale unpacked copy is removed so the next start unpacks the new file.
+- Downloads have a deadline covering the whole transfer (a fetch that never answers included) and a size cap enforced while reading; a package must also expand to at most 256 MiB, measured while it is inflated and before anything is unpacked.
+- `uninstallRuntimePlugin(name, paths)` removes the entry and leaves the tgz, the cache and the plugin's data.
 
 ## How to add a preset
 

@@ -8,6 +8,7 @@ import type { PluginRuntime, ToolDefinition } from "gui-chat-protocol";
 import { isPluginFactory } from "gui-chat-protocol";
 import { isRecord } from "@mulmoclaude/common";
 import { isWithinRoot } from "../files/containment.js";
+import { resolvesInside } from "./containment.js";
 import { extractTgz, isCacheValid } from "./extract.js";
 import type { LedgerEntry } from "./ledger.js";
 import { resolveEntrySpecifier, toPackageJson, type PackageJson } from "./packageJson.js";
@@ -162,6 +163,10 @@ export async function loadPluginFromCacheDir(name: string, version: string, cach
     return null;
   }
   const entryAbs = path.join(cachePath, entrySpec);
+  if (!resolvesInside(entryAbs, cachePath)) {
+    log.warn("plugin entry is missing or leads outside its folder — skipping", { name, entrySpec });
+    return null;
+  }
   try {
     const mod: unknown = await import(pathToFileURL(entryAbs).href);
     if (!isRecord(mod)) {
@@ -195,8 +200,8 @@ export async function loadPluginFromCacheDir(name: string, version: string, cach
  *  touch the disk. The asset route trusts registry membership, so a
  *  registered cachePath that escaped the base would expose arbitrary
  *  files via the unauthenticated GET — this check is the first
- *  line of defence (defence-in-depth: realpath after extract is the
- *  symlink-escape backstop). */
+ *  line of defence; `loadPluginFromCacheDir` checks the entry's realpath
+ *  after extraction as the symlink-escape backstop. */
 export function ensureInsideBase(candidate: string, base: string): boolean {
   return isWithinRoot(path.resolve(base), path.resolve(candidate));
 }

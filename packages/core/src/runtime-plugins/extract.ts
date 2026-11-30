@@ -14,6 +14,14 @@ export function isCacheValid(cachePath: string): boolean {
   return existsSync(path.join(cachePath, EXTRACT_MARKER));
 }
 
+// The archive can ship its own `.extract-complete` — as a symlink, writing through which would empty
+// whatever it points at outside the folder. Whatever is there is removed (a link is removed, never its
+// target), and the marker is created only if nothing is in its place (`wx`), so it is never followed.
+function writeMarker(markerPath: string): void {
+  rmSync(markerPath, { recursive: true, force: true });
+  writeFileSync(markerPath, "", { flag: "wx" });
+}
+
 /** Run `tar xzf` to extract a tgz into the version-keyed cache slot.
  *  `--strip-components=1` drops the `package/` prefix that npm packs
  *  add. `execFileSync` (not `execSync`) so paths bypass shell parsing
@@ -31,7 +39,7 @@ export function extractTgz(tgzAbs: string, destDir: string): void {
   mkdirSync(destDir, { recursive: true });
   try {
     execFileSync("tar", ["-xzf", tgzAbs, "-C", destDir, "--strip-components=1"], { stdio: "pipe" });
-    writeFileSync(path.join(destDir, EXTRACT_MARKER), "");
+    writeMarker(path.join(destDir, EXTRACT_MARKER));
   } catch (err) {
     // Tear down the partial tree so isCacheValid() stays false next boot.
     try {
