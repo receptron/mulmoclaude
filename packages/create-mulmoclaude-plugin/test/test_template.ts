@@ -178,7 +178,11 @@ describe("template — release workflow", () => {
 
   it("refuses a release that already holds a different .tgz, since a host installs from exactly one", () => {
     assert.ok(workflow);
-    assert.match(workflow.content, /select\(endswith\("\.tgz"\)\)' \| grep -vxF "\$tgz"/);
+    // The listing is its own assignment: piped into \`|| true\`, a failed listing would read as "no other assets".
+    const listing = workflow.content.split("\n").find((line) => line.includes("gh release view") && line.includes("--json assets"));
+    assert.equal(listing?.trim(), `tgzs="$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name | select(endswith(".tgz"))')"`);
+    assert.match(workflow.content, /others="\$\(printf '%s\\n' "\$tgzs" \| grep -vxF "\$tgz" \|\| true\)"/);
+    assert.doesNotMatch(workflow.content, /gh release view[^\n]*\|\| true/);
     assert.match(workflow.content, /if \[ -n "\$others" \]; then\n[^\n]*\n\s+exit 1\n\s+fi\n\s+gh release upload/);
   });
 

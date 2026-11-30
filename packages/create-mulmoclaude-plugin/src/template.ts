@@ -250,7 +250,10 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             # A host installs from the release's ONE .tgz, so another one already there would
             # make the release uninstallable. Re-running for the same file replaces it.
-            others="$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name | select(endswith(".tgz"))' | grep -vxF "$tgz" || true)"
+            # Listed on its own line so a failed listing stops the step (bash -e) rather than
+            # reading as "no other assets"; only grep's "no match" is tolerated.
+            tgzs="$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name | select(endswith(".tgz"))')"
+            others="$(printf '%s\\n' "$tgzs" | grep -vxF "$tgz" || true)"
             if [ -n "$others" ]; then
               echo "release $GITHUB_REF_NAME already holds another .tgz ($others); delete it, then re-run" >&2
               exit 1
@@ -586,9 +589,12 @@ is told. \`data\` is what the card draws, handed to the View as
 
 Either, or both:
 
-- **npm** — \`npm publish\`.
-- **GitHub release** — bump \`version\` in \`package.json\`, commit, then
-  push a tag of the same version:
+- **npm** — \`npm publish --access public\`. A scoped name (\`@you/…\`)
+  needs \`--access public\` to be installable by others.
+- **GitHub release** — from a GitHub repository holding this folder
+  (\`git init\`, a first commit, and \`git remote add origin <url>\` if it
+  is not one yet): bump \`version\` in \`package.json\`, commit, then push a
+  tag of the same version:
 
   \`\`\`bash
   git tag v0.1.0

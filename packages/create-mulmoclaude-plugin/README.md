@@ -82,8 +82,10 @@ restart.
 
 ## Publishing
 
-- **npm** — `npm publish`.
-- **GitHub release** — push a tag matching `package.json`'s version
+- **npm** — `npm publish --access public` (a scoped name needs
+  `--access public` to be installable by others).
+- **GitHub release** — from a GitHub repository holding the plugin,
+  push a tag matching `package.json`'s version
   (`git tag v0.1.0 && git push origin v0.1.0`). The generated
   `release.yml` builds, runs `npm pack`, and attaches that one `.tgz`
   to the tag's release. It builds from the committed lockfile and

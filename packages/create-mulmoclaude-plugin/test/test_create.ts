@@ -69,6 +69,8 @@ describe("runCli — happy path", () => {
     // The current paths: --dev-plugin for development, a tag for a GitHub release — not yarn link.
     assert.match(allOutput, /mulmoclaude --dev-plugin \./);
     assert.match(allOutput, /git tag v0\.1\.0/);
+    // A scoped name is installable by others only when published public.
+    assert.match(allOutput, /npm publish --access public/);
     assert.doesNotMatch(allOutput, /yarn link/);
   });
 

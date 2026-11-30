@@ -28,7 +28,8 @@ without the author working out three things alone:
   the agent is told, `data` is what the card draws. The View reads `data` from both `selectedResult`
   and `dispatch` answers.
 - The success message and the generated README describe the current paths: `--dev-plugin` for
-  development; `npm publish`, or a tag push for a GitHub release; installing through the ledger
+  development; `npm publish --access public` (a scoped name needs it to be installable by others),
+  or a tag push from a GitHub repository for a GitHub release; installing through the ledger
   (MulmoTerminal's `plugin add` / Settings; MulmoClaude's manual steps in `docs/plugin-runtime.md`).
 
 ## Decisions (the user's)
