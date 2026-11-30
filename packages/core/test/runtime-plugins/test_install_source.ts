@@ -28,9 +28,11 @@ describe("parseInstallSource — npm", () => {
     for (const input of ["_pkg", "@scope/.pkg", "@scope/..", "@scope/."]) assert.equal(parseInstallSource(input).ok, false, input);
   });
 
-  it("refuses the special characters npm no longer accepts, and allows a leading hyphen as npm does", () => {
+  it("refuses the special characters npm no longer accepts, and a leading hyphen only where npm does", () => {
     for (const input of ["a~b", "a*b", "@s~/p", "@s/p*", "~a", "*", "@*/p"]) assert.equal(parseInstallSource(input).ok, false, input);
-    for (const input of ["-pkg", "@-scope/pkg", "@scope/-pkg"]) assert.equal(parseInstallSource(input).ok, true, input);
+    assert.equal(parseInstallSource("-pkg").ok, false);
+    for (const input of ["@-scope/pkg", "@scope/-pkg", "@_scope/pkg"]) assert.equal(parseInstallSource(input).ok, true, input);
+    for (const input of ["@.scope/pkg", "@./pkg", "@../pkg"]) assert.equal(parseInstallSource(input).ok, false, input);
   });
 
   it("refuses what npm would refuse as a name", () => {
