@@ -1,0 +1,108 @@
+// Installing a runtime plugin into the workspace ledger, the same way in every host: parse what the
+// user typed, fetch the package file, read what it says it is, let the host ask the user, then put
+// the file in `plugins/` and the entry in the ledger. Nothing here runs the plugin's code — the host
+// loads it at its next start, which is where a tool-name collision is refused, as it is today.
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
+import { writeFileAtomic } from "../files/atomic.js";
+import { DownloadError } from "./download.js";
+import { fetchPackage, type FetchDeps } from "./fetchPackage.js";
+import { inspectPackage } from "./inspect.js";
+import { isExactVersion, isNpmPackageName, packageFileName, parseInstallSource, sourceLabel, type InstallSource } from "./installSource.js";
+import { parseLedger, type LedgerEntry } from "./ledger.js";
+import { readLedgerForWrite, withLedgerEntry, withoutLedgerEntry, writeLedger } from "./ledgerWrite.js";
+
+export interface RuntimePluginInstallPaths {
+  pluginsDir: string;
+  ledgerPath: string;
+}
+
+/** What is about to be installed, for the host to show before it asks. */
+export interface InstallPlan {
+  name: string;
+  version: string;
+  source: string;
+  tgz: string;
+  /** The entry of the same name this install replaces, when one is installed. */
+  replaces: LedgerEntry | null;
+}
+
+export interface InstallDeps extends FetchDeps {
+  paths: RuntimePluginInstallPaths;
+  /** The host's question to the user; false stops the install before anything is written. */
+  confirm: (plan: InstallPlan) => Promise<boolean>;
+  now?: () => Date;
+}
+
+export type InstallResult =
+  { status: "installed"; entry: LedgerEntry; replaced: LedgerEntry | null } | { status: "cancelled"; plan: InstallPlan } | { status: "failed"; error: string };
+
+class InstallError extends Error {}
+
+function checkIdentity(source: InstallSource, resolved: string, name: string, version: string): void {
+  if (!isNpmPackageName(name)) throw new InstallError(`the package's name ${JSON.stringify(name)} is not an npm package name`);
+  if (!isExactVersion(version)) throw new InstallError(`the package's version ${JSON.stringify(version)} is not an exact version`);
+  if (source.kind !== "npm") return;
+  if (name !== source.name) throw new InstallError(`asked for ${source.name}, but the package is ${name}`);
+  if (version !== resolved) throw new InstallError(`asked for ${source.name}@${resolved}, but the package is version ${version}`);
+}
+
+async function preparePlan(source: InstallSource, deps: InstallDeps): Promise<{ plan: InstallPlan; bytes: Buffer; raw: unknown[] }> {
+  await mkdir(deps.paths.pluginsDir, { recursive: true });
+  const ledger = await readLedgerForWrite(deps.paths.ledgerPath);
+  if (!ledger.ok) throw new InstallError(ledger.error);
+  const fetched = await fetchPackage(source, deps);
+  const inspection = await inspectPackage(fetched.bytes, deps.paths.pluginsDir);
+  if (!inspection.ok) throw new InstallError(inspection.error);
+  const inspected = inspection.value;
+  checkIdentity(source, fetched.resolved, inspected.name, inspected.version);
+  const replaces = parseLedger(ledger.raw).find((entry) => entry.name === inspected.name) ?? null;
+  const tgz = packageFileName(inspected.name, inspected.version);
+  const plan = { name: inspected.name, version: inspected.version, source: sourceLabel(source, fetched.resolved), tgz, replaces };
+  return { plan, bytes: fetched.bytes, raw: ledger.raw };
+}
+
+async function commit(plan: InstallPlan, bytes: Buffer, raw: unknown[], deps: InstallDeps): Promise<LedgerEntry> {
+  await writeFileAtomic(path.join(deps.paths.pluginsDir, plan.tgz), bytes);
+  const installedAt = (deps.now ?? (() => new Date()))().toISOString();
+  const entry: LedgerEntry = { name: plan.name, version: plan.version, tgz: plan.tgz, installedAt, source: plan.source };
+  await writeLedger(deps.paths.ledgerPath, withLedgerEntry(raw, entry));
+  return entry;
+}
+
+const failure = (err: unknown, action: string): { status: "failed"; error: string } => {
+  if (err instanceof InstallError || err instanceof DownloadError) return { status: "failed", error: err.message };
+  return { status: "failed", error: `${action} failed: ${err instanceof Error ? err.message : String(err)}` };
+};
+
+/** Install what `input` names (`<npm name>[@<version or dist-tag>]` or `github:<owner>/<repo>[#<tag>]`). */
+export async function installRuntimePlugin(input: unknown, deps: InstallDeps): Promise<InstallResult> {
+  const parsed = parseInstallSource(input);
+  if (!parsed.ok) return { status: "failed", error: parsed.error };
+  try {
+    const { plan, bytes, raw } = await preparePlan(parsed.source, deps);
+    if (!(await deps.confirm(plan))) return { status: "cancelled", plan };
+    const entry = await commit(plan, bytes, raw, deps);
+    return { status: "installed", entry, replaced: plan.replaces };
+  } catch (err) {
+    return failure(err, "install");
+  }
+}
+
+/** `entry` is null when what was removed was an entry the ledger parser does not accept. */
+export type UninstallResult = { status: "removed"; entry: LedgerEntry | null } | { status: "not-installed" } | { status: "failed"; error: string };
+
+/** Take `name` out of the ledger. Its package file, unpacked copy and data folders are left in place. */
+export async function uninstallRuntimePlugin(name: string, paths: RuntimePluginInstallPaths): Promise<UninstallResult> {
+  const ledger = await readLedgerForWrite(paths.ledgerPath);
+  if (!ledger.ok) return { status: "failed", error: ledger.error };
+  const entry = parseLedger(ledger.raw).find((candidate) => candidate.name === name) ?? null;
+  const remaining = withoutLedgerEntry(ledger.raw, name);
+  if (remaining.length === ledger.raw.length) return { status: "not-installed" };
+  try {
+    await writeLedger(paths.ledgerPath, remaining);
+  } catch (err) {
+    return failure(err, "uninstall");
+  }
+  return { status: "removed", entry };
+}

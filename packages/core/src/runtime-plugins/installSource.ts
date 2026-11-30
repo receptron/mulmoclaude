@@ -1,0 +1,89 @@
+// Where a runtime plugin is installed from, as a user types it: `<npm name>[@<version or dist-tag>]`
+// or `github:<owner>/<repo>[#<tag>]`. Parsing only — nothing here reaches the network.
+
+export type InstallSource = { kind: "npm"; name: string; spec: string | null } | { kind: "github"; owner: string; repo: string; tag: string | null };
+
+export type ParsedInstallSource = { ok: true; source: InstallSource } | { ok: false; error: string };
+
+const MAX_NPM_NAME_LENGTH = 214;
+const MAX_TAG_LENGTH = 255;
+// npm's own rule for a package name (package-name-regex), one segment at a time: lower case,
+// URL-safe, optionally `@scope/` first. Split rather than one pattern, so no quantifier nests.
+const NPM_SCOPE_SEGMENT = /^[a-z0-9\-*~][a-z0-9\-*._~]*$/;
+const NPM_NAME_SEGMENT = /^[a-z0-9\-~][a-z0-9\-._~]*$/;
+const VERSION_CORE = /^\d+\.\d+\.\d+$/;
+const VERSION_LABEL = /^[0-9A-Za-z.-]+$/;
+// A dist-tag cannot parse as a version or a range, so one that starts with a letter is unambiguous.
+const DIST_TAG = /^[A-Za-z][A-Za-z0-9._-]*$/;
+const GITHUB_OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+const GITHUB_REPO = /^[A-Za-z0-9._-]{1,100}$/;
+const GITHUB_TAG = /^[A-Za-z0-9._+/-]+$/;
+const GITHUB_PREFIX = "github:";
+
+const refuse = (error: string): ParsedInstallSource => ({ ok: false, error });
+
+function isNpmNameShape(name: string): boolean {
+  if (!name.startsWith("@")) return NPM_NAME_SEGMENT.test(name);
+  const slash = name.indexOf("/");
+  return slash > 1 && NPM_SCOPE_SEGMENT.test(name.slice(1, slash)) && NPM_NAME_SEGMENT.test(name.slice(slash + 1));
+}
+
+export const isNpmPackageName = (name: string): boolean => name.length <= MAX_NPM_NAME_LENGTH && isNpmNameShape(name);
+
+/** `major.minor.patch`, then an optional `-prerelease` and an optional `+build`. */
+function isSemverShape(version: string): boolean {
+  const plus = version.indexOf("+");
+  const build = plus === -1 ? null : version.slice(plus + 1);
+  const withoutBuild = plus === -1 ? version : version.slice(0, plus);
+  const dash = withoutBuild.indexOf("-");
+  const core = dash === -1 ? withoutBuild : withoutBuild.slice(0, dash);
+  const prerelease = dash === -1 ? null : withoutBuild.slice(dash + 1);
+  return VERSION_CORE.test(core) && (prerelease === null || VERSION_LABEL.test(prerelease)) && (build === null || VERSION_LABEL.test(build));
+}
+
+/** A version npm can install as asked: an exact version or a dist-tag. A range is refused, because
+ *  what it resolves to would change between the confirmation and the next install. */
+export const isNpmVersionSpec = (spec: string): boolean => isSemverShape(spec) || DIST_TAG.test(spec);
+
+/** An exact version — what a package's own `version` must be, since it becomes part of a file name
+ *  and a cache folder. */
+export const isExactVersion = (version: string): boolean => isSemverShape(version);
+
+function parseNpm(input: string): ParsedInstallSource {
+  const specAt = input.lastIndexOf("@");
+  const hasSpec = specAt > 0;
+  const name = hasSpec ? input.slice(0, specAt) : input;
+  const spec = hasSpec ? input.slice(specAt + 1) : null;
+  if (!isNpmPackageName(name)) return refuse(`not an npm package name: ${JSON.stringify(name)}`);
+  if (spec !== null && !isNpmVersionSpec(spec)) return refuse(`not an exact version or a dist-tag: ${JSON.stringify(spec)} (a range is not accepted)`);
+  return { ok: true, source: { kind: "npm", name, spec } };
+}
+
+const isGithubTag = (tag: string): boolean =>
+  tag.length <= MAX_TAG_LENGTH && GITHUB_TAG.test(tag) && !tag.split("/").some((part) => part === "" || part === "." || part === "..");
+
+function parseGithub(rest: string): ParsedInstallSource {
+  const hash = rest.indexOf("#");
+  const path = hash === -1 ? rest : rest.slice(0, hash);
+  const tag = hash === -1 ? null : rest.slice(hash + 1);
+  const [owner = "", repo = "", ...extra] = path.split("/");
+  if (extra.length > 0 || !GITHUB_OWNER.test(owner)) return refuse(`not a GitHub owner/repo: ${JSON.stringify(path)}`);
+  if (!GITHUB_REPO.test(repo) || repo === "." || repo === "..") return refuse(`not a GitHub owner/repo: ${JSON.stringify(path)}`);
+  if (tag !== null && !isGithubTag(tag)) return refuse(`not a release tag: ${JSON.stringify(tag)}`);
+  return { ok: true, source: { kind: "github", owner, repo, tag } };
+}
+
+export function parseInstallSource(input: unknown): ParsedInstallSource {
+  if (typeof input !== "string") return refuse("an install source is a string");
+  const trimmed = input.trim();
+  if (trimmed === "") return refuse("an install source is empty");
+  return trimmed.startsWith(GITHUB_PREFIX) ? parseGithub(trimmed.slice(GITHUB_PREFIX.length)) : parseNpm(trimmed);
+}
+
+/** The ledger's `source` field for what was actually installed: the resolved version or tag. */
+export function sourceLabel(source: InstallSource, resolved: string): string {
+  return source.kind === "npm" ? `npm:${source.name}@${resolved}` : `github:${source.owner}/${source.repo}#${resolved}`;
+}
+
+/** The file name `npm pack` gives the package — `@scope/name` 1.2.3 → `scope-name-1.2.3.tgz`. */
+export const packageFileName = (name: string, version: string): string => `${name.replace(/^@/, "").replace("/", "-")}-${version}.tgz`;

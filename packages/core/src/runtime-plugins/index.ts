@@ -14,3 +14,38 @@ export {
   type RuntimePluginLogger,
   type RuntimePluginRoots,
 } from "./load.js";
+export {
+  isExactVersion,
+  isNpmPackageName,
+  isNpmVersionSpec,
+  packageFileName,
+  parseInstallSource,
+  sourceLabel,
+  type InstallSource,
+  type ParsedInstallSource,
+} from "./installSource.js";
+export { readLedgerForWrite, withLedgerEntry, withoutLedgerEntry, writeLedger, type ReadLedgerResult } from "./ledgerWrite.js";
+export { DownloadError, downloadBytes, downloadJson, matchesIntegrity, type DownloadLimits, type FetchFn } from "./download.js";
+export {
+  GITHUB_API,
+  NPM_REGISTRY,
+  fetchPackage,
+  resolveGithubAsset,
+  resolveNpmRelease,
+  verifyNpmBytes,
+  type FetchDeps,
+  type FetchedPackage,
+  type GithubAsset,
+  type NpmRelease,
+  type Resolved,
+} from "./fetchPackage.js";
+export { inspectPackage, type Inspected, type InspectedPackage } from "./inspect.js";
+export {
+  installRuntimePlugin,
+  uninstallRuntimePlugin,
+  type InstallDeps,
+  type InstallPlan,
+  type InstallResult,
+  type RuntimePluginInstallPaths,
+  type UninstallResult,
+} from "./install.js";
