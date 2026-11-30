@@ -302,6 +302,20 @@ describe("the unpacked copy of the version being installed", { skip: POSIX_ONLY 
     assert.equal(existsSync(cache), true);
   });
 
+  it("is removed when another entry of the same version names a different file", async (context) => {
+    const paths = workspace(context);
+    const fetch = npmRegistry("1.0.0", tarball(context, "p", "1.0.0"));
+    assert.equal((await installRuntimePlugin("p", { paths, fetch, npmRegistry: "https://registry.example", confirm: yes })).status, "installed");
+    const ledger: unknown[] = JSON.parse(readFileSync(paths.ledgerPath, "utf-8"));
+    writeFileSync(
+      paths.ledgerPath,
+      JSON.stringify([...ledger, { name: "p", version: "1.0.0", tgz: "other-1.0.0.tgz", installedAt: "2026-01-01T00:00:00.000Z" }]),
+    );
+    const cache = seedCache(paths, "p", "1.0.0");
+    assert.equal((await installRuntimePlugin("p", { paths, fetch, npmRegistry: "https://registry.example", confirm: yes })).status, "installed");
+    assert.equal(existsSync(cache), false);
+  });
+
   it("is removed before the ledger changes, so a failure to remove it leaves the ledger as it was", async (context) => {
     const paths = workspace(context);
     const stale = seedCache(paths, "p", "1.0.0");

@@ -72,7 +72,10 @@ async function preparePlan(source: InstallSource, deps: InstallDeps): Promise<{ 
 // followed by a reinstall. It is kept only when an entry already pairs this version with this very
 // file; otherwise it is removed BEFORE the ledger changes, so a failure leaves the ledger as it was.
 async function dropStaleCache(plan: InstallPlan, raw: readonly unknown[], paths: RuntimePluginInstallPaths): Promise<void> {
-  const unchanged = parseLedger(raw).some((entry) => entry.name === plan.name && entry.version === plan.version && entry.tgz === plan.tgz);
+  // Kept only when EVERY entry of this version already names this file: with two that disagree, the
+  // copy on disk may have come from the other one.
+  const sameVersion = parseLedger(raw).filter((entry) => entry.name === plan.name && entry.version === plan.version);
+  const unchanged = sameVersion.length > 0 && sameVersion.every((entry) => entry.tgz === plan.tgz);
   if (unchanged) return;
   const cacheDir = paths.cacheDir ?? path.join(paths.pluginsDir, ".cache");
   const stale = path.join(cacheDir, plan.name, plan.version);

@@ -1,6 +1,8 @@
 // Writing the runtime-plugin ledger. The edits work on the RAW parsed value rather than on
 // `parseLedger`'s output: an entry the parser skips (hand-written, missing a field) is still the
 // user's, and an install must not delete it by rewriting the file from the entries it understood.
+// The one exception is a value carrying the name being installed or removed: the name gets exactly
+// one entry, so such a value is replaced or removed even when the parser would have skipped it.
 import { readFile } from "node:fs/promises";
 import { isRecord } from "@mulmoclaude/common";
 import { writeJsonAtomic } from "../files/json.js";

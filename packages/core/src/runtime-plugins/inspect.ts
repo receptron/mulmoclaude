@@ -1,7 +1,7 @@
 // Reading what a package file says it is — before it is put in the ledger, and without running any of
 // its code. The file is unpacked into a temporary folder beside the plugins folder (a temporary file
 // belongs next to its destination, not in the OS temp dir), read, and removed.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createGunzip } from "node:zlib";
@@ -67,6 +67,8 @@ function readPackage(dir: string): Inspected {
   if (entrySpec === null) return refuse("the package's package.json names no server entry (exports, module or main)");
   const entryAbs = path.join(dir, entrySpec);
   if (!ensureInsideBase(entryAbs, dir) || !resolvesInside(entryAbs, dir)) return refuse(`the package's server entry ${entrySpec} is not in it`);
+  // A folder passes the checks above, and `import()` of one fails at load, where the plugin would be skipped.
+  if (!statSync(entryAbs).isFile()) return refuse(`the package's server entry ${entrySpec} is not a file`);
   return { ok: true, value: { name: pkg.name, version: pkg.version, entrySpec } };
 }
 

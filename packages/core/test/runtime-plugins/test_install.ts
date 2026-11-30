@@ -198,6 +198,18 @@ describe("installRuntimePlugin", { skip: POSIX_ONLY }, () => {
     assert.match(result.status === "failed" ? result.error : "", /server entry .* is not in it/);
   });
 
+  it("refuses a package whose server entry is a folder", async (context) => {
+    const paths = workspace(context);
+    const folderEntry = packageBytes(context, "p", "1.0.0", { exports: undefined, main: "./dist" });
+    const result = await installRuntimePlugin("p", {
+      paths,
+      ...registry("p", "1.0.0", folderEntry),
+      npmRegistry: "https://registry.example",
+      confirm: () => Promise.resolve(true),
+    });
+    assert.match(result.status === "failed" ? result.error : "", /server entry \.\/dist is not a file/);
+  });
+
   it("replaces an installed version once — dropping duplicate entries of the name — and keeps every other ledger value", async (context) => {
     const paths = workspace(context);
     mkdirSync(paths.pluginsDir, { recursive: true });
