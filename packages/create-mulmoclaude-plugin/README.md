@@ -26,7 +26,9 @@ my-plugin/
   vite.config.ts         two bundles: dist/index.js (server) + dist/vue.js (browser)
   eslint.config.mjs      extends gui-chat-protocol/eslint-preset
   .gitignore
-  README.md              dev-loop instructions for your new plugin
+  .github/workflows/
+    release.yml          on a v* tag: build, npm pack, attach the .tgz to the release
+  README.md              dev loop, publishing, and how users install it
   src/
     index.ts             definePlugin factory + sample handler
     definition.ts        TOOL_DEFINITION shared between server + browser
@@ -77,6 +79,19 @@ prints `dist/index.js changed — restart mulmoclaude to pick up
 server-side changes` so you know to Ctrl+C and restart the launcher.
 Pure browser-side edits (`View.vue`, CSS, lang/) hot-load without a
 restart.
+
+## Publishing
+
+- **npm** — `npm publish`.
+- **GitHub release** — push a tag matching `package.json`'s version
+  (`git tag v0.1.0 && git push origin v0.1.0`). The generated
+  `release.yml` builds, runs `npm pack`, and attaches that one `.tgz`
+  to the tag's release. A host installs `github:<owner>/<repo>#<tag>`
+  from exactly that asset (one `.tgz`, no more), so the workflow is
+  what makes a GitHub-hosted plugin installable.
+
+Users install either into the workspace's plugin ledger, which
+MulmoClaude and MulmoTerminal share — see the generated README.
 
 ## Why a sample, not an empty plugin
 
