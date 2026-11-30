@@ -11,7 +11,8 @@ PR adds no command or screen to either app.
 
 - **Subpath**: stays `@mulmoclaude/core/runtime-plugins` (shipped in 7.4.0).
 - **`source` is a real ledger field**, optional: `npm:<name>@<version>` or `github:<owner>/<repo>#<tag>`.
-  `isLedgerEntry` keeps checking only the four required fields, so a ledger written by an older host
+  `isLedgerEntry` still requires only the four original fields and accepts `source` only as a string
+  or absent, so a ledger written by an older host
   still reads, and an older host still reads a ledger written by this one.
 - **No install entry in MulmoClaude** in this PR.
 
@@ -24,7 +25,8 @@ in tests.
    `github:<owner>/<repo>[#<tag>]`, with npm's own name rules; anything else is refused with a reason.
 2. **Fetching the package file**
    - npm: the registry's packument → the version (exact, a dist-tag, or `latest`) → its tarball,
-     **checked against the packument's `dist.integrity` (sha512)**; a mismatch is refused.
+     **checked against the packument's `dist.integrity`, by the strongest of sha512 / sha384 / sha256**;
+     sha1 is not accepted, and a mismatch or a version with no usable integrity is refused.
    - GitHub: the release (`latest` or by tag) → its assets → exactly one `*.tgz`; none or several is
      refused with the asset names. An optional token is passed by the host (rate limits, private repos).
    - Every download has a deadline covering the whole transfer, not only the headers, and a size cap.

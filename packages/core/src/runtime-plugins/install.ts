@@ -67,32 +67,41 @@ async function preparePlan(source: InstallSource, deps: InstallDeps): Promise<{ 
   return { plan, bytes: fetched.bytes, raw: ledger.raw };
 }
 
-// The unpacked copy is keyed by name and version, so a replacement with the same version but other
-// bytes would keep loading the old copy; it is removed so the next start unpacks the new file.
-async function dropStaleCache(plan: InstallPlan, paths: RuntimePluginInstallPaths): Promise<void> {
-  if (plan.replaces?.version !== plan.version || plan.replaces.tgz === plan.tgz) return;
+// The unpacked copy is keyed by name and version only, so it can hold other bytes than the file being
+// installed: a same-version replacement, a duplicate entry, or an uninstall (which leaves the copy)
+// followed by a reinstall. It is kept only when an entry already pairs this version with this very
+// file; otherwise it is removed BEFORE the ledger changes, so a failure leaves the ledger as it was.
+async function dropStaleCache(plan: InstallPlan, raw: readonly unknown[], paths: RuntimePluginInstallPaths): Promise<void> {
+  const unchanged = parseLedger(raw).some((entry) => entry.name === plan.name && entry.version === plan.version && entry.tgz === plan.tgz);
+  if (unchanged) return;
   const cacheDir = paths.cacheDir ?? path.join(paths.pluginsDir, ".cache");
   const stale = path.join(cacheDir, plan.name, plan.version);
   if (ensureInsideBase(stale, cacheDir)) await rm(stale, { recursive: true, force: true });
 }
 
-async function commit(plan: InstallPlan, bytes: Buffer, raw: unknown[], deps: InstallDeps): Promise<LedgerEntry> {
-  const tgzPath = path.join(deps.paths.pluginsDir, plan.tgz);
+async function writePackageFile(plan: InstallPlan, bytes: Buffer, pluginsDir: string): Promise<{ tgzPath: string; fileWasThere: boolean }> {
+  const tgzPath = path.join(pluginsDir, plan.tgz);
   const fileWasThere = existsSync(tgzPath);
   // The name carries a short hash, so another file under it is a collision, not this package: it may
   // be what an existing entry points at, and it is never replaced.
   if (fileWasThere && !(await readFile(tgzPath)).equals(bytes)) throw new InstallError(`${plan.tgz} already exists with different bytes; not overwritten`);
   if (!fileWasThere) await writeFileAtomic(tgzPath, bytes);
+  return { tgzPath, fileWasThere };
+}
+
+async function commit(plan: InstallPlan, bytes: Buffer, raw: unknown[], deps: InstallDeps): Promise<LedgerEntry> {
+  const { tgzPath, fileWasThere } = await writePackageFile(plan, bytes, deps.paths.pluginsDir);
   const installedAt = (deps.now ?? (() => new Date()))().toISOString();
   const entry: LedgerEntry = { name: plan.name, version: plan.version, tgz: plan.tgz, installedAt, source: plan.source };
   try {
+    await dropStaleCache(plan, raw, deps.paths);
     await writeLedger(deps.paths.ledgerPath, withLedgerEntry(raw, entry));
   } catch (err) {
-    // The ledger still names what it named; a new file nothing points at is taken back out.
+    // The ledger still names what it named — and its own file, never overwritten, unpacks again on
+    // the next start; a new file nothing points at is taken back out.
     if (!fileWasThere) await rm(tgzPath, { force: true });
     throw err;
   }
-  await dropStaleCache(plan, deps.paths);
   return entry;
 }
 

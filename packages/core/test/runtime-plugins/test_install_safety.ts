@@ -252,3 +252,76 @@ describe("a file name already taken by different bytes", { skip: POSIX_ONLY }, (
     assert.equal((await installRuntimePlugin("p", { paths, fetch, npmRegistry: "https://registry.example", confirm: yes })).status, "installed");
   });
 });
+
+describe("the unpacked copy of the version being installed", { skip: POSIX_ONLY }, () => {
+  const seedCache = (paths: { pluginsDir: string }, name: string, version: string): string => {
+    const dir = path.join(paths.pluginsDir, ".cache", name, version);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, ".extract-complete"), "");
+    return dir;
+  };
+
+  it("is removed when only a duplicate entry of the name had this version", async (context) => {
+    const paths = workspace(context);
+    mkdirSync(paths.pluginsDir, { recursive: true });
+    const entry = (version: string, tgz: string) => ({ name: "p", version, tgz, installedAt: "2026-01-01T00:00:00.000Z" });
+    writeFileSync(paths.ledgerPath, JSON.stringify([entry("0.9.0", "old-0.9.tgz"), entry("1.0.0", "old-1.0.tgz")]));
+    const stale = seedCache(paths, "p", "1.0.0");
+    const result = await installRuntimePlugin("p", {
+      paths,
+      fetch: npmRegistry("1.0.0", tarball(context, "p", "1.0.0")),
+      npmRegistry: "https://registry.example",
+      confirm: yes,
+    });
+    assert.equal(result.status, "installed");
+    assert.equal(existsSync(stale), false);
+  });
+
+  it("is removed on a reinstall after an uninstall left it behind", async (context) => {
+    const paths = workspace(context);
+    const stale = seedCache(paths, "p", "1.0.0");
+    const result = await installRuntimePlugin("p", {
+      paths,
+      fetch: npmRegistry("1.0.0", tarball(context, "p", "1.0.0")),
+      npmRegistry: "https://registry.example",
+      confirm: yes,
+    });
+    assert.equal(result.status, "installed");
+    assert.equal(existsSync(stale), false);
+  });
+
+  it("is kept when an entry already pairs this version with this very file", async (context) => {
+    const paths = workspace(context);
+    const fetch = npmRegistry("1.0.0", tarball(context, "p", "1.0.0"));
+    assert.equal((await installRuntimePlugin("p", { paths, fetch, npmRegistry: "https://registry.example", confirm: yes })).status, "installed");
+    const cache = seedCache(paths, "p", "1.0.0");
+    assert.equal((await installRuntimePlugin("p", { paths, fetch, npmRegistry: "https://registry.example", confirm: yes })).status, "installed");
+    assert.equal(existsSync(cache), true);
+  });
+
+  it("is removed before the ledger changes, so a failure to remove it leaves the ledger as it was", async (context) => {
+    const paths = workspace(context);
+    const stale = seedCache(paths, "p", "1.0.0");
+    writeFileSync(path.join(stale, "inner.js"), "x");
+    const parent = path.dirname(stale);
+    writeFileSync(paths.ledgerPath, "[]");
+    chmodSync(parent, 0o555);
+    try {
+      const result = await installRuntimePlugin("p", {
+        paths,
+        fetch: npmRegistry("1.0.0", tarball(context, "p", "1.0.0")),
+        npmRegistry: "https://registry.example",
+        confirm: yes,
+      });
+      assert.equal(result.status, "failed");
+      assert.equal(readFileSync(paths.ledgerPath, "utf-8"), "[]");
+      assert.deepEqual(
+        readdirSync(paths.pluginsDir).filter((file) => file.endsWith(".tgz")),
+        [],
+        "the new file is taken back out",
+      );
+    } finally {
+      chmodSync(parent, 0o755);
+    }
+  });
+});
