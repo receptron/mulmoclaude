@@ -36,7 +36,8 @@ in tests.
    `writeLedger(path, value)` through core's atomic JSON write.
 5. **`installRuntimePlugin(input, deps)`** — the whole flow: parse → fetch → inspect → host's
    `confirm(plan)` (the host shows name, version, source and asks) → copy the tgz into `plugins/` under
-   npm's own file name (`scope-name-1.2.3.tgz`) → write the ledger. Returns what it did, including the
+   npm's own file name plus a short hash of its bytes (`scope-name-1.2.3-0123456789ab.tgz`), never over
+   an existing file with different bytes → write the ledger; a failed ledger write removes the new file. Returns what it did, including the
    entry it replaced when the name was already installed. Loading the plugin (which RUNS its code)
    stays where it is today, at the host's next start.
 6. **`uninstallRuntimePlugin(name, deps)`** — removes the ledger entry; the tgz, cache and data folders

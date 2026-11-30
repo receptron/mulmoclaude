@@ -54,11 +54,22 @@ function acceptedBody(res: Response, url: string, maxBytes: number): ReadableStr
   return res.body;
 }
 
+// A fetch implementation is meant to reject once its signal aborts, but one that does not would hold
+// the install forever; the request is raced against the signal so the deadline holds either way.
+function settlesByDeadline<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const onAbort = (): void => reject(signal.reason);
+    if (signal.aborted) onAbort();
+    signal.addEventListener("abort", onAbort, { once: true });
+    pending.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  });
+}
+
 export async function downloadBytes(fetchFn: FetchFn, url: string, headers: Record<string, string>, limits: DownloadLimits): Promise<Buffer> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new DownloadError(`${url} did not finish within ${limits.timeoutMs}ms`)), limits.timeoutMs);
   try {
-    const res = await fetchFn(url, { headers, signal: controller.signal, redirect: "follow" });
+    const res = await settlesByDeadline(fetchFn(url, { headers, signal: controller.signal, redirect: "follow" }), controller.signal);
     return await readCapped(acceptedBody(res, url, limits.maxBytes), url, limits.maxBytes, controller.signal);
   } catch (err) {
     if (err instanceof DownloadError) throw err;

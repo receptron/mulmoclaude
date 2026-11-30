@@ -4,7 +4,7 @@
 // loads it at its next start, which is where a tool-name collision is refused, as it is today.
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { writeFileAtomic } from "../files/atomic.js";
 import { DownloadError } from "./download.js";
@@ -79,7 +79,10 @@ async function dropStaleCache(plan: InstallPlan, paths: RuntimePluginInstallPath
 async function commit(plan: InstallPlan, bytes: Buffer, raw: unknown[], deps: InstallDeps): Promise<LedgerEntry> {
   const tgzPath = path.join(deps.paths.pluginsDir, plan.tgz);
   const fileWasThere = existsSync(tgzPath);
-  await writeFileAtomic(tgzPath, bytes);
+  // The name carries a short hash, so another file under it is a collision, not this package: it may
+  // be what an existing entry points at, and it is never replaced.
+  if (fileWasThere && !(await readFile(tgzPath)).equals(bytes)) throw new InstallError(`${plan.tgz} already exists with different bytes; not overwritten`);
+  if (!fileWasThere) await writeFileAtomic(tgzPath, bytes);
   const installedAt = (deps.now ?? (() => new Date()))().toISOString();
   const entry: LedgerEntry = { name: plan.name, version: plan.version, tgz: plan.tgz, installedAt, source: plan.source };
   try {

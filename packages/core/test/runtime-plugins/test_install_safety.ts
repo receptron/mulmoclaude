@@ -9,10 +9,10 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { FetchFn } from "../../src/runtime-plugins/download.ts";
+import { DownloadError, downloadBytes, type FetchFn } from "../../src/runtime-plugins/download.ts";
 import { verifyGithubBytes, type GithubAsset } from "../../src/runtime-plugins/fetchPackage.ts";
 import { installRuntimePlugin } from "../../src/runtime-plugins/install.ts";
-import { isExactVersion } from "../../src/runtime-plugins/installSource.ts";
+import { installedFileName, isExactVersion } from "../../src/runtime-plugins/installSource.ts";
 import { loadPluginFromCacheDir } from "../../src/runtime-plugins/load.ts";
 
 const POSIX_ONLY = process.platform === "win32" ? "builds fixtures with POSIX tar, symlinks and modes" : false;
@@ -216,5 +216,39 @@ describe("a replacement with the same version", { skip: POSIX_ONLY }, () => {
     assert.equal(again.status, "installed");
     assert.equal(existsSync(stale), false);
     assert.equal(readdirSync(paths.pluginsDir).filter((file) => file.endsWith(".tgz")).length, 2, "the earlier file is not overwritten");
+  });
+});
+
+describe("a fetch that never answers", () => {
+  // Its own timeout, so a broken deadline fails this test instead of hanging the whole run.
+  it("is still ended at the deadline", { timeout: 5000 }, async () => {
+    const hanging: FetchFn = () => new Promise(() => undefined);
+    await assert.rejects(
+      downloadBytes(hanging, "https://x/hang", {}, { timeoutMs: 100, maxBytes: 10 }),
+      (err: unknown) => err instanceof DownloadError && err.message.includes("did not finish within 100ms"),
+    );
+  });
+});
+
+describe("a file name already taken by different bytes", { skip: POSIX_ONLY }, () => {
+  it("is never overwritten, and the ledger is not touched", async (context) => {
+    const paths = workspace(context);
+    const bytes = tarball(context, "p", "1.0.0");
+    const tgz = installedFileName("p", "1.0.0", createHash("sha256").update(bytes).digest("hex"));
+    mkdirSync(paths.pluginsDir, { recursive: true });
+    writeFileSync(path.join(paths.pluginsDir, tgz), "someone else's bytes");
+    writeFileSync(paths.ledgerPath, "[]");
+    const result = await installRuntimePlugin("p", { paths, fetch: npmRegistry("1.0.0", bytes), npmRegistry: "https://registry.example", confirm: yes });
+    assert.match(result.status === "failed" ? result.error : "", /already exists with different bytes; not overwritten/);
+    assert.equal(readFileSync(path.join(paths.pluginsDir, tgz), "utf-8"), "someone else's bytes");
+    assert.equal(readFileSync(paths.ledgerPath, "utf-8"), "[]");
+  });
+
+  it("is reused when the bytes are the same", async (context) => {
+    const paths = workspace(context);
+    const bytes = tarball(context, "p", "1.0.0");
+    const fetch = npmRegistry("1.0.0", bytes);
+    assert.equal((await installRuntimePlugin("p", { paths, fetch, npmRegistry: "https://registry.example", confirm: yes })).status, "installed");
+    assert.equal((await installRuntimePlugin("p", { paths, fetch, npmRegistry: "https://registry.example", confirm: yes })).status, "installed");
   });
 });

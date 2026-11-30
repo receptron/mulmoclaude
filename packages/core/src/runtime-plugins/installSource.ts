@@ -102,7 +102,8 @@ export const packageFileName = (name: string, version: string): string => `${nam
 const CONTENT_ID_LENGTH = 12;
 
 /** `npm pack`'s name with a short hash of the bytes before `.tgz` — `scope-name-1.2.3-0123456789ab.tgz`.
- *  Two different packages with one name and version (a GitHub tag published again) then never share
- *  a file, so writing the new one cannot change the bytes an existing ledger entry points at. */
+ *  Two different packages with one name and version (a GitHub tag published again) then get different
+ *  files. The hash is short, so the install also refuses to write over an existing file whose bytes
+ *  differ: that is what keeps a file an entry points at from changing. */
 export const installedFileName = (name: string, version: string, sha256Hex: string): string =>
   packageFileName(name, version).replace(/\.tgz$/, `-${sha256Hex.slice(0, CONTENT_ID_LENGTH)}.tgz`);
