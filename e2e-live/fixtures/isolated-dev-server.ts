@@ -118,6 +118,15 @@ export function ensureClientBuilt(): void {
   });
 }
 
+/**
+ * Rebuild `server/build/dispatcher.mjs` before every spawn. It is git-ignored
+ * (#3693), and a server started without it — or with one built from older
+ * source — provisions no hook or the wrong one, logging only a warning.
+ */
+export function ensureHooksBuilt(): void {
+  execFileSync(process.execPath, [path.join(REPO_ROOT, "scripts", "build-hooks.mjs")], { cwd: REPO_ROOT, stdio: "inherit" });
+}
+
 async function probeFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const probe = createServer();
@@ -365,6 +374,7 @@ async function makeTestDirs(testId: string): Promise<{ homeDir: string; workspac
 
 export async function spawnIsolatedDevServer(options: SpawnOptions): Promise<IsolatedServerHandle> {
   ensureClientBuilt();
+  ensureHooksBuilt();
   const port = await probeFreePort();
   const hostBaselines = await snapshotHostBaselines();
   const { homeDir, workspaceDir } = await makeTestDirs(options.testId);

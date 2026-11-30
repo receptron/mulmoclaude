@@ -12,11 +12,21 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { OWNER_MARKER, provisionDispatcherHook, upsertDispatcherEntry } from "../../../server/workspace/hooks/provision.js";
 import { isRecord, isUnknownArray } from "../../../server/utils/types.js";
+
+const DISPATCHER_BUNDLE = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "server", "build", "dispatcher.mjs");
+
+describe("dispatcher bundle", () => {
+  it("has been built — the tests below read the real bundle", () => {
+    assert.ok(existsSync(DISPATCHER_BUNDLE), "server/build/dispatcher.mjs is git-ignored; run `yarn build:hooks` first");
+  });
+});
 
 interface HookEntry {
   matcher?: string;

@@ -119,6 +119,24 @@ describe("published-port following is opt-in per dev script", () => {
     assert.equal(Object.keys(VARIANTS).length, named.length);
   });
 
+  // server/build/dispatcher.mjs is git-ignored (#3693); a server started without it
+  // provisions no workspace hook, with only a warning in the log.
+  const BUILDS_HOOKS_FIRST = /^yarn build:hooks && /;
+  const startsServer = (command: string) => /server\/index\.ts|scripts\/dev-server\.mjs/.test(command);
+
+  it("every script that starts the server builds the hook bundle first", () => {
+    const serverScripts = Object.entries(scripts).filter(([, command]) => startsServer(command));
+    assert.deepEqual(serverScripts.map(([name]) => name).sort(), ["dev:server", "server", "server:debug"]);
+    serverScripts.forEach(([name, command]) => assert.match(command, BUILDS_HOOKS_FIRST, `${name} must run yarn build:hooks before the server`));
+  });
+
+  Object.entries(VARIANTS).forEach(([variant, steps]) => {
+    it(`the ${variant} chain's server pane runs a script that builds the hook bundle`, () => {
+      const paneScript = /npm run (\S+?)"/.exec(steps.join(" && "))?.[1] ?? "";
+      assert.match(scripts[paneScript] ?? "", BUILDS_HOOKS_FIRST, `${variant} starts "${paneScript}", which must build the hook bundle`);
+    });
+  });
+
   ["dev:client", "dev:client:e2e"].forEach((name) => {
     it(`${name} runs Vite alone, so it must NOT follow`, () => {
       assert.doesNotMatch(scripts[name] ?? "", /MULMOCLAUDE_DEV_FOLLOW_PORT/, `${name} has no backend of its own; a published port would be a leftover`);
