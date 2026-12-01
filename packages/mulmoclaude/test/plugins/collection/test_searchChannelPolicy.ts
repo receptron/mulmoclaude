@@ -6,11 +6,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import {
-  decideSearchChannelClaim,
-  MAX_FRAME_RECLAIMS,
-  type SearchChannelState,
-} from "../../../../plugins/collection-plugin/src/vue/searchChannelPolicy.js";
+import { decideSearchChannelClaim, MAX_FRAME_RECLAIMS, type SearchChannelState } from "../../../../plugins/collection-plugin/src/vue/searchChannelPolicy.js";
 
 const STATES: SearchChannelState[] = ["idle", "connected", "rebuilding", "exhausted"];
 
