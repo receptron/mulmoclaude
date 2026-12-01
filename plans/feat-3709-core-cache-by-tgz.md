@@ -8,12 +8,12 @@ An entry used to unpack to `plugins/.cache/<name>/<version>/`, and its server en
 
 ## Change
 
-- `prepareLedgerEntry` unpacks to `plugins/.cache/<name>/<version>/<content key>/`. The key is the first 16 hex digits of the package file's sha256, read at load under the install's 50 MiB limit.
+- `prepareLedgerEntry` unpacks to `plugins/.cache/<name>/<version>/<content key>/`. The key is the full sha256 of the package file's bytes, in hex. Review round 3: the first 16 digits were not collision-free, and a marker hit would reuse the wrong bytes.
   - Different bytes get a different folder and new module URLs.
   - Review round 1: the first version keyed by the `tgz` basename. Two ledger paths can share a basename, and a hand-written entry's file can be replaced in place, so a name is not a key.
   - A `tgz` that is not a regular file within the limit is skipped with a log line.
   - Review round 2: the file is read once, from one non-blocking handle and bounded to the limit, and those bytes are both hashed and unpacked (`tar -xzf -`). A file swapped or grown after a check is therefore neither read past the limit nor unpacked under another file's key.
-  - Review round 2: `extractBytesAtomically` unpacks into a unique sibling, writes the marker, and renames it into place (`publishStaged`). A complete folder already there (another host won) is kept; a partial leftover with no marker is replaced. Two hosts on one workspace no longer see each other's partial tree.
+  - Review round 2: `extractBytesAtomically` unpacks into a unique sibling, writes the marker, and renames it into place (`publishStaged`). A complete folder already there (another host won) is kept. Review round 3: nothing at the destination is ever removed. Replacing a marker-less folder raced with another host publishing a complete one. Since every folder is completed before it is renamed in, the destination is never partial in this layout, and a marker-less one is refused and logged. Two hosts on one workspace no longer see each other's partial tree.
 - `dropStaleCache` is removed from `installRuntimePlugin`. Nothing has to be deleted for the next load to see new bytes. A replaced version's old folder stays, as an uninstalled plugin's already does.
 - Hosts use `plugin.cachePath` as returned, so nothing else changes: MulmoClaude's asset route and dev loader, and MulmoTerminal's routes.
   - An existing cache in the old layout is no longer read.

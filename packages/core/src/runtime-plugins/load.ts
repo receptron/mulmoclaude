@@ -20,7 +20,7 @@ export interface RuntimePlugin {
   /** Semver string from the tgz's `package.json`. */
   version: string;
   /** Absolute path to the extracted plugin directory, `plugins/.cache/<name>/<version>/<content key>/`
-   *  for a ledger entry (the first hex digits of the sha256 of the package file's bytes). */
+   *  for a ledger entry (the full sha256 of the package file's bytes, in hex). */
   cachePath: string;
   /** TOOL_DEFINITION export from the plugin's `dist/index.js`. The
    *  shape matches static plugins, so the same MCP merge / dispatch
@@ -217,7 +217,6 @@ export function ensureInsideBase(candidate: string, base: string): boolean {
 // therefore unpack to a different folder, and a reinstall never has to delete a folder a running host
 // may still be serving from. The file is read ONCE, from one handle and to at most the install's limit,
 // and that same read is both hashed and unpacked, so what is unpacked is what the key names.
-const CACHE_KEY_HEX_LENGTH = 16;
 const MAX_PACKAGE_FILE_BYTES = 50 * 1024 * 1024;
 const READ_CHUNK_BYTES = 64 * 1024;
 // Non-blocking, so a FIFO named in the ledger is refused at open instead of waiting for a writer.
@@ -282,7 +281,7 @@ export function prepareLedgerEntry(entry: LedgerEntry, roots: RuntimePluginRoots
   }
   const bytes = loggedPackageBytes(tgzAbs, entry, log);
   if (bytes === null) return null;
-  const cachePath = path.join(versionDir, createHash("sha256").update(bytes).digest("hex").slice(0, CACHE_KEY_HEX_LENGTH));
+  const cachePath = path.join(versionDir, createHash("sha256").update(bytes).digest("hex"));
   if (!isCacheValid(cachePath)) {
     try {
       extractBytesAtomically(bytes, cachePath);

@@ -39,8 +39,8 @@ function writePluginTgz(pluginsDir: string, tgz: string, marker = ""): void {
   rmSync(stage, { recursive: true, force: true });
 }
 
-/** The folder a package file unpacks to: the first hex digits of its sha256. */
-const keyOf = (file: string): string => createHash("sha256").update(readFileSync(file)).digest("hex").slice(0, 16);
+/** The folder a package file unpacks to: the full sha256 of its bytes, in hex. */
+const keyOf = (file: string): string => createHash("sha256").update(readFileSync(file)).digest("hex");
 
 const entry = (fields: Partial<Record<"name" | "version" | "tgz", string>>) => ({
   name: "@x/p",
@@ -171,15 +171,14 @@ describe("extractBytesAtomically", { skip: POSIX_ONLY }, () => {
     assert.equal(existsSync(staging), false);
   });
 
-  it("replaces a partial leftover that has no marker", (context) => {
+  it("never removes a folder at the destination: one without its marker is refused, not replaced", (context) => {
     const { roots } = makeFixture(context);
     const dest = path.join(roots.cacheDir, "@x/p", "1.0.0", "key");
     mkdirSync(dest, { recursive: true });
-    writeFileSync(path.join(dest, "half-written.js"), "");
-    extractBytesAtomically(packageBytes(context, "whole"), dest);
-    assert.ok(existsSync(path.join(dest, EXTRACT_MARKER)));
-    assert.equal(existsSync(path.join(dest, "half-written.js")), false);
-    assert.deepEqual(leftovers(dest), []);
+    writeFileSync(path.join(dest, "someone-elses.js"), "");
+    assert.throws(() => extractBytesAtomically(packageBytes(context, "whole"), dest));
+    assert.ok(existsSync(path.join(dest, "someone-elses.js")), "what is there is left alone");
+    assert.deepEqual(leftovers(dest), [], "the staging copy is removed");
   });
 
   it("leaves every one of several processes preparing the same entry at once with a complete folder", async (context) => {

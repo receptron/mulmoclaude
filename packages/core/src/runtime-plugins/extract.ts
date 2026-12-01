@@ -59,26 +59,17 @@ const removeQuietly = (dir: string): void => {
   }
 };
 
-// Moves a complete staging folder into place. A folder already there is either complete — another
-// process published the same content key, i.e. the same bytes, first — and is kept, or a partial
-// leftover with no marker (a crash, or an extract from before this was atomic), which is replaced.
+// Moves a complete staging folder into place, and never removes what is there: a folder at the
+// destination may be a complete one another process published a moment ago (same key, so the same
+// bytes), which a running host may be reading. Since every folder is completed before it is renamed in,
+// the destination is never partial in this layout; if it exists without its marker anyway, this refuses
+// rather than guessing, and the caller logs it.
 export function publishStaged(staging: string, destDir: string): void {
   try {
     renameSync(staging, destDir);
-    return;
   } catch (err) {
-    if (isCacheValid(destDir)) {
-      removeQuietly(staging);
-      return;
-    }
-    if (!existsSync(destDir)) throw err;
-  }
-  rmSync(destDir, { recursive: true, force: true });
-  try {
-    renameSync(staging, destDir);
-  } catch (err) {
-    if (!isCacheValid(destDir)) throw err;
     removeQuietly(staging);
+    if (!isCacheValid(destDir)) throw err;
   }
 }
 

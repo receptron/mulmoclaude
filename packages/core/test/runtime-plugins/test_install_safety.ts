@@ -214,7 +214,7 @@ describe("a replacement with the same version", { skip: POSIX_ONLY }, () => {
     const before = await installRuntimePlugin("github:o/r#v1", { paths, fetch: githubRelease("v1", first, undefined), confirm: yes });
     assert.ok(before.status === "installed");
     // What a running host unpacked for the first file, in the folder the loader keys by its bytes.
-    const inUse = path.join(paths.pluginsDir, ".cache", "p", "1.0.0", createHash("sha256").update(first).digest("hex").slice(0, 16));
+    const inUse = path.join(paths.pluginsDir, ".cache", "p", "1.0.0", createHash("sha256").update(first).digest("hex"));
     mkdirSync(inUse, { recursive: true });
     writeFileSync(path.join(inUse, ".extract-complete"), "");
     const again = await installRuntimePlugin("github:o/r#v1", { paths, fetch: githubRelease("v1", second, undefined), confirm: yes });
