@@ -83,6 +83,15 @@ export function candidateTargets(tracked, importer, specifier) {
   return [...new Set(candidatePaths(importer, specifier).filter((candidate) => tracked.has(candidate)))].sort();
 }
 
+/**
+ * Whether `specifier` names a directory holding a tracked package.json, so a resolver
+ * would load the entry that file names. Decided from the named path, not from a file
+ * name: `import "../package.json"` names the file itself and is an ordinary candidate.
+ */
+export function resolvesThroughPackageJson(tracked, importer, specifier) {
+  return tracked.has(path.posix.join(namedPath(importer, specifier).named, "package.json"));
+}
+
 /** The candidate Vite/tsx would pick first, for reading a snapshot; null when there is none. */
 export function resolveRelative(tracked, importer, specifier) {
   return candidatePaths(importer, specifier).find((candidate) => tracked.has(candidate)) ?? null;
@@ -106,6 +115,7 @@ export function snapshot(root, files) {
       specifier,
       target: resolveRelative(tracked, file, specifier),
       candidates: candidateTargets(tracked, file, specifier),
+      viaPackageJson: resolvesThroughPackageJson(tracked, file, specifier),
     })),
   );
 }
@@ -156,7 +166,6 @@ const sameList = (left, right) => left.length === right.length && left.every((va
 // A directory's package.json names its entry in fields the snapshot does not read, so a
 // reference resolved through one is not proved by its candidate set. None exists today;
 // one arriving fails the comparison rather than passing unchecked.
-const viaPackageJson = (candidates) => Array.isArray(candidates) && candidates.some((candidate) => path.posix.basename(candidate) === "package.json");
 
 /**
  * How each reference in `before` fared in `after`. The renamed importer must hold the
@@ -174,8 +183,10 @@ export function compareSnapshots(before, after, renames) {
     const moved = afterByImporter.get(mapPath(renames, importer)) ?? [];
     return references.map((reference, index) => {
       const expected = reference.candidates.map((candidate) => mapPath(renames, candidate)).sort();
-      const actual = index < moved.length ? moved[index].candidates : REFERENCE_GONE;
-      return { importer, specifier: reference.specifier, expected, actual };
+      const counterpart = moved[index];
+      const actual = counterpart ? counterpart.candidates : REFERENCE_GONE;
+      const throughPackageJson = reference.viaPackageJson === true || counterpart?.viaPackageJson === true;
+      return { importer, specifier: reference.specifier, expected, actual, throughPackageJson };
     });
   });
   const appeared = [...afterByImporter].flatMap(([importer, references]) =>
@@ -183,8 +194,8 @@ export function compareSnapshots(before, after, renames) {
       .slice(beforeCountAt.get(importer) ?? 0)
       .map(({ specifier, candidates }) => ({ importer, specifier, expected: REFERENCE_NEW, actual: candidates })),
   );
-  const differs = ({ expected, actual }) =>
-    actual === REFERENCE_GONE || viaPackageJson(expected) || viaPackageJson(actual) || (expected.length > 0 && !sameList(expected, actual));
+  const differs = ({ expected, actual, throughPackageJson }) =>
+    actual === REFERENCE_GONE || throughPackageJson || (expected.length > 0 && !sameList(expected, actual));
   return {
     changed: [...outcomes.filter(differs), ...appeared],
     resolved: outcomes.filter((outcome) => !differs(outcome) && outcome.expected.length === 0 && outcome.actual.length > 0),

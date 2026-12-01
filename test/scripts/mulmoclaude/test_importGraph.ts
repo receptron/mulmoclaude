@@ -10,6 +10,7 @@ import {
   mapPath,
   relativeReferences,
   resolveRelative,
+  resolvesThroughPackageJson,
   rewriteSpecifier,
   rewriteTree,
   snapshot,
@@ -39,11 +40,12 @@ async function gitMove(root: string, source: string, destination: string): Promi
   execFileSync("git", ["mv", source, destination], { cwd: root });
 }
 
-const reference = (importer: string, specifier: string, candidates: string[]): Reference => ({
+const reference = (importer: string, specifier: string, candidates: string[], viaPackageJson = false): Reference => ({
   importer,
   specifier,
   target: candidates[0] ?? null,
   candidates,
+  viaPackageJson,
 });
 
 describe("candidateTargets", () => {
@@ -76,6 +78,22 @@ describe("candidateTargets", () => {
   it("drops a query, and counts only tracked files", () => {
     assert.deepEqual(candidateTargets(new Set(["a/style.css"]), "a/dir/y.ts", "../style.css?inline"), ["a/style.css"]);
     assert.deepEqual(candidateTargets(new Set(), "a/x.ts", "./b.js"), []);
+  });
+});
+
+describe("resolvesThroughPackageJson", () => {
+  const tracked = new Set(["package.json", "pkg/package.json", "pkg/main.js"]);
+
+  it("is true for a specifier naming a directory that holds a package.json, the root included", () => {
+    assert.equal(resolvesThroughPackageJson(tracked, "a/x.ts", "../pkg"), true);
+    assert.equal(resolvesThroughPackageJson(tracked, "a/x.ts", "../pkg/"), true);
+    assert.equal(resolvesThroughPackageJson(tracked, "x.ts", "./"), true);
+  });
+
+  it("is false for the package.json file named directly, and for a directory without one", () => {
+    assert.equal(resolvesThroughPackageJson(tracked, "x.ts", "./package.json"), false);
+    assert.equal(resolvesThroughPackageJson(tracked, "x.ts", "./pkg/package.json"), false);
+    assert.equal(resolvesThroughPackageJson(tracked, "x.ts", "./a"), false);
   });
 });
 
@@ -261,16 +279,22 @@ describe("compareSnapshots", () => {
       grown.changed.map(({ specifier }) => specifier),
       ["./extra.js"],
     );
-    const viaPackage = compareSnapshots([reference("a.ts", "./pkg", ["pkg/package.json"])], [reference("a.ts", "./pkg", ["pkg/package.json"])], []);
+    const viaPackage = compareSnapshots([reference("a.ts", "./pkg", ["pkg/package.json"], true)], [reference("a.ts", "./pkg", ["pkg/package.json"], true)], []);
     assert.deepEqual(
       viaPackage.changed.map(({ specifier }) => specifier),
       ["./pkg"],
     );
-    const viaRootPackage = compareSnapshots([reference("a.ts", "./", ["package.json"])], [reference("a.ts", "./", ["package.json"])], []);
+    const viaRootPackage = compareSnapshots([reference("a.ts", "./", ["package.json"], true)], [reference("a.ts", "./", ["package.json"], true)], []);
     assert.deepEqual(
       viaRootPackage.changed.map(({ specifier }) => specifier),
       ["./"],
     );
+  });
+
+  it("passes a direct import of a file named package.json, which names the file rather than a directory entry", () => {
+    const before = [reference("a.ts", "./package.json", ["package.json"])];
+    const after = [reference("x/a.ts", "../package.json", ["package.json"])];
+    assert.deepEqual(compareSnapshots(before, after, [["a.ts", "x/a.ts"]]), { changed: [], resolved: [] });
   });
 
   it("reports a reference that only now resolves separately from the failures", () => {

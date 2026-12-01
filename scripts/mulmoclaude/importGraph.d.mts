@@ -8,6 +8,8 @@ export interface Reference {
   specifier: string;
   target: string | null;
   candidates: string[];
+  /** True when the specifier names a directory whose package.json would pick the entry. */
+  viaPackageJson: boolean;
 }
 
 export interface Outcome {
@@ -15,11 +17,13 @@ export interface Outcome {
   specifier: string;
   expected: string[] | string;
   actual: string[] | string;
+  throughPackageJson?: boolean;
 }
 
 export function codeRanges(file: string, text: string): { start: number; end: number }[];
 export function relativeReferences(file: string, text: string): { specifier: string; start: number; end: number }[];
 export function candidateTargets(tracked: ReadonlySet<string>, importer: string, specifier: string): string[];
+export function resolvesThroughPackageJson(tracked: ReadonlySet<string>, importer: string, specifier: string): boolean;
 export function resolveRelative(tracked: ReadonlySet<string>, importer: string, specifier: string): string | null;
 export function trackedFiles(root: string): string[];
 export function snapshot(root: string, files: readonly string[]): Reference[];
