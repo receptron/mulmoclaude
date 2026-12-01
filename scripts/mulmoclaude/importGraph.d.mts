@@ -7,6 +7,8 @@ export interface Reference {
   importer: string;
   specifier: string;
   target: string | null;
+  /** The repo-relative path the specifier names, as written (no extension resolution). */
+  named: string;
   candidates: string[];
   /** True when the specifier names a directory whose package.json would pick the entry. */
   viaPackageJson: boolean;
@@ -18,6 +20,7 @@ export interface Outcome {
   expected: string[] | string;
   actual: string[] | string;
   throughPackageJson?: boolean;
+  unresolvedMoved?: boolean;
 }
 
 export function codeRanges(file: string, text: string): { start: number; end: number }[];

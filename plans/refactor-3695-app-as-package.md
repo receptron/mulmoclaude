@@ -68,6 +68,9 @@ can be reverted alone.
      another. A subtree that stays behind (`test/scripts/`) is expressed by listing the moving siblings one by one,
      not by an identity entry inside a moved directory. `rewrite` also refuses a map that does not invert for the
      files on disk.
+   - `.vue` files are read through Vue's own SFC parser, so a `<script>` inside a comment is not taken for code.
+   - A reference with no candidate is compared by the path it names, mapped through the renames, so one unresolved
+     reference cannot silently become another.
    - `compare` fails on any reference whose candidate set changes under the rename map, one that disappears, and
      one that appears, in a new importer or an existing one. It also fails on a reference resolved through a
      directory's `package.json`, whose entry fields it does not read; the tree has none today. It reports

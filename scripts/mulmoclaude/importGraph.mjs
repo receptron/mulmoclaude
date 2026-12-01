@@ -13,6 +13,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parse as parseSfc } from "vue/compiler-sfc";
 import { moduleReferences } from "./compileServer.mjs";
 
 const CODE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".vue"];
@@ -28,19 +29,19 @@ const DIRECTORY_ENTRIES = ["package.json", ...RESOLVABLE_EXTENSIONS.map((extensi
 
 const isRelative = (specifier) => specifier.startsWith("./") || specifier.startsWith("../");
 
-/** Where the code is in `text`: each `<script>` body of a `.vue` file, or the whole file. */
+/**
+ * Where the code is in `text`: the `<script>` and `<script setup>` bodies of a `.vue`
+ * file, found by Vue's own SFC parser so a `<script>` inside a comment or a string is
+ * not one; the whole file otherwise. A `.vue` file the parser rejects throws.
+ */
 export function codeRanges(file, text) {
   if (!file.endsWith(".vue")) return [{ start: 0, end: text.length }];
-  const ranges = [];
-  let from = text.indexOf("<script");
-  while (from !== -1) {
-    const open = text.indexOf(">", from);
-    const close = open === -1 ? -1 : text.indexOf("</script>", open);
-    if (close === -1) break;
-    ranges.push({ start: open + 1, end: close });
-    from = text.indexOf("<script", close);
-  }
-  return ranges;
+  const { descriptor, errors } = parseSfc(text, { filename: file });
+  if (errors.length > 0) throw new Error(`cannot parse ${file}: ${errors[0].message}`);
+  return [descriptor.script, descriptor.scriptSetup]
+    .filter((block) => block !== null)
+    .map((block) => ({ start: block.loc.start.offset, end: block.loc.end.offset }))
+    .sort((left, right) => left.start - right.start);
 }
 
 /** Literal relative specifiers in `text`, in source order, each with its offsets in `text`. */
@@ -114,6 +115,7 @@ export function snapshot(root, files) {
       importer: file,
       specifier,
       target: resolveRelative(tracked, file, specifier),
+      named: namedPath(file, specifier).named,
       candidates: candidateTargets(tracked, file, specifier),
       viaPackageJson: resolvesThroughPackageJson(tracked, file, specifier),
     })),
@@ -186,7 +188,11 @@ export function compareSnapshots(before, after, renames) {
       const counterpart = moved[index];
       const actual = counterpart ? counterpart.candidates : REFERENCE_GONE;
       const throughPackageJson = reference.viaPackageJson === true || counterpart?.viaPackageJson === true;
-      return { importer, specifier: reference.specifier, expected, actual, throughPackageJson };
+      // A reference with no candidate has no file to compare, so the path it names must
+      // map onto the path its counterpart names; otherwise one unresolved reference could
+      // silently become another.
+      const unresolvedMoved = expected.length === 0 && counterpart !== undefined && mapPath(renames, reference.named) !== counterpart.named;
+      return { importer, specifier: reference.specifier, expected, actual, throughPackageJson, unresolvedMoved };
     });
   });
   const appeared = [...afterByImporter].flatMap(([importer, references]) =>
@@ -194,8 +200,8 @@ export function compareSnapshots(before, after, renames) {
       .slice(beforeCountAt.get(importer) ?? 0)
       .map(({ specifier, candidates }) => ({ importer, specifier, expected: REFERENCE_NEW, actual: candidates })),
   );
-  const differs = ({ expected, actual, throughPackageJson }) =>
-    actual === REFERENCE_GONE || throughPackageJson || (expected.length > 0 && !sameList(expected, actual));
+  const differs = ({ expected, actual, throughPackageJson, unresolvedMoved }) =>
+    actual === REFERENCE_GONE || throughPackageJson || unresolvedMoved || (expected.length > 0 && !sameList(expected, actual));
   return {
     changed: [...outcomes.filter(differs), ...appeared],
     resolved: outcomes.filter((outcome) => !differs(outcome) && outcome.expected.length === 0 && outcome.actual.length > 0),

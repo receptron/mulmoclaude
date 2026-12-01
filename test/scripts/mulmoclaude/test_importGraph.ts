@@ -44,6 +44,7 @@ const reference = (importer: string, specifier: string, candidates: string[], vi
   importer,
   specifier,
   target: candidates[0] ?? null,
+  named: path.posix.normalize(path.posix.join(path.posix.dirname(importer), specifier)),
   candidates,
   viaPackageJson,
 });
@@ -117,6 +118,22 @@ describe("relativeReferences", () => {
     const [first] = references;
     assert.ok(first, "the script block's import is found");
     assert.equal(text.slice(first.start, first.end), "./x.vue");
+  });
+
+  it("ignores a <script> inside an HTML comment, and reads <script> and <script setup> in source order", () => {
+    const text = [
+      "<template><div /></template>",
+      '<!-- <script> import x from "./commented.js"; </script> -->',
+      '<script lang="ts">\nimport y from "./real.js";\n</script>',
+      '<script setup lang="ts">\nimport z from "./z.vue";\n</script>',
+      "",
+    ].join("\n");
+    const references = relativeReferences("c.vue", text);
+    assert.deepEqual(
+      references.map(({ specifier }) => specifier),
+      ["./real.js", "./z.vue"],
+    );
+    references.forEach(({ specifier, start, end }) => assert.equal(text.slice(start, end), specifier));
   });
 
   it("leaves package and computed specifiers out", () => {
@@ -295,6 +312,18 @@ describe("compareSnapshots", () => {
     const before = [reference("a.ts", "./package.json", ["package.json"])];
     const after = [reference("x/a.ts", "../package.json", ["package.json"])];
     assert.deepEqual(compareSnapshots(before, after, [["a.ts", "x/a.ts"]]), { changed: [], resolved: [] });
+  });
+
+  it("fails when an unresolved reference becomes a different unresolved one, and passes when it only moves", () => {
+    const swapped = compareSnapshots([reference("a.ts", "./old", [])], [reference("a.ts", "./new", [])], []);
+    assert.deepEqual(
+      swapped.changed.map(({ specifier }) => specifier),
+      ["./old"],
+    );
+    const moved = compareSnapshots([reference("a.ts", "./gone.js", [])], [reference("x/a.ts", "./gone.js", [])], [["a.ts", "x/a.ts"]]);
+    assert.deepEqual(moved.changed.length, 1, "./gone.js from x/a.ts names x/gone.js, not gone.js");
+    const kept = compareSnapshots([reference("a.ts", "./gone.js", [])], [reference("x/a.ts", "../gone.js", [])], [["a.ts", "x/a.ts"]]);
+    assert.deepEqual(kept, { changed: [], resolved: [] });
   });
 
   it("reports a reference that only now resolves separately from the failures", () => {
