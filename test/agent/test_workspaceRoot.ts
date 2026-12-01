@@ -3,19 +3,26 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { buildDockerSpawnArgs, resolveWorkspaceRoot, type Platform } from "../../server/agent/config.js";
+import { buildDockerSpawnArgs, resolvePackageRoot, resolveWorkspaceRoot, type Platform } from "../../server/agent/config.js";
+import { toDockerSource } from "../../server/agent/dockerMount.js";
 
-// A fake filesystem: `dirs` exist; `files` exist with the given text.
+// A fake filesystem: `dirs` exist; `files` exist with the given text. Paths are
+// compared normalised, since the code builds them with `path.join` (`\` on Windows).
 function probeOf(dirs: string[], files: Record<string, string>) {
+  const texts = new Map(Object.entries(files).map(([file, text]) => [path.normalize(file), text]));
+  const dirSet = new Set(dirs.map((dir) => path.normalize(dir)));
   return {
-    exists: (target: string) => dirs.includes(target) || target in files,
+    exists: (target: string) => dirSet.has(path.normalize(target)) || texts.has(path.normalize(target)),
     readText: (target: string) => {
-      const text = files[target];
+      const text = texts.get(path.normalize(target));
       if (text === undefined) throw new Error(`ENOENT ${target}`);
       return text;
     },
   };
 }
+
+// Real temporary trees carry the host's drive letter, which only the win32 mount rule accepts in `-v`.
+const HOST_PLATFORM: Platform = process.platform;
 
 const WORKSPACES = JSON.stringify({ private: true, workspaces: ["packages/*"] });
 
@@ -69,11 +76,11 @@ describe("buildDockerSpawnArgs in the layout after the move", () => {
     projectRoot: repo,
     packageRoot: app,
   });
-  const toDocker = (hostPath: string): string => hostPath.replace(/\\/g, "/");
+  const toDocker = (hostPath: string): string => toDockerSource(hostPath, HOST_PLATFORM);
 
   it("mounts the app's server/src from the package, node_modules and packages/ from the repo", (context) => {
     const { repo, app } = movedRepo(context);
-    const args = buildDockerSpawnArgs(params(repo, app, "darwin"));
+    const args = buildDockerSpawnArgs(params(repo, app, HOST_PLATFORM));
     assert.ok(args.includes(`${toDocker(path.join(app, "server"))}:/app/server:ro`));
     assert.ok(args.includes(`${toDocker(path.join(repo, "node_modules"))}:/app/node_modules:ro`));
     assert.ok(args.includes(`${toDocker(path.join(repo, "packages"))}:/app/packages:ro`));
@@ -84,5 +91,63 @@ describe("buildDockerSpawnArgs in the layout after the move", () => {
     const args = buildDockerSpawnArgs(params(repo, app, "win32"));
     assert.ok(args.some((token) => token.endsWith("/app/pkg_modules/@mulmoclaude/core:ro")));
     assert.ok(!args.some((token) => token.endsWith(":/app/pkg_modules:ro")));
+  });
+});
+
+describe("resolvePackageRoot", () => {
+  const has =
+    (...files: string[]) =>
+    (target: string): boolean =>
+      files.includes(target);
+
+  it("is the code root when it holds package.json (dev, and an npx install today)", () => {
+    assert.equal(resolvePackageRoot("/repo", has(path.join("/repo", "package.json"))), "/repo");
+  });
+
+  it("is the package above a code root compiled into a subdirectory of it", () => {
+    const pkg = path.join("/consumer", "node_modules", "mulmoclaude");
+    assert.equal(resolvePackageRoot(path.join(pkg, "dist"), has(path.join(pkg, "package.json"))), pkg);
+  });
+
+  it("falls back to the code root when nothing above it holds a package.json", () => {
+    assert.equal(
+      resolvePackageRoot("/x/dist", () => false),
+      "/x/dist",
+    );
+  });
+});
+
+describe("buildDockerSpawnArgs with the code compiled into the package's dist/", () => {
+  // consumer/node_modules/mulmoclaude holds package.json and a nested node_modules; the code runs from its dist/.
+  function packagedInstall(context: TestContext): { consumer: string; pkg: string; code: string } {
+    const consumer = mkdtempSync(path.join(tmpdir(), "mc-dist-"));
+    context.after(() => rmSync(consumer, { recursive: true, force: true }));
+    const pkg = path.join(consumer, "node_modules", "mulmoclaude");
+    const code = path.join(pkg, "dist");
+    mkdirSync(path.join(code, "server"), { recursive: true });
+    mkdirSync(path.join(code, "src"), { recursive: true });
+    mkdirSync(path.join(pkg, "node_modules"), { recursive: true });
+    writeFileSync(path.join(pkg, "package.json"), '{"name":"mulmoclaude"}');
+    return { consumer, pkg, code };
+  }
+  const toDocker = (hostPath: string): string => toDockerSource(hostPath, HOST_PLATFORM);
+
+  it("mounts server/src from the code root and the nested node_modules from the package root it finds", (context) => {
+    const { consumer, pkg, code } = packagedInstall(context);
+    const args = buildDockerSpawnArgs({
+      workspacePath: "/ws",
+      cliArgs: [],
+      uid: 501,
+      gid: 20,
+      platform: HOST_PLATFORM,
+      chatSessionId: "s",
+      homeDir: "/home/me",
+      projectRoot: consumer,
+      codeRoot: code,
+    });
+    assert.ok(args.includes(`${toDocker(path.join(code, "server"))}:/app/server:ro`));
+    assert.ok(args.includes(`${toDocker(path.join(code, "src"))}:/app/src:ro`));
+    assert.ok(args.includes(`${toDocker(path.join(pkg, "node_modules"))}:/app/pkg_modules:ro`));
+    assert.ok(!args.some((token) => token.endsWith(":/app/packages:ro")));
   });
 });

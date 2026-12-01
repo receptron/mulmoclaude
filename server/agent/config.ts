@@ -20,6 +20,7 @@ import { log } from "../system/logger/index.js";
 import { isRecord } from "../utils/types.js";
 import { preflightUserServers, logPreflightResult } from "./mcpPreflight.js";
 import { CONTAINER_WORKSPACE_PATH } from "./containerPaths.js";
+import { nearestPackageRoot } from "../utils/packageRoot.js";
 
 // Lives in a leaf module so an mcp-tool can read it without importing this
 // file, which imports `mcp-tools/index.js` and would close a cycle.
@@ -299,19 +300,23 @@ function resolveProjectRoot(): string {
   }
 }
 
-// The mulmoclaude package source root — the directory that contains
-// `server/` and `src/`. Where the monorepo's `packages/` lives is a separate
-// question, answered by `resolveWorkspaceRoot`. Different from
+// The directory holding the running `server/` and `src/`: `import.meta.url ↑3`,
+// since this file is `<codeRoot>/server/agent/config.ts`.
+function resolveCodeRoot(): string {
+  return dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+}
+
+// The mulmoclaude package root — the nearest package.json at or above the code
+// root. Equal to the code root wherever the code is not compiled into a
+// subdirectory of the package. Where the monorepo's `packages/` lives is a
+// separate question, answered by `resolveWorkspaceRoot`. Different from
 // `resolveProjectRoot()` only in the npx layout:
 //
 //   dev (yarn dev):   packageRoot === projectRoot === <repo>
 //   npx packaged:     packageRoot = <consumer>/node_modules/mulmoclaude/
 //                     projectRoot = <consumer>/  (where node_modules lives)
-//
-// Anchored at `import.meta.url ↑3` because this file is
-// `<packageRoot>/server/agent/config.ts`.
-function resolvePackageRoot(): string {
-  return dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+export function resolvePackageRoot(codeRoot: string, hasFile: (target: string) => boolean = existsSync): string {
+  return nearestPackageRoot(codeRoot, hasFile) ?? codeRoot;
 }
 
 interface WorkspaceRootFs {
@@ -910,12 +915,15 @@ export interface DockerSpawnArgsParams {
    *  store would never find a match (#963). */
   chatSessionId: string;
   projectRoot?: string;
-  /** Source root of the mulmoclaude package itself (the dir that holds
-   *  `server/` + `src/` and, in dev, `packages/`). In dev this equals
-   *  `projectRoot`; in npx packaged installs it's
+  /** Root of the mulmoclaude package itself (the dir holding its package.json).
+   *  In dev this equals `projectRoot`; in npx packaged installs it's
    *  `<consumer>/node_modules/mulmoclaude/`. Defaults to
-   *  `resolvePackageRoot()`. Overridable for tests. */
+   *  `resolvePackageRoot(codeRoot)`. Overridable for tests. */
   packageRoot?: string;
+  /** The dir holding the running `server/` + `src/`, mounted into the sandbox.
+   *  Defaults to `packageRoot` when that is given, else to `resolveCodeRoot()`.
+   *  Overridable for tests. */
+  codeRoot?: string;
   /** The monorepo root holding `packages/`, or null for an npx install. Equals
    *  `packageRoot` in today's dev layout. Defaults to `resolveWorkspaceRoot(packageRoot)`.
    *  Overridable for tests. */
@@ -1061,6 +1069,8 @@ export function dockerUserCapArgs(sshAgentForward: boolean, uid: number, gid: nu
 interface DockerBindMountOpts {
   projectRoot: string;
   packageRoot: string;
+  /** The dir holding the running `server/` + `src/`. Defaults to `packageRoot`. */
+  codeRoot?: string;
   /** The monorepo root holding `packages/`, or null (npx). Defaults to `resolveWorkspaceRoot(packageRoot)`. */
   workspaceRoot?: string | null;
   workspacePath: string;
@@ -1071,7 +1081,7 @@ interface DockerBindMountOpts {
 
 // The `-v` bind mounts, in order. node_modules stays on projectRoot (hoisted
 // deps live next to the consumer's package.json, not mulmoclaude's package dir,
-// #1770); server/src come from packageRoot (repo root in dev, the installed
+// #1770); server/src come from the code root (repo root in dev, the installed
 // package in npx). Pure given its inputs. Extracted to keep buildDockerSpawnArgs
 // under the max-lines threshold.
 // Every mount here is one the sandbox cannot run without — the app's own code,
@@ -1079,10 +1089,11 @@ interface DockerBindMountOpts {
 // rather than being skipped. `requiredMountArgs` names the path in the message.
 export function dockerBindMountArgs(opts: DockerBindMountOpts): string[] {
   const workspaceRoot = opts.workspaceRoot === undefined ? resolveWorkspaceRoot(opts.packageRoot) : opts.workspaceRoot;
+  const codeRoot = opts.codeRoot ?? opts.packageRoot;
   const required: DockerMountSpec[] = [
     { hostPath: join(opts.projectRoot, "node_modules"), containerPath: "/app/node_modules", readOnly: true },
-    { hostPath: join(opts.packageRoot, "server"), containerPath: "/app/server", readOnly: true },
-    { hostPath: join(opts.packageRoot, "src"), containerPath: "/app/src", readOnly: true },
+    { hostPath: join(codeRoot, "server"), containerPath: "/app/server", readOnly: true },
+    { hostPath: join(codeRoot, "src"), containerPath: "/app/src", readOnly: true },
   ];
   const trailing: DockerMountSpec[] = [
     { hostPath: opts.workspacePath, containerPath: CONTAINER_WORKSPACE_PATH, readOnly: false },
@@ -1108,7 +1119,8 @@ export function buildDockerSpawnArgs(params: DockerSpawnArgsParams): string[] {
     gid,
     platform,
     projectRoot = resolveProjectRoot(),
-    packageRoot = resolvePackageRoot(),
+    codeRoot = params.packageRoot ?? resolveCodeRoot(),
+    packageRoot = resolvePackageRoot(codeRoot),
     workspaceRoot = resolveWorkspaceRoot(packageRoot),
     homeDir = homedir(),
     sandboxAuthArgs = [],
@@ -1160,7 +1172,7 @@ export function buildDockerSpawnArgs(params: DockerSpawnArgsParams): string[] {
     // knob was unreachable in the one environment that needs it (#2234).
     "-e",
     `MCP_CONNECT_TIMEOUT_MS=${MCP_CONNECT_TIMEOUT_MS}`,
-    ...dockerBindMountArgs({ projectRoot, packageRoot, workspaceRoot, workspacePath, homeDir, packagesMount, platform }),
+    ...dockerBindMountArgs({ projectRoot, packageRoot, codeRoot, workspaceRoot, workspacePath, homeDir, packagesMount, platform }),
     ...sandboxAuthArgs,
     ...extraHosts,
     SANDBOX_IMAGE,
