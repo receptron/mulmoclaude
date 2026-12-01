@@ -3,7 +3,7 @@
 // At server boot:
 //   1. Read the install ledger (`plugins/plugins.json`).
 //   2. For each entry, ensure the tgz is extracted to
-//      `plugins/.cache/<name>/<version>/` (cache hit = skip).
+//      `plugins/.cache/<name>/<version>/<tgz stem>/` (cache hit = skip).
 //   3. Dynamic-import the plugin's `dist/index.js` to pull out
 //      `TOOL_DEFINITION`. The plugin module is bundled (per the
 //      contract documented in `docs/plugin-development.md`) so its

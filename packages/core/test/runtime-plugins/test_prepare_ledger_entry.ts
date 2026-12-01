@@ -51,11 +51,33 @@ describe("prepareLedgerEntry", () => {
     const { roots, messages, log } = makeFixture(context);
     writePluginTgz(roots.pluginsDir, "x-p-1.0.0.tgz");
     const cachePath = prepareLedgerEntry(entry({}), roots, log);
-    assert.equal(cachePath, path.join(roots.cacheDir, "@x/p", "1.0.0"));
+    assert.equal(cachePath, path.join(roots.cacheDir, "@x/p", "1.0.0", "x-p-1.0.0"));
     assert.ok(existsSync(path.join(cachePath, "package.json")));
     assert.ok(existsSync(path.join(cachePath, EXTRACT_MARKER)));
     assert.equal(prepareLedgerEntry(entry({}), roots, log), cachePath);
     assert.deepEqual(messages, ["extracted"]);
+  });
+
+  it("unpacks two package files of one version into two folders, so each loads its own bytes", { skip: POSIX_ONLY }, (context) => {
+    const { roots, log } = makeFixture(context);
+    writePluginTgz(roots.pluginsDir, "x-p-1.0.0-aaaaaaaaaaaa.tgz");
+    writePluginTgz(roots.pluginsDir, "x-p-1.0.0-bbbbbbbbbbbb.tgz");
+    const first = prepareLedgerEntry(entry({ tgz: "x-p-1.0.0-aaaaaaaaaaaa.tgz" }), roots, log);
+    const second = prepareLedgerEntry(entry({ tgz: "x-p-1.0.0-bbbbbbbbbbbb.tgz" }), roots, log);
+    assert.equal(first, path.join(roots.cacheDir, "@x/p", "1.0.0", "x-p-1.0.0-aaaaaaaaaaaa"));
+    assert.equal(second, path.join(roots.cacheDir, "@x/p", "1.0.0", "x-p-1.0.0-bbbbbbbbbbbb"));
+    assert.ok(first !== null && existsSync(path.join(first, EXTRACT_MARKER)));
+    assert.ok(second !== null && existsSync(path.join(second, EXTRACT_MARKER)));
+  });
+
+  it("keys the folder by the file's basename, and refuses a tgz that names no file", (context) => {
+    const { roots, messages, log } = makeFixture(context);
+    for (const tgz of ["", ".tgz", "..", ".", "sub/..", "./.tgz"]) assert.equal(prepareLedgerEntry(entry({ tgz }), roots, log), null, tgz);
+    assert.ok(
+      messages.every((message) => message === "ledger entry tgz names no file — skipping" || message.startsWith("ledger entry tgz escapes")),
+      messages.join("|"),
+    );
+    assert.equal(existsSync(roots.cacheDir), false);
   });
 
   it("refuses an entry whose tgz or cache path leaves its root, before touching the disk", (context) => {
@@ -82,6 +104,6 @@ describe("prepareLedgerEntry", () => {
     writeFileSync(path.join(roots.pluginsDir, "x-p-1.0.0.tgz"), "not a gzip");
     assert.equal(prepareLedgerEntry(entry({}), roots, log), null);
     assert.deepEqual(messages, ["tgz missing — skipping", "extract failed"]);
-    assert.deepEqual(readdirSync(path.join(roots.cacheDir, "@x/p")), []);
+    assert.deepEqual(readdirSync(path.join(roots.cacheDir, "@x/p", "1.0.0")), []);
   });
 });

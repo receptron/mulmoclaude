@@ -18,8 +18,8 @@ export interface RuntimePlugin {
   name: string;
   /** Semver string from the tgz's `package.json`. */
   version: string;
-  /** Absolute path to the extracted plugin directory under
-   *  `plugins/.cache/<name>/<version>/`. */
+  /** Absolute path to the extracted plugin directory, `plugins/.cache/<name>/<version>/<tgz stem>/`
+   *  for a ledger entry. */
   cachePath: string;
   /** TOOL_DEFINITION export from the plugin's `dist/index.js`. The
    *  shape matches static plugins, so the same MCP merge / dispatch
@@ -209,9 +209,25 @@ export function ensureInsideBase(candidate: string, base: string): boolean {
 /** Make a ledger entry's cache directory ready to load: both of its paths anchored inside their
  *  roots, its tgz present, and the tgz extracted unless a complete extract is already there.
  *  Returns the cache directory, or null (logged) when the entry cannot be loaded. */
+// The unpacked copy is keyed by the package file as well as the name and version: the file an install
+// writes carries a hash of its bytes, so different bytes of one version unpack to a different folder
+// and their modules to different URLs. A host that loads while running would otherwise be handed the
+// module it imported before (an ESM import is cached by its URL), and a reinstall never has to delete
+// a folder a running host may still be serving from.
+const TGZ_SUFFIX = /\.tgz$/i;
+const cacheKeyOf = (tgz: string): string | null => {
+  const stem = path.basename(tgz).replace(TGZ_SUFFIX, "");
+  return stem === "" || stem === "." || stem === ".." ? null : stem;
+};
+
 export function prepareLedgerEntry(entry: LedgerEntry, roots: RuntimePluginRoots, log: RuntimePluginLogger): string | null {
   const tgzAbs = path.join(roots.pluginsDir, entry.tgz);
-  const cachePath = path.join(roots.cacheDir, entry.name, entry.version);
+  const cacheKey = cacheKeyOf(entry.tgz);
+  if (cacheKey === null) {
+    log.warn("ledger entry tgz names no file — skipping", { name: entry.name, tgz: entry.tgz });
+    return null;
+  }
+  const cachePath = path.join(roots.cacheDir, entry.name, entry.version, cacheKey);
   // Anchor checks BEFORE any disk probe (`existsSync` / `realpath`).
   // The ledger has two separate user-controlled fields — `tgz` and
   // (`name`, `version`) — and each joins against a different base.
