@@ -2,6 +2,19 @@
 
 Newest first. Each entry corresponds to a tagged release. Written in English.
 
+## @mulmoclaude/core@7.6.0 — 2026-12-01
+
+**Installing a runtime plugin from a package file on disk** (#3705, PR #3706). `installRuntimePlugin` accepts a third source, `file:<absolute path>.tgz`, beside npm names and `github:` releases. It is for a plugin author's own loop (build, `npm pack`, install, try) without hand-editing `plugins.json`; receptron/mulmoterminal#3714 is the first intended caller, an agent building a plugin inside MulmoTerminal.
+
+- `parseInstallSource` reads `file:` followed by an absolute path ending in `.tgz`, normalized. A relative path is refused (core has no working directory; the host resolves it), as are a path not ending in `.tgz`, an empty path and a NUL byte. A bare path without the prefix is still parsed as an npm name and refused. A folder is not a source: packing it would run its lifecycle scripts.
+- `fetchPackage` reads the file and never the network. The file is opened once (non-blocking) and its kind and size come from that handle, so a path swapped after the check is not read; a non-regular file (a directory, a FIFO) is refused at once. The read is bounded (`readAtMost`, one chunk past the package byte limit at most) and has the download deadline (`withDeadline`); at the deadline no further read starts, and a read already stuck in the kernel keeps its handle until it returns, since Node cannot cancel it.
+- The package's own `package.json` decides its name and version, with the same inspection as npm and GitHub (no plugin code runs). The bytes are copied into `plugins/` under the content-hashed name, and the ledger's `source` is `file:<path>`; the entry does not depend on the original file.
+- The `@mulmoclaude/core/runtime-plugins` exports are unchanged; `file:` goes through the same `installRuntimePlugin` and `parseInstallSource`.
+
+npm and `github:` installs are unchanged. Workspace consumers keep `^7.5.0`: none of them uses the new source yet.
+
+📦 **npm**: [`@mulmoclaude/core@7.6.0`](https://www.npmjs.com/package/@mulmoclaude/core/v/7.6.0)
+
 ## @mulmoclaude/core@7.5.0 — 2026-11-30
 
 **Installing a runtime plugin from npm or a GitHub release** (#3690, PR #3692). 7.4.0 moved the ledger and the loader into `@mulmoclaude/core/runtime-plugins`; this release adds the half that WRITES the ledger, so every host that opens the same workspace installs a plugin the same way. MulmoTerminal's CLI and Settings (receptron/mulmoterminal#3642) are the first callers; this release adds no command or screen to either app.

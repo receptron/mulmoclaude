@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { FetchFn } from "../../src/runtime-plugins/download.ts";
-import { resolveGithubAsset, resolveNpmRelease } from "../../src/runtime-plugins/fetchPackage.ts";
+import { readAtMost, resolveGithubAsset, resolveNpmRelease, withDeadline, type ChunkReader } from "../../src/runtime-plugins/fetchPackage.ts";
 import { installRuntimePlugin, uninstallRuntimePlugin, type InstallPlan } from "../../src/runtime-plugins/install.ts";
 import { installedFileName } from "../../src/runtime-plugins/installSource.ts";
 
@@ -304,5 +304,180 @@ describe("uninstallRuntimePlugin", () => {
     assert.deepEqual(JSON.parse(readFileSync(paths.ledgerPath, "utf-8")), [{ name: "hand-written" }]);
     assert.deepEqual(await uninstallRuntimePlugin("p", paths), { status: "not-installed" });
     assert.deepEqual(await uninstallRuntimePlugin("hand-written", paths), { status: "removed", entry: null });
+  });
+});
+
+describe("installRuntimePlugin — from a file on disk", { skip: POSIX_ONLY }, () => {
+  const noNetwork: FetchFn = () => Promise.reject(new Error("a file: install must not reach the network"));
+
+  function packageFile(context: TestContext, bytes: Buffer): string {
+    const dir = mkdtempSync(path.join(tmpdir(), "install-file-"));
+    context.after(() => rmSync(dir, { recursive: true, force: true }));
+    const file = path.join(dir, "built-0.1.0.tgz");
+    writeFileSync(file, bytes);
+    return file;
+  }
+
+  it("installs the package the file holds, copying its bytes, with no network", async (context) => {
+    const paths = workspace(context);
+    const bytes = packageBytes(context, "@me/counter", "0.1.0");
+    const file = packageFile(context, bytes);
+    const plans: InstallPlan[] = [];
+    const result = await installRuntimePlugin(`file:${file}`, {
+      paths,
+      fetch: noNetwork,
+      now: NOW,
+      confirm: (plan) => (plans.push(plan), Promise.resolve(true)),
+    });
+    const tgz = fileNameOf("@me/counter", "0.1.0", bytes);
+    const entry = { name: "@me/counter", version: "0.1.0", tgz, installedAt: "2026-11-30T00:00:00.000Z", source: `file:${file}` };
+    assert.deepEqual(result, { status: "installed", entry, replaced: null });
+    assert.deepEqual(plans, [{ name: "@me/counter", version: "0.1.0", source: `file:${file}`, tgz, replaces: null }]);
+    assert.deepEqual(JSON.parse(readFileSync(paths.ledgerPath, "utf-8")), [entry]);
+    // A copy, not a reference: the entry still holds once the original is gone.
+    rmSync(file);
+    assert.deepEqual(readFileSync(path.join(paths.pluginsDir, tgz)), bytes);
+  });
+
+  it("replaces an installed version the way an npm install does", async (context) => {
+    const paths = workspace(context);
+    const first = await installRuntimePlugin(`file:${packageFile(context, packageBytes(context, "p", "0.1.0"))}`, {
+      paths,
+      fetch: noNetwork,
+      now: NOW,
+      confirm: () => Promise.resolve(true),
+    });
+    assert.equal(first.status, "installed");
+    const second = await installRuntimePlugin(`file:${packageFile(context, packageBytes(context, "p", "0.2.0"))}`, {
+      paths,
+      fetch: noNetwork,
+      now: NOW,
+      confirm: () => Promise.resolve(true),
+    });
+    assert.ok(second.status === "installed" && second.replaced?.version === "0.1.0");
+    assert.deepEqual(
+      JSON.parse(readFileSync(paths.ledgerPath, "utf-8")).map((entry: { version: string }) => entry.version),
+      ["0.2.0"],
+    );
+  });
+
+  it("writes nothing when the user declines", async (context) => {
+    const paths = workspace(context);
+    const result = await installRuntimePlugin(`file:${packageFile(context, packageBytes(context, "p", "0.1.0"))}`, {
+      paths,
+      fetch: noNetwork,
+      confirm: () => Promise.resolve(false),
+    });
+    assert.equal(result.status, "cancelled");
+    assert.equal(existsSync(paths.ledgerPath), false);
+    assert.deepEqual(readdirSync(paths.pluginsDir), []);
+  });
+
+  it("refuses a missing file, a directory, a file that is not a package, and one past the size limit", async (context) => {
+    const paths = workspace(context);
+    const dir = mkdtempSync(path.join(tmpdir(), "install-file-bad-"));
+    context.after(() => rmSync(dir, { recursive: true, force: true }));
+    const notGzip = path.join(dir, "text.tgz");
+    writeFileSync(notGzip, "not a package");
+    const folder = path.join(dir, "folder.tgz");
+    mkdirSync(folder);
+    const huge = path.join(dir, "huge.tgz");
+    writeFileSync(huge, Buffer.alloc(50 * 1024 * 1024 + 1));
+    const cases: [string, RegExp][] = [
+      [path.join(dir, "missing.tgz"), /could not be read \(ENOENT\)/],
+      [folder, /is not a file/],
+      [notGzip, /not a gzip package/],
+      [huge, /is larger than 52428800 bytes/],
+    ];
+    for (const [file, expected] of cases) {
+      const result = await installRuntimePlugin(`file:${file}`, { paths, fetch: noNetwork, confirm: () => Promise.resolve(true) });
+      assert.ok(result.status === "failed" && expected.test(result.error), `${file}: ${JSON.stringify(result)}`);
+    }
+    assert.equal(existsSync(paths.ledgerPath), false);
+  });
+});
+
+describe("reading a local package file", () => {
+  /** A reader that serves `total` bytes in chunks as large as asked, counting what it handed out. */
+  const readerOf = (total: number) => {
+    let served = 0;
+    const reader: ChunkReader = {
+      read: (buffer, offset, length) => {
+        const bytesRead = Math.min(length, total - served);
+        buffer.fill(1, offset, offset + bytesRead);
+        served += bytesRead;
+        return Promise.resolve({ bytesRead });
+      },
+    };
+    return { reader, served: () => served };
+  };
+  const ENDLESS = Number.MAX_SAFE_INTEGER;
+
+  it("reads to the end when the file fits", async () => {
+    const bytes = await readAtMost(readerOf(100_000).reader, 100_000, "f");
+    assert.equal(bytes.length, 100_000);
+  });
+
+  it("stops one chunk past the limit, however much more the file holds — a file grown after its size was checked", async () => {
+    const limit = 200_000;
+    const { reader, served } = readerOf(ENDLESS);
+    await assert.rejects(readAtMost(reader, limit, "f"), /f is larger than 200000 bytes/);
+    assert.ok(served() <= limit + 64 * 1024, `read ${served()} bytes`);
+  });
+
+  it("gives up waiting at the deadline, and leaves a prompt read alone", async () => {
+    await assert.rejects(
+      withDeadline(() => new Promise<never>(() => undefined), 20, "/w/p.tgz"),
+      /\/w\/p\.tgz took longer than 20 ms to read/,
+    );
+    assert.equal(await withDeadline(() => Promise.resolve("done"), 1000, "f"), "done");
+  });
+
+  it("starts no read after the deadline: a stalled read that returns late is the last one", async () => {
+    let calls = 0;
+    let release: () => void = () => undefined;
+    const stalled = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const reader: ChunkReader = {
+      read: async (buffer, offset, length) => {
+        calls += 1;
+        if (calls === 1) await stalled;
+        buffer.fill(1, offset, offset + length);
+        return { bytesRead: length };
+      },
+    };
+    const started: { reading?: Promise<Buffer> } = {};
+    await assert.rejects(
+      withDeadline(
+        (signal) => {
+          started.reading = readAtMost(reader, ENDLESS, "f", signal);
+          return started.reading;
+        },
+        20,
+        "f",
+      ),
+      /took longer than 20 ms/,
+    );
+    release();
+    assert.ok(started.reading);
+    await assert.rejects(started.reading, /reading stopped at the deadline/);
+    assert.equal(calls, 1);
+  });
+
+  it("refuses a FIFO named .tgz at once, instead of waiting for a writer", { skip: POSIX_ONLY }, async (context) => {
+    const dir = mkdtempSync(path.join(tmpdir(), "install-fifo-"));
+    context.after(() => rmSync(dir, { recursive: true, force: true }));
+    const fifo = path.join(dir, "pipe.tgz");
+    execFileSync("/usr/bin/mkfifo", [fifo]);
+    const paths = workspace(context);
+    const started = Date.now();
+    const result = await installRuntimePlugin(`file:${fifo}`, {
+      paths,
+      fetch: () => Promise.reject(new Error("no network")),
+      confirm: () => Promise.resolve(true),
+    });
+    assert.ok(result.status === "failed" && /is not a file/.test(result.error), JSON.stringify(result));
+    assert.ok(Date.now() - started < 5000);
   });
 });
