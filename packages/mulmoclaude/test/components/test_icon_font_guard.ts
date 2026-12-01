@@ -23,9 +23,9 @@ import path from "node:path";
 import { findIconElements } from "../helpers/iconFontProbe.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(__dirname, "..", "..");
+const REPO_ROOT = path.resolve(__dirname, "..", "..", "..", "..");
 
-const SCANNED_ROOTS = ["src", "packages/plugins"];
+const SCANNED_ROOTS = ["packages/mulmoclaude/src", "packages/plugins"];
 const SKIPPED_DIRS = new Set(["node_modules", "dist", ".git"]);
 
 // Names verified in a browser to resolve ONLY in Material Symbols — each

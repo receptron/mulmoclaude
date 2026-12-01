@@ -35,7 +35,7 @@ const sonarTypeAwareRulesAsWarn = Object.fromEntries(
 
 export default [
   {
-    files: ["{src,test}/**/*.{js,ts,yaml,yml,vue}", "assets/html/js/**/*.js"],
+    files: ["{test,packages/mulmoclaude/src,packages/mulmoclaude/test}/**/*.{js,ts,yaml,yml,vue}", "assets/html/js/**/*.js"],
   },
   {
     ignores: [
@@ -47,7 +47,7 @@ export default [
       "lib",
       // Vendored SheetJS CE, kept byte-identical to its CDN tarball so the
       // provenance check in test/agent/test_vendoredSheetjs.ts can hold (#3316).
-      "server/vendor",
+      "packages/mulmoclaude/server/vendor",
       "packages/*/dist",
       "packages/bridges/*/dist",
       "packages/plugins/*/dist",
@@ -63,11 +63,6 @@ export default [
       // gui-chat-protocol/eslint-preset enforcing the platform-bypass
       // restrictions.
       "packages/plugins/todo-plugin",
-      // mulmoclaude launcher copies server/client/shared src here at
-      // publish time. Original sources are linted at their real paths.
-      "packages/mulmoclaude/client",
-      "packages/mulmoclaude/server",
-      "packages/mulmoclaude/src",
       // Deliberately-minimal TS snippets that exercise the
       // import-extraction regex in scripts/mulmoclaude/deps.mjs.
       // They're inputs to a parser test, not production code.
@@ -77,7 +72,7 @@ export default [
       // server/build/). Linting the bundle is meaningless — it's
       // machine-formatted and would force formatter-friendly output
       // options on esbuild for no real win.
-      "server/build/**",
+      "packages/mulmoclaude/server/build/**",
     ],
   },
   eslint.configs.recommended,
@@ -139,7 +134,7 @@ export default [
     },
   },
   {
-    files: ["**/utils/html_render.ts", "src/utils/dom/**/*.ts", "src/composables/**/*.ts"],
+    files: ["**/utils/html_render.ts", "packages/mulmoclaude/src/utils/dom/**/*.ts", "packages/mulmoclaude/src/composables/**/*.ts"],
     languageOptions: {
       globals: {
         ...globals.browser,
@@ -508,11 +503,11 @@ export default [
   // plugin's directory. Locking the door before the cleanup would
   // force the rule's violations into a single PR.
   {
-    files: ["src/plugins/*/**/*.ts", "src/plugins/*/**/*.vue"],
+    files: ["packages/mulmoclaude/src/plugins/*/**/*.ts", "packages/mulmoclaude/src/plugins/*/**/*.vue"],
     ignores: [
       // The codegen output ships with the bundle but isn't really
       // plugin code — it composes host registries. Excluded.
-      "src/plugins/_generated/**",
+      "packages/mulmoclaude/src/plugins/_generated/**",
     ],
     rules: {
       "no-restricted-imports": [
@@ -558,8 +553,8 @@ export default [
   // the SAME rule for those files, and flat-config rule configs replace
   // (not merge) — those files can't reach server-only core anyway.
   {
-    files: ["server/**/*.ts", "src/**/*.ts", "packages/plugins/**/*.ts"],
-    ignores: ["src/plugins/**"],
+    files: ["packages/mulmoclaude/server/**/*.ts", "packages/mulmoclaude/src/**/*.ts", "packages/plugins/**/*.ts"],
+    ignores: ["packages/mulmoclaude/src/plugins/**"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -596,7 +591,7 @@ export default [
   // small. Everything is `warn` per docs/lint-policy.md — a backlog to drain,
   // not a gate — so this can never fail CI on its own.
   {
-    files: ["server/**/*.ts", "src/**/*.ts", "packages/**/src/**/*.ts"],
+    files: ["packages/mulmoclaude/server/**/*.ts", "packages/mulmoclaude/src/**/*.ts", "packages/**/src/**/*.ts"],
     languageOptions: {
       // Single-run mode (auto-on under CI and the eslint CLI) keeps one Program per tsconfig since
       // typescript-eslint 8.72.1, which runs this repo's many tsconfigs out of heap.
@@ -747,17 +742,17 @@ export default [
       "packages/plugins/accounting-plugin/src/server/io.ts",
       // `loadSchedulerItems` / `loadUserTasks` rewrite the file they read, so
       // dropping unrecognised entries here would delete the user's data.
-      "server/utils/files/json.ts",
+      "packages/mulmoclaude/server/utils/files/json.ts",
       // `E` is the caller's generic — nothing inside can check it.
-      "src/plugins/api.ts",
+      "packages/mulmoclaude/src/plugins/api.ts",
       // The single claimed step of the aggregator pipeline; the claim itself
       // is checked against every live aggregator by test_meta_aggregation.ts.
-      "src/plugins/metas.ts",
+      "packages/mulmoclaude/src/plugins/metas.ts",
       // Proving `ToolDefinition.parameters` means shipping a JSON-Schema
       // validator to the browser for a field nothing on this path reads.
-      "src/tools/runtimeLoader.ts",
+      "packages/mulmoclaude/src/tools/runtimeLoader.ts",
       // `T` belongs to the plugin; validating the payload is its job.
-      "src/utils/plugin/runtime.ts",
+      "packages/mulmoclaude/src/utils/plugin/runtime.ts",
     ],
     rules: {
       "@typescript-eslint/consistent-type-assertions": "off",
@@ -835,16 +830,16 @@ export default [
       "packages/relay/src/durable-object.ts",
       "packages/relay/src/webhooks/line.ts",
       "packages/relay/src/webhooks/telegram.ts",
-      "server/agent/backend/claude-code.ts",
-      "server/services/translation/llm.ts",
-      "server/utils/files/json.ts",
-      "server/workspace/chat-index/summarizer.ts",
-      "src/utils/api.ts",
+      "packages/mulmoclaude/server/agent/backend/claude-code.ts",
+      "packages/mulmoclaude/server/services/translation/llm.ts",
+      "packages/mulmoclaude/server/utils/files/json.ts",
+      "packages/mulmoclaude/server/workspace/chat-index/summarizer.ts",
+      "packages/mulmoclaude/src/utils/api.ts",
       // (b)
-      "src/plugins/metas.ts",
-      "src/tools/index.ts",
+      "packages/mulmoclaude/src/plugins/metas.ts",
+      "packages/mulmoclaude/src/tools/index.ts",
       // (c)
-      "server/api/routes/dashboard.ts",
+      "packages/mulmoclaude/server/api/routes/dashboard.ts",
     ],
     rules: { "@typescript-eslint/no-unsafe-assignment": "warn" },
   },
@@ -862,7 +857,7 @@ export default [
       "packages/core/src/collection/server/manageTool.ts",
       "packages/core/src/remote-host/index.ts",
       "packages/markdown-utils/src/markdown/mermaidExtension.ts",
-      "server/api/routes/roles.ts",
+      "packages/mulmoclaude/server/api/routes/roles.ts",
     ],
     rules: { "sonarjs/function-return-type": "warn" },
   },

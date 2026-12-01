@@ -49,7 +49,7 @@ test-results-live/
 
 # Bundled MCP broker (`yarn build:mcp-broker`). ~6 MB and rewritten on every
 # build; the spawn path falls back to tsx when it is absent.
-/server/build/mcp-server.mjs
+/packages/mulmoclaude/server/build/mcp-server.mjs
 # Bundled hook dispatcher (`yarn build:hooks`). It inlines core, whose hashed
 # chunk names change on every core rebuild; the server scripts and prepack rebuild it.
-/server/build/dispatcher.mjs
+/packages/mulmoclaude/server/build/dispatcher.mjs

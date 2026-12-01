@@ -23,8 +23,8 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
 
-const ENTRY = "server/agent/mcp-server.ts";
-const OUTFILE = "server/build/mcp-server.mjs";
+const ENTRY = "packages/mulmoclaude/server/agent/mcp-server.ts";
+const OUTFILE = "packages/mulmoclaude/server/build/mcp-server.mjs";
 
 // Native `.node` bindings cannot be inlined. duckdb reaches the graph through
 // the collection store; left external it resolves from node_modules as before.

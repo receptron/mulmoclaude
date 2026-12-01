@@ -180,7 +180,7 @@ describe("dockerMountSources", () => {
 // argv with SSH forwarding on), so the argv alone cannot reserve them.
 describe("ENTRYPOINT_ENV_NAMES", () => {
   it("covers every variable sandbox-entrypoint.sh reads from outside", () => {
-    const lines = readFileSync(path.join(import.meta.dirname, "../../sandbox-entrypoint.sh"), "utf-8")
+    const lines = readFileSync(path.join(import.meta.dirname, "../../../../sandbox-entrypoint.sh"), "utf-8")
       .split("\n")
       .map((line) => line.trimStart())
       .filter((line) => !line.startsWith("#"));

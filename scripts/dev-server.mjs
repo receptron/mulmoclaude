@@ -122,7 +122,7 @@ const heapArgs = [...oldSpaceArgs, ...heapSnapshotArgs];
 const stubEntry = process.env.DEV_SERVER_ENTRY;
 const childArgs = stubEntry
   ? [path.resolve(stubEntry)]
-  : [...heapArgs, "--import", "tsx", path.join(REPO_ROOT, "server", "index.ts"), ...process.argv.slice(2)];
+  : [...heapArgs, "--import", "tsx", path.join(REPO_ROOT, "packages", "mulmoclaude", "server", "index.ts"), ...process.argv.slice(2)];
 
 function log(msg) {
   console.log(`[dev-server] ${msg}`);

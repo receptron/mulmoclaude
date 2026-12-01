@@ -9,14 +9,12 @@
   "scripts": {
     "postinstall": "node bin/fix-node-pty-perms.mjs",
     "prepack": "node bin/prepare-dist.js",
-    "typecheck": "echo \"mulmoclaude: no typecheck (launcher is plain JS; server and src are dist artifacts)\"",
+    "typecheck": "echo \"mulmoclaude: type-checked from the repo root (yarn typecheck:server, typecheck:vue)\"",
     "test": "echo no tests yet"
   },
   "files": [
     "bin/",
-    "client/",
-    "server/",
-    "src/",
+    "dist/",
     "Dockerfile.sandbox",
     "sandbox-entrypoint.sh"
   ],

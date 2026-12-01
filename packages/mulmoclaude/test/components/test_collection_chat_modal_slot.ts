@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(__dirname, "..", "..");
+const REPO_ROOT = path.resolve(__dirname, "..", "..", "..", "..");
 const PLUGIN = "packages/plugins/collection-plugin/src/vue/components";
 
 const readSource = (rel: string): string => readFileSync(path.join(REPO_ROOT, rel), "utf-8");

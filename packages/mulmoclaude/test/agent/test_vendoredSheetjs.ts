@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import * as XLSX from "../../server/vendor/sheetjs/xlsx.mjs";
 import { convertAttachment } from "../../server/agent/attachmentConverter.js";
 
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 const sha256Of = (relativePath: string): string =>
@@ -29,7 +29,7 @@ const workbookBase64 = (sheets: Record<string, unknown[][]>): string => {
 describe("vendored SheetJS", () => {
   it("is the same xlsx.mjs the root xlsx dependency installs", () => {
     // A root `xlsx` bump without re-copying the vendored file fails here.
-    assert.equal(sha256Of("server/vendor/sheetjs/xlsx.mjs"), sha256Of("node_modules/xlsx/xlsx.mjs"));
+    assert.equal(sha256Of("packages/mulmoclaude/server/vendor/sheetjs/xlsx.mjs"), sha256Of("node_modules/xlsx/xlsx.mjs"));
   });
 
   it("converts a single-sheet .xlsx attachment to CSV", async () => {

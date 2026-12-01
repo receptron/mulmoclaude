@@ -21,8 +21,8 @@ import { buildMulmoclaudeServer } from "../../server/agent/config.ts";
 import { API_ROUTES } from "../../src/config/apiRoutes.ts";
 import { TOOL_NAMES } from "../../src/config/toolNames.ts";
 
-const PROJECT_ROOT = path.resolve(import.meta.dirname, "../..");
-const MCP_SERVER = path.join(PROJECT_ROOT, "server/agent/mcp-server.ts");
+const PROJECT_ROOT = path.resolve(import.meta.dirname, "../../../..");
+const MCP_SERVER = path.resolve(import.meta.dirname, "../../server/agent/mcp-server.ts");
 // Use npx tsx so the shell resolves .cmd wrappers on Windows.
 const TSX = path.join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
 

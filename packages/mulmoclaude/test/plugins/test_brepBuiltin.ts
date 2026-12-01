@@ -25,7 +25,7 @@ import { API_ROUTES } from "../../src/config/apiRoutes.js";
 
 // Read, not imported: the script builds the broker when it is loaded, and has
 // no type declarations for the test project to check against.
-const BROKER_BUILD = path.join(import.meta.dirname, "..", "..", "scripts", "build-mcp-broker.mjs");
+const BROKER_BUILD = path.join(import.meta.dirname, "..", "..", "..", "..", "scripts", "build-mcp-broker.mjs");
 const ADAPTER = path.join(import.meta.dirname, "..", "..", "src", "plugins", "presentBrep", "index.ts");
 
 describe("presentBrep's host adapter", () => {

@@ -1334,7 +1334,7 @@ describe("dockerBindMountArgs", () => {
 // from the shipped builders; these assertions pin that wiring on every PR,
 // where the Docker-dependent smoke test cannot run.
 describe("MCP child wiring (regression guard for #2052)", () => {
-  const REPO_ROOT = join(import.meta.dirname, "../..");
+  const REPO_ROOT = join(import.meta.dirname, "../../../..");
   const identity = (hostPath: string): string => hostPath;
 
   it("gives the Docker child the /app/pkg_modules fallback on NODE_PATH", () => {

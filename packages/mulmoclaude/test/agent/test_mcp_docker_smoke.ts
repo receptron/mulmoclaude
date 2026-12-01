@@ -32,7 +32,8 @@ import { buildMulmoclaudeServer, workspaceModuleMounts, type Platform } from "..
 import { toDockerSource } from "../../server/agent/dockerMount.ts";
 import { ONE_SECOND_MS } from "../../server/utils/time.ts";
 
-const PROJECT_ROOT = path.resolve(import.meta.dirname, "../..");
+const PROJECT_ROOT = path.resolve(import.meta.dirname, "../../../..");
+const APP_ROOT = path.resolve(import.meta.dirname, "../..");
 
 function isDockerAvailable(): boolean {
   try {
@@ -104,9 +105,9 @@ describe("MCP server Docker smoke test", { skip: !canRunDocker }, () => {
       "-v",
       `${toDockerPath(PROJECT_ROOT)}/packages:/app/packages:ro`,
       "-v",
-      `${toDockerPath(PROJECT_ROOT)}/server:/app/server:ro`,
+      `${toDockerPath(APP_ROOT)}/server:/app/server:ro`,
       "-v",
-      `${toDockerPath(PROJECT_ROOT)}/src:/app/src:ro`,
+      `${toDockerPath(APP_ROOT)}/src:/app/src:ro`,
       // Windows-only junction fallback (#1974). Empty elsewhere.
       ...workspaceModuleMounts(PROJECT_ROOT, hostPlatform(), toDockerPath),
       ...Object.entries(server.env).flatMap(([key, value]) => ["-e", `${key}=${value}`]),

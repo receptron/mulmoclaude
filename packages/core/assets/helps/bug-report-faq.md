@@ -48,7 +48,7 @@ greyed out" is a different question from "never turned on".
 ## I don't get a notification when a task finishes
 
 configKey: pushEnabled
-source: server/agent/webPush.ts
+source: packages/mulmoclaude/server/agent/webPush.ts
 help: remote-host.md
 
 Two conditions must hold at once, so read both before calling it a bug. `pushEnabled` in the live
@@ -59,7 +59,7 @@ who never connected a phone has nothing to receive the push regardless of the se
 ## MulmoClaude is answering with a different model than I expected
 
 configKey: chatModel
-source: server/agent/config.ts
+source: packages/mulmoclaude/server/agent/config.ts
 
 Read `chatModel` from the live settings. Absent means MulmoClaude passes no `--model` at all and the
 CLI resolves the model from `~/.claude/settings.json` — the same file the VS Code and Cursor Claude
@@ -71,7 +71,7 @@ independently of that shared file. A session already running keeps its model unt
 ## My chats never get titles or summaries
 
 configKey: chatIndex
-source: server/workspace/chat-index/indexer.ts
+source: packages/mulmoclaude/server/workspace/chat-index/indexer.ts
 
 Read `chatIndex` — it names the model the background summarizer spawns, and the summarizer does
 nothing until it does. One exception worth knowing before calling it a bug: sessions that didn't
@@ -81,7 +81,7 @@ scheduled task's chat having no title is expected.
 ## The journal / daily summary is empty
 
 configKey: journal
-source: server/workspace/journal/index.ts
+source: packages/mulmoclaude/server/workspace/journal/index.ts
 
 Read `journal` first — it gates the archivist that summarizes chat sessions into `journal/*.md`,
 and when it is not enabling a run the archivist short-circuits before the interval gate is even
@@ -91,7 +91,7 @@ an empty journal is not evidence of a scheduler fault.
 ## Gmail / Google Calendar / Notion tools don't show up for the agent
 
 configKey: extraAllowedTools
-source: server/agent/config.ts
+source: packages/mulmoclaude/server/agent/config.ts
 
 Connector tools reach the agent only when their MCP prefix is listed in `extraAllowedTools` — the
 list is appended to the base allowed-tools set on every spawn. Check the live value for the
@@ -100,8 +100,8 @@ that is linked but unlisted is configuration, not a bug.
 
 ## A skill I saved isn't callable
 
-source: server/workspace/hooks/handlers/skillBridge.ts
-source: server/workspace/skills/discovery.ts
+source: packages/mulmoclaude/server/workspace/hooks/handlers/skillBridge.ts
+source: packages/mulmoclaude/server/workspace/skills/discovery.ts
 help: collection-skills.md
 
 Skills are authored at `data/skills/<slug>/SKILL.md` and mirrored into `.claude/skills/<slug>/` by a

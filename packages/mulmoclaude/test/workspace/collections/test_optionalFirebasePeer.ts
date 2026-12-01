@@ -32,7 +32,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { isRecord } from "@mulmoclaude/common";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = resolve(HERE, "..", "..", "..");
+const REPO_ROOT = resolve(HERE, "..", "..", "..", "..", "..");
 const NO_FIREBASE_HOOKS = pathToFileURL(resolve(HERE, "fixtures", "noFirebaseHooks.mjs")).href;
 const PACKAGE_NAME = "@mulmoclaude/core";
 

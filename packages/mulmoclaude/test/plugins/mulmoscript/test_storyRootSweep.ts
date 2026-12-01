@@ -33,10 +33,10 @@ import typescript from "typescript";
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = join(here, "..", "..", "..");
+const REPO_ROOT = join(here, "..", "..", "..", "..", "..");
 const PACKAGE_SRC = join(REPO_ROOT, "packages", "plugins", "mulmoscript-plugin", "src");
 const PACKAGE_SERVER = join(PACKAGE_SRC, "server");
-const HOST_SOURCE = join(REPO_ROOT, "server", "plugins", "mulmoscript-server.ts");
+const HOST_SOURCE = join(REPO_ROOT, "packages", "mulmoclaude", "server", "plugins", "mulmoscript-server.ts");
 const FACTORY = "createMulmoScriptServerOps";
 const HOST_UNION = "RootTakingOp";
 const ROOT = "root";

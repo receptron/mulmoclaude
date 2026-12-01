@@ -16,7 +16,7 @@ import { isRecord } from "../../server/utils/types.js";
 
 const execFileAsync = promisify(execFile);
 
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 const PACKAGES_ROOT = path.join(REPO_ROOT, "packages");
 const SKIPPED_DIRS = new Set(["node_modules", "dist", ".git"]);
 const CONFIG_FILE_NAME = /^tsconfig.*\.json$/;

@@ -13,7 +13,7 @@ function page(head: string): string {
 
 describe("extractAuthTokenFromHtml", () => {
   it("names the tag the repository's index.html carries", () => {
-    const indexHtml = readFileSync(fileURLToPath(new URL("../../index.html", import.meta.url)), "utf-8");
+    const indexHtml = readFileSync(fileURLToPath(new URL("../../../../index.html", import.meta.url)), "utf-8");
     assert.match(indexHtml, new RegExp(`<meta name="${AUTH_TOKEN_META_NAME}" content="`));
   });
 

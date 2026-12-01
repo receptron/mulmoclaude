@@ -44,7 +44,7 @@ import { API_ROUTES } from "../../packages/mulmoclaude/src/config/apiRoutes.ts";
 const FIXTURES_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(FIXTURES_DIR, "..", "..");
 const TSX_BIN = path.join(REPO_ROOT, "node_modules", ".bin", "tsx");
-const SERVER_ENTRY = path.join(REPO_ROOT, "server", "index.ts");
+const SERVER_ENTRY = path.join(REPO_ROOT, "packages", "mulmoclaude", "server", "index.ts");
 const CLIENT_DIST_DIR = path.join(REPO_ROOT, "dist", "client");
 const CLIENT_DIST_INDEX = path.join(CLIENT_DIST_DIR, "index.html");
 const HOST_CREDENTIALS_PATH = path.join(homedir(), ".claude", ".credentials.json");

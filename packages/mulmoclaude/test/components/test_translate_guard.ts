@@ -21,9 +21,9 @@ import path from "node:path";
 import { findTeleportRoots } from "../helpers/teleportProbe.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(__dirname, "..", "..");
+const REPO_ROOT = path.resolve(__dirname, "..", "..", "..", "..");
 
-const SCANNED_ROOTS = ["src", "packages/plugins"];
+const SCANNED_ROOTS = ["packages/mulmoclaude/src", "packages/plugins"];
 const SKIPPED_DIRS = new Set(["node_modules", "dist", ".git"]);
 
 function vueFilesUnder(dir: string, found: string[] = []): string[] {

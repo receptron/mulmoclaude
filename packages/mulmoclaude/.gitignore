@@ -1,8 +1,6 @@
-# Build artifacts copied by bin/prepare-dist.js before `npm publish`.
+# Build artifacts written by bin/prepare-dist.js before `npm publish`
+# (dist/ itself is ignored by the root .gitignore).
 # Not tracked in git — regenerate with `node bin/prepare-dist.js`.
-client/
-server/
-src/
 Dockerfile.sandbox
 sandbox-entrypoint.sh
 node_modules/

@@ -15,21 +15,21 @@ import { fileURLToPath } from "url";
 // Shared with `server/index.ts` — the launcher and the dev server use
 // the same probe + fallback logic. See server/utils/port.mjs for why
 // it's plain JS rather than TypeScript.
-import { isPortFree, findAvailablePort, MAX_PORT_PROBES } from "../server/utils/port.mjs";
-import { parseDevPluginArgs } from "../server/utils/dev-plugin-args.mjs";
-import { cliFlagHelpLines, flagEnvOverrides } from "../server/utils/cli-flags.mjs";
-import { parseEnvFile, mergeLaunchEnv, describeLaunchEnvLoad } from "../server/utils/launch-env.mjs";
-import { LAUNCH_ENV_PATH_VAR } from "../server/utils/launch-vars.mjs";
-import { findLiveInstancePort, instanceGuardMessage, serverPortPathIn, shouldStopForRunningInstance } from "../server/utils/instance-guard.mjs";
-import { resolveWorkspacePath } from "../server/utils/workspace-path.mjs";
-import { slowStartMessage, waitUntilReady } from "../server/utils/wait-ready.mjs";
-import { exitCodeOf } from "../server/utils/exit-codes.mjs";
+import { isPortFree, findAvailablePort, MAX_PORT_PROBES } from "../dist/server/utils/port.mjs";
+import { parseDevPluginArgs } from "../dist/server/utils/dev-plugin-args.mjs";
+import { cliFlagHelpLines, flagEnvOverrides } from "../dist/server/utils/cli-flags.mjs";
+import { parseEnvFile, mergeLaunchEnv, describeLaunchEnvLoad } from "../dist/server/utils/launch-env.mjs";
+import { LAUNCH_ENV_PATH_VAR } from "../dist/server/utils/launch-vars.mjs";
+import { findLiveInstancePort, instanceGuardMessage, serverPortPathIn, shouldStopForRunningInstance } from "../dist/server/utils/instance-guard.mjs";
+import { resolveWorkspacePath } from "../dist/server/utils/workspace-path.mjs";
+import { slowStartMessage, waitUntilReady } from "../dist/server/utils/wait-ready.mjs";
+import { exitCodeOf } from "../dist/server/utils/exit-codes.mjs";
 
 const require = createRequire(import.meta.url);
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PKG_DIR = join(__dirname, "..");
-const SERVER_ENTRY = join(PKG_DIR, "server", "index.js");
+const SERVER_ENTRY = join(PKG_DIR, "dist", "server", "index.js");
 const DEFAULT_PORT = 3001;
 
 // ── Helpers ─────────────────────────────────────────────────
@@ -107,7 +107,7 @@ if (args.includes("--version")) {
 // server. Imported lazily because the icon builder pulls in `sharp`,
 // which nothing else on the launch path needs.
 if (args[0] === "create-shortcut") {
-  const { runCreateShortcut } = await import("../server/utils/launcher/create-shortcut.mjs");
+  const { runCreateShortcut } = await import("../dist/server/utils/launcher/create-shortcut.mjs");
   const { version } = require(join(PKG_DIR, "package.json"));
   process.exit(await runCreateShortcut(args.slice(1), { version }));
 }
@@ -115,7 +115,7 @@ if (args[0] === "create-shortcut") {
 // Edits the client-token store and exits — it never starts a server, and a
 // running one picks the change up on its next request.
 if (args[0] === "token") {
-  const result = spawnSync(process.execPath, [join(PKG_DIR, "server", "api", "auth", "clientTokenCli.js"), ...args.slice(1)], {
+  const result = spawnSync(process.execPath, [join(PKG_DIR, "dist", "server", "api", "auth", "clientTokenCli.js"), ...args.slice(1)], {
     stdio: "inherit",
   });
   process.exit(exitCodeOf(result.status, result.signal, osConstants.signals));

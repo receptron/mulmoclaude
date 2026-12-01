@@ -1,0 +1,35 @@
+{
+  // Type-check config for the repo-tooling tests that stay at the root
+  // (test/scripts, test/e2e-live, test_devBuildIfNeeded.ts). The app's own
+  // tests are checked by packages/mulmoclaude/test/tsconfig.json.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "noUncheckedIndexedAccess": true,
+    "useUnknownInCatchVariables": true,
+    "noImplicitReturns": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "jsx": "preserve"
+  },
+  "include": ["**/*.ts"],
+  "exclude": [
+    "../node_modules",
+    "../dist",
+    // Fixtures for scripts/mulmoclaude/deps.mjs — deliberately minimal
+    // TS files used only as regex inputs. Type-checking them would
+    // fail because they reference packages (e.g. `mammoth/lib/foo`)
+    // that aren't installed as dev deps at this repo's root.
+    "scripts/mulmoclaude/fixtures"
+  ]
+}

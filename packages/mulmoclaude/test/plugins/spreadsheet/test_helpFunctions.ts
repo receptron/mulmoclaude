@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isRegisteredFunction, registeredFunctionsByCategory } from "@gui-chat-plugin/spreadsheet/core";
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../..");
 const HELP_PATH = path.join(repoRoot, "packages/core/assets/helps/spreadsheet.md");
 // The engine upper-cases a name before looking it up, so match any case. The
 // whole text is scanned rather than just the formulas in it, so a prose word

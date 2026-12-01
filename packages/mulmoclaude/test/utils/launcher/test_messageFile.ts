@@ -21,7 +21,7 @@ import { pickLauncherLocale } from "../../../server/utils/launcher/messages.mjs"
 import { writeBundleMessages } from "../../../server/utils/launcher/macos/create-app.mjs";
 import { renderNodeMissingText } from "../../../server/utils/launcher/node-missing-text.mjs";
 
-const SCRIPT = join(process.cwd(), "server", "utils", "launcher", "macos", "message-file.sh");
+const SCRIPT = join(process.cwd(), "packages", "mulmoclaude", "server", "utils", "launcher", "macos", "message-file.sh");
 const posixOnly = { skip: process.platform === "win32" };
 
 // The locale reaches the shell as an environment value rather than being

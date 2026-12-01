@@ -111,7 +111,7 @@ describe("writeWindowsMessages", () => {
 });
 
 describe("launch.vbs — the console window", () => {
-  const stub = readFileSync(join(process.cwd(), "server", "utils", "launcher", "windows", "launch.vbs"), "utf8");
+  const stub = readFileSync(join(process.cwd(), "packages", "mulmoclaude", "server", "utils", "launcher", "windows", "launch.vbs"), "utf8");
 
   it("never uses WshShell.Exec, which always creates a console window", () => {
     // Measured, not assumed: `Exec` allocates a console for a console

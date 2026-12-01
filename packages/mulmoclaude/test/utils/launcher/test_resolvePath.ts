@@ -18,7 +18,7 @@ import { dirname, join } from "node:path";
 
 import { ONE_SECOND_MS } from "../../../server/utils/time.ts";
 
-const SCRIPT = join(process.cwd(), "server", "utils", "launcher", "macos", "resolve-path.sh");
+const SCRIPT = join(process.cwd(), "packages", "mulmoclaude", "server", "utils", "launcher", "macos", "resolve-path.sh");
 const GUI_PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
 const darwinOnly = { skip: process.platform !== "darwin" };
 

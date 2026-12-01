@@ -22,6 +22,6 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["**/*.ts", "../src/**/*.ts"],
+  "include": ["**/*.ts", "../packages/mulmoclaude/src/**/*.ts"],
   "exclude": ["../node_modules"]
 }

@@ -14,7 +14,7 @@ import { APP_SETTINGS_KEYS } from "../../server/system/config.js";
 // sending a confused user to a dead pointer months from now.
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(__dirname, "..", "..");
+const REPO_ROOT = path.resolve(__dirname, "..", "..", "..", "..");
 const FAQ_FILENAME = "bug-report-faq.md";
 const HELPS_DIR = helpsAssetDir();
 const FAQ_PATH = path.join(HELPS_DIR, FAQ_FILENAME);

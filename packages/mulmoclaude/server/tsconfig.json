@@ -7,8 +7,8 @@
     "esModuleInterop": true,
     "sourceMap": true,
     "isolatedModules": true,
-    "outDir": "../dist/server",
-    "rootDir": "..",
+    "outDir": "../../../dist/server",
+    "rootDir": "../../..",
     "strict": true,
     "exactOptionalPropertyTypes": true,
     "noUncheckedIndexedAccess": true,
@@ -21,6 +21,21 @@
     "resolveJsonModule": true,
     "skipLibCheck": true
   },
-  "include": ["**/*.ts", "../src/config/roles.ts", "../src/config/workspacePaths.ts", "../src/plugins/*/definition.ts", "../packages/*/src/**/*.ts"],
-  "exclude": ["node_modules", "../dist", "../packages/relay", "../packages/mulmoclaude", "../packages/core"]
+  "include": [
+    "**/*.ts",
+    "../src/config/roles.ts",
+    "../src/config/workspacePaths.ts",
+    "../src/plugins/*/definition.ts",
+    "../../chat-service/src/**/*.ts",
+    "../../client/src/**/*.ts",
+    "../../common/src/**/*.ts",
+    "../../create-mulmoclaude-plugin/src/**/*.ts",
+    "../../markdown-utils/src/**/*.ts",
+    "../../mock-server/src/**/*.ts",
+    "../../protocol/src/**/*.ts",
+    "../../scheduler/src/**/*.ts",
+    "../../web-push/src/**/*.ts",
+    "../../webhook-runtime/src/**/*.ts"
+  ],
+  "exclude": ["node_modules", "../dist"]
 }

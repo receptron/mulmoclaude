@@ -80,7 +80,7 @@ describe("vite dev proxy", () => {
 // port nothing is on. The wiring that separates the two is a single env var in
 // package.json, which nothing else would catch if it were dropped.
 describe("published-port following is opt-in per dev script", () => {
-  const { scripts }: { scripts: Record<string, string> } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf-8"));
+  const { scripts }: { scripts: Record<string, string> } = JSON.parse(readFileSync(new URL("../../../../package.json", import.meta.url), "utf-8"));
   const FOLLOW = "MULMOCLAUDE_DEV_FOLLOW_PORT=1";
 
   // The dev chains moved out of package.json and into `scripts/lib/devChain.mjs`
