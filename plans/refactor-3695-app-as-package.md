@@ -1,0 +1,117 @@
+# refactor: make the app an ordinary workspace package (#3695)
+
+## Why
+
+The app (`server/`, `src/`) sits at the repo root, whose `package.json` is the private monorepo root (Yarn
+Classic requires a root with `workspaces` to be `private`). The npm launcher therefore copies the app in at pack
+time, and a layer of compensations grew around that copy: a hand-copied dependency list, the checks that watch it,
+root ↔ launcher version lockstep, `EXTERNAL_SOURCE_ROOTS` in `audit:releases`, and compile-in-the-copy. The ordinary
+monorepo shape removes the cause: the root only orchestrates, and the app is the `packages/mulmoclaude` package.
+
+## Target layout
+
+```text
+packages/mulmoclaude/
+  bin/              (unchanged)
+  server/  src/     (moved from the root)
+  test/             (the app's unit tests, moved from test/)
+  index.html  vite.config.ts  tsconfig.json  tsconfig.node.json
+  dist/             build output: dist/client, dist/server, dist/src (gitignored)
+<root>/
+  scripts/  e2e/  e2e-live/  docs/  packages/(others)
+  test/             only the repo-tooling tests: test/scripts, test/e2e-live, test/test_devBuildIfNeeded.ts
+```
+
+`server/` and `src/` keep their relative position to each other, so imports between them do not change. The packed
+server compiles into `dist/server` and `dist/src`, which puts the client at `dist/client` = `../client` from the
+server, as it is in the package today.
+
+## Inventory (from stage 0's scan; regenerate with the script in the stage 0 PR, not from this list)
+
+- **Root config:** `vite.config.ts`, `eslint.config.mjs`, `package.json` scripts, `knip.json`, `index.html`,
+  `.gitleaksignore`, `.gitignore`, `.prettierignore`, `tsconfig*.json`, `repo.json`, `build-config/eslint.packages.mjs`.
+- **CI:** every workflow that names `server/`, `src/` or `test/`. `docker_sandbox_windows.yaml` has the most.
+- **Code outside the moving trees that imports into them by relative path:** `e2e/tests`, `e2e/fixtures`,
+  `e2e-live/tests`, `e2e-live/fixtures`, `e2e-live/lib`, both playwright configs, `scripts/lib` and several
+  `scripts/*.ts`, `batch/i18n-dump.ts`.
+- **No `packages/*` workspace imports the root `server/`, `src/` or `test/`.** The dependency direction already
+  holds, so the move touches no shared package.
+- **`test/` splits by what it imports.** `test/scripts`, `test/e2e-live` and `test/test_devBuildIfNeeded.ts` test
+  repo tooling and stay at the root. Everything else tests the app and moves. `test/plugins` also imports
+  `packages/*`; those specifiers need rewriting.
+- **Run-time assumptions the move breaks:**
+  - `server/agent/config.ts` assumes `packageRoot === projectRoot === <repo>` in dev. It mounts `packages/` and
+    `node_modules` into the Docker sandbox from those roots. After the move, `packageRoot` is
+    `packages/mulmoclaude` while `node_modules` and `packages/` stay at the repo root.
+  - `server/index.ts` finds the client at `MULMOCLAUDE_CLIENT_DIR` or `../client`. The dev scripts point the
+    variable at `<repo>/dist/client`.
+- **Prose:** docs, skills, `CLAUDE.md`, READMEs. Most of the hits are prose and are left to stage 3.
+
+## Stages
+
+Each stage is its own PR. It is merged only when CI, the tarball smoke and a Docker-sandbox run are green, and each
+can be reverted alone.
+
+### Stage 0: preparation (no move; behaviour unchanged)
+
+1. **A relative-import resolution snapshot** (`scripts/mulmoclaude/importGraph.mjs`: `snapshot`, `rewrite`, `compare`).
+   It lists every relative specifier in every tracked code file, with the file it resolves to under tsx/Vite
+   resolution. Resolution uses the git-tracked file list, not the disk: build output left in a checkout, such as the
+   launcher's packed copy of `server/`, would otherwise change the answer. `rewrite` is the codemod: it recomputes
+   only the directory part of a specifier whose importer or target moved, and keeps the last segment as written.
+   `compare` fails on any reference that loads a different file, or none, under the rename map. It reports
+   separately a reference that only now resolves.
+   - **Dry run on the real tree** (a throwaway worktree, the rename map of stage 1):
+     - It reported no changed reference.
+     - The moved files were pure renames, apart from the rewritten specifiers.
+     - The only notes were the launcher's `bin/` imports of `../server/...`. Today they resolve only inside the
+       packed copy; after the move they resolve in the repo. That is intended.
+   - **Not covered:** paths written as plain strings in configs, CI and scripts. These are not imports; item 2 and
+     the stage 1 list handle them.
+2. **One place that knows where the app lives.** `scripts/lib/appPaths.mjs` holds the app root, and the scripts,
+   configs and CI helpers route through it. A guard test fails on a new hard-coded root `server/` or `src/` in
+   `scripts/`.
+3. **Separate the workspace root from the package root in `server/agent/config.ts`.** Today one value stands for
+   both. Make the code ask for each explicitly: `node_modules` and `packages/` come from the workspace root, the
+   app files from the package root. This is behaviour-preserving in today's layout, where the two are equal, and it
+   is pinned by tests for both layouts. After it, the move changes no logic in the sandbox mounts.
+4. **Record the baseline file list of the packed tarball.**
+
+### Stage 1: the move (one PR: renames plus mechanical path rewrites)
+
+- `git mv` the target layout above. Run the codemod from stage 0.1, and switch `appPaths` and the configs.
+- `prepare-dist` stops copying. It compiles `server/` and `src/` into `dist/server` and `dist/src`, and the launcher
+  starts `dist/server/index.js`. Compiling into the source tree in place would rewrite the source, so it moves to
+  `dist/`.
+- The root `package.json` keeps `yarn dev`, `yarn test`, `yarn build` and the rest, delegating to the new location,
+  so a clone-and-run workflow does not change.
+- **Proof:**
+  - `git diff -M` shows the moved files as pure renames, apart from the codemod's specifier rewrites.
+  - The resolution snapshot is identical under the rename map.
+  - The packed file list matches the stage 0 baseline, apart from the `dist/` prefix.
+  - The full suite, the tarball smoke, a Docker-sandbox MCP tool call and `yarn dev` all pass.
+- Merge it when no other PR is open, and keep the window short.
+
+### Stage 2: one dependency list
+
+- Move the server's runtime dependencies from the root into `packages/mulmoclaude` with `yarn add`. Client-only
+  dependencies become the app's devDependencies, since Vite bundles them.
+- Drop what existed only to keep the two lists in step: `deps.mjs`'s cross-check, the root ↔ launcher version lockstep
+  in `check:launcher-sync`, and the root bump in `/publish-mulmoclaude`.
+- `/release-app` reads the version from `packages/mulmoclaude`.
+
+### Stage 3: cleanup
+
+- Docs, skills, `CLAUDE.md`, READMEs.
+- Remove `EXTERNAL_SOURCE_ROOTS`: the launcher's directory is now everything it ships.
+
+## Not changed
+
+- What npm users run (`npx mulmoclaude`, workspace, `~/.mulmoclaude`).
+- `@mulmoclaude/*` packages, `mulmoterminal`, `MulmoChat`.
+
+## Open questions
+
+- Whether `e2e/` and `e2e-live/` move with the app or stay at the root. Staying keeps CI paths, and the codemod
+  rewrites their imports either way.
+- The Docker image's in-container layout (`/app/server`, `/app/src`): keep it, and mount from the new host paths.
