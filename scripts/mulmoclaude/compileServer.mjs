@@ -6,7 +6,8 @@
 // already names the `.js` file, so a sibling `.js` keeps both working unchanged.
 
 import { build } from "esbuild";
-import { readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import typescript from "typescript";
+import { readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 
 const LAUNCHER_MANIFEST = new URL("../../packages/mulmoclaude/package.json", import.meta.url);
@@ -59,21 +60,98 @@ export async function compileInPlace(rootDir, dirs) {
   return sources.length;
 }
 
-// `from "./x"`, `import "./x"` and `import("./x")` — the shapes esbuild emits.
-const RELATIVE_SPECIFIER = /\b(?:from|import)[\s(]*["'](\.{1,2}\/[^"']+)["']/g;
+const isRelative = (specifier) => specifier.startsWith("./") || specifier.startsWith("../");
 
-/** The relative module specifiers `code` imports, re-exports or dynamically imports. */
+/** The argument of `import(...)` / `require(...)`, or null for any other node. */
+function loaderArgument(node) {
+  if (!typescript.isCallExpression(node) || node.arguments.length === 0) return null;
+  const callee = node.expression;
+  const isLoader = callee.kind === typescript.SyntaxKind.ImportKeyword || (typescript.isIdentifier(callee) && callee.text === "require");
+  return isLoader ? node.arguments[0] : null;
+}
+
+/** The leading literal text of a template or `+` chain: what a computed specifier is known to start with. */
+function leadingText(node) {
+  if (typescript.isTemplateExpression(node)) return node.head.text;
+  if (typescript.isBinaryExpression(node) && node.operatorToken.kind === typescript.SyntaxKind.PlusToken) return leadingText(node.left);
+  return typescript.isStringLiteralLike(node) ? node.text : "";
+}
+
+/** Every module reference in `code`, as `{ specifier, computed }`: each place a module can be named — import and
+ *  export declarations, `import()` and `require()` — read from TypeScript's syntax tree, so strings and comments
+ *  never count. `computed` marks a specifier built at run time, whose target no static check can know. */
+export function moduleReferences(code) {
+  const sourceFile = typescript.createSourceFile("module.ts", code, typescript.ScriptTarget.Latest, true);
+  const references = [];
+  const visit = (node) => {
+    const named = (typescript.isImportDeclaration(node) || typescript.isExportDeclaration(node)) && node.moduleSpecifier;
+    const argument = named ? node.moduleSpecifier : loaderArgument(node);
+    if (argument && typescript.isStringLiteralLike(argument)) references.push({ specifier: argument.text, computed: false });
+    else if (argument) references.push({ specifier: argument.getText(sourceFile), computed: true, leading: leadingText(argument) });
+    typescript.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return references;
+}
+
+/** The literal relative specifiers `code` imports, re-exports or dynamically imports. */
 export function relativeSpecifiers(code) {
-  return [...code.matchAll(RELATIVE_SPECIFIER)].map((match) => match[1]);
+  return moduleReferences(code)
+    .filter(({ specifier, computed }) => !computed && isRelative(specifier))
+    .map(({ specifier }) => specifier);
+}
+
+/** Relative specifiers built at run time (`import(\`./${name}.js\`)`): the pack check cannot follow them, so it reports them. */
+export function computedRelativeSpecifiers(code) {
+  return moduleReferences(code)
+    .filter(({ computed, leading }) => computed && isRelative(leading))
+    .map(({ specifier }) => specifier);
+}
+
+// What plain node loads from a relative specifier without an import attribute.
+const LOADABLE_EXTENSIONS = new Set([".js", ".mjs", ".cjs"]);
+
+// Each path segment must exist under exactly this name: a case-insensitive
+// publish machine resolves `./Foo.js` to `foo.js`, a Linux install does not.
+function namesFileExactly(fromDir, specifier) {
+  const target = specifier.split("/").reduce((dir, segment) => {
+    if (dir === null) return null;
+    if (segment === "." || segment === "..") return path.resolve(dir, segment);
+    return namesIn(dir).includes(segment) ? path.join(dir, segment) : null;
+  }, fromDir);
+  return target !== null && isFile(target);
+}
+
+function namesIn(dir) {
+  try {
+    return readdirSync(dir);
+  } catch {
+    return [];
+  }
+}
+
+/** Whether plain node can load `specifier` from a module in `fromDir`. */
+export function isLoadableImport(fromDir, specifier) {
+  return LOADABLE_EXTENSIONS.has(path.extname(specifier)) && namesFileExactly(fromDir, specifier);
+}
+
+const isInside = (root, target) => target === root || target.startsWith(`${root}${path.sep}`);
+
+/** Whether `specifier` from a module in `fromDir` names a loadable file that lies inside `root` once symlinks resolve:
+ *  a target outside it is not in the package, however well it resolves on the publish machine. */
+function loadsFromPackage(root, fromDir, specifier) {
+  return isLoadableImport(fromDir, specifier) && isInside(realpathSync(root), realpathSync(path.resolve(fromDir, specifier)));
 }
 
 /**
- * Follow relative imports from `entries` and return every one that names a file
- * which does not exist, as `{ importer, specifier }`. A `.js` import whose only
- * target is a deleted `.ts` shows up here, including behind a lazy `import()`
- * that booting the server would not reach.
+ * Follow relative imports from `entries` and return every one plain node cannot
+ * load from the package at `root`, as `{ importer, specifier }`: a missing file,
+ * a name whose case differs from the file on disk, a target that is not
+ * `.js`/`.mjs`/`.cjs`, a target outside `root`, or a relative specifier built at
+ * run time. A `.js` import whose only target is a deleted `.ts` shows up here,
+ * including behind a lazy `import()` that booting the server would not reach.
  */
-export function findUnresolvedImports(entries) {
+export function findUnresolvedImports(root, entries) {
   const seen = new Set();
   const unresolved = [];
   const queue = entries.map((entry) => path.resolve(entry));
@@ -81,11 +159,12 @@ export function findUnresolvedImports(entries) {
     const file = queue.shift();
     if (seen.has(file)) continue;
     seen.add(file);
-    relativeSpecifiers(readFileSync(file, "utf8")).forEach((specifier) => {
-      const target = path.resolve(path.dirname(file), specifier);
-      if (isFile(target)) queue.push(target);
+    const code = readFileSync(file, "utf8");
+    relativeSpecifiers(code).forEach((specifier) => {
+      if (loadsFromPackage(root, path.dirname(file), specifier)) queue.push(path.resolve(path.dirname(file), specifier));
       else unresolved.push({ importer: file, specifier });
     });
+    computedRelativeSpecifiers(code).forEach((specifier) => unresolved.push({ importer: file, specifier }));
   }
   return unresolved;
 }
