@@ -86,8 +86,10 @@ export function moduleReferences(code) {
   const visit = (node) => {
     const named = (typescript.isImportDeclaration(node) || typescript.isExportDeclaration(node)) && node.moduleSpecifier;
     const argument = named ? node.moduleSpecifier : loaderArgument(node);
-    if (argument && typescript.isStringLiteralLike(argument)) references.push({ specifier: argument.text, computed: false });
-    else if (argument) references.push({ specifier: argument.getText(sourceFile), computed: true, leading: leadingText(argument) });
+    if (argument && typescript.isStringLiteralLike(argument)) {
+      // `start`/`end` bound the literal's text inside its quotes, for a rewrite that touches nothing else.
+      references.push({ specifier: argument.text, computed: false, start: argument.getStart(sourceFile) + 1, end: argument.getEnd() - 1 });
+    } else if (argument) references.push({ specifier: argument.getText(sourceFile), computed: true, leading: leadingText(argument) });
     typescript.forEachChild(node, visit);
   };
   visit(sourceFile);

@@ -10,6 +10,9 @@ export interface ModuleReference {
   specifier: string;
   computed: boolean;
   leading?: string;
+  /** Offsets of a literal specifier's text inside its quotes. */
+  start?: number;
+  end?: number;
 }
 
 export function moduleReferences(code: string): ModuleReference[];
