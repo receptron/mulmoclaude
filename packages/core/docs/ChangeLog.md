@@ -2,6 +2,27 @@
 
 Newest first. Each entry corresponds to a tagged release. Written in English.
 
+## @mulmoclaude/core@7.7.0 — 2026-12-01
+
+**The unpacked plugin cache is keyed by the package file's bytes** (#3709, PR #3710). This is for hosts that read the ledger again while running: receptron/mulmoterminal#3714 offers a newly installed plugin without a restart.
+
+- **New location.** `prepareLedgerEntry` unpacks an entry to `plugins/.cache/<name>/<version>/<sha256 of the package file>/`, not `<name>/<version>/`.
+  - Different bytes of one version unpack to a different folder, so the server entry is imported from a new `file://` URL. A same-version reinstall, two ledger paths sharing a basename, and a file replaced in place by hand are all covered.
+  - Node caches ESM by URL, so a host reloading the ledger is no longer handed the module it imported before.
+  - Browser View URLs are built by hosts from name and version, so they are unchanged by this.
+- **One read.** The package file is read once, from one non-blocking handle and bounded to 50 MiB. Those same bytes are hashed and piped to `tar`, so what is unpacked is what the key names, and a FIFO is refused at open.
+- **Atomic publish.** Unpacking goes into a unique sibling folder, which is renamed into place (`extractBytesAtomically`, `publishStaged`).
+  - Two hosts unpacking the same entry at once no longer see each other's partial tree.
+  - A complete folder already there is kept, and nothing at the destination is ever removed.
+- **Install no longer deletes the version folder** on a same-version replacement (`dropStaleCache` removed). A host may still be serving from it.
+  - Old folders, in both the old and the new layout, stay on disk, as an uninstalled plugin's already did.
+  - An existing old-layout cache is not read; the next start unpacks each entry once into its new folder.
+- **Hosts are unaffected.** They use `plugin.cachePath` as returned.
+
+Every workspace consumer's core range moves to `^7.7.0` with this release.
+
+📦 **npm**: [`@mulmoclaude/core@7.7.0`](https://www.npmjs.com/package/@mulmoclaude/core/v/7.7.0)
+
 ## @mulmoclaude/core@7.6.0 — 2026-12-01
 
 **Installing a runtime plugin from a package file on disk** (#3705, PR #3706). `installRuntimePlugin` accepts a third source, `file:<absolute path>.tgz`, beside npm names and `github:` releases. It is for a plugin author's own loop (build, `npm pack`, install, try) without hand-editing `plugins.json`; receptron/mulmoterminal#3714 is the first intended caller, an agent building a plugin inside MulmoTerminal.
