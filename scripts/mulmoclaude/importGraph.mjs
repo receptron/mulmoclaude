@@ -32,12 +32,19 @@ const isRelative = (specifier) => specifier.startsWith("./") || specifier.starts
 /**
  * Where the code is in `text`: the `<script>` and `<script setup>` bodies of a `.vue`
  * file, found by Vue's own SFC parser so a `<script>` inside a comment or a string is
- * not one; the whole file otherwise. A `.vue` file the parser rejects throws.
+ * not one; the whole file otherwise. A `.vue` file the parser rejects, or one with a
+ * block that loads its content from `src`, throws.
  */
 export function codeRanges(file, text) {
   if (!file.endsWith(".vue")) return [{ start: 0, end: text.length }];
   const { descriptor, errors } = parseSfc(text, { filename: file });
   if (errors.length > 0) throw new Error(`cannot parse ${file}: ${errors[0].message}`);
+  // A block's `src` attribute names another file from markup the scanner does not read
+  // or rewrite, so the proof cannot cover it. None exists today; one arriving fails loudly.
+  const external = [descriptor.template, descriptor.script, descriptor.scriptSetup, ...descriptor.styles, ...descriptor.customBlocks].find(
+    (block) => block?.src,
+  );
+  if (external) throw new Error(`${file}: <${external.type} src="${external.src}"> is not supported by the import graph`);
   return [descriptor.script, descriptor.scriptSetup]
     .filter((block) => block !== null)
     .map((block) => ({ start: block.loc.start.offset, end: block.loc.end.offset }))

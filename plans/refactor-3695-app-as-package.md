@@ -69,6 +69,7 @@ can be reverted alone.
      not by an identity entry inside a moved directory. `rewrite` also refuses a map that does not invert for the
      files on disk.
    - `.vue` files are read through Vue's own SFC parser, so a `<script>` inside a comment is not taken for code.
+     A block that loads its content from `src` throws, since the tool neither reads nor rewrites it; the tree has none.
    - A reference with no candidate is compared by the path it names, mapped through the renames, so one unresolved
      reference cannot silently become another.
    - `compare` fails on any reference whose candidate set changes under the rename map, one that disappears, and

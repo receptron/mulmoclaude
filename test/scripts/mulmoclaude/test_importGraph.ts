@@ -136,6 +136,14 @@ describe("relativeReferences", () => {
     references.forEach(({ specifier, start, end }) => assert.equal(text.slice(start, end), specifier));
   });
 
+  it("throws on a block that loads its content from src, which it cannot read or rewrite", () => {
+    [
+      '<script src="./external.ts"></script>\n',
+      '<template src="./t.html"></template>\n',
+      '<template><div /></template>\n<style src="./s.css"></style>\n',
+    ].forEach((text) => assert.throws(() => relativeReferences("c.vue", text), /src=.*not supported/, text));
+  });
+
   it("leaves package and computed specifiers out", () => {
     const text = 'import a from "vue";\nconst b = await import(`./${name}.js`);\nimport c from "../c.js";\n';
     assert.deepEqual(
