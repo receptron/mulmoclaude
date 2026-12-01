@@ -113,7 +113,7 @@ const failure = (err: unknown, action: string): { status: "failed"; error: strin
   return { status: "failed", error: `${action} failed: ${err instanceof Error ? err.message : String(err)}` };
 };
 
-/** Install what `input` names (`<npm name>[@<version or dist-tag>]` or `github:<owner>/<repo>[#<tag>]`). */
+/** Install what `input` names (`<npm name>[@<version or dist-tag>]`, `github:<owner>/<repo>[#<tag>]`, or `file:<absolute path>.tgz`). */
 export async function installRuntimePlugin(input: unknown, deps: InstallDeps): Promise<InstallResult> {
   const parsed = parseInstallSource(input);
   if (!parsed.ok) return { status: "failed", error: parsed.error };

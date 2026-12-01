@@ -1,9 +1,12 @@
-// Where a runtime plugin is installed from, as a user types it: `<npm name>[@<version or dist-tag>]`
-// or `github:<owner>/<repo>[#<tag>]`. Parsing only — nothing here reaches the network.
+// Where a runtime plugin is installed from, as a user types it: `<npm name>[@<version or dist-tag>]`,
+// `github:<owner>/<repo>[#<tag>]`, or `file:<absolute path>.tgz`. Parsing only — nothing here reaches
+// the network or the disk.
 
+import path from "node:path";
 import { NPM_BUILTIN_MODULE_NAMES } from "./npmBuiltinNames.js";
 
-export type InstallSource = { kind: "npm"; name: string; spec: string | null } | { kind: "github"; owner: string; repo: string; tag: string | null };
+export type InstallSource =
+  { kind: "npm"; name: string; spec: string | null } | { kind: "github"; owner: string; repo: string; tag: string | null } | { kind: "file"; path: string };
 
 export type ParsedInstallSource = { ok: true; source: InstallSource } | { ok: false; error: string };
 
@@ -26,6 +29,8 @@ const GITHUB_OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const GITHUB_REPO = /^[A-Za-z0-9._-]{1,100}$/;
 const GITHUB_TAG = /^[A-Za-z0-9._+/-]+$/;
 const GITHUB_PREFIX = "github:";
+const FILE_PREFIX = "file:";
+const PACKAGE_FILE_SUFFIX = ".tgz";
 
 const refuse = (error: string): ParsedInstallSource => ({ ok: false, error });
 
@@ -86,25 +91,40 @@ const isGithubTag = (tag: string): boolean =>
 
 function parseGithub(rest: string): ParsedInstallSource {
   const hash = rest.indexOf("#");
-  const path = hash === -1 ? rest : rest.slice(0, hash);
+  const ownerRepo = hash === -1 ? rest : rest.slice(0, hash);
   const tag = hash === -1 ? null : rest.slice(hash + 1);
-  const [owner = "", repo = "", ...extra] = path.split("/");
-  if (extra.length > 0 || !GITHUB_OWNER.test(owner)) return refuse(`not a GitHub owner/repo: ${JSON.stringify(path)}`);
-  if (!GITHUB_REPO.test(repo) || repo === "." || repo === "..") return refuse(`not a GitHub owner/repo: ${JSON.stringify(path)}`);
+  const [owner = "", repo = "", ...extra] = ownerRepo.split("/");
+  if (extra.length > 0 || !GITHUB_OWNER.test(owner)) return refuse(`not a GitHub owner/repo: ${JSON.stringify(ownerRepo)}`);
+  if (!GITHUB_REPO.test(repo) || repo === "." || repo === "..") return refuse(`not a GitHub owner/repo: ${JSON.stringify(ownerRepo)}`);
   if (tag !== null && !isGithubTag(tag)) return refuse(`not a release tag: ${JSON.stringify(tag)}`);
   return { ok: true, source: { kind: "github", owner, repo, tag } };
+}
+
+// A package file already on disk. Absolute only: core has no working directory of its own, so the host
+// resolves a relative path against its own before calling. A folder is not a source — packing one
+// runs its lifecycle scripts, and installing never runs plugin code.
+function parseFile(rest: string): ParsedInstallSource {
+  if (rest === "") return refuse("a file: source names no file");
+  if (rest.includes("\0")) return refuse("a file: source contains a NUL byte");
+  if (!path.isAbsolute(rest)) return refuse(`a file: source must be an absolute path: ${JSON.stringify(rest)}`);
+  if (!rest.endsWith(PACKAGE_FILE_SUFFIX)) return refuse(`a file: source must name a ${PACKAGE_FILE_SUFFIX} package file: ${JSON.stringify(rest)}`);
+  return { ok: true, source: { kind: "file", path: path.normalize(rest) } };
 }
 
 export function parseInstallSource(input: unknown): ParsedInstallSource {
   if (typeof input !== "string") return refuse("an install source is a string");
   const trimmed = input.trim();
   if (trimmed === "") return refuse("an install source is empty");
-  return trimmed.startsWith(GITHUB_PREFIX) ? parseGithub(trimmed.slice(GITHUB_PREFIX.length)) : parseNpm(trimmed);
+  if (trimmed.startsWith(GITHUB_PREFIX)) return parseGithub(trimmed.slice(GITHUB_PREFIX.length));
+  if (trimmed.startsWith(FILE_PREFIX)) return parseFile(trimmed.slice(FILE_PREFIX.length));
+  return parseNpm(trimmed);
 }
 
 /** The ledger's `source` field for what was actually installed: the resolved version or tag. */
 export function sourceLabel(source: InstallSource, resolved: string): string {
-  return source.kind === "npm" ? `npm:${source.name}@${resolved}` : `github:${source.owner}/${source.repo}#${resolved}`;
+  if (source.kind === "npm") return `npm:${source.name}@${resolved}`;
+  if (source.kind === "github") return `github:${source.owner}/${source.repo}#${resolved}`;
+  return `${FILE_PREFIX}${source.path}`;
 }
 
 /** The file name `npm pack` gives the package — `@scope/name` 1.2.3 → `scope-name-1.2.3.tgz`. */
