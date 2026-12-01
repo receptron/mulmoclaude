@@ -12,7 +12,7 @@ export interface LedgerEntry {
   tgz: string;
   /** ISO 8601 timestamp of the install. */
   installedAt: string;
-  /** Where it was installed from — `npm:<name>@<version>` or `github:<owner>/<repo>#<tag>`.
+  /** Where it was installed from — `npm:<name>@<version>`, `github:<owner>/<repo>#<tag>` or `file:<absolute path>`.
    *  Optional: entries written by hand or by an older host have none. */
   source?: string;
 }

@@ -426,8 +426,43 @@ describe("reading a local package file", () => {
   });
 
   it("gives up waiting at the deadline, and leaves a prompt read alone", async () => {
-    await assert.rejects(withDeadline(new Promise<never>(() => undefined), 20, "/w/p.tgz"), /\/w\/p\.tgz took longer than 20 ms to read/);
-    assert.equal(await withDeadline(Promise.resolve("done"), 1000, "f"), "done");
+    await assert.rejects(
+      withDeadline(() => new Promise<never>(() => undefined), 20, "/w/p.tgz"),
+      /\/w\/p\.tgz took longer than 20 ms to read/,
+    );
+    assert.equal(await withDeadline(() => Promise.resolve("done"), 1000, "f"), "done");
+  });
+
+  it("starts no read after the deadline: a stalled read that returns late is the last one", async () => {
+    let calls = 0;
+    let release: () => void = () => undefined;
+    const stalled = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const reader: ChunkReader = {
+      read: async (buffer, offset, length) => {
+        calls += 1;
+        if (calls === 1) await stalled;
+        buffer.fill(1, offset, offset + length);
+        return { bytesRead: length };
+      },
+    };
+    const started: { reading?: Promise<Buffer> } = {};
+    await assert.rejects(
+      withDeadline(
+        (signal) => {
+          started.reading = readAtMost(reader, ENDLESS, "f", signal);
+          return started.reading;
+        },
+        20,
+        "f",
+      ),
+      /took longer than 20 ms/,
+    );
+    release();
+    assert.ok(started.reading);
+    await assert.rejects(started.reading, /reading stopped at the deadline/);
+    assert.equal(calls, 1);
   });
 
   it("refuses a FIFO named .tgz at once, instead of waiting for a writer", { skip: POSIX_ONLY }, async (context) => {

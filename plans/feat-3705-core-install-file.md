@@ -18,7 +18,9 @@ the agent building a plugin has to install what it just packed, with nobody edit
     and a file larger than the package byte limit npm and GitHub downloads use.
   - The read is bounded (`readAtMost`): it stops one chunk past the limit, however much the file holds.
   - The read has the download deadline (`withDeadline`). A read stuck in the kernel (a stalled network
-    filesystem) cannot be cancelled, but the install stops waiting for it.
+    filesystem) cannot be cancelled from Node — closing its handle waits for it — so the install stops
+    waiting, aborts a signal so no further read starts, and the handle closes once the stalled read
+    returns: at most one read and one descriptor per stalled call (review round 2, accepted).
 - `install.ts`: the identity check is unchanged. As for GitHub, the package's own `package.json`
   decides the name and version, and the same inspection runs. The bytes are copied into `plugins/`
   under the content-hashed name, so the entry does not depend on the original file.

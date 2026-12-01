@@ -183,11 +183,13 @@ export interface ChunkReader {
   read: (buffer: Buffer, offset: number, length: number, position: null) => Promise<{ bytesRead: number }>;
 }
 
-/** Reads to the end, refusing as soon as more than `maxBytes` arrive: never holds more than one chunk past it. */
-export async function readAtMost(reader: ChunkReader, maxBytes: number, what: string): Promise<Buffer> {
+/** Reads to the end, refusing as soon as more than `maxBytes` arrive: never holds more than one chunk past it.
+ *  Once `signal` aborts, no further read is started. */
+export async function readAtMost(reader: ChunkReader, maxBytes: number, what: string, signal?: AbortSignal): Promise<Buffer> {
   const chunks: Buffer[] = [];
   let received = 0;
   for (;;) {
+    if (signal?.aborted) throw new DownloadError(`${what}: reading stopped at the deadline`);
     const chunk = Buffer.alloc(READ_CHUNK_BYTES);
     const { bytesRead } = await reader.read(chunk, 0, READ_CHUNK_BYTES, null);
     if (bytesRead === 0) return Buffer.concat(chunks, received);
@@ -197,18 +199,24 @@ export async function readAtMost(reader: ChunkReader, maxBytes: number, what: st
   }
 }
 
-/** Rejects with a DownloadError once `timeoutMs` pass. A read stuck in the kernel cannot be cancelled, but the install stops waiting for it. */
-export function withDeadline<T>(work: Promise<T>, timeoutMs: number, what: string): Promise<T> {
+/** Rejects with a DownloadError once `timeoutMs` pass, and aborts the signal `work` was given so it starts
+ *  nothing more. A read already stuck in the kernel cannot be cancelled from Node — closing its handle waits
+ *  for it — so at most that one read stays in flight, and its handle closes once it returns. */
+export function withDeadline<T>(work: (signal: AbortSignal) => Promise<T>, timeoutMs: number, what: string): Promise<T> {
+  const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new DownloadError(`${what} took longer than ${timeoutMs} ms to read`)), timeoutMs);
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new DownloadError(`${what} took longer than ${timeoutMs} ms to read`));
+    }, timeoutMs);
   });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+  return Promise.race([work(controller.signal), late]).finally(() => clearTimeout(timer));
 }
 
 // Opened once, and the kind and size come from that handle: checking the path and then reading it
 // again would read whatever replaced it in between.
-async function readPackageFile(file: string, maxBytes: number): Promise<Buffer> {
+async function readPackageFile(file: string, maxBytes: number, signal: AbortSignal): Promise<Buffer> {
   const handle: FileHandle = await open(file, READ_FLAGS).catch((err: unknown) => {
     throw new DownloadError(`${file} could not be read (${errorCode(err)})`);
   });
@@ -216,7 +224,7 @@ async function readPackageFile(file: string, maxBytes: number): Promise<Buffer> 
     const info = await handle.stat();
     if (!info.isFile()) throw new DownloadError(`${file} is not a file`);
     if (info.size > maxBytes) throw new DownloadError(`${file} is larger than ${maxBytes} bytes`);
-    return await readAtMost(handle, maxBytes, file);
+    return await readAtMost(handle, maxBytes, file, signal);
   } finally {
     await handle.close().catch(() => undefined);
   }
@@ -224,7 +232,7 @@ async function readPackageFile(file: string, maxBytes: number): Promise<Buffer> 
 
 // Held to a download's byte limit and deadline.
 async function fetchFile(source: Extract<InstallSource, { kind: "file" }>): Promise<FetchedPackage> {
-  const bytes = await withDeadline(readPackageFile(source.path, PACKAGE_LIMITS.maxBytes), PACKAGE_LIMITS.timeoutMs, source.path);
+  const bytes = await withDeadline((signal) => readPackageFile(source.path, PACKAGE_LIMITS.maxBytes, signal), PACKAGE_LIMITS.timeoutMs, source.path);
   return { bytes, resolved: source.path };
 }
 
