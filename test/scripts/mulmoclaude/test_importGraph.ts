@@ -68,6 +68,11 @@ describe("candidateTargets", () => {
     assert.deepEqual(candidateTargets(tracked, "a/x.ts", "./dir"), ["a/dir.ts", "a/dir/index.ts"]);
   });
 
+  it("finds the repo root's own package.json and index for a specifier naming the root", () => {
+    assert.deepEqual(candidateTargets(new Set(["package.json", "index.ts"]), "a.ts", "./"), ["index.ts", "package.json"]);
+    assert.deepEqual(candidateTargets(new Set(["package.json"]), "a/b.ts", ".."), ["package.json"]);
+  });
+
   it("drops a query, and counts only tracked files", () => {
     assert.deepEqual(candidateTargets(new Set(["a/style.css"]), "a/dir/y.ts", "../style.css?inline"), ["a/style.css"]);
     assert.deepEqual(candidateTargets(new Set(), "a/x.ts", "./b.js"), []);
@@ -260,6 +265,11 @@ describe("compareSnapshots", () => {
     assert.deepEqual(
       viaPackage.changed.map(({ specifier }) => specifier),
       ["./pkg"],
+    );
+    const viaRootPackage = compareSnapshots([reference("a.ts", "./", ["package.json"])], [reference("a.ts", "./", ["package.json"])], []);
+    assert.deepEqual(
+      viaRootPackage.changed.map(({ specifier }) => specifier),
+      ["./"],
     );
   });
 

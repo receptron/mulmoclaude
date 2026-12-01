@@ -24,7 +24,7 @@ const CODE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", "
 // files that could serve each specifier is the same set, renamed.
 const SOURCE_FOR_JS = { ".js": [".ts", ".tsx"], ".jsx": [".tsx"], ".mjs": [".mts"], ".cjs": [".cts"] };
 const RESOLVABLE_EXTENSIONS = [".mjs", ".js", ".mts", ".ts", ".jsx", ".tsx", ".json", ".vue", ".cjs", ".cts"];
-const DIRECTORY_ENTRIES = ["/package.json", ...RESOLVABLE_EXTENSIONS.map((extension) => `/index${extension}`)];
+const DIRECTORY_ENTRIES = ["package.json", ...RESOLVABLE_EXTENSIONS.map((extension) => `index${extension}`)];
 
 const isRelative = (specifier) => specifier.startsWith("./") || specifier.startsWith("../");
 
@@ -70,7 +70,8 @@ function candidatePaths(importer, specifier) {
   const extension = path.posix.extname(named);
   const sources = (SOURCE_FOR_JS[extension] ?? []).map((source) => named.slice(0, -extension.length) + source);
   const asFile = isDirectory ? [] : [named, ...sources, ...RESOLVABLE_EXTENSIONS.map((guess) => named + guess)];
-  return [...asFile, ...DIRECTORY_ENTRIES.map((entry) => named + entry)];
+  // `join` rather than `+`: a specifier naming the repo root (`./`) has `named` ".", and the tracked list spells its files without `./`.
+  return [...asFile, ...DIRECTORY_ENTRIES.map((entry) => path.posix.join(named, entry))];
 }
 
 /**
@@ -155,7 +156,7 @@ const sameList = (left, right) => left.length === right.length && left.every((va
 // A directory's package.json names its entry in fields the snapshot does not read, so a
 // reference resolved through one is not proved by its candidate set. None exists today;
 // one arriving fails the comparison rather than passing unchecked.
-const viaPackageJson = (candidates) => Array.isArray(candidates) && candidates.some((candidate) => candidate.endsWith("/package.json"));
+const viaPackageJson = (candidates) => Array.isArray(candidates) && candidates.some((candidate) => path.posix.basename(candidate) === "package.json");
 
 /**
  * How each reference in `before` fared in `after`. The renamed importer must hold the
