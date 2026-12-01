@@ -8,24 +8,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
+## [2.16.0] - 2026-12-01
+
+**`npx mulmoclaude` starts the server as JavaScript with plain node — no more transpiling on every start.**
+
 Ships `@mulmoclaude/accounting-plugin@6.1.0`, `@mulmoclaude/chart-plugin@6.0.2`, `@mulmoclaude/collection-plugin@7.2.0`, `@mulmoclaude/common@1.6.0`, `@mulmoclaude/core@7.5.0`, `@mulmoclaude/form-plugin@2.2.0`, `@mulmoclaude/google-plugin@6.0.2`, `@mulmoclaude/html-plugin@7.0.2`, `@mulmoclaude/markdown-plugin@7.0.2`, `@mulmoclaude/markdown-utils@3.0.4`, `@mulmoclaude/mulmoscript-plugin@7.0.2`, `@mulmoclaude/spotify-plugin@2.0.4`, `@mulmoclaude/x-plugin@1.0.5`.
 
 ### Changed
 
-#### `npx mulmoclaude` runs the server as JS with plain node (#3694)
+#### `npx mulmoclaude` runs the server as JS with plain node (#3694, #3697, #3700, #3701)
 
 The launcher used to ship `server/` and `src/` as TypeScript and start them through `tsx`, which transpiled the
 server on every start. Packing now transpiles them to JS in place, and the launcher starts `server/index.js` (and
-`mulmoclaude token`'s CLI) with plain `node`. Packing fails if any relative import reachable from the launcher would
-not resolve under node, including those behind a lazy `import()`. The MCP broker bundle is rebuilt on every pack,
-since its source fallback is no longer in the package.
-A runtime plugin whose `dist/index.js` only loaded because `tsx` guessed an extension now fails to load
-under `npx mulmoclaude`; [`docs/plugin-runtime.md`](plugin-runtime.md) states what plain `node` needs. If the server
-dies from a signal, the launcher exits with `128` plus the signal number, as it did under `tsx`.
-The pack-time import check reads every module reference from TypeScript's syntax tree and accepts only
-`.js`/`.mjs`/`.cjs` files inside the package, named with the exact case on disk. A JSON import, a wrong-case path, a
-target outside the package or a relative specifier built at run time fails the pack rather than an npm install;
-`esbuild` is now a declared devDependency (#3700).
+`mulmoclaude token`'s CLI) with plain `node`. The MCP broker bundle is rebuilt on every pack, since its source
+fallback is no longer in the package.
+
+A runtime plugin whose `dist/index.js` only loaded because `tsx` guessed an extension now fails to load under
+`npx mulmoclaude`; [`docs/plugin-runtime.md`](plugin-runtime.md) states what plain `node` needs. If the server dies
+from a signal, the launcher exits with `128` plus the signal number, as it did under `tsx`.
+
+Packing fails on any relative import reachable from the launcher that plain node could not load: a missing file, a
+wrong-case path, a JSON import, a target outside the package, or a relative specifier built at run time. Every module
+reference is read from TypeScript's syntax tree, including those behind a lazy `import()`. `esbuild` is now a declared
+devDependency.
 
 ### Added
 
