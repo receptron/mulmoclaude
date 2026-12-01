@@ -2,6 +2,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import path from "node:path";
 import { isExactVersion, packageFileName, parseInstallSource, sourceLabel } from "../../src/runtime-plugins/installSource.ts";
 
 describe("parseInstallSource — npm", () => {
@@ -84,10 +85,44 @@ describe("parseInstallSource — github", () => {
   });
 });
 
+describe("parseInstallSource — file", () => {
+  const ABS = path.resolve("/tmp", "plugins", "p-1.0.0.tgz");
+
+  it("reads an absolute path to a .tgz, normalized", () => {
+    assert.deepEqual(parseInstallSource(`file:${ABS}`), { ok: true, source: { kind: "file", path: ABS } });
+    assert.deepEqual(parseInstallSource(`  file:${ABS}  `), { ok: true, source: { kind: "file", path: ABS } });
+    // Joined by hand: path.join would normalize it before the parser saw it.
+    const untidy = [path.dirname(ABS), "..", "plugins", ".", path.basename(ABS)].join(path.sep);
+    assert.deepEqual(parseInstallSource(`file:${untidy}`), { ok: true, source: { kind: "file", path: ABS } });
+  });
+
+  it("refuses a relative path: core has no working directory to resolve it against", () => {
+    for (const relative of ["p-1.0.0.tgz", "./p-1.0.0.tgz", "../p-1.0.0.tgz", "dist/p-1.0.0.tgz"]) {
+      const parsed = parseInstallSource(`file:${relative}`);
+      assert.ok(!parsed.ok && parsed.error.includes("absolute path"), relative);
+    }
+  });
+
+  it("refuses what is not a .tgz, an empty path, and a NUL byte", () => {
+    for (const bad of [path.resolve("/tmp/p"), path.resolve("/tmp/p.tar.gz.txt"), path.resolve("/tmp/p.TGZ"), path.resolve("/tmp/plugins")]) {
+      const parsed = parseInstallSource(`file:${bad}`);
+      assert.ok(!parsed.ok && parsed.error.includes(".tgz"), bad);
+    }
+    assert.equal(parseInstallSource("file:").ok, false);
+    assert.equal(parseInstallSource(`file:${ABS.replace("p-1", "p\0-1")}`).ok, false);
+  });
+
+  it("is only the explicit prefix: a bare path is not read as a file", () => {
+    assert.equal(parseInstallSource(ABS).ok, false);
+    assert.equal(parseInstallSource("./p-1.0.0.tgz").ok, false);
+  });
+});
+
 describe("sourceLabel and packageFileName", () => {
   it("label what was resolved, in the ledger's form", () => {
     assert.equal(sourceLabel({ kind: "npm", name: "@s/p", spec: null }, "1.2.3"), "npm:@s/p@1.2.3");
     assert.equal(sourceLabel({ kind: "github", owner: "o", repo: "r", tag: null }, "v2"), "github:o/r#v2");
+    assert.equal(sourceLabel({ kind: "file", path: "/w/p-1.0.0.tgz" }, "/w/p-1.0.0.tgz"), "file:/w/p-1.0.0.tgz");
   });
 
   it("name the file as npm pack does", () => {

@@ -1,7 +1,8 @@
-// Fetching a runtime plugin's package file from npm or a GitHub release. Which version / asset to
-// take is decided by pure functions over the registry's answer, so the choice is testable without a
-// network; the fetches around them only move bytes.
+// Fetching a runtime plugin's package file from npm, a GitHub release, or a file on disk. Which version
+// / asset to take is decided by pure functions over the registry's answer, so the choice is testable
+// without a network; the fetches around them only move bytes.
 import { createHash } from "node:crypto";
+import { readFile, stat } from "node:fs/promises";
 import { isRecord } from "@mulmoclaude/common";
 import { DownloadError, downloadBytes, downloadJson, matchesIntegrity, type FetchFn } from "./download.js";
 import type { InstallSource } from "./installSource.js";
@@ -17,7 +18,7 @@ const USER_AGENT = "mulmo-runtime-plugins";
 
 export interface FetchedPackage {
   bytes: Buffer;
-  /** The npm version or GitHub tag that was resolved, for the ledger's `source`. */
+  /** The npm version, GitHub tag or file path that was resolved, for the ledger's `source`. */
   resolved: string;
 }
 
@@ -170,5 +171,26 @@ async function fetchGithub(source: Extract<InstallSource, { kind: "github" }>, d
   return { bytes, resolved: asset.tag };
 }
 
-export const fetchPackage = (source: InstallSource, deps: FetchDeps): Promise<FetchedPackage> =>
-  source.kind === "npm" ? fetchNpm(source, deps) : fetchGithub(source, deps);
+const errorCode = (err: unknown): string => (err instanceof Error && "code" in err && typeof err.code === "string" ? err.code : String(err));
+
+// Held to the same byte limit as a download, checked on the file's size before it is read and on the
+// bytes after, since the file can change in between.
+async function fetchFile(source: Extract<InstallSource, { kind: "file" }>): Promise<FetchedPackage> {
+  const { maxBytes } = PACKAGE_LIMITS;
+  const info = await stat(source.path).catch((err: unknown) => {
+    throw new DownloadError(`${source.path} could not be read (${errorCode(err)})`);
+  });
+  if (!info.isFile()) throw new DownloadError(`${source.path} is not a file`);
+  if (info.size > maxBytes) throw new DownloadError(`${source.path} is larger than ${maxBytes} bytes`);
+  const bytes = await readFile(source.path).catch((err: unknown) => {
+    throw new DownloadError(`${source.path} could not be read (${errorCode(err)})`);
+  });
+  if (bytes.length > maxBytes) throw new DownloadError(`${source.path} is larger than ${maxBytes} bytes`);
+  return { bytes, resolved: source.path };
+}
+
+export function fetchPackage(source: InstallSource, deps: FetchDeps): Promise<FetchedPackage> {
+  if (source.kind === "npm") return fetchNpm(source, deps);
+  if (source.kind === "github") return fetchGithub(source, deps);
+  return fetchFile(source);
+}

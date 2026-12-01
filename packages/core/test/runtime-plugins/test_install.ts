@@ -306,3 +306,93 @@ describe("uninstallRuntimePlugin", () => {
     assert.deepEqual(await uninstallRuntimePlugin("hand-written", paths), { status: "removed", entry: null });
   });
 });
+
+describe("installRuntimePlugin — from a file on disk", { skip: POSIX_ONLY }, () => {
+  const noNetwork: FetchFn = () => Promise.reject(new Error("a file: install must not reach the network"));
+
+  function packageFile(context: TestContext, bytes: Buffer): string {
+    const dir = mkdtempSync(path.join(tmpdir(), "install-file-"));
+    context.after(() => rmSync(dir, { recursive: true, force: true }));
+    const file = path.join(dir, "built-0.1.0.tgz");
+    writeFileSync(file, bytes);
+    return file;
+  }
+
+  it("installs the package the file holds, copying its bytes, with no network", async (context) => {
+    const paths = workspace(context);
+    const bytes = packageBytes(context, "@me/counter", "0.1.0");
+    const file = packageFile(context, bytes);
+    const plans: InstallPlan[] = [];
+    const result = await installRuntimePlugin(`file:${file}`, {
+      paths,
+      fetch: noNetwork,
+      now: NOW,
+      confirm: (plan) => (plans.push(plan), Promise.resolve(true)),
+    });
+    const tgz = fileNameOf("@me/counter", "0.1.0", bytes);
+    const entry = { name: "@me/counter", version: "0.1.0", tgz, installedAt: "2026-11-30T00:00:00.000Z", source: `file:${file}` };
+    assert.deepEqual(result, { status: "installed", entry, replaced: null });
+    assert.deepEqual(plans, [{ name: "@me/counter", version: "0.1.0", source: `file:${file}`, tgz, replaces: null }]);
+    assert.deepEqual(JSON.parse(readFileSync(paths.ledgerPath, "utf-8")), [entry]);
+    // A copy, not a reference: the entry still holds once the original is gone.
+    rmSync(file);
+    assert.deepEqual(readFileSync(path.join(paths.pluginsDir, tgz)), bytes);
+  });
+
+  it("replaces an installed version the way an npm install does", async (context) => {
+    const paths = workspace(context);
+    const first = await installRuntimePlugin(`file:${packageFile(context, packageBytes(context, "p", "0.1.0"))}`, {
+      paths,
+      fetch: noNetwork,
+      now: NOW,
+      confirm: () => Promise.resolve(true),
+    });
+    assert.equal(first.status, "installed");
+    const second = await installRuntimePlugin(`file:${packageFile(context, packageBytes(context, "p", "0.2.0"))}`, {
+      paths,
+      fetch: noNetwork,
+      now: NOW,
+      confirm: () => Promise.resolve(true),
+    });
+    assert.ok(second.status === "installed" && second.replaced?.version === "0.1.0");
+    assert.deepEqual(
+      JSON.parse(readFileSync(paths.ledgerPath, "utf-8")).map((entry: { version: string }) => entry.version),
+      ["0.2.0"],
+    );
+  });
+
+  it("writes nothing when the user declines", async (context) => {
+    const paths = workspace(context);
+    const result = await installRuntimePlugin(`file:${packageFile(context, packageBytes(context, "p", "0.1.0"))}`, {
+      paths,
+      fetch: noNetwork,
+      confirm: () => Promise.resolve(false),
+    });
+    assert.equal(result.status, "cancelled");
+    assert.equal(existsSync(paths.ledgerPath), false);
+    assert.deepEqual(readdirSync(paths.pluginsDir), []);
+  });
+
+  it("refuses a missing file, a directory, a file that is not a package, and one past the size limit", async (context) => {
+    const paths = workspace(context);
+    const dir = mkdtempSync(path.join(tmpdir(), "install-file-bad-"));
+    context.after(() => rmSync(dir, { recursive: true, force: true }));
+    const notGzip = path.join(dir, "text.tgz");
+    writeFileSync(notGzip, "not a package");
+    const folder = path.join(dir, "folder.tgz");
+    mkdirSync(folder);
+    const huge = path.join(dir, "huge.tgz");
+    writeFileSync(huge, Buffer.alloc(50 * 1024 * 1024 + 1));
+    const cases: [string, RegExp][] = [
+      [path.join(dir, "missing.tgz"), /could not be read \(ENOENT\)/],
+      [folder, /is not a file/],
+      [notGzip, /not a gzip package/],
+      [huge, /is larger than 52428800 bytes/],
+    ];
+    for (const [file, expected] of cases) {
+      const result = await installRuntimePlugin(`file:${file}`, { paths, fetch: noNetwork, confirm: () => Promise.resolve(true) });
+      assert.ok(result.status === "failed" && expected.test(result.error), `${file}: ${JSON.stringify(result)}`);
+    }
+    assert.equal(existsSync(paths.ledgerPath), false);
+  });
+});
