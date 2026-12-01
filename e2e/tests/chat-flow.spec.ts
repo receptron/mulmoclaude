@@ -12,7 +12,7 @@ import { mockAllApis } from "../fixtures/api";
 import { SESSION_A, SESSION_B } from "../fixtures/sessions";
 import { ackSocketIoConnect, ENGINE_IO_OPEN_PACKET, parseEventPacket } from "../fixtures/pubsub";
 
-import { ONE_SECOND_MS } from "../../server/utils/time.ts";
+import { ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 
 function urlEndsWith(suffix: string): (url: URL) => boolean {
   return (url) => url.pathname === suffix;

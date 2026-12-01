@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { defineConfig } from "@playwright/test";
 
-import { ONE_MINUTE_MS } from "../server/utils/time.ts";
+import { ONE_MINUTE_MS } from "../packages/mulmoclaude/server/utils/time.ts";
 
 // e2e-live runs against a live mulmoclaude instance — *not* a
 // self-contained suite like `e2e/`. The real Claude API is

@@ -92,7 +92,7 @@ All mounts are **read-only**. The container cannot write back to your host confi
 
 Extending the list is a code change, not a user config. This is deliberate — the allowlist is the security boundary. To add an entry:
 
-1. Append a row to `ALLOWED` in [`server/agent/sandboxMounts.ts`](../server/agent/sandboxMounts.ts), specifying `name`, `hostPath`, `containerPath`, `kind`, and `description`.
+1. Append a row to `ALLOWED` in [`server/agent/sandboxMounts.ts`](../packages/mulmoclaude/server/agent/sandboxMounts.ts), specifying `name`, `hostPath`, `containerPath`, `kind`, and `description`.
 2. Add a row to the table above.
 3. Think about what the mount exposes and write a short "What it enables" sentence. If the expose is wider than `gh`-level (e.g. tokens for multiple hosts, or a key used for more than one service), consider whether it deserves its own env var instead of riding on `SANDBOX_MOUNT_CONFIGS`.
 

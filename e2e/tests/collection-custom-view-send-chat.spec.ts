@@ -8,7 +8,7 @@
 
 import { test, expect, type Page } from "@playwright/test";
 import { mockAllApis } from "../fixtures/api";
-import { ONE_SECOND_MS } from "../../server/utils/time.ts";
+import { ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 
 const DRAFT_VIEW = { id: "proposer", label: "Proposer", file: "views/proposer.html", capabilities: ["read"] };
 const SEND_VIEW = { id: "runner", label: "Runner", file: "views/runner.html", capabilities: ["read"], allowSendChat: true };

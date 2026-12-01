@@ -46,10 +46,10 @@ on:
   #     the test was green on every POSIX runner.
   pull_request:
     paths:
-      - 'server/utils/launcher/**'
-      - 'test/utils/launcher/**'
-      - 'server/system/**'
-      - 'test/system/**'
+      - 'packages/mulmoclaude/server/utils/launcher/**'
+      - 'packages/mulmoclaude/test/utils/launcher/**'
+      - 'packages/mulmoclaude/server/system/**'
+      - 'packages/mulmoclaude/test/system/**'
       - 'packages/client/**'
       - '.github/workflows/lint_test_windows.yaml'
   workflow_dispatch:
@@ -128,10 +128,11 @@ jobs:
         with:
           path: |
             packages/*/dist
+            !packages/mulmoclaude/dist
             packages/bridges/*/dist
             packages/plugins/*/dist
             packages/services/*/dist
-          key: pkg-dist-${{ runner.os }}-${{ matrix.node-version }}-${{ hashFiles('packages/*/src/**', 'packages/*/tsconfig.json', 'packages/*/package.json', 'packages/bridges/*/src/**', 'packages/bridges/*/tsconfig.json', 'packages/bridges/*/package.json', 'packages/plugins/*/src/**', 'packages/plugins/*/tsconfig.json', 'packages/plugins/*/package.json', 'packages/services/*/src/**', 'packages/services/*/tsconfig.json', 'packages/services/*/package.json', 'build-config/tsconfig.packages.json', 'yarn.lock', 'package.json') }}
+          key: pkg-dist-${{ runner.os }}-${{ matrix.node-version }}-${{ hashFiles('packages/*/src/**', '!packages/mulmoclaude/src/**', 'packages/*/tsconfig.json', 'packages/*/package.json', 'packages/bridges/*/src/**', 'packages/bridges/*/tsconfig.json', 'packages/bridges/*/package.json', 'packages/plugins/*/src/**', 'packages/plugins/*/tsconfig.json', 'packages/plugins/*/package.json', 'packages/services/*/src/**', 'packages/services/*/tsconfig.json', 'packages/services/*/package.json', 'build-config/tsconfig.packages.json', 'yarn.lock', 'package.json') }}
       - name: Build internal packages (required before typecheck)
         if: steps.pkg-dist-cache.outputs.cache-hit != 'true'
         run: yarn build:packages

@@ -30,8 +30,6 @@ on:
       # added `asInt` to `@mulmoclaude/common` never started this workflow at all:
       # widening the scan set does nothing if the trigger stays narrow.
       - "packages/**"
-      - "server/**"
-      - "src/**"
       - "scripts/mulmoclaude/**"
       - ".github/workflows/mulmoclaude_smoke.yaml"
       # Top-level dep + build-config changes can silently break the

@@ -157,5 +157,5 @@ claude
 
 - Permissions: <https://code.claude.com/docs/en/permissions.md>
 - MCP: <https://code.claude.com/docs/en/mcp.md>
-- MulmoClaude side wiring: [`server/agent/config.ts`](../server/agent/config.ts) (`buildCliArgs`, `CLAUDE_AI_CONNECTOR_SERVERS`)
+- MulmoClaude side wiring: [`server/agent/config.ts`](../packages/mulmoclaude/server/agent/config.ts) (`buildCliArgs`, `CLAUDE_AI_CONNECTOR_SERVERS`)
 - Allowed-tools vocabulary: [`docs/claude-code-allowed-tools.md`](./claude-code-allowed-tools.md)

@@ -144,7 +144,9 @@ describe("server-reachable sources", () => {
   // Vite — never guesses an extension. src/ is otherwise extensionless by habit,
   // so a new import there that the server reaches would only fail at pack time.
   const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..", "..");
-  const SERVER_ENTRIES = ["server/index.ts", "server/api/auth/clientTokenCli.ts"].map((entry) => path.join(REPO_ROOT, entry));
+  const SERVER_ENTRIES = ["packages/mulmoclaude/server/index.ts", "packages/mulmoclaude/server/api/auth/clientTokenCli.ts"].map((entry) =>
+    path.join(REPO_ROOT, entry),
+  );
   // An extname test, not "ends in .something": `./useFileTree.helpers` has a dot and still no extension.
   const LOADABLE_EXTENSIONS = new Set([".js", ".mjs", ".cjs"]);
   const sourceFor = (importer: string, specifier: string) => {

@@ -12,7 +12,7 @@
 
 import { test, expect, type Page } from "@playwright/test";
 import { mockAllApis } from "../fixtures/api";
-import { isRecord } from "../../src/utils/types";
+import { isRecord } from "../../packages/mulmoclaude/src/utils/types";
 
 const SEEDED_ROLE = {
   id: "analyst",

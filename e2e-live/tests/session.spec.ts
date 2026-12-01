@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { ONE_MINUTE_MS } from "../../server/utils/time.ts";
+import { ONE_MINUTE_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 import { deleteSession, getCurrentSessionId, sendChatMessage, startNewSession, waitForAssistantResponseComplete } from "../fixtures/live-chat.ts";
 
 const L11_TIMEOUT_MS = 2 * ONE_MINUTE_MS;

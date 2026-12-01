@@ -24,7 +24,7 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { EXIT_CODE_NEEDS_USER_ACTION } from "../server/utils/exit-codes.mjs";
+import { EXIT_CODE_NEEDS_USER_ACTION } from "../packages/mulmoclaude/server/utils/exit-codes.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.dirname(__dirname);
@@ -122,7 +122,7 @@ const heapArgs = [...oldSpaceArgs, ...heapSnapshotArgs];
 const stubEntry = process.env.DEV_SERVER_ENTRY;
 const childArgs = stubEntry
   ? [path.resolve(stubEntry)]
-  : [...heapArgs, "--import", "tsx", path.join(REPO_ROOT, "server", "index.ts"), ...process.argv.slice(2)];
+  : [...heapArgs, "--import", "tsx", path.join(REPO_ROOT, "packages", "mulmoclaude", "server", "index.ts"), ...process.argv.slice(2)];
 
 function log(msg) {
   console.log(`[dev-server] ${msg}`);

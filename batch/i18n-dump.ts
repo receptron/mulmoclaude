@@ -12,8 +12,8 @@ import { writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import url from "node:url";
 
-import enMessages from "../src/lang/en";
-import jaMessages from "../src/lang/ja";
+import enMessages from "../packages/mulmoclaude/src/lang/en";
+import jaMessages from "../packages/mulmoclaude/src/lang/ja";
 
 const locales = { en: enMessages, ja: jaMessages };
 

@@ -184,15 +184,15 @@ jobs:
           # list here rots the moment a preset is added: that is exactly how
           # `@mulmoclaude/google-plugin` (#2114) broke this canary while every
           # other preset still passed. Deriving the list makes that impossible.
-          $spec = & node_modules/.bin/tsx test/sandbox-repro/print-mcp-container-spec.ts | ConvertFrom-Json
+          $spec = & node_modules/.bin/tsx packages/mulmoclaude/test/sandbox-repro/print-mcp-container-spec.ts | ConvertFrom-Json
 
           $dockerArgs = @("run", "--rm")
           $dockerArgs += @("-v", "${wsLinux}/node_modules:/app/node_modules:ro")
           foreach ($mount in $spec.pkgModuleMounts) { $dockerArgs += @("-v", $mount) }
-          $dockerArgs += @("-v", "${wsLinux}/server/plugins:/app/server-plugins:ro")
-          $dockerArgs += @("-v", "${wsLinux}/server/agent/mcp-esm-loader.mjs:/app/server/agent/mcp-esm-loader.mjs:ro")
-          $dockerArgs += @("-v", "${wsLinux}/server/agent/mcp-esm-bootstrap.mjs:/app/server/agent/mcp-esm-bootstrap.mjs:ro")
-          $dockerArgs += @("-v", "${wsLinux}/test/sandbox-repro:/repro:ro")
+          $dockerArgs += @("-v", "${wsLinux}/packages/mulmoclaude/server/plugins:/app/server-plugins:ro")
+          $dockerArgs += @("-v", "${wsLinux}/packages/mulmoclaude/server/agent/mcp-esm-loader.mjs:/app/server/agent/mcp-esm-loader.mjs:ro")
+          $dockerArgs += @("-v", "${wsLinux}/packages/mulmoclaude/server/agent/mcp-esm-bootstrap.mjs:/app/server/agent/mcp-esm-bootstrap.mjs:ro")
+          $dockerArgs += @("-v", "${wsLinux}/packages/mulmoclaude/test/sandbox-repro:/repro:ro")
           $dockerArgs += @("-e", "NODE_PATH=/app/node_modules:/app/pkg_modules")
           $dockerArgs += @("-w", "/app", "node:22-slim", "bash", "-c",
             "npm install -g tsx --silent && tsx --import file:///app/server/agent/mcp-esm-bootstrap.mjs /repro/probe.ts")
@@ -223,9 +223,9 @@ jobs:
           wsl -d Ubuntu-22.04 -u root -- docker run --rm `
             -v "${wsLinux}/node_modules:/app/node_modules:ro" `
             -v "${wsLinux}/packages/plugins/x-plugin:/app/pkg_modules/@mulmoclaude/x-plugin:ro" `
-            -v "${wsLinux}/server/agent/mcp-esm-loader.mjs:/app/server/agent/mcp-esm-loader.mjs:ro" `
-            -v "${wsLinux}/server/agent/mcp-esm-bootstrap.mjs:/app/server/agent/mcp-esm-bootstrap.mjs:ro" `
-            -v "${wsLinux}/test/sandbox-repro/diagnose-2052.ts:/app/server/agent/diagnose-2052.ts:ro" `
+            -v "${wsLinux}/packages/mulmoclaude/server/agent/mcp-esm-loader.mjs:/app/server/agent/mcp-esm-loader.mjs:ro" `
+            -v "${wsLinux}/packages/mulmoclaude/server/agent/mcp-esm-bootstrap.mjs:/app/server/agent/mcp-esm-bootstrap.mjs:ro" `
+            -v "${wsLinux}/packages/mulmoclaude/test/sandbox-repro/diagnose-2052.ts:/app/server/agent/diagnose-2052.ts:ro" `
             -e NODE_PATH=/app/node_modules:/app/pkg_modules `
             -w /app `
             node:22-slim `
@@ -244,10 +244,10 @@ jobs:
           wsl -d Ubuntu-22.04 -u root -- docker run --rm `
             -v "${wsLinux}/node_modules:/app/node_modules:ro" `
             -v "${wsLinux}/packages/plugins/x-plugin:/app/pkg_modules/@mulmoclaude/x-plugin:ro" `
-            -v "${wsLinux}/server/agent/mcp-esm-loader.mjs:/app/server/agent/mcp-esm-loader.mjs:ro" `
-            -v "${wsLinux}/server/agent/mcp-esm-bootstrap.mjs:/app/server/agent/mcp-esm-bootstrap.mjs:ro" `
-            -v "${wsLinux}/test/sandbox-repro/package.json:/app/package.json:ro" `
-            -v "${wsLinux}/test/sandbox-repro/diagnose-2052.ts:/app/server/agent/diagnose-2052.ts:ro" `
+            -v "${wsLinux}/packages/mulmoclaude/server/agent/mcp-esm-loader.mjs:/app/server/agent/mcp-esm-loader.mjs:ro" `
+            -v "${wsLinux}/packages/mulmoclaude/server/agent/mcp-esm-bootstrap.mjs:/app/server/agent/mcp-esm-bootstrap.mjs:ro" `
+            -v "${wsLinux}/packages/mulmoclaude/test/sandbox-repro/package.json:/app/package.json:ro" `
+            -v "${wsLinux}/packages/mulmoclaude/test/sandbox-repro/diagnose-2052.ts:/app/server/agent/diagnose-2052.ts:ro" `
             -e NODE_PATH=/app/node_modules:/app/pkg_modules `
             -w /app `
             node:22-slim `
@@ -276,14 +276,14 @@ jobs:
           $rest = $wsWin.Substring(3) -replace '\\', '/'
           $wsLinux = "/mnt/$drive/$rest"
 
-          $spec = & node_modules/.bin/tsx test/sandbox-repro/print-mcp-container-spec.ts | ConvertFrom-Json
+          $spec = & node_modules/.bin/tsx packages/mulmoclaude/test/sandbox-repro/print-mcp-container-spec.ts | ConvertFrom-Json
 
           $dockerArgs = @("run", "--rm", "-i")
           $dockerArgs += @("-v", "${wsLinux}/node_modules:/app/node_modules:ro")
           $dockerArgs += @("-v", "${wsLinux}/packages:/app/packages:ro")
-          $dockerArgs += @("-v", "${wsLinux}/server:/app/server:ro")
-          $dockerArgs += @("-v", "${wsLinux}/src:/app/src:ro")
-          $dockerArgs += @("-v", "${wsLinux}/test/sandbox-repro:/repro:ro")
+          $dockerArgs += @("-v", "${wsLinux}/packages/mulmoclaude/server:/app/server:ro")
+          $dockerArgs += @("-v", "${wsLinux}/packages/mulmoclaude/src:/app/src:ro")
+          $dockerArgs += @("-v", "${wsLinux}/packages/mulmoclaude/test/sandbox-repro:/repro:ro")
           foreach ($mount in $spec.pkgModuleMounts) { $dockerArgs += @("-v", $mount) }
           foreach ($entry in $spec.env.PSObject.Properties) { $dockerArgs += @("-e", "$($entry.Name)=$($entry.Value)") }
           # `npm install -g tsx` stays OUTSIDE the timed window: the shipped
@@ -362,9 +362,9 @@ jobs:
           wsl -d Ubuntu-22.04 -u root -- docker run --rm `
             -v "${wsLinux}/node_modules:/app/node_modules:ro" `
             -v "${wsLinux}/packages/plugins/x-plugin:/app/pkg_modules/@mulmoclaude/x-plugin:ro" `
-            -v "${wsLinux}/server/agent/mcp-esm-loader.mjs:/app/server/agent/mcp-esm-loader.mjs:ro" `
-            -v "${wsLinux}/server/agent/mcp-esm-bootstrap.mjs:/app/server/agent/mcp-esm-bootstrap.mjs:ro" `
-            -v "${wsLinux}/test/sandbox-repro/static-import-2052.ts:/app/server/agent/static-import-2052.ts:ro" `
+            -v "${wsLinux}/packages/mulmoclaude/server/agent/mcp-esm-loader.mjs:/app/server/agent/mcp-esm-loader.mjs:ro" `
+            -v "${wsLinux}/packages/mulmoclaude/server/agent/mcp-esm-bootstrap.mjs:/app/server/agent/mcp-esm-bootstrap.mjs:ro" `
+            -v "${wsLinux}/packages/mulmoclaude/test/sandbox-repro/static-import-2052.ts:/app/server/agent/static-import-2052.ts:ro" `
             -e NODE_PATH=/app/node_modules:/app/pkg_modules `
             -w /app `
             node:22-slim `

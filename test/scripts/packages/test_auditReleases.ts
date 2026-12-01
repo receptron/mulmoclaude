@@ -13,7 +13,7 @@ import { diffPathspec, externalSourceRoots, isReleasePath, shippedRoots } from "
 const launcher = {
   dir: "packages/mulmoclaude",
   name: "mulmoclaude",
-  files: ["bin/", "client/", "server/", "src/", "Dockerfile.sandbox", "sandbox-entrypoint.sh"],
+  files: ["bin/", "dist/", "Dockerfile.sandbox", "sandbox-entrypoint.sh"],
 };
 
 const plugin = {
@@ -23,10 +23,8 @@ const plugin = {
 };
 
 describe("externalSourceRoots", () => {
-  it("gives the launcher the repo-root dirs prepack copies in", () => {
+  it("gives the launcher the repo-root files prepack builds from", () => {
     assert.deepEqual(externalSourceRoots(launcher), [
-      "server",
-      "src",
       "Dockerfile.sandbox",
       "sandbox-entrypoint.sh",
       "scripts/mulmoclaude/compileServer.mjs",
@@ -45,8 +43,7 @@ describe("diffPathspec", () => {
   it("widens the launcher's diff beyond its own directory", () => {
     const spec = diffPathspec(launcher);
     assert.ok(spec.includes("packages/mulmoclaude"), "own dir still covered");
-    assert.ok(spec.includes("server"), "root server/ is what only the launcher ships");
-    assert.ok(spec.includes("src"), "root src/ feeds both src/ and the client bundle");
+    assert.ok(spec.includes("Dockerfile.sandbox"), "the sandbox build context is copied in from the root");
   });
 
   it("leaves other workspaces scoped to their own directory", () => {
@@ -55,9 +52,10 @@ describe("diffPathspec", () => {
 });
 
 describe("isReleasePath — launcher", () => {
-  it("counts repo-root app code as shipped", () => {
-    assert.equal(isReleasePath(launcher, "server/agent/stream.ts"), true);
-    assert.equal(isReleasePath(launcher, "src/utils/session/sessionHelpers.ts"), true);
+  it("counts the app code it compiles into dist/ as shipped", () => {
+    assert.equal(isReleasePath(launcher, "packages/mulmoclaude/server/agent/stream.ts"), true);
+    assert.equal(isReleasePath(launcher, "packages/mulmoclaude/src/utils/session/sessionHelpers.ts"), true);
+    assert.equal(isReleasePath(launcher, "packages/mulmoclaude/test/agent/test_injectedText.ts"), false);
     assert.equal(isReleasePath(launcher, "Dockerfile.sandbox"), true);
     assert.equal(isReleasePath(launcher, "sandbox-entrypoint.sh"), true);
   });
@@ -68,7 +66,7 @@ describe("isReleasePath — launcher", () => {
 
   it("does NOT count other repo-root paths", () => {
     assert.equal(isReleasePath(launcher, "docs/package-releases.md"), false);
-    assert.equal(isReleasePath(launcher, "test/agent/test_injectedText.ts"), false);
+    assert.equal(isReleasePath(launcher, "test/scripts/test_lint_summary.ts"), false);
     assert.equal(isReleasePath(launcher, "scripts/packages/audit-releases.mjs"), false);
   });
 

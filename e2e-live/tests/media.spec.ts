@@ -3,9 +3,9 @@ import path from "node:path";
 
 import { type Page, expect, test } from "@playwright/test";
 
-import { TOOL_NAME as PRESENT_MULMO_SCRIPT_TOOL } from "../../src/plugins/presentMulmoScript/definition.ts";
-import { ONE_MINUTE_MS } from "../../server/utils/time.ts";
-import { WORKSPACE_DIRS } from "../../server/workspace/paths.ts";
+import { TOOL_NAME as PRESENT_MULMO_SCRIPT_TOOL } from "../../packages/mulmoclaude/src/plugins/presentMulmoScript/definition.ts";
+import { ONE_MINUTE_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
+import { WORKSPACE_DIRS } from "../../packages/mulmoclaude/server/workspace/paths.ts";
 import {
   deleteSession,
   getCurrentSessionId,

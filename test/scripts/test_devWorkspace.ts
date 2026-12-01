@@ -17,7 +17,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir, homedir } from "node:os";
 import path from "node:path";
 import { resolveDevWorkspacePath } from "../../scripts/lib/devWorkspace.js";
-import { parseEnvFile } from "../../server/utils/launch-env.mjs";
+import { parseEnvFile } from "../../packages/mulmoclaude/server/utils/launch-env.mjs";
 
 /** Parse `body` as a real `.env`, the way both callers do. */
 function envValues(body: string): Record<string, string> {

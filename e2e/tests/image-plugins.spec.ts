@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mockAllApis } from "../fixtures/api";
 
-import { ONE_SECOND_MS } from "../../server/utils/time.ts";
+import { ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 // A 1x1 red PNG as base64 for testing image rendering.
 const TINY_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==";
 

@@ -8,7 +8,7 @@ There are **two sources** of runtime plugins, both feeding the same registry:
 
 | Source             | Where it lives                                                                                                                                                                                     | Who controls it  | Use case                                               |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | ------------------------------------------------------ |
-| **Preset**         | `node_modules/<pkg>/`, listed in [`server/plugins/preset-list.ts`](../server/plugins/preset-list.ts) (kept under `server/` so it's available at runtime in Docker, where `config/` is not mounted) | repo / committer | First-launch UX. Plugins that ship with mulmoclaude.   |
+| **Preset**         | `node_modules/<pkg>/`, listed in [`server/plugins/preset-list.ts`](../packages/mulmoclaude/server/plugins/preset-list.ts) (kept under `server/` so it's available at runtime in Docker, where `config/` is not mounted) | repo / committer | First-launch UX. Plugins that ship with mulmoclaude.   |
 | **User-installed** | `~/mulmoclaude/plugins/<pkg>.tgz`, listed in `~/mulmoclaude/plugins/plugins.json`                                                                                                                  | end user         | Per-workspace extensions the user installs themselves. |
 
 `PRESET_PLUGINS` is currently empty — the framework is in place but no preset ships by default. Past attempts to preset `@gui-chat-plugin/weather` produced "name collides with already-loaded runtime plugin" warnings on every boot for users who had also installed it via the workspace ledger; until that double-source state is handled cleanly, presets stay empty and `@gui-chat-plugin/weather` is just one of the packages a user can install themselves.
@@ -63,13 +63,13 @@ Both sources merge into the same registry. The user-installed plugin sees preset
 
 There are three flavours of collision and the behaviour differs by source:
 
-1. **Runtime plugin name collides with a manifest-listed GUI plugin or a pure MCP tool** (everything fed into `MCP_PLUGIN_NAMES` plus `mcpToolDefs` keys: `notify`, `readXPost`, `searchX`, plus the manifest entries in [`src/plugins/server.ts`](../src/plugins/server.ts)). The runtime loader **rejects** the entry at registration time. The boot log records this:
+1. **Runtime plugin name collides with a manifest-listed GUI plugin or a pure MCP tool** (everything fed into `MCP_PLUGIN_NAMES` plus `mcpToolDefs` keys: `notify`, `readXPost`, `searchX`, plus the manifest entries in [`src/plugins/server.ts`](../packages/mulmoclaude/src/plugins/server.ts)). The runtime loader **rejects** the entry at registration time. The boot log records this:
 
    ```text
    [plugins/registry] skipping runtime plugin — name collides with static tool plugin=@x/notify-clone tool=notify
    ```
 
-2. **Runtime plugin name collides with a build-time-bundled GUI plugin that is NOT in the manifest** (the legacy entries in [`src/tools/index.ts`](../src/tools/index.ts) under keys like `"text-response"`, `manageScheduler`, etc. that aren't agent-callable). The runtime loader does NOT see these names; it accepts the runtime entry. The frontend's `getPlugin(name)` lookup checks the static map first, so the build-time entry shadows the runtime one for rendering. The runtime entry is still listed by `getAllPluginNames()` and visible to MCP, so this state is best avoided — use a different `TOOL_DEFINITION.name` for runtime plugins.
+2. **Runtime plugin name collides with a build-time-bundled GUI plugin that is NOT in the manifest** (the legacy entries in [`src/tools/index.ts`](../packages/mulmoclaude/src/tools/index.ts) under keys like `"text-response"`, `manageScheduler`, etc. that aren't agent-callable). The runtime loader does NOT see these names; it accepts the runtime entry. The frontend's `getPlugin(name)` lookup checks the static map first, so the build-time entry shadows the runtime one for rendering. The runtime entry is still listed by `getAllPluginNames()` and visible to MCP, so this state is best avoided — use a different `TOOL_DEFINITION.name` for runtime plugins.
 
 3. **Runtime-vs-runtime collision** (preset and user-installed both register the same `TOOL_DEFINITION.name`, or two user-installed plugins do). First-loaded wins; presets are loaded before user-installed, so a preset always wins. The skipped entry is logged with `reason=runtime`.
 
@@ -182,7 +182,7 @@ const result = await installRuntimePlugin("@gui-chat-plugin/weather@2.1.0", {
    yarn add @some-org/some-plugin
    ```
 
-2. Append an entry to [`server/plugins/preset-list.ts`](../server/plugins/preset-list.ts):
+2. Append an entry to [`server/plugins/preset-list.ts`](../packages/mulmoclaude/server/plugins/preset-list.ts):
 
    ```ts
    export const PRESET_PLUGINS: readonly PresetPlugin[] = [{ packageName: "@gui-chat-plugin/weather" }, { packageName: "@some-org/some-plugin" }];

@@ -15,9 +15,9 @@ packages/mulmoclaude/
   bin/              (unchanged)
   server/  src/     (moved from the root)
   test/             (the app's unit tests, moved from test/)
-  index.html  vite.config.ts  tsconfig.json  tsconfig.node.json
-  dist/             build output: dist/client, dist/server, dist/src (gitignored)
+  dist/             packed build output: dist/client, dist/server, dist/src (gitignored)
 <root>/
+  index.html  vite.config.ts  tsconfig.json  tsconfig.node.json   (stay; see stage 1)
   scripts/  e2e/  e2e-live/  docs/  packages/(others)
   test/             only the repo-tooling tests: test/scripts, test/e2e-live, test/test_devBuildIfNeeded.ts
 ```
@@ -100,10 +100,20 @@ can be reverted alone.
 
 ### Stage 1: the move (one PR: renames plus mechanical path rewrites)
 
-- `git mv` the target layout above. Run the codemod from stage 0.1, and switch `appPaths` and the configs.
-- `prepare-dist` stops copying. It compiles `server/` and `src/` into `dist/server` and `dist/src`, and the launcher
-  starts `dist/server/index.js`. Compiling into the source tree in place would rewrite the source, so it moves to
-  `dist/`.
+- `git mv` the target layout above. Run the codemod from stage 0.1, and rewrite the paths written as strings in
+  configs, scripts, CI and tests.
+- Vite's root, `index.html`, `vite.config.ts` and the root tsconfigs stay at the repo root. Tailwind v4's Vite plugin
+  scans for class names from Vite's root, and that scan is what finds the plugin packages' classes; rooting Vite in
+  the app would drop them. The dev URLs become `/packages/mulmoclaude/src/...` instead.
+- `prepare-dist` builds into the package's `dist/`. It copies `server/` and `src/` to `dist/server` and `dist/src`
+  and compiles them there, because compiling where they sit would write `.js` beside the sources and shadow them
+  under tsx. The client goes to `dist/client`. The launcher starts `dist/server/index.js`, and `files` ships `bin/`
+  and `dist/`.
+- `audit:releases` counts the launcher's `server/` as a build input, since `files` names only the output.
+- Kept as it is: the server writes its logs to `server/system/logs` under its working directory. In dev that is still
+  the repo root. Moving the logs changes run-time behaviour and belongs in its own change.
+- The bug-report FAQ in `@mulmoclaude/core`'s assets names source paths, so its paths change here. The change
+  reaches npm users with core's next release.
 - The root `package.json` keeps `yarn dev`, `yarn test`, `yarn build` and the rest, delegating to the new location,
   so a clone-and-run workflow does not change.
 - **Proof:**
@@ -131,8 +141,7 @@ can be reverted alone.
 - What npm users run (`npx mulmoclaude`, workspace, `~/.mulmoclaude`).
 - `@mulmoclaude/*` packages, `mulmoterminal`, `MulmoChat`.
 
-## Open questions
+## Settled questions
 
-- Whether `e2e/` and `e2e-live/` move with the app or stay at the root. Staying keeps CI paths, and the codemod
-  rewrites their imports either way.
-- The Docker image's in-container layout (`/app/server`, `/app/src`): keep it, and mount from the new host paths.
+- `e2e/` and `e2e-live/` stay at the root. The codemod rewrote their imports.
+- The Docker image's in-container layout (`/app/server`, `/app/src`) is kept; the mounts come from the new host paths.

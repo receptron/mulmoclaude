@@ -26,8 +26,8 @@ const repoRoot = path.resolve(__dirname, "..");
 // root for stable error messages.
 const ENTRIES = [
   {
-    src: "server/workspace/hooks/dispatcher.ts",
-    out: "server/build/dispatcher.mjs",
+    src: "packages/mulmoclaude/server/workspace/hooks/dispatcher.ts",
+    out: "packages/mulmoclaude/server/build/dispatcher.mjs",
   },
 ];
 

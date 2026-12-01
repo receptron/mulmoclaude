@@ -41,6 +41,10 @@ const RELEASE_MANIFEST_KEYS = [
 // or anything else says so there. README is included by npm whether or not `files`
 // lists it, so an edit there changes the published artifact too.
 const BUILD_INPUT_DIRS = ["src", "bin"];
+// Further in-package directories a build reads, per package. The launcher compiles
+// its `server/` into `dist/server`, so `files` names only the output.
+const PACKAGE_BUILD_INPUT_DIRS = { mulmoclaude: ["server"] };
+const buildInputDirs = (pkg) => [...BUILD_INPUT_DIRS, ...(PACKAGE_BUILD_INPUT_DIRS[pkg.name] ?? [])];
 /** A `files` entry reduced to the directory it ships from: `./dist/**` → `dist`.
  *  Scanned rather than matched with `/\/?\*+.*$/`, whose unanchored `.*` costs
  *  O(n²) on a long entry. */
@@ -57,17 +61,14 @@ export const shippedRoots = (pkg) => (Array.isArray(pkg.files) ? pkg.files : [])
 // repo-root-relative paths. Declared per package rather than inferred: a diff
 // scoped to `pkg.dir` is right for every workspace but one.
 //
-// `mulmoclaude` is that one. Its `files` name `server/` and `src/`, but those
-// are not in git under `packages/mulmoclaude` — `prepack`
-// (`bin/prepare-dist.js`) copies them in from the repo root at pack time. App
-// code there reaches npm users ONLY through a launcher publish, so scoping the
-// diff to `pkg.dir` reported the launcher clean while the change that only it
-// could ship sat unshipped (#2827). The root `package.json` is deliberately
-// absent: it is not part of the tarball.
+// `mulmoclaude` is that one. `prepack` (`bin/prepare-dist.js`) builds its
+// tarball from repo-root files too: the sandbox build context and the scripts
+// that compile and bundle the server. Scoping the diff to `pkg.dir` alone once
+// reported the launcher clean while a change only it could ship sat unshipped
+// (#2827). The root `package.json` is deliberately absent: it is not part of
+// the tarball.
 export const EXTERNAL_SOURCE_ROOTS = {
   mulmoclaude: [
-    "server",
-    "src",
     "Dockerfile.sandbox",
     "sandbox-entrypoint.sh",
     "scripts/mulmoclaude/compileServer.mjs",
@@ -90,7 +91,7 @@ export const isReleasePath = (pkg, file) => {
   if (!file.startsWith(`${pkg.dir}/`)) return externalSourceRoots(pkg).some((root) => isUnder(root, file));
   const relative = file.slice(pkg.dir.length + 1);
   if (path.basename(relative).toLowerCase().startsWith("readme")) return true;
-  return BUILD_INPUT_DIRS.some((root) => isUnder(root, relative)) || shippedRoots(pkg).some((root) => isUnder(root, relative));
+  return buildInputDirs(pkg).some((root) => isUnder(root, relative)) || shippedRoots(pkg).some((root) => isUnder(root, relative));
 };
 
 // Distinguishes "the command said nothing" from "the command failed". Conflating them

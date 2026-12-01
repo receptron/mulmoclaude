@@ -10,7 +10,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { crashHint, describeExit, recentCrashTimes, restartPlan, tooManyRecentCrashes } from "../../scripts/dev-server.mjs";
-import { EXIT_CODE_NEEDS_USER_ACTION } from "../../server/utils/exit-codes.mjs";
+import { EXIT_CODE_NEEDS_USER_ACTION } from "../../packages/mulmoclaude/server/utils/exit-codes.mjs";
 
 describe("restartPlan", () => {
   it("restarts briskly after a backend that ran a while", () => {

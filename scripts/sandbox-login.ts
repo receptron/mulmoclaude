@@ -1,9 +1,9 @@
 // `yarn sandbox:login`: export the Claude Code login from the macOS Keychain to
 // the Claude config dir's .credentials.json with the same item selection the server uses.
 
-import { readFromKeychain, writeCredentialsFile } from "../server/system/credentials.js";
-import { classifyCredentials } from "../server/system/credentialsState.js";
-import { claudeCredentialsPath } from "../server/utils/claudeConfigPath.js";
+import { readFromKeychain, writeCredentialsFile } from "../packages/mulmoclaude/server/system/credentials.js";
+import { classifyCredentials } from "../packages/mulmoclaude/server/system/credentialsState.js";
+import { claudeCredentialsPath } from "../packages/mulmoclaude/server/utils/claudeConfigPath.js";
 
 async function main(): Promise<number> {
   const credentials = await readFromKeychain();

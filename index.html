@@ -21,7 +21,7 @@
       `/api/plugins/runtime/<pkg>/<ver>/dist/vue.js`, which contains
       bare `import { … } from "vue"`. Without an importmap the
       browser would reject the bare specifier; with this in place the
-      browser fetches `/src/_runtime/vue.ts` (Vite-transformed in dev
+      browser fetches `/packages/mulmoclaude/src/_runtime/vue.ts` (Vite-transformed in dev
       to the host's Vue dep) so host and plugin share one Vue
       instance — reactivity flows across the boundary.
 
@@ -35,8 +35,8 @@
     <script type="importmap">
       {
         "imports": {
-          "vue": "/src/_runtime/vue.ts",
-          "gui-chat-protocol/vue": "/src/_runtime/protocol-vue.ts"
+          "vue": "/packages/mulmoclaude/src/_runtime/vue.ts",
+          "gui-chat-protocol/vue": "/packages/mulmoclaude/src/_runtime/protocol-vue.ts"
         }
       }
     </script>
@@ -54,6 +54,6 @@
       agent / user content opts back in with translate="yes".
     -->
     <div id="app" translate="no"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/packages/mulmoclaude/src/main.ts"></script>
   </body>
 </html>

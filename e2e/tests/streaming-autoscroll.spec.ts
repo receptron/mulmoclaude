@@ -17,7 +17,7 @@ import { test, expect } from "@playwright/test";
 import { mockAllApis } from "../fixtures/api";
 import { mockAgentWithPubSub, waitForScrollHeightStable, scrollMetrics } from "../fixtures/pubsub";
 
-import { ONE_SECOND_MS } from "../../server/utils/time.ts";
+import { ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 
 // Build a streaming transcript: the first text event creates the
 // assistant card (length 0 → 1), every subsequent event appends to

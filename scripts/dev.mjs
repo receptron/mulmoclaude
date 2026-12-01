@@ -14,7 +14,7 @@
 // changes.
 import { spawnSync } from "node:child_process";
 
-import { CLI_FLAGS } from "../server/utils/cli-flags.mjs";
+import { CLI_FLAGS } from "../packages/mulmoclaude/server/utils/cli-flags.mjs";
 import { parseDevArgs } from "./lib/devArgs.mjs";
 import { VARIANTS } from "./lib/devChain.mjs";
 

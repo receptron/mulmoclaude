@@ -20,8 +20,8 @@
 
 import { type Page, expect, test } from "@playwright/test";
 
-import { ONE_MINUTE_MS, ONE_SECOND_MS } from "../../server/utils/time.ts";
-import { API_ROUTES } from "../../src/config/apiRoutes.ts";
+import { ONE_MINUTE_MS, ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
+import { API_ROUTES } from "../../packages/mulmoclaude/src/config/apiRoutes.ts";
 import {
   SESSION_URL_PATTERN,
   deleteSession,

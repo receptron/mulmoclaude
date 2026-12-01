@@ -608,7 +608,7 @@ Existing prefixes in use: `agent`, `agent-stderr`, `server`, `workspace`, `sandb
 
 ### Layered logging template (#779)
 
-Routes that do anything more than echo state should follow this shape, mirroring [`server/api/routes/image.ts`](../server/api/routes/image.ts) (PR #780) and [`server/api/routes/wiki.ts`](../server/api/routes/wiki.ts):
+Routes that do anything more than echo state should follow this shape, mirroring [`server/api/routes/image.ts`](../packages/mulmoclaude/server/api/routes/image.ts) (PR #780) and [`server/api/routes/wiki.ts`](../packages/mulmoclaude/server/api/routes/wiki.ts):
 
 | Stage                                      | Level   | Required payload                                                                                                                                     |
 | ------------------------------------------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -622,8 +622,8 @@ The "input fingerprint" in the warn / error rows is whichever helper the entry l
 
 | Helper                                            | Use for                                                                                            | Output                                            |
 | ------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| [`promptMeta`](../server/utils/promptMeta.ts)     | freeform user-supplied prompts / pasted text — anything that could carry credentials, URLs, or PII | `{ length, sha256: <12-hex> }` — fingerprint only |
-| [`previewSnippet`](../server/utils/logPreview.ts) | identifier-shaped fields with grep value (slug, page name, action verb)                            | first 120 chars + `…`                             |
+| [`promptMeta`](../packages/mulmoclaude/server/utils/promptMeta.ts)     | freeform user-supplied prompts / pasted text — anything that could carry credentials, URLs, or PII | `{ length, sha256: <12-hex> }` — fingerprint only |
+| [`previewSnippet`](../packages/mulmoclaude/server/utils/logPreview.ts) | identifier-shaped fields with grep value (slug, page name, action verb)                            | first 120 chars + `…`                             |
 
 Default to `promptMeta` for any field a user types or pastes freely; reserve `previewSnippet` for fields the user picks from a closed set (a slug, an action name) or that the system already constrains (a page name routed through a slugifier). **Never log** API keys, bearer tokens, cookies, full prompts, full markdown bodies, or absolute paths that include `/Users/<name>` (use the workspace-relative path instead).
 

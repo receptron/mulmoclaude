@@ -29,10 +29,13 @@ const auditRows = () => {
   return rows;
 };
 
-const manifestFiles = execSync("find . -name package.json -not -path '*/node_modules/*' -not -path './.git/*' -not -path './test/*'", {
-  encoding: "utf8",
-  maxBuffer: 1 << 26,
-})
+const manifestFiles = execSync(
+  "find . -name package.json -not -path '*/node_modules/*' -not -path './.git/*' -not -path './test/*' -not -path './packages/mulmoclaude/test/*'",
+  {
+    encoding: "utf8",
+    maxBuffer: 1 << 26,
+  },
+)
   .trim()
   .split("\n")
   .map((f) => f.replace(/^\.\//, ""));

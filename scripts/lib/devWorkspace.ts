@@ -12,5 +12,5 @@
 // a second opinion about what `.env` says. So the rule is borrowed rather than
 // written — it lives in `server/utils/workspace-path.mjs`, which the npm
 // launcher can also reach (it boots before tsx, so it cannot import this file).
-export type { WorkspacePathSources as DevWorkspaceSources } from "../../server/utils/workspace-path.d.mts";
-export { resolveWorkspacePath as resolveDevWorkspacePath } from "../../server/utils/workspace-path.mjs";
+export type { WorkspacePathSources as DevWorkspaceSources } from "../../packages/mulmoclaude/server/utils/workspace-path.d.mts";
+export { resolveWorkspacePath as resolveDevWorkspacePath } from "../../packages/mulmoclaude/server/utils/workspace-path.mjs";

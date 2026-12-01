@@ -9,8 +9,8 @@ import { createDevWatchIgnore } from './scripts/lib/devWatchIgnore'
 import { resolveDevWorkspacePath } from './scripts/lib/devWorkspace'
 import { createProxyTargetFollower } from './scripts/lib/proxyTargetFollower'
 import { assertProxyablePort, describeRejection, parsePublishedPort, resolveProxyTarget, resolveServerPort, serverOrigins } from './scripts/lib/devServerPort'
-import { parseEnvFile } from './server/utils/launch-env.mjs'
-import { decideOwnerTokenHandoff, isLoopbackAddress } from './server/api/auth/ownerTokenHandoff'
+import { parseEnvFile } from './packages/mulmoclaude/server/utils/launch-env.mjs'
+import { decideOwnerTokenHandoff, isLoopbackAddress } from './packages/mulmoclaude/server/api/auth/ownerTokenHandoff'
 
 // `.env` as the launcher's parser sees it — the same `dotenv.parse` the server's
 // own loader uses. Read once, here, because BOTH things the dev client takes out
@@ -317,8 +317,8 @@ function runtimeImportmapBuildPlugin(): Plugin {
   // `build.rollupOptions.input` below. After build, the dev URL gets
   // rewritten to the hashed asset path.
   const ENTRIES: Array<{ devUrl: string; chunkName: string }> = [
-    { devUrl: '/src/_runtime/vue.ts', chunkName: 'runtime-vue' },
-    { devUrl: '/src/_runtime/protocol-vue.ts', chunkName: 'runtime-protocol-vue' },
+    { devUrl: '/packages/mulmoclaude/src/_runtime/vue.ts', chunkName: 'runtime-vue' },
+    { devUrl: '/packages/mulmoclaude/src/_runtime/protocol-vue.ts', chunkName: 'runtime-protocol-vue' },
   ]
   return {
     name: 'mulmoclaude-runtime-importmap',
@@ -374,11 +374,11 @@ export default defineConfig({
       // by the BROWSER, not by Vite's static analysis.
       input: {
         index: path.resolve(import.meta.dirname, 'index.html'),
-        'runtime-vue': path.resolve(import.meta.dirname, 'src/_runtime/vue.ts'),
+        'runtime-vue': path.resolve(import.meta.dirname, 'packages/mulmoclaude/src/_runtime/vue.ts'),
         // Same pattern as runtime-vue: the importmap consumer is the
         // browser, not Vite's static analysis, so without this entry
         // the chunk gets tree-shaken out of the build.
-        'runtime-protocol-vue': path.resolve(import.meta.dirname, 'src/_runtime/protocol-vue.ts'),
+        'runtime-protocol-vue': path.resolve(import.meta.dirname, 'packages/mulmoclaude/src/_runtime/protocol-vue.ts'),
       },
       // Force every named re-export from `src/_runtime/vue.ts` to be
       // preserved in the emitted chunk. Without `'strict'`, Rolldown

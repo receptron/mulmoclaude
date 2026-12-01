@@ -15,7 +15,7 @@
 // readable failure string AND a doctor CLI can short-circuit on the
 // first miss without `try` boilerplate.
 
-import { isRecord } from "../../server/utils/types.ts";
+import { isRecord } from "../../packages/mulmoclaude/server/utils/types.ts";
 
 /**
  * Standard discriminated result. `reason` on the failure branch is

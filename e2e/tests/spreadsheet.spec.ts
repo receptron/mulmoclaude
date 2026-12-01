@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mockAllApis } from "../fixtures/api";
 
-import { ONE_SECOND_MS } from "../../server/utils/time.ts";
+import { ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 // Mount a session where the sidebar holds a presentSpreadsheet tool
 // result. The @gui-chat-plugin/spreadsheet View renders when the user clicks
 // the sidebar entry, so asserting against the rendered table exercises both the

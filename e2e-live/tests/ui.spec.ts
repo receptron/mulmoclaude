@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { ONE_MINUTE_MS } from "../../server/utils/time.ts";
+import { ONE_MINUTE_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 import {
   clearNotifierEntry,
   deleteSession,

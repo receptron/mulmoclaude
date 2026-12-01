@@ -20,7 +20,12 @@
     "noEmit": true,
     "types": ["vite/client"]
   },
-  "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.tsx", "src/**/*.vue"],
+  "include": [
+    "packages/mulmoclaude/src/**/*.ts",
+    "packages/mulmoclaude/src/**/*.d.ts",
+    "packages/mulmoclaude/src/**/*.tsx",
+    "packages/mulmoclaude/src/**/*.vue"
+  ],
   "exclude": ["node_modules"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

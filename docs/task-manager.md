@@ -6,7 +6,7 @@ UTC daily", "tick every 5 minutes". One `setInterval`, no cron
 library, no persistence — designed for development-workstation
 lifetimes, not 24/7 infrastructure.
 
-Canonical module: [`server/events/task-manager/index.ts`](../server/events/task-manager/index.ts).
+Canonical module: [`server/events/task-manager/index.ts`](../packages/mulmoclaude/server/events/task-manager/index.ts).
 Design rationale: [`plans/done/task_manager.md`](../plans/done/task_manager.md).
 
 ---
@@ -74,7 +74,7 @@ export function registerMyFeatureTasks(taskManager: ITaskManager) {
 }
 ```
 
-Then wire it into [`server/index.ts`](../server/index.ts)'s
+Then wire it into [`server/index.ts`](../packages/mulmoclaude/server/index.ts)'s
 `startRuntimeServices` next to the existing `taskManager` setup:
 
 ```ts

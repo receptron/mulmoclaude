@@ -1,8 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mockAllApis, enableFilesShowSystem } from "../fixtures/api";
-import { API_ROUTES } from "../../src/config/apiRoutes";
+import { API_ROUTES } from "../../packages/mulmoclaude/src/config/apiRoutes";
 
-import { ONE_SECOND_MS } from "../../server/utils/time.ts";
+import { ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 // Override the lazy-expand endpoint with a small fixture tree. Each
 // directory returns its immediate children only — recursion is
 // emulated by the client via subsequent fetches on expand.

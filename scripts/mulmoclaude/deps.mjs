@@ -150,11 +150,11 @@ export async function collectBareImports(dir) {
 //
 // Options:
 //   root:            repo root (defaults to cwd)
-//   serverDir:       where to walk for imports (defaults to `<root>/server`)
+//   serverDir:       where to walk for imports (defaults to `<root>/packages/mulmoclaude/server`)
 //   packageJsonPath: where the dependency allowlist lives
 //                    (defaults to `<root>/packages/mulmoclaude/package.json`)
 export async function auditServerDeps({ root = process.cwd(), serverDir, packageJsonPath } = {}) {
-  const resolvedServer = serverDir ?? path.join(root, "server");
+  const resolvedServer = serverDir ?? path.join(root, "packages", "mulmoclaude", "server");
   const resolvedPkg = packageJsonPath ?? path.join(root, "packages", "mulmoclaude", "package.json");
   const pkgRaw = await readFile(resolvedPkg, "utf8");
   const pkg = JSON.parse(pkgRaw);

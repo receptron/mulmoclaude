@@ -3,9 +3,9 @@
 # `git diff --exit-code`. Formatting it makes `yarn format` and the build
 # fight over the same file, so the gate fails on a tree nobody edited.
 # `eslint.config.mjs` ignores it for the same reason.
-server/build/
-# The launcher's copy of the same bundle, written at publish time.
 packages/mulmoclaude/server/build/
+# The launcher's copy of the same bundle, written at publish time.
+packages/mulmoclaude/packages/mulmoclaude/server/build/
 
 # Build output.
 dist/
@@ -17,4 +17,4 @@ packages/*/*/dist/
 .i18n-cache/
 
 # Vendored SheetJS CE — must stay byte-identical to the CDN tarball (#3316).
-server/vendor/
+packages/mulmoclaude/server/vendor/

@@ -6,7 +6,7 @@
 // regression — both exercise StackView's real watcher/DOM wiring.
 
 import type { Page, Route } from "@playwright/test";
-import { hasStringProp, isUnknownArray } from "../../src/utils/types";
+import { hasStringProp, isUnknownArray } from "../../packages/mulmoclaude/src/utils/types";
 
 export function urlEndsWith(suffix: string): (url: URL) => boolean {
   return (url) => url.pathname === suffix;

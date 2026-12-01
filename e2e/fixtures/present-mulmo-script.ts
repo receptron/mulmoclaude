@@ -13,7 +13,7 @@
 
 import { expect, type Locator, type Page, type Route } from "@playwright/test";
 
-import { ONE_SECOND_MS } from "../../server/utils/time.ts";
+import { ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 
 export const MULMO_DISPATCH_PATH = "/api/plugins/runtime/mulmoScript/dispatch";
 const IMAGE_RENDER_TIMEOUT_MS = 5 * ONE_SECOND_MS;

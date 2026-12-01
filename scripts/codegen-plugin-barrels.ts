@@ -36,7 +36,7 @@ import path from "node:path";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, "..");
-const PLUGINS_DIR = path.join(REPO_ROOT, "src", "plugins");
+const PLUGINS_DIR = path.join(REPO_ROOT, "packages", "mulmoclaude", "src", "plugins");
 const GENERATED_DIR = path.join(PLUGINS_DIR, "_generated");
 
 const HEADER =

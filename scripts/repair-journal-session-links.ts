@@ -4,10 +4,10 @@
 
 import path from "node:path";
 import fsp from "node:fs/promises";
-import { errorMessage } from "../server/utils/errors.js";
-import { WORKSPACE_DIRS, workspacePath } from "../server/workspace/paths.js";
-import { repairSessionLinks } from "../server/workspace/journal/sessionLinkRepair.js";
-import { replaceIfUnchanged } from "../server/workspace/journal/replaceIfUnchanged.js";
+import { errorMessage } from "../packages/mulmoclaude/server/utils/errors.js";
+import { WORKSPACE_DIRS, workspacePath } from "../packages/mulmoclaude/server/workspace/paths.js";
+import { repairSessionLinks } from "../packages/mulmoclaude/server/workspace/journal/sessionLinkRepair.js";
+import { replaceIfUnchanged } from "../packages/mulmoclaude/server/workspace/journal/replaceIfUnchanged.js";
 
 const JSONL_SUFFIX = ".jsonl";
 
