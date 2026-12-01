@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { type Page, expect, test } from "@playwright/test";
 
-import { ONE_MINUTE_MS } from "../../server/utils/time.ts";
+import { ONE_MINUTE_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 import { placeWikiPage, removeWikiPage, replaceWikiIndex, restoreWikiIndex } from "../fixtures/live-chat.ts";
 
 // `/wiki/lint-report` diagnostic coverage. All six tests assert that

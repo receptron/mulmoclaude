@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createDevWatchIgnore, devWatchIgnoredPrefixes, type DevWatchIgnoreOptions } from "../../scripts/lib/devWatchIgnore.js";
-import { WORKSPACE_DIRS, WORKSPACE_FILES } from "../../server/workspace/paths.js";
+import { WORKSPACE_DIRS, WORKSPACE_FILES } from "../../packages/mulmoclaude/server/workspace/paths.js";
 
 const ROOT = "/home/dev/mulmoclaude";
 

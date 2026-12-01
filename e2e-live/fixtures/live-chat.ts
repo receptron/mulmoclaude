@@ -11,13 +11,13 @@ import { fileURLToPath } from "node:url";
 
 import { type Download, type FrameLocator, type Page, expect } from "@playwright/test";
 
-import { ONE_MINUTE_MS, ONE_SECOND_MS } from "../../server/utils/time.ts";
-import { readSessionJsonl } from "../../server/utils/files/session-io.ts";
-import { readTextUnder } from "../../server/utils/files/workspace-io.ts";
-import { isValidSlug } from "../../server/utils/slug.ts";
-import { isErrorWithCode, isRecord } from "../../server/utils/types.ts";
-import type { NotifierEntry } from "../../server/notifier/types.ts";
-import { API_ROUTES } from "../../src/config/apiRoutes.ts";
+import { ONE_MINUTE_MS, ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
+import { readSessionJsonl } from "../../packages/mulmoclaude/server/utils/files/session-io.ts";
+import { readTextUnder } from "../../packages/mulmoclaude/server/utils/files/workspace-io.ts";
+import { isValidSlug } from "../../packages/mulmoclaude/server/utils/slug.ts";
+import { isErrorWithCode, isRecord } from "../../packages/mulmoclaude/server/utils/types.ts";
+import type { NotifierEntry } from "../../packages/mulmoclaude/server/notifier/types.ts";
+import { API_ROUTES } from "../../packages/mulmoclaude/src/config/apiRoutes.ts";
 
 import { stagingSkillSlugFromWritePath } from "./staging-skill-path.ts";
 

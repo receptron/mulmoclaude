@@ -24,8 +24,8 @@ import {
 } from "../../scripts/lib/devServerPort.js";
 // The backend's own coercion and range, and the launcher's `.env` parser — the two
 // authorities this module borrows from instead of reimplementing.
-import { asInt, PORT_RANGE } from "../../server/utils/envCoerce.js";
-import { parseEnvFile } from "../../server/utils/launch-env.mjs";
+import { asInt, PORT_RANGE } from "../../packages/mulmoclaude/server/utils/envCoerce.js";
+import { parseEnvFile } from "../../packages/mulmoclaude/server/utils/launch-env.mjs";
 
 const serverWouldBind = (raw: string | undefined) => asInt(raw, DEFAULT_SERVER_PORT, PORT_RANGE);
 

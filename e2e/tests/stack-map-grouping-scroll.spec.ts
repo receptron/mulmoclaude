@@ -31,7 +31,7 @@ import { mockAllApis } from "../fixtures/api";
 import { mockAgentWithPubSub, waitForScrollHeightStable, scrollMetrics } from "../fixtures/pubsub";
 import { SESSION_A } from "../fixtures/sessions";
 
-import { ONE_SECOND_MS } from "../../server/utils/time.ts";
+import { ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 
 // With no Google Maps API key configured (the default e2e mock), the
 // map View renders this placeholder — measurable height, no network.

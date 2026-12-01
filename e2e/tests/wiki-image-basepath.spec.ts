@@ -13,7 +13,7 @@
 
 import { test, expect, type Page } from "@playwright/test";
 import { mockAllApis } from "../fixtures/api";
-import { API_ROUTES } from "../../src/config/apiRoutes";
+import { API_ROUTES } from "../../packages/mulmoclaude/src/config/apiRoutes";
 
 const PAGE_RELATIVE_UP = {
   action: "page",

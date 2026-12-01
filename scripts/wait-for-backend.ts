@@ -11,10 +11,10 @@ import net from "node:net";
 import path from "node:path";
 import { wasRepublished, type FileSnapshot } from "./lib/publishedPort.js";
 import { describeRejection, parsePublishedPort, resolveServerPort } from "./lib/devServerPort.js";
-import { findLiveInstancePort, instanceGuardMessage, shouldStopForRunningInstance } from "../server/utils/instance-guard.mjs";
+import { findLiveInstancePort, instanceGuardMessage, shouldStopForRunningInstance } from "../packages/mulmoclaude/server/utils/instance-guard.mjs";
 import { waitForPort } from "./lib/waitForPort.js";
 import { resolveDevWorkspacePath } from "./lib/devWorkspace.js";
-import { parseEnvFile } from "../server/utils/launch-env.mjs";
+import { parseEnvFile } from "../packages/mulmoclaude/server/utils/launch-env.mjs";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 

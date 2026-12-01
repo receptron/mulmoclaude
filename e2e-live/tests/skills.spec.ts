@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { type Page, expect, test } from "@playwright/test";
 
-import { ONE_MINUTE_MS } from "../../server/utils/time.ts";
+import { ONE_MINUTE_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 import {
   SESSION_URL_PATTERN,
   copyPresetCatalogToActive,

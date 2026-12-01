@@ -13,8 +13,8 @@
 
 import { test, expect, type Page } from "@playwright/test";
 import { mockAllApis } from "../fixtures/api";
-import { API_ROUTES } from "../../src/config/apiRoutes";
-import { ONE_SECOND_MS } from "../../server/utils/time.ts";
+import { API_ROUTES } from "../../packages/mulmoclaude/src/config/apiRoutes";
+import { ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 
 const SESSION_ID = "markdown-bookmarks-session";
 const DOC_PATH = "artifacts/documents/2026/08/bookmarked.md";

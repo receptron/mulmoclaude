@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto";
 
 import { type Page, expect, test } from "@playwright/test";
 
-import { ONE_MINUTE_MS } from "../../server/utils/time.ts";
+import { ONE_MINUTE_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 import { deleteSession, readSessionToolCalls, readWorkspaceFile, sendChatMessage, setupRoleSession, waitForAssistantTurn } from "../fixtures/live-chat.ts";
-import { isRecord } from "../../server/utils/types.ts";
+import { isRecord } from "../../packages/mulmoclaude/server/utils/types.ts";
 
 // Per-test wall-time budget. Some specs do two LLM turns (add +
 // chat-driven delete), so the ceiling is a little roomier than the

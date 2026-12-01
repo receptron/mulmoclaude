@@ -14,7 +14,7 @@ import path from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { ONE_MINUTE_MS, ONE_SECOND_MS } from "../../server/utils/time.ts";
+import { ONE_MINUTE_MS, ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 import { SESSION_URL_PATTERN, getCurrentSessionId } from "../fixtures/live-chat.ts";
 import { ISOLATED_SERVER_DEFAULT_BOOT_BUDGET_MS, assertHostUntouched, spawnIsolatedDevServer, stopIsolatedDevServer } from "../fixtures/isolated-dev-server.ts";
 

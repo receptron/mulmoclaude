@@ -9,8 +9,8 @@ import { createDevWatchIgnore } from './scripts/lib/devWatchIgnore'
 import { resolveDevWorkspacePath } from './scripts/lib/devWorkspace'
 import { createProxyTargetFollower } from './scripts/lib/proxyTargetFollower'
 import { assertProxyablePort, describeRejection, parsePublishedPort, resolveProxyTarget, resolveServerPort, serverOrigins } from './scripts/lib/devServerPort'
-import { parseEnvFile } from './server/utils/launch-env.mjs'
-import { decideOwnerTokenHandoff, isLoopbackAddress } from './server/api/auth/ownerTokenHandoff'
+import { parseEnvFile } from './packages/mulmoclaude/server/utils/launch-env.mjs'
+import { decideOwnerTokenHandoff, isLoopbackAddress } from './packages/mulmoclaude/server/api/auth/ownerTokenHandoff'
 
 // `.env` as the launcher's parser sees it — the same `dotenv.parse` the server's
 // own loader uses. Read once, here, because BOTH things the dev client takes out

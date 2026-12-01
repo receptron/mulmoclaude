@@ -20,9 +20,9 @@
 // chain and goes when the chain goes (along with the
 // `yarn memory:swap` script entry in package.json).
 
-import { errorMessage } from "../server/utils/errors.js";
-import { workspacePath } from "../server/workspace/workspace.js";
-import { swapStagingIntoMemory } from "../server/workspace/memory/topic-swap.js";
+import { errorMessage } from "../packages/mulmoclaude/server/utils/errors.js";
+import { workspacePath } from "../packages/mulmoclaude/server/workspace/workspace.js";
+import { swapStagingIntoMemory } from "../packages/mulmoclaude/server/workspace/memory/topic-swap.js";
 
 async function main(): Promise<void> {
   const result = await swapStagingIntoMemory(workspacePath);

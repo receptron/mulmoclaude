@@ -3,8 +3,8 @@ import { promisify } from "node:util";
 
 import { expect, test } from "@playwright/test";
 
-import { ONE_MINUTE_MS, ONE_SECOND_MS } from "../../server/utils/time.ts";
-import { isRecord } from "../../server/utils/types.ts";
+import { ONE_MINUTE_MS, ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
+import { isRecord } from "../../packages/mulmoclaude/server/utils/types.ts";
 import {
   deleteSession,
   getCurrentSessionId,

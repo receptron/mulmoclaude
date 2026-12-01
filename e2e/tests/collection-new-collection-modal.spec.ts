@@ -8,7 +8,7 @@
 
 import { test, expect, type Page } from "@playwright/test";
 import { mockAllApis } from "../fixtures/api";
-import { ONE_SECOND_MS } from "../../server/utils/time.ts";
+import { ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 
 const COLLECTIONS_LIST = {
   collections: [{ slug: "reading-list", title: "Reading List", icon: "bookmark", source: "user" }],

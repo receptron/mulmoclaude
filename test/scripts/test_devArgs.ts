@@ -11,7 +11,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import { parseDevArgs } from "../../scripts/lib/devArgs.mjs";
-import { CLI_FLAGS } from "../../server/utils/cli-flags.mjs";
+import { CLI_FLAGS } from "../../packages/mulmoclaude/server/utils/cli-flags.mjs";
 
 const FLAGS = [
   { flag: "--disable-sandbox", env: "DISABLE_SANDBOX" },

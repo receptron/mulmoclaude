@@ -4,7 +4,7 @@
 
 import path from "node:path";
 
-import { isValidSlug } from "../../server/utils/slug.ts";
+import { isValidSlug } from "../../packages/mulmoclaude/server/utils/slug.ts";
 
 // Absolute path the host workspace is bind-mounted at inside the Docker
 // sandbox. Mirrors `CONTAINER_WORKSPACE_PATH` in `server/agent/config.ts`;

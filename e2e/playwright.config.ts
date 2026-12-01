@@ -1,5 +1,5 @@
 import { defineConfig } from "@playwright/test";
-import { ONE_SECOND_MS } from "../server/utils/time.ts";
+import { ONE_SECOND_MS } from "../packages/mulmoclaude/server/utils/time.ts";
 import { E2E_AUTH_TOKEN } from "./fixtures/authToken";
 
 // Every worker drives the SAME Vite dev server on 45173, so the server — not

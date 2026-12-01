@@ -21,7 +21,7 @@ import { mockAllApis } from "../fixtures/api";
 import { mockAgentWithPubSub, releaseStream, waitForScrollHeightStable, scrollMetrics } from "../fixtures/pubsub";
 import { SESSION_A } from "../fixtures/sessions";
 
-import { ONE_SECOND_MS } from "../../server/utils/time.ts";
+import { ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 
 const LOAD_MARKER = "loaded turn marker";
 const STREAM_MARKER = "streamed follow-up marker";

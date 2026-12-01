@@ -24,7 +24,7 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { EXIT_CODE_NEEDS_USER_ACTION } from "../server/utils/exit-codes.mjs";
+import { EXIT_CODE_NEEDS_USER_ACTION } from "../packages/mulmoclaude/server/utils/exit-codes.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.dirname(__dirname);

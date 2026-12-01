@@ -1,6 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 
-import { ONE_MINUTE_MS } from "../../server/utils/time.ts";
+import { ONE_MINUTE_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 import { deleteSession, getCurrentSessionId, selectRole, sendChatMessage, startNewSession, waitForAssistantResponseComplete } from "../fixtures/live-chat.ts";
 
 const ROLE_TURN_TIMEOUT_MS = 2 * ONE_MINUTE_MS;

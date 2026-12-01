@@ -2,8 +2,8 @@ import path from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { TOOL_NAME as PRESENT_MULMO_SCRIPT_TOOL } from "../../src/plugins/presentMulmoScript/definition.ts";
-import { ONE_MINUTE_MS, ONE_SECOND_MS } from "../../server/utils/time.ts";
+import { TOOL_NAME as PRESENT_MULMO_SCRIPT_TOOL } from "../../packages/mulmoclaude/src/plugins/presentMulmoScript/definition.ts";
+import { ONE_MINUTE_MS, ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 import {
   deleteSession,
   getCurrentSessionId,

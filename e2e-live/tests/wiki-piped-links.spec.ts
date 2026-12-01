@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { type Page, expect, test } from "@playwright/test";
 
-import { ONE_MINUTE_MS } from "../../server/utils/time.ts";
+import { ONE_MINUTE_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 import { expectWikiPageBody, navigateToWikiPage, placeWikiPage, removeWikiPage } from "../fixtures/live-chat.ts";
 
 // `[[slug|alias]]` regression coverage — PR #1312 / issue #1297. Pre-fix

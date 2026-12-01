@@ -37,9 +37,9 @@ import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { ONE_MINUTE_MS, ONE_SECOND_MS } from "../../server/utils/time.ts";
-import { isErrorWithCode } from "../../server/utils/types.ts";
-import { API_ROUTES } from "../../src/config/apiRoutes.ts";
+import { ONE_MINUTE_MS, ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
+import { isErrorWithCode } from "../../packages/mulmoclaude/server/utils/types.ts";
+import { API_ROUTES } from "../../packages/mulmoclaude/src/config/apiRoutes.ts";
 
 const FIXTURES_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(FIXTURES_DIR, "..", "..");
