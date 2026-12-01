@@ -2,7 +2,7 @@
 // / asset to take is decided by pure functions over the registry's answer, so the choice is testable
 // without a network; the fetches around them only move bytes.
 import { createHash } from "node:crypto";
-import { readFile, stat } from "node:fs/promises";
+import { constants, open, type FileHandle } from "node:fs/promises";
 import { isRecord } from "@mulmoclaude/common";
 import { DownloadError, downloadBytes, downloadJson, matchesIntegrity, type FetchFn } from "./download.js";
 import type { InstallSource } from "./installSource.js";
@@ -173,19 +173,58 @@ async function fetchGithub(source: Extract<InstallSource, { kind: "github" }>, d
 
 const errorCode = (err: unknown): string => (err instanceof Error && "code" in err && typeof err.code === "string" ? err.code : String(err));
 
-// Held to the same byte limit as a download, checked on the file's size before it is read and on the
-// bytes after, since the file can change in between.
+// Non-blocking, so opening a FIFO that ends in .tgz returns at once instead of waiting for a writer;
+// it has no effect on reading a regular file. Windows has no such flag, and no FIFOs to open this way.
+const READ_FLAGS = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0);
+const READ_CHUNK_BYTES = 64 * 1024;
+
+/** Something to read from in chunks: a FileHandle, or a stand-in in tests. */
+export interface ChunkReader {
+  read: (buffer: Buffer, offset: number, length: number, position: null) => Promise<{ bytesRead: number }>;
+}
+
+/** Reads to the end, refusing as soon as more than `maxBytes` arrive: never holds more than one chunk past it. */
+export async function readAtMost(reader: ChunkReader, maxBytes: number, what: string): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let received = 0;
+  for (;;) {
+    const chunk = Buffer.alloc(READ_CHUNK_BYTES);
+    const { bytesRead } = await reader.read(chunk, 0, READ_CHUNK_BYTES, null);
+    if (bytesRead === 0) return Buffer.concat(chunks, received);
+    received += bytesRead;
+    if (received > maxBytes) throw new DownloadError(`${what} is larger than ${maxBytes} bytes`);
+    chunks.push(chunk.subarray(0, bytesRead));
+  }
+}
+
+/** Rejects with a DownloadError once `timeoutMs` pass. A read stuck in the kernel cannot be cancelled, but the install stops waiting for it. */
+export function withDeadline<T>(work: Promise<T>, timeoutMs: number, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new DownloadError(`${what} took longer than ${timeoutMs} ms to read`)), timeoutMs);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
+// Opened once, and the kind and size come from that handle: checking the path and then reading it
+// again would read whatever replaced it in between.
+async function readPackageFile(file: string, maxBytes: number): Promise<Buffer> {
+  const handle: FileHandle = await open(file, READ_FLAGS).catch((err: unknown) => {
+    throw new DownloadError(`${file} could not be read (${errorCode(err)})`);
+  });
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) throw new DownloadError(`${file} is not a file`);
+    if (info.size > maxBytes) throw new DownloadError(`${file} is larger than ${maxBytes} bytes`);
+    return await readAtMost(handle, maxBytes, file);
+  } finally {
+    await handle.close().catch(() => undefined);
+  }
+}
+
+// Held to a download's byte limit and deadline.
 async function fetchFile(source: Extract<InstallSource, { kind: "file" }>): Promise<FetchedPackage> {
-  const { maxBytes } = PACKAGE_LIMITS;
-  const info = await stat(source.path).catch((err: unknown) => {
-    throw new DownloadError(`${source.path} could not be read (${errorCode(err)})`);
-  });
-  if (!info.isFile()) throw new DownloadError(`${source.path} is not a file`);
-  if (info.size > maxBytes) throw new DownloadError(`${source.path} is larger than ${maxBytes} bytes`);
-  const bytes = await readFile(source.path).catch((err: unknown) => {
-    throw new DownloadError(`${source.path} could not be read (${errorCode(err)})`);
-  });
-  if (bytes.length > maxBytes) throw new DownloadError(`${source.path} is larger than ${maxBytes} bytes`);
+  const bytes = await withDeadline(readPackageFile(source.path, PACKAGE_LIMITS.maxBytes), PACKAGE_LIMITS.timeoutMs, source.path);
   return { bytes, resolved: source.path };
 }
 

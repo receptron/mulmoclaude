@@ -12,10 +12,13 @@ the agent building a plugin has to install what it just packed, with nobody edit
   - A bare path without the prefix is still read as an npm name and refused, so nothing is guessed.
   - `sourceLabel` gives `file:<path>`.
 - `fetchPackage.ts`: `fetchFile` reads the file, never the network.
-  - Refused: what is not a regular file, and a file larger than the package byte limit npm and GitHub
-    downloads use.
-  - The size is checked before reading, so a huge file is not loaded into memory, and again after,
-    since the file can change in between.
+  - The file is opened once, non-blocking, and its kind and size come from that handle. Checking the
+    path and then reading it again would read whatever replaced it in between (review round 1).
+  - Refused: what is not a regular file (a FIFO is refused at once instead of waiting for a writer),
+    and a file larger than the package byte limit npm and GitHub downloads use.
+  - The read is bounded (`readAtMost`): it stops one chunk past the limit, however much the file holds.
+  - The read has the download deadline (`withDeadline`). A read stuck in the kernel (a stalled network
+    filesystem) cannot be cancelled, but the install stops waiting for it.
 - `install.ts`: the identity check is unchanged. As for GitHub, the package's own `package.json`
   decides the name and version, and the same inspection runs. The bytes are copied into `plugins/`
   under the content-hashed name, so the entry does not depend on the original file.
@@ -36,7 +39,15 @@ the agent building a plugin has to install what it just packed, with nobody edit
   - replacing an installed version;
   - declining writes nothing;
   - a missing file, a directory, a non-gzip file and an oversized file are refused.
-- Break-verified: accepting relative paths, accepting any suffix, accepting a directory, dropping the
-  prefix from the label and skipping normalization each turn a test red. Dropping only the size check
-  before the read does not: the check after the read refuses the same file with the same message.
-  The earlier check exists to avoid reading a huge file into memory, which no test observes.
+- `test_install.ts` ("reading a local package file"):
+  - `readAtMost` reads a file that fits, and stops one chunk past the limit against an endless reader
+    (a file grown after its size was checked);
+  - `withDeadline` rejects a read that never ends and leaves a prompt one alone;
+  - a FIFO named `.tgz` is refused at once.
+- Break-verified, each turning a test red:
+  - accepting relative paths, accepting any suffix, accepting a directory;
+  - dropping the prefix from the label, skipping normalization;
+  - checking the limit late, opening blocking, not checking the handle's kind, a deadline that never
+    fires.
+  - Not covered: that `fetchFile` passes the download deadline to `withDeadline`. A test of it would
+    wait for the deadline.
