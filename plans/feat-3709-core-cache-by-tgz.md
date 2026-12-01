@@ -9,7 +9,7 @@ An entry used to unpack to `plugins/.cache/<name>/<version>/`, and its server en
 ## Change
 
 - `prepareLedgerEntry` unpacks to `plugins/.cache/<name>/<version>/<content key>/`. The key is the full sha256 of the package file's bytes, in hex. Review round 3: the first 16 digits were not collision-free, and a marker hit would reuse the wrong bytes.
-  - Different bytes get a different folder and new module URLs.
+  - Different bytes get a different folder, so the server entry the host imports has a new `file://` URL. Browser View URLs are not covered: hosts build them from the name and version (`assetBase`), so a same-version reinstall keeps the old View URL. Giving those a new URL is the hosts' part (receptron/mulmoterminal#3714, step 4).
   - Review round 1: the first version keyed by the `tgz` basename. Two ledger paths can share a basename, and a hand-written entry's file can be replaced in place, so a name is not a key.
   - A `tgz` that is not a regular file within the limit is skipped with a log line.
   - Review round 2: the file is read once, from one non-blocking handle and bounded to the limit, and those bytes are both hashed and unpacked (`tar -xzf -`). A file swapped or grown after a check is therefore neither read past the limit nor unpacked under another file's key.
