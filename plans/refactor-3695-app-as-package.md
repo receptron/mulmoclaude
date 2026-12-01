@@ -55,12 +55,19 @@ can be reverted alone.
 ### Stage 0: preparation (no move; behaviour unchanged)
 
 1. **A relative-import resolution snapshot** (`scripts/mulmoclaude/importGraph.mjs`: `snapshot`, `rewrite`, `compare`).
-   It lists every relative specifier in every tracked code file, with the file it resolves to under tsx/Vite
-   resolution. Resolution uses the git-tracked file list, not the disk: build output left in a checkout, such as the
-   launcher's packed copy of `server/`, would otherwise change the answer. `rewrite` is the codemod: it recomputes
-   only the directory part of a specifier whose importer or target moved, and keeps the last segment as written.
-   `compare` fails on any reference that loads a different file, or none, under the rename map. It reports
-   separately a reference that only now resolves.
+   It lists every relative specifier in every tracked code file, with every file that specifier could load. That
+   set covers the name as written, the TS source behind a `.js` name, each extension an extensionless name may
+   get, and a directory's `package.json` or index. Recording the whole set, rather than the one file a given
+   resolver picks first, keeps the check independent of tsx's and Vite's resolution order. Resolution uses the
+   git-tracked file list, not the disk: build output left in a checkout, such as the launcher's packed copy of
+   `server/`, would otherwise change the answer.
+   - `rewrite` is the codemod. It moves the path a specifier literally names, keeping the last segment, a trailing
+     slash and any query as written. It follows a file renamed on its own through its candidates, and throws
+     rather than guess when they move apart or change name. It refuses a rename map that is ambiguous or does not
+     invert for the files on disk.
+   - `compare` fails on any reference whose candidate set changes under the rename map, a reference that
+     disappears, and an importer that exists only after the move. It reports separately a reference that only now
+     resolves.
    - **Dry run on the real tree** (a throwaway worktree, the rename map of stage 1):
      - It reported no changed reference.
      - The moved files were pure renames, apart from the rewritten specifiers.

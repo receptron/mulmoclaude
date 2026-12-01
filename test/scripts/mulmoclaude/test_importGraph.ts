@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
+  candidateTargets,
   compareSnapshots,
   mapPath,
   relativeReferences,
@@ -13,6 +14,8 @@ import {
   rewriteTree,
   snapshot,
   trackedFiles,
+  validateRenames,
+  type Reference,
 } from "../../../scripts/mulmoclaude/importGraph.mjs";
 
 type Renames = [string, string][];
@@ -31,30 +34,52 @@ async function makeRepo(context: TestContext, files: Record<string, string>): Pr
   return root;
 }
 
-const gitMove = (root: string, source: string, destination: string) => {
-  execFileSync("mkdir", ["-p", path.dirname(path.join(root, destination))]);
+async function gitMove(root: string, source: string, destination: string): Promise<void> {
+  await mkdir(path.dirname(path.join(root, destination)), { recursive: true });
   execFileSync("git", ["mv", source, destination], { cwd: root });
-};
+}
+
+const reference = (importer: string, specifier: string, candidates: string[]): Reference => ({
+  importer,
+  specifier,
+  target: candidates[0] ?? null,
+  candidates,
+});
+
+describe("candidateTargets", () => {
+  it("lists every file the specifier could load, whatever order a resolver tries them in", () => {
+    const tracked = new Set(["a/helper.ts", "a/helper.js", "a/other.ts"]);
+    assert.deepEqual(candidateTargets(tracked, "a/x.ts", "./helper"), ["a/helper.js", "a/helper.ts"]);
+    assert.deepEqual(candidateTargets(tracked, "a/x.ts", "./helper.js"), ["a/helper.js", "a/helper.ts"]);
+  });
+
+  it("covers .jsx/.tsx, .mjs → .mts, and a directory's package.json and every index form", () => {
+    const tracked = new Set(["a/view.tsx", "a/lib.mts", "a/d1/index.mjs", "a/d2/index.jsx", "a/d3/package.json", "a/d3/main.js"]);
+    assert.deepEqual(candidateTargets(tracked, "a/x.ts", "./view.jsx"), ["a/view.tsx"]);
+    assert.deepEqual(candidateTargets(tracked, "a/x.ts", "./lib.mjs"), ["a/lib.mts"]);
+    assert.deepEqual(candidateTargets(tracked, "a/x.ts", "./d1"), ["a/d1/index.mjs"]);
+    assert.deepEqual(candidateTargets(tracked, "a/x.ts", "./d2"), ["a/d2/index.jsx"]);
+    assert.deepEqual(candidateTargets(tracked, "a/x.ts", "./d3"), ["a/d3/package.json"]);
+  });
+
+  it("resolves a trailing-slash specifier only as a directory", () => {
+    const tracked = new Set(["a/dir.ts", "a/dir/index.ts"]);
+    assert.deepEqual(candidateTargets(tracked, "a/x.ts", "./dir/"), ["a/dir/index.ts"]);
+    assert.deepEqual(candidateTargets(tracked, "a/x.ts", "./dir"), ["a/dir.ts", "a/dir/index.ts"]);
+  });
+
+  it("drops a query, and counts only tracked files", () => {
+    assert.deepEqual(candidateTargets(new Set(["a/style.css"]), "a/dir/y.ts", "../style.css?inline"), ["a/style.css"]);
+    assert.deepEqual(candidateTargets(new Set(), "a/x.ts", "./b.js"), []);
+  });
+});
 
 describe("resolveRelative", () => {
-  const tracked = new Set(["a/b.ts", "a/c.vue", "a/dir/index.ts", "a/d.mts", "a/style.css", "a/plain.js"]);
-
-  it("finds the TS source behind a .js name, the guesses for an extensionless one, and a directory index", () => {
+  it("picks the file Vite tries first: the name as written, then .js before .ts", () => {
+    const tracked = new Set(["a/helper.ts", "a/helper.js", "a/b.ts"]);
+    assert.equal(resolveRelative(tracked, "a/x.ts", "./helper"), "a/helper.js");
     assert.equal(resolveRelative(tracked, "a/x.ts", "./b.js"), "a/b.ts");
-    assert.equal(resolveRelative(tracked, "a/x.ts", "./b"), "a/b.ts");
-    assert.equal(resolveRelative(tracked, "a/x.ts", "./c.vue"), "a/c.vue");
-    assert.equal(resolveRelative(tracked, "a/x.ts", "./dir"), "a/dir/index.ts");
-    assert.equal(resolveRelative(tracked, "a/x.ts", "./d.mjs"), "a/d.mts");
-    assert.equal(resolveRelative(tracked, "a/x.ts", "./plain.js"), "a/plain.js");
-  });
-
-  it("drops a query and resolves across directories", () => {
-    assert.equal(resolveRelative(tracked, "a/dir/y.ts", "../style.css?inline"), "a/style.css");
-  });
-
-  it("returns null for a file that is not tracked, however it would resolve on disk", () => {
     assert.equal(resolveRelative(tracked, "a/x.ts", "./missing.js"), null);
-    assert.equal(resolveRelative(new Set(), "a/x.ts", "./b.js"), null);
   });
 });
 
@@ -85,20 +110,53 @@ describe("mapPath", () => {
     ["test/scripts/", "test/scripts/"],
     ["test/one.ts", "test/one.ts"],
     ["server/", "pkg/server/"],
+    ["src/a.ts", "pkg/a.ts"],
     ["test/", "pkg/test/"],
   ];
 
-  it("applies the first matching prefix, so an identity entry keeps a subtree in place", () => {
+  it("applies the first matching entry, so an identity entry keeps a subtree in place", () => {
     assert.equal(mapPath(renames, "server/a/b.ts"), "pkg/server/a/b.ts");
     assert.equal(mapPath(renames, "test/api/x.ts"), "pkg/test/api/x.ts");
     assert.equal(mapPath(renames, "test/scripts/x.ts"), "test/scripts/x.ts");
     assert.equal(mapPath(renames, "test/one.ts"), "test/one.ts");
   });
 
-  it("maps the directory itself and leaves unrelated paths and look-alike prefixes alone", () => {
+  it("matches a file entry exactly, and a directory entry by whole segments", () => {
+    assert.equal(mapPath(renames, "src/a.ts"), "pkg/a.ts");
+    assert.equal(mapPath(renames, "src/a.tsx"), "src/a.tsx");
     assert.equal(mapPath(renames, "server"), "pkg/server");
     assert.equal(mapPath(renames, "servers/x.ts"), "servers/x.ts");
-    assert.equal(mapPath(renames, "scripts/x.ts"), "scripts/x.ts");
+  });
+});
+
+describe("validateRenames", () => {
+  it("accepts distinct sources and destinations", () => {
+    assert.doesNotThrow(() =>
+      validateRenames([
+        ["a/", "x/a/"],
+        ["b.ts", "x/b.ts"],
+      ]),
+    );
+  });
+
+  it("rejects a source or destination used twice, and a directory mapped to a file", () => {
+    assert.throws(
+      () =>
+        validateRenames([
+          ["a/", "x/"],
+          ["a/", "y/"],
+        ]),
+      /mapped twice/,
+    );
+    assert.throws(
+      () =>
+        validateRenames([
+          ["a/", "x/"],
+          ["b/", "x/"],
+        ]),
+      /two entries map/,
+    );
+    assert.throws(() => validateRenames([["a/", "x.ts"]]), /both be directories/);
   });
 });
 
@@ -107,19 +165,75 @@ describe("rewriteSpecifier", () => {
     ["server/", "pkg/server/"],
     ["src/", "pkg/src/"],
   ];
+  const none = new Set<string>();
 
-  it("leaves a reference alone when importer and target move together", () => {
-    assert.equal(rewriteSpecifier(renames, "server/a.ts", "../src/b.js"), "../src/b.js");
+  it("leaves a reference alone when importer and target move together, or nothing moves", () => {
+    assert.equal(rewriteSpecifier(renames, none, "server/a.ts", "../src/b.js"), "../src/b.js");
+    assert.equal(rewriteSpecifier([], none, "main.ts", "./.hidden/x.js"), "./.hidden/x.js");
   });
 
   it("rewrites the path when only one side moves, keeping the name exactly as written", () => {
-    assert.equal(rewriteSpecifier(renames, "e2e/t.ts", "../src/b"), "../pkg/src/b");
-    assert.equal(rewriteSpecifier(renames, "server/a.ts", "../scripts/c.mjs"), "../../scripts/c.mjs");
-    assert.equal(rewriteSpecifier(renames, "e2e/t.ts", "../server/dir"), "../pkg/server/dir");
+    assert.equal(rewriteSpecifier(renames, none, "e2e/t.ts", "../src/b"), "../pkg/src/b");
+    assert.equal(rewriteSpecifier(renames, none, "server/a.ts", "../scripts/c.mjs"), "../../scripts/c.mjs");
+    assert.equal(rewriteSpecifier(renames, none, "e2e/t.ts", "../server/dir"), "../pkg/server/dir");
   });
 
-  it("keeps a ./ prefix for a target in the same directory", () => {
-    assert.equal(rewriteSpecifier([["a/", "b/"]], "x.ts", "./a/y.js"), "./b/y.js");
+  it("keeps a ./ prefix, a dot directory, a trailing slash and a query", () => {
+    assert.equal(rewriteSpecifier([["a/", "b/"]], none, "x.ts", "./a/y.js"), "./b/y.js");
+    assert.equal(rewriteSpecifier([["x.ts", "sub/x.ts"]], new Set(["x.ts"]), "x.ts", "./.hidden/y.js"), "../.hidden/y.js");
+    assert.equal(rewriteSpecifier(renames, none, "e2e/t.ts", "../server/dir/"), "../pkg/server/dir/");
+    assert.equal(rewriteSpecifier(renames, none, "e2e/t.ts", "../src/s.css?inline"), "../pkg/src/s.css?inline");
+  });
+
+  it("follows a file renamed on its own through the files a .js or extensionless name loads", () => {
+    const tracked = new Set(["src/b.ts", "main.ts"]);
+    assert.equal(rewriteSpecifier([["src/b.ts", "pkg/b.ts"]], tracked, "main.ts", "./src/b.js"), "./pkg/b.js");
+    assert.equal(rewriteSpecifier([["src/b.ts", "pkg/b.ts"]], tracked, "main.ts", "./src/b"), "./pkg/b");
+  });
+
+  it("throws rather than guess when a file is renamed to another name or its candidates move apart", () => {
+    const tracked = new Set(["src/b.ts", "src/b.js"]);
+    assert.throws(() => rewriteSpecifier([["src/b.ts", "pkg/c.ts"]], tracked, "main.ts", "./src/b.js"), /move apart or change name/);
+    assert.throws(
+      () =>
+        rewriteSpecifier(
+          [
+            ["src/b.ts", "x/b.ts"],
+            ["src/b.js", "y/b.js"],
+          ],
+          tracked,
+          "main.ts",
+          "./src/b",
+        ),
+      /move apart or change name/,
+    );
+  });
+});
+
+describe("compareSnapshots", () => {
+  it("passes a reference whose candidates map to the same set, and one unresolved on both sides", () => {
+    const before = [reference("a.ts", "./b.js", ["b.js", "b.ts"]), reference("a.ts", "./c.js", [])];
+    const after = [reference("x/a.ts", "../b.js", ["b.js", "b.ts"]), reference("x/a.ts", "../c.js", [])];
+    assert.deepEqual(compareSnapshots(before, after, [["a.ts", "x/a.ts"]]), { changed: [], resolved: [] });
+  });
+
+  it("fails when one candidate of several is left behind, a reference disappears, or a new importer appears", () => {
+    const before = [reference("a.ts", "./b", ["b.js", "b.ts"]), reference("a.ts", "./c.js", ["c.ts"]), reference("d.ts", "./e.js", ["e.ts"])];
+    const after = [reference("a.ts", "./b", ["b.js"]), reference("d.ts", "./e.js", ["e.ts"]), reference("new.ts", "./missing.js", [])];
+    const { changed } = compareSnapshots(before, after, [["b.ts", "x/b.ts"]]);
+    assert.deepEqual(
+      changed.map(({ importer, specifier }) => `${importer} ${specifier}`),
+      ["a.ts ./b", "a.ts ./c.js", "new.ts ./missing.js"],
+    );
+  });
+
+  it("reports a reference that only now resolves separately from the failures", () => {
+    const { changed, resolved } = compareSnapshots([reference("a.ts", "./c.js", [])], [reference("a.ts", "./c.js", ["c.ts"])], []);
+    assert.deepEqual(changed, []);
+    assert.deepEqual(
+      resolved.map(({ specifier }) => specifier),
+      ["./c.js"],
+    );
   });
 });
 
@@ -135,15 +249,15 @@ describe("a move checked end to end", () => {
     ["server/", "pkg/server/"],
     ["src/", "pkg/src/"],
   ];
-  const move = (root: string) => {
-    gitMove(root, "server", "pkg/server");
-    gitMove(root, "src", "pkg/src");
+  const move = async (root: string) => {
+    await gitMove(root, "server", "pkg/server");
+    await gitMove(root, "src", "pkg/src");
   };
 
   it("finds nothing changed after the move plus the rewrite, and rewrites only references whose path moved", async (context) => {
     const root = await makeRepo(context, files);
     const before = snapshot(root, trackedFiles(root));
-    move(root);
+    await move(root);
     const changedFiles = rewriteTree(root, renames).sort();
     const after = snapshot(root, trackedFiles(root));
     assert.deepEqual(compareSnapshots(before, after, renames), { changed: [], resolved: [] });
@@ -154,7 +268,7 @@ describe("a move checked end to end", () => {
   it("reports every reference a move breaks when the rewrite is skipped", async (context) => {
     const root = await makeRepo(context, files);
     const before = snapshot(root, trackedFiles(root));
-    move(root);
+    await move(root);
     const { changed } = compareSnapshots(before, snapshot(root, trackedFiles(root)), renames);
     assert.deepEqual(changed.map(({ importer, specifier }) => `${importer} ${specifier}`).sort(), [
       "e2e/test.ts ../server/index.js",
@@ -163,24 +277,15 @@ describe("a move checked end to end", () => {
     ]);
   });
 
-  it("reports a reference that disappears, and one that newly resolves, separately", () => {
-    const before = [
-      { importer: "a.ts", specifier: "./b.js", target: "b.ts" },
-      { importer: "a.ts", specifier: "./c.js", target: null },
-      { importer: "d.ts", specifier: "./e.js", target: null },
-    ];
-    const after = [
-      { importer: "a.ts", specifier: "./b.js", target: "b.ts" },
-      { importer: "a.ts", specifier: "./c.js", target: "c.ts" },
-    ];
-    const { changed, resolved } = compareSnapshots(before, after, []);
-    assert.deepEqual(
-      changed.map(({ importer }) => importer),
-      ["d.ts"],
-    );
-    assert.deepEqual(
-      resolved.map(({ specifier }) => specifier),
-      ["./c.js"],
+  it("refuses a rename map that does not invert for the files on disk", async (context) => {
+    const root = await makeRepo(context, { "a/x.ts": "export {};\n", "b/y.ts": "export {};\n" });
+    assert.throws(
+      () =>
+        rewriteTree(root, [
+          ["a/", "b/"],
+          ["b/", "c/"],
+        ]),
+      /does not invert/,
     );
   });
 });

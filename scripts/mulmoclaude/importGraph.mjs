@@ -12,14 +12,19 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { moduleReferences } from "./compileServer.mjs";
 
-const CODE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".mjs", ".cjs", ".vue"];
+const CODE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".vue"];
 
-// What tsx and Vite try for a specifier, in their order: as written, then the TS
-// source behind a `.js` name, then the guesses an extensionless name gets.
-const SOURCE_FOR_JS = { ".js": [".ts", ".tsx"], ".mjs": [".mts"], ".cjs": [".cts"] };
-const GUESSED_SUFFIXES = [".ts", ".tsx", ".mts", ".js", ".mjs", ".vue", ".json", "/index.ts", "/index.js"];
+// Every file tsx, Vite or node could load for a specifier: as written, the TS source
+// behind a `.js` name, each extension an extensionless name may get, and a directory's
+// package.json or index. Recording all of them, not the one a given resolver picks
+// first, keeps the check independent of resolver order: a move is sound when the set of
+// files that could serve each specifier is the same set, renamed.
+const SOURCE_FOR_JS = { ".js": [".ts", ".tsx"], ".jsx": [".tsx"], ".mjs": [".mts"], ".cjs": [".cts"] };
+const RESOLVABLE_EXTENSIONS = [".mjs", ".js", ".mts", ".ts", ".jsx", ".tsx", ".json", ".vue", ".cjs", ".cts"];
+const DIRECTORY_ENTRIES = ["/package.json", ...RESOLVABLE_EXTENSIONS.map((extension) => `/index${extension}`)];
 
 const isRelative = (specifier) => specifier.startsWith("./") || specifier.startsWith("../");
 
@@ -47,16 +52,33 @@ export function relativeReferences(file, text) {
   );
 }
 
+/** The path `specifier` names from `importer`, repo-relative, and whether it was written as a directory (`./dir/`). */
+function namedPath(importer, specifier) {
+  const [bare = ""] = specifier.split("?");
+  return { named: path.posix.normalize(path.posix.join(path.posix.dirname(importer), bare)).replace(/\/$/, ""), isDirectory: bare.endsWith("/") };
+}
+
+/** Every path `specifier` could load, most preferred first (as Vite orders them). */
+function candidatePaths(importer, specifier) {
+  const { named, isDirectory } = namedPath(importer, specifier);
+  const extension = path.posix.extname(named);
+  const sources = (SOURCE_FOR_JS[extension] ?? []).map((source) => named.slice(0, -extension.length) + source);
+  const asFile = isDirectory ? [] : [named, ...sources, ...RESOLVABLE_EXTENSIONS.map((guess) => named + guess)];
+  return [...asFile, ...DIRECTORY_ENTRIES.map((entry) => named + entry)];
+}
+
 /**
- * The repo-relative file a relative `specifier` from `importer` loads under tsx/Vite
- * resolution, or null. Resolves against `tracked` (repo-relative paths) rather than
- * the disk, so build output left in the checkout cannot change the answer.
+ * Every tracked file a relative `specifier` from `importer` could load, sorted, repo-relative.
+ * Resolves against `tracked` rather than the disk, so build output left in the checkout
+ * cannot change the answer.
  */
+export function candidateTargets(tracked, importer, specifier) {
+  return [...new Set(candidatePaths(importer, specifier).filter((candidate) => tracked.has(candidate)))].sort();
+}
+
+/** The candidate Vite/tsx would pick first, for reading a snapshot; null when there is none. */
 export function resolveRelative(tracked, importer, specifier) {
-  const base = path.posix.normalize(path.posix.join(path.posix.dirname(importer), specifier.split("?")[0]));
-  const extension = path.posix.extname(base);
-  const sources = (SOURCE_FOR_JS[extension] ?? []).map((source) => base.slice(0, -extension.length) + source);
-  return [base, ...sources, ...GUESSED_SUFFIXES.map((suffix) => base + suffix)].find((candidate) => tracked.has(candidate)) ?? null;
+  return candidatePaths(importer, specifier).find((candidate) => tracked.has(candidate)) ?? null;
 }
 
 /** Every tracked file under `root`, repo-relative. */
@@ -68,7 +90,7 @@ export function trackedFiles(root) {
 
 const isCode = (file) => CODE_EXTENSIONS.some((extension) => file.endsWith(extension)) && !file.endsWith(".d.ts");
 
-/** `{ importer, specifier, target }` for each relative reference in the code among `files` (repo-relative); `target` is null when unresolved. */
+/** `{ importer, specifier, target, candidates }` for each relative reference in the code among `files` (repo-relative). */
 export function snapshot(root, files) {
   const tracked = new Set(files);
   return files.filter(isCode).flatMap((file) =>
@@ -76,82 +98,144 @@ export function snapshot(root, files) {
       importer: file,
       specifier,
       target: resolveRelative(tracked, file, specifier),
+      candidates: candidateTargets(tracked, file, specifier),
     })),
   );
 }
 
-/** `file` under the rename map: the first matching prefix is replaced, anything else is unchanged. */
+const isDirectoryEntry = (from) => from.endsWith("/");
+
+/** `file` under the rename map. A `dir/` entry maps the directory and everything under it; any other entry maps only that exact file. The first match wins. */
 export function mapPath(renames, file) {
-  const match = renames.find(([from]) => file === from.replace(/\/$/, "") || file.startsWith(from));
-  return match ? match[1].replace(/\/$/, "") + file.slice(match[0].replace(/\/$/, "").length) : file;
+  const match = renames.find(([from]) => (isDirectoryEntry(from) ? file === from.slice(0, -1) || file.startsWith(from) : file === from));
+  if (!match) return file;
+  const [from, to] = match;
+  return isDirectoryEntry(from) ? to.replace(/\/$/, "") + file.slice(from.length - 1) : to;
+}
+
+/** Throws unless every source and every destination in the map is distinct and directory entries map to directories. */
+export function validateRenames(renames) {
+  const duplicated = (values) => values.find((value, index) => values.indexOf(value) !== index);
+  const sources = duplicated(renames.map(([from]) => from));
+  const destinations = duplicated(renames.map(([, to]) => to));
+  if (sources !== undefined) throw new Error(`rename map: "${sources}" is mapped twice`);
+  if (destinations !== undefined) throw new Error(`rename map: two entries map to "${destinations}"`);
+  const mixed = renames.find(([from, to]) => isDirectoryEntry(from) !== isDirectoryEntry(to));
+  if (mixed) throw new Error(`rename map: "${mixed[0]}" and "${mixed[1]}" must both be directories (trailing /) or both files`);
 }
 
 const REFERENCE_GONE = "(reference gone)";
+const NEW_IMPORTER = "(importer exists only after the move)";
+
+const sameList = (left, right) => left.length === right.length && left.every((value, index) => value === right[index]);
 
 /**
- * How each reference in `before` fared in `after`: the renamed importer must hold
- * the same references in the same order, each resolving to the renamed target.
- * `changed` lists references that now load a different file or none (a failure);
- * `resolved` lists references unresolved before that now load a file, which a
+ * How each reference in `before` fared in `after`. The renamed importer must hold the
+ * same references in the same order, and each must have the same set of candidate files,
+ * renamed. `changed` lists any reference whose candidates differ, a reference that
+ * disappeared, and every reference in an importer that exists only after the move (a
+ * failure). `resolved` lists references with no candidate before and some after, which a
  * move can legitimately cause and the caller must judge.
  */
 export function compareSnapshots(before, after, renames) {
   const afterByImporter = Map.groupBy(after, ({ importer }) => importer);
-  const outcomes = [...Map.groupBy(before, ({ importer }) => importer)].flatMap(([importer, references]) => {
+  const beforeByImporter = Map.groupBy(before, ({ importer }) => importer);
+  const movedImporters = new Set([...beforeByImporter.keys()].map((importer) => mapPath(renames, importer)));
+  const outcomes = [...beforeByImporter].flatMap(([importer, references]) => {
     const moved = afterByImporter.get(mapPath(renames, importer)) ?? [];
     return references.map((reference, index) => {
-      const expected = reference.target === null ? null : mapPath(renames, reference.target);
-      const actual = index < moved.length ? moved[index].target : REFERENCE_GONE;
+      const expected = reference.candidates.map((candidate) => mapPath(renames, candidate)).sort();
+      const actual = index < moved.length ? moved[index].candidates : REFERENCE_GONE;
       return { importer, specifier: reference.specifier, expected, actual };
     });
   });
+  const added = after
+    .filter(({ importer }) => !movedImporters.has(importer))
+    .map(({ importer, specifier, candidates }) => ({ importer, specifier, expected: NEW_IMPORTER, actual: candidates }));
   return {
-    changed: outcomes.filter(({ expected, actual }) => actual === REFERENCE_GONE || (expected !== null && expected !== actual)),
-    resolved: outcomes.filter(({ expected, actual }) => expected === null && actual !== null && actual !== REFERENCE_GONE),
+    changed: [...outcomes.filter(({ expected, actual }) => actual === REFERENCE_GONE || (expected.length > 0 && !sameList(expected, actual))), ...added],
+    resolved: outcomes.filter(({ expected, actual }) => expected.length === 0 && actual !== REFERENCE_GONE && actual.length > 0),
   };
 }
 
+/** The specifier's new form: relative from `fromDir` to `target`, always starting with `./` or `../`, with a trailing slash kept. */
+function relativeSpecifier(fromDir, target, isDirectory) {
+  const relative = path.posix.relative(fromDir, target);
+  const prefixed = relative === "" ? "." : relative === ".." || relative.startsWith("../") ? relative : `./${relative}`;
+  return isDirectory ? `${prefixed}/` : prefixed;
+}
+
 /**
- * The specifier that keeps a reference naming the same path after the renames.
- * `importer` is its location BEFORE the move. The path the specifier literally names
- * (extensionless, `.js` or a directory) is mapped, so whatever resolution applied
- * before still applies to the same file after.
+ * Where the path a specifier names lands after the renames. A directory rename moves
+ * the literal path itself. A file renamed on its own does not match a `.js` or
+ * extensionless literal, so the files it could load are followed instead; they must
+ * all land in one directory under their old names, or the rewrite cannot keep the
+ * specifier's form and throws.
  */
-export function rewriteSpecifier(renames, importer, specifier) {
-  const named = path.posix.normalize(path.posix.join(path.posix.dirname(importer), specifier));
+function relocatedPath(renames, originalTracked, importer, specifier) {
+  const { named } = namedPath(importer, specifier);
+  const mapped = mapPath(renames, named);
+  if (mapped !== named) return mapped;
+  const moves = candidateTargets(originalTracked, importer, specifier).filter((candidate) => mapPath(renames, candidate) !== candidate);
+  if (moves.length === 0) return named;
+  const destinations = new Set(moves.map((candidate) => path.posix.dirname(mapPath(renames, candidate))));
+  const renamedOnly = moves.some((candidate) => path.posix.basename(mapPath(renames, candidate)) !== path.posix.basename(candidate));
+  if (destinations.size !== 1 || renamedOnly) throw new Error(`cannot rewrite "${specifier}" in ${importer}: its files move apart or change name`);
+  return path.posix.join([...destinations][0], path.posix.basename(named));
+}
+
+/**
+ * The specifier that keeps a reference naming the same files after the renames.
+ * `importer` is its location BEFORE the move; `originalTracked` is the tracked file set
+ * before the move. The path the specifier literally names is relocated, not the file it
+ * resolves to, so whatever resolution applied before applies to the same files after.
+ */
+export function rewriteSpecifier(renames, originalTracked, importer, specifier) {
+  const target = relocatedPath(renames, originalTracked, importer, specifier);
   const fromDir = path.posix.dirname(mapPath(renames, importer));
-  const relative = path.posix.relative(fromDir, mapPath(renames, named));
-  return relative.startsWith(".") ? relative : `./${relative}`;
+  if (target === namedPath(importer, specifier).named && fromDir === path.posix.dirname(importer)) return specifier;
+  const [, query] = specifier.split("?");
+  const rewritten = relativeSpecifier(fromDir, target, namedPath(importer, specifier).isDirectory);
+  return query === undefined ? rewritten : `${rewritten}?${query}`;
 }
 
 /** `text` of the file that was at `oldFile` before the move, with each relative specifier rewritten for its new place. */
-export function rewriteText(renames, oldFile, text) {
+export function rewriteText(renames, originalTracked, oldFile, text) {
   return relativeReferences(oldFile, text)
     .reverse()
     .reduce((result, { specifier, start, end }) => {
-      const rewritten = rewriteSpecifier(renames, oldFile, specifier);
+      const rewritten = rewriteSpecifier(renames, originalTracked, oldFile, specifier);
       return rewritten === specifier ? result : result.slice(0, start) + rewritten + result.slice(end);
     }, text);
 }
 
-/** The repo-relative file each current file was before the renames (the inverse map), or itself. */
+/** The repo-relative path each current file had before the renames (the inverse map). */
 function originalPath(renames, file) {
-  const inverse = renames.map(([from, to]) => [to, from]);
-  return mapPath(inverse, file);
+  return mapPath(
+    renames.map(([from, to]) => [to, from]),
+    file,
+  );
 }
 
-/** Rewrite every tracked code file in place for the renames already applied on disk. Returns the files changed. */
+/**
+ * Rewrite every tracked code file in place for the renames already applied on disk, and
+ * return the files changed. Throws when the map is ambiguous or does not invert cleanly:
+ * a file whose original path does not map back to where it is now.
+ */
 export function rewriteTree(root, renames) {
-  return trackedFiles(root)
-    .filter(isCode)
-    .filter((file) => {
-      const absolute = path.join(root, file);
-      const text = readFileSync(absolute, "utf8");
-      const rewritten = rewriteText(renames, originalPath(renames, file), text);
-      if (rewritten === text) return false;
-      writeFileSync(absolute, rewritten);
-      return true;
-    });
+  validateRenames(renames);
+  const files = trackedFiles(root);
+  const unrecoverable = files.find((file) => mapPath(renames, originalPath(renames, file)) !== file);
+  if (unrecoverable !== undefined) throw new Error(`rename map does not invert for ${unrecoverable}`);
+  const originalTracked = new Set(files.map((file) => originalPath(renames, file)));
+  return files.filter(isCode).filter((file) => {
+    const absolute = path.join(root, file);
+    const text = readFileSync(absolute, "utf8");
+    const rewritten = rewriteText(renames, originalTracked, originalPath(renames, file), text);
+    if (rewritten === text) return false;
+    writeFileSync(absolute, rewritten);
+    return true;
+  });
 }
 
 function main([command, ...args]) {
@@ -171,7 +255,7 @@ function main([command, ...args]) {
     const { changed, resolved } = compareSnapshots(readJson(beforeFile), readJson(afterFile), readJson(renamesFile));
     resolved.forEach((outcome) => console.log(`note: now resolves ${JSON.stringify(outcome)}`));
     changed.forEach((outcome) => console.error(`changed ${JSON.stringify(outcome)}`));
-    const summary = changed.length === 0 ? "OK — every resolved reference loads the same file under the renames" : `${changed.length} reference(s) changed`;
+    const summary = changed.length === 0 ? "OK — every reference can load the same files under the renames" : `${changed.length} reference(s) changed`;
     console.log(`[import-graph] ${summary}`);
     return changed.length === 0 ? 0 : 1;
   }
@@ -179,6 +263,6 @@ function main([command, ...args]) {
   return 2;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === new URL(import.meta.url).pathname) {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.exitCode = main(process.argv.slice(2));
 }
