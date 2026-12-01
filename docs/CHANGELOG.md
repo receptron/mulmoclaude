@@ -22,8 +22,9 @@ since its source fallback is no longer in the package.
 A runtime plugin whose `dist/index.js` only loaded because `tsx` guessed an extension now fails to load
 under `npx mulmoclaude`; [`docs/plugin-runtime.md`](plugin-runtime.md) states what plain `node` needs. If the server
 dies from a signal, the launcher exits with `128` plus the signal number, as it did under `tsx`.
-The pack-time import check reads specifiers with TypeScript's scanner and accepts only `.js`/`.mjs`/`.cjs` files
-named with the exact case on disk, so a JSON import or a wrong-case path fails the pack rather than an npm install;
+The pack-time import check reads every module reference from TypeScript's syntax tree and accepts only
+`.js`/`.mjs`/`.cjs` files inside the package, named with the exact case on disk. A JSON import, a wrong-case path, a
+target outside the package or a relative specifier built at run time fails the pack rather than an npm install;
 `esbuild` is now a declared devDependency (#3700).
 
 ### Added
@@ -260,7 +261,6 @@ this machine. A load through a tunnel or reverse proxy — a public `Host`, or a
 `Via`-style header — gets a page without it, so putting MulmoClaude behind ngrok, cloudflared or similar no longer gives
 the token to anyone who can reach that address. The web UI therefore does not work through such a proxy; use the remote
 host for a phone. The dev server applies the same rule. A process on the same machine can still read the token.
-
 
 ## [2.11.0] - 2026-11-06
 

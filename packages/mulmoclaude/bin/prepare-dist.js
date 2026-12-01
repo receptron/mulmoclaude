@@ -109,7 +109,7 @@ console.log("✓ shared src/");
 // import.meta.url-relative path and `.js` import resolves as before.
 
 const compiledCount = await compileInPlace(pkgDir, ["server", "src"]);
-const unresolved = findUnresolvedImports([
+const unresolved = findUnresolvedImports(pkgDir, [
   join(pkgDir, "bin", "mulmoclaude.js"),
   join(pkgDir, "server", "index.js"),
   join(pkgDir, "server", "api", "auth", "clientTokenCli.js"),
