@@ -107,7 +107,7 @@ import dts from "vite-plugin-dts";
 //
 // - dist/index.js (server) — self-contained. The mulmoclaude
 //   runtime loader extracts the package into
-//   ~/mulmoclaude/plugins/.cache/<pkg>/<ver>/ and dynamic-imports
+//   ~/mulmoclaude/plugins/.cache/<pkg>/<ver>/<content key>/ and dynamic-imports
 //   it. There's no node_modules underneath, so any bare import left
 //   external would fail to resolve at load time. Inline
 //   gui-chat-protocol (just the identity definePlugin function) and

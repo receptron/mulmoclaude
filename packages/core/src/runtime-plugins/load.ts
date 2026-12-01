@@ -1,7 +1,8 @@
 // Loading one runtime plugin: from an extracted cache directory to its TOOL_DEFINITION and handler.
 // The host injects what is its own — the runtime a factory plugin is built with, and the logger —
 // so every host that reads the same ledger loads a plugin the same way.
-import { existsSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, readSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { PluginRuntime, ToolDefinition } from "gui-chat-protocol";
@@ -9,7 +10,7 @@ import { isPluginFactory } from "gui-chat-protocol";
 import { isRecord } from "@mulmoclaude/common";
 import { isWithinRoot } from "../files/containment.js";
 import { resolvesInside } from "./containment.js";
-import { extractTgz, isCacheValid } from "./extract.js";
+import { extractBytesAtomically, isCacheValid } from "./extract.js";
 import type { LedgerEntry } from "./ledger.js";
 import { resolveEntrySpecifier, toPackageJson, type PackageJson } from "./packageJson.js";
 
@@ -18,8 +19,8 @@ export interface RuntimePlugin {
   name: string;
   /** Semver string from the tgz's `package.json`. */
   version: string;
-  /** Absolute path to the extracted plugin directory under
-   *  `plugins/.cache/<name>/<version>/`. */
+  /** Absolute path to the extracted plugin directory, `plugins/.cache/<name>/<version>/<content key>/`
+   *  for a ledger entry (the full sha256 of the package file's bytes, in hex). */
   cachePath: string;
   /** TOOL_DEFINITION export from the plugin's `dist/index.js`. The
    *  shape matches static plugins, so the same MCP merge / dispatch
@@ -209,9 +210,55 @@ export function ensureInsideBase(candidate: string, base: string): boolean {
 /** Make a ledger entry's cache directory ready to load: both of its paths anchored inside their
  *  roots, its tgz present, and the tgz extracted unless a complete extract is already there.
  *  Returns the cache directory, or null (logged) when the entry cannot be loaded. */
+// The unpacked copy is keyed by the BYTES of the package file as well as the name and version: a
+// host that loads while running would otherwise be handed the module it imported before (an ESM
+// import is cached by its URL), and the file name alone is no key — two ledger paths can share a
+// basename, and a hand-written entry can have its file's bytes replaced in place. Different bytes
+// therefore unpack to a different folder, and a reinstall never has to delete a folder a running host
+// may still be serving from. The file is read ONCE, from one handle and to at most the install's limit,
+// and that same read is both hashed and unpacked, so what is unpacked is what the key names.
+const MAX_PACKAGE_FILE_BYTES = 50 * 1024 * 1024;
+const READ_CHUNK_BYTES = 64 * 1024;
+// Non-blocking, so a FIFO named in the ledger is refused at open instead of waiting for a writer.
+const READ_FLAGS = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0);
+
+function readChunks(fileHandle: number, maxBytes: number): Buffer | null {
+  const chunks: Buffer[] = [];
+  let received = 0;
+  for (;;) {
+    const chunk = Buffer.alloc(READ_CHUNK_BYTES);
+    const bytesRead = readSync(fileHandle, chunk, 0, READ_CHUNK_BYTES, null);
+    if (bytesRead === 0) return Buffer.concat(chunks, received);
+    received += bytesRead;
+    if (received > maxBytes) return null;
+    chunks.push(chunk.subarray(0, bytesRead));
+  }
+}
+
+/** The package file's bytes, or null when it is not a regular file or grows past the limit while read. */
+function readPackageFile(tgzAbs: string): Buffer | null {
+  const fileHandle = openSync(tgzAbs, READ_FLAGS);
+  try {
+    return fstatSync(fileHandle).isFile() ? readChunks(fileHandle, MAX_PACKAGE_FILE_BYTES) : null;
+  } finally {
+    closeSync(fileHandle);
+  }
+}
+
+function loggedPackageBytes(tgzAbs: string, entry: LedgerEntry, log: RuntimePluginLogger): Buffer | null {
+  try {
+    const bytes = readPackageFile(tgzAbs);
+    if (bytes === null) log.warn("tgz is not a package file within the size limit — skipping", { name: entry.name, tgz: entry.tgz });
+    return bytes;
+  } catch (err) {
+    log.error("tgz unreadable — skipping", { name: entry.name, tgz: entry.tgz, error: String(err) });
+    return null;
+  }
+}
+
 export function prepareLedgerEntry(entry: LedgerEntry, roots: RuntimePluginRoots, log: RuntimePluginLogger): string | null {
   const tgzAbs = path.join(roots.pluginsDir, entry.tgz);
-  const cachePath = path.join(roots.cacheDir, entry.name, entry.version);
+  const versionDir = path.join(roots.cacheDir, entry.name, entry.version);
   // Anchor checks BEFORE any disk probe (`existsSync` / `realpath`).
   // The ledger has two separate user-controlled fields — `tgz` and
   // (`name`, `version`) — and each joins against a different base.
@@ -221,7 +268,7 @@ export function prepareLedgerEntry(entry: LedgerEntry, roots: RuntimePluginRoots
     log.warn("ledger entry tgz escapes plugins root — skipping", { name: entry.name, tgz: entry.tgz });
     return null;
   }
-  if (!ensureInsideBase(cachePath, roots.cacheDir)) {
+  if (!ensureInsideBase(versionDir, roots.cacheDir)) {
     log.warn("ledger entry escapes plugin cache root — skipping", {
       name: entry.name,
       version: entry.version,
@@ -232,9 +279,12 @@ export function prepareLedgerEntry(entry: LedgerEntry, roots: RuntimePluginRoots
     log.warn("tgz missing — skipping", { name: entry.name, tgz: entry.tgz });
     return null;
   }
+  const bytes = loggedPackageBytes(tgzAbs, entry, log);
+  if (bytes === null) return null;
+  const cachePath = path.join(versionDir, createHash("sha256").update(bytes).digest("hex"));
   if (!isCacheValid(cachePath)) {
     try {
-      extractTgz(tgzAbs, cachePath);
+      extractBytesAtomically(bytes, cachePath);
       log.info("extracted", { name: entry.name, version: entry.version });
     } catch (err) {
       log.error("extract failed", { name: entry.name, error: String(err) });

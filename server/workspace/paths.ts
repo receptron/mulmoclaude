@@ -234,7 +234,7 @@ const HOST_WORKSPACE_DIRS = {
   // plans/done/feat-voice-input.md.
   models: "models",
   // Runtime-loaded plugins (#1043 C-2). The `plugins/` directory holds
-  // user-installed npm-published plugin tarballs; `.cache/<name>/<ver>/`
+  // user-installed npm-published plugin tarballs; `.cache/<name>/<ver>/<content key>/`
   // is the extracted-on-boot mirror. Both live under the workspace root
   // so the install / extract artefacts persist across npx invocations.
   plugins: "plugins",

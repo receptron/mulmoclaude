@@ -13,12 +13,12 @@ import { inspectPackage } from "./inspect.js";
 import { installedFileName, isExactVersion, isNpmPackageName, parseInstallSource, sourceLabel, type InstallSource } from "./installSource.js";
 import { parseLedger, type LedgerEntry } from "./ledger.js";
 import { readLedgerForWrite, withLedgerEntry, withoutLedgerEntry, writeLedger } from "./ledgerWrite.js";
-import { ensureInsideBase } from "./load.js";
 
 export interface RuntimePluginInstallPaths {
   pluginsDir: string;
   ledgerPath: string;
-  /** Where packages are unpacked for loading; `<pluginsDir>/.cache` when absent, the hosts' layout. */
+  /** Where packages are unpacked for loading; `<pluginsDir>/.cache` when absent, the hosts' layout.
+   *  Install no longer touches it: each package file unpacks to a folder of its own (`prepareLedgerEntry`). */
   cacheDir?: string;
 }
 
@@ -67,21 +67,6 @@ async function preparePlan(source: InstallSource, deps: InstallDeps): Promise<{ 
   return { plan, bytes: fetched.bytes, raw: ledger.raw };
 }
 
-// The unpacked copy is keyed by name and version only, so it can hold other bytes than the file being
-// installed: a same-version replacement, a duplicate entry, or an uninstall (which leaves the copy)
-// followed by a reinstall. It is kept only when an entry already pairs this version with this very
-// file; otherwise it is removed BEFORE the ledger changes, so a failure leaves the ledger as it was.
-async function dropStaleCache(plan: InstallPlan, raw: readonly unknown[], paths: RuntimePluginInstallPaths): Promise<void> {
-  // Kept only when EVERY entry of this version already names this file: with two that disagree, the
-  // copy on disk may have come from the other one.
-  const sameVersion = parseLedger(raw).filter((entry) => entry.name === plan.name && entry.version === plan.version);
-  const unchanged = sameVersion.length > 0 && sameVersion.every((entry) => entry.tgz === plan.tgz);
-  if (unchanged) return;
-  const cacheDir = paths.cacheDir ?? path.join(paths.pluginsDir, ".cache");
-  const stale = path.join(cacheDir, plan.name, plan.version);
-  if (ensureInsideBase(stale, cacheDir)) await rm(stale, { recursive: true, force: true });
-}
-
 async function writePackageFile(plan: InstallPlan, bytes: Buffer, pluginsDir: string): Promise<{ tgzPath: string; fileWasThere: boolean }> {
   const tgzPath = path.join(pluginsDir, plan.tgz);
   const fileWasThere = existsSync(tgzPath);
@@ -97,7 +82,6 @@ async function commit(plan: InstallPlan, bytes: Buffer, raw: unknown[], deps: In
   const installedAt = (deps.now ?? (() => new Date()))().toISOString();
   const entry: LedgerEntry = { name: plan.name, version: plan.version, tgz: plan.tgz, installedAt, source: plan.source };
   try {
-    await dropStaleCache(plan, raw, deps.paths);
     await writeLedger(deps.paths.ledgerPath, withLedgerEntry(raw, entry));
   } catch (err) {
     // The ledger still names what it named — and its own file, never overwritten, unpacks again on

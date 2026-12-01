@@ -1,5 +1,5 @@
 // Extracting a runtime plugin's tgz into its version-keyed cache slot.
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 
@@ -47,6 +47,47 @@ export function extractTgz(tgzAbs: string, destDir: string): void {
     } catch {
       // best-effort cleanup
     }
+    throw err;
+  }
+}
+
+const removeQuietly = (dir: string): void => {
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch {
+    // best-effort cleanup
+  }
+};
+
+// Moves a complete staging folder into place, and never removes what is there: a folder at the
+// destination may be a complete one another process published a moment ago (same key, so the same
+// bytes), which a running host may be reading. Since every folder is completed before it is renamed in,
+// the destination is never partial in this layout; if it exists without its marker anyway, this refuses
+// rather than guessing, and the caller logs it.
+export function publishStaged(staging: string, destDir: string): void {
+  try {
+    renameSync(staging, destDir);
+  } catch (err) {
+    removeQuietly(staging);
+    if (!isCacheValid(destDir)) throw err;
+  }
+}
+
+/** Unpack `bytes` (a gzipped npm tarball) to `destDir` so that no reader ever sees a partial tree, even
+ *  with two processes (MulmoClaude and MulmoTerminal on one workspace) unpacking the same folder at once:
+ *  into a unique sibling folder, completed with the marker, then renamed into place. The bytes are the
+ *  ones the caller already read and keyed the folder by, so what is unpacked is what the key names. */
+export function extractBytesAtomically(bytes: Buffer, destDir: string): void {
+  if (isCacheValid(destDir)) return;
+  const parent = path.dirname(destDir);
+  mkdirSync(parent, { recursive: true });
+  const staging = mkdtempSync(path.join(parent, `.${path.basename(destDir)}-`));
+  try {
+    execFileSync("tar", ["-xzf", "-", "-C", staging, "--strip-components=1"], { input: bytes, stdio: ["pipe", "pipe", "pipe"] });
+    writeMarker(path.join(staging, EXTRACT_MARKER));
+    publishStaged(staging, destDir);
+  } catch (err) {
+    removeQuietly(staging);
     throw err;
   }
 }

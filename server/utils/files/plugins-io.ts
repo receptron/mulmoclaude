@@ -4,7 +4,7 @@
 // plugin the user has installed via the install CLI / web UI. Each
 // entry pairs the npm package id with the on-disk tgz filename; the
 // loader replays this at boot to know what to extract from
-// `plugins/` into `plugins/.cache/<name>/<version>/`.
+// `plugins/` into `plugins/.cache/<name>/<version>/<content key>/`.
 //
 // Truncating or deleting this file removes nothing on disk but
 // "uninstalls" all runtime plugins on the next boot — the tgz files
@@ -28,7 +28,7 @@ export function readLedger(): LedgerEntry[] {
 }
 
 /** Read a runtime-plugin asset (extracted under
- *  `plugins/.cache/<name>/<version>/`) and return its bytes plus
+ *  `plugins/.cache/<name>/<version>/<content key>/`) and return its bytes plus
  *  the inferred Content-Type. The route handler in
  *  `runtime-plugin.ts` was previously calling `fs.readFile` directly
  *  — per `CLAUDE.md` route handlers must go through a domain helper,
