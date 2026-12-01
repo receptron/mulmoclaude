@@ -4,18 +4,25 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { buildDockerSpawnArgs, resolvePackageRoot, resolveWorkspaceRoot, type Platform } from "../../server/agent/config.js";
+import { toDockerSource } from "../../server/agent/dockerMount.js";
 
-// A fake filesystem: `dirs` exist; `files` exist with the given text.
+// A fake filesystem: `dirs` exist; `files` exist with the given text. Paths are
+// compared normalised, since the code builds them with `path.join` (`\` on Windows).
 function probeOf(dirs: string[], files: Record<string, string>) {
+  const texts = new Map(Object.entries(files).map(([file, text]) => [path.normalize(file), text]));
+  const dirSet = new Set(dirs.map((dir) => path.normalize(dir)));
   return {
-    exists: (target: string) => dirs.includes(target) || target in files,
+    exists: (target: string) => dirSet.has(path.normalize(target)) || texts.has(path.normalize(target)),
     readText: (target: string) => {
-      const text = files[target];
+      const text = texts.get(path.normalize(target));
       if (text === undefined) throw new Error(`ENOENT ${target}`);
       return text;
     },
   };
 }
+
+// Real temporary trees carry the host's drive letter, which only the win32 mount rule accepts in `-v`.
+const HOST_PLATFORM: Platform = process.platform;
 
 const WORKSPACES = JSON.stringify({ private: true, workspaces: ["packages/*"] });
 
@@ -69,11 +76,11 @@ describe("buildDockerSpawnArgs in the layout after the move", () => {
     projectRoot: repo,
     packageRoot: app,
   });
-  const toDocker = (hostPath: string): string => hostPath.replace(/\\/g, "/");
+  const toDocker = (hostPath: string): string => toDockerSource(hostPath, HOST_PLATFORM);
 
   it("mounts the app's server/src from the package, node_modules and packages/ from the repo", (context) => {
     const { repo, app } = movedRepo(context);
-    const args = buildDockerSpawnArgs(params(repo, app, "darwin"));
+    const args = buildDockerSpawnArgs(params(repo, app, HOST_PLATFORM));
     assert.ok(args.includes(`${toDocker(path.join(app, "server"))}:/app/server:ro`));
     assert.ok(args.includes(`${toDocker(path.join(repo, "node_modules"))}:/app/node_modules:ro`));
     assert.ok(args.includes(`${toDocker(path.join(repo, "packages"))}:/app/packages:ro`));
@@ -123,7 +130,7 @@ describe("buildDockerSpawnArgs with the code compiled into the package's dist/",
     writeFileSync(path.join(pkg, "package.json"), '{"name":"mulmoclaude"}');
     return { consumer, pkg, code };
   }
-  const toDocker = (hostPath: string): string => hostPath.replace(/\\/g, "/");
+  const toDocker = (hostPath: string): string => toDockerSource(hostPath, HOST_PLATFORM);
 
   it("mounts server/src from the code root and the nested node_modules from the package root it finds", (context) => {
     const { consumer, pkg, code } = packagedInstall(context);
@@ -132,7 +139,7 @@ describe("buildDockerSpawnArgs with the code compiled into the package's dist/",
       cliArgs: [],
       uid: 501,
       gid: 20,
-      platform: "darwin",
+      platform: HOST_PLATFORM,
       chatSessionId: "s",
       homeDir: "/home/me",
       projectRoot: consumer,
