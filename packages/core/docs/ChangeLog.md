@@ -2,6 +2,14 @@
 
 Newest first. Each entry corresponds to a tagged release. Written in English.
 
+## @mulmoclaude/core@7.7.1 — 2026-12-02
+
+**The bug-report FAQ points at the app's new source paths** (#3695, PR #3714). The app moved into `packages/mulmoclaude`, so the `source:` lines in `assets/helps/bug-report-faq.md` that named `server/...` now name `packages/mulmoclaude/server/...`. No code changes.
+
+Every workspace consumer's core range moves to `^7.7.1` with this release.
+
+📦 **npm**: [`@mulmoclaude/core@7.7.1`](https://www.npmjs.com/package/@mulmoclaude/core/v/7.7.1)
+
 ## @mulmoclaude/core@7.7.0 — 2026-12-01
 
 **The unpacked plugin cache is keyed by the package file's bytes** (#3709, PR #3710). This is for hosts that read the ledger again while running: receptron/mulmoterminal#3714 offers a newly installed plugin without a restart.
