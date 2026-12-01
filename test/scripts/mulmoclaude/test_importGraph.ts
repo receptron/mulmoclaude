@@ -158,6 +158,28 @@ describe("validateRenames", () => {
     );
     assert.throws(() => validateRenames([["a/", "x.ts"]]), /both be directories/);
   });
+
+  it("rejects an entry inside another, among sources or destinations, identity carve-outs included", () => {
+    const nested: Renames[] = [
+      [
+        ["a/", "x/"],
+        ["a/b.ts", "y.ts"],
+      ],
+      [
+        ["a/", "x/"],
+        ["b.ts", "x/b.ts"],
+      ],
+      [
+        ["test/scripts/", "test/scripts/"],
+        ["test/", "pkg/test/"],
+      ],
+      [
+        ["a/", "x/"],
+        ["a/b/", "y/"],
+      ],
+    ];
+    nested.forEach((renames) => assert.throws(() => validateRenames(renames), /contains/, JSON.stringify(renames)));
+  });
 });
 
 describe("rewriteSpecifier", () => {
@@ -183,6 +205,7 @@ describe("rewriteSpecifier", () => {
     assert.equal(rewriteSpecifier([["x.ts", "sub/x.ts"]], new Set(["x.ts"]), "x.ts", "./.hidden/y.js"), "../.hidden/y.js");
     assert.equal(rewriteSpecifier(renames, none, "e2e/t.ts", "../server/dir/"), "../pkg/server/dir/");
     assert.equal(rewriteSpecifier(renames, none, "e2e/t.ts", "../src/s.css?inline"), "../pkg/src/s.css?inline");
+    assert.equal(rewriteSpecifier([["a/", "b/"]], none, "x.ts", "./a/y.js?raw?tail"), "./b/y.js?raw?tail");
   });
 
   it("follows a file renamed on its own through the files a .js or extensionless name loads", () => {
@@ -224,6 +247,19 @@ describe("compareSnapshots", () => {
     assert.deepEqual(
       changed.map(({ importer, specifier }) => `${importer} ${specifier}`),
       ["a.ts ./b", "a.ts ./c.js", "new.ts ./missing.js"],
+    );
+  });
+
+  it("fails on a reference added to an existing importer, and on one resolved through a directory's package.json", () => {
+    const grown = compareSnapshots([reference("a.ts", "./b.js", ["b.ts"])], [reference("a.ts", "./b.js", ["b.ts"]), reference("a.ts", "./extra.js", [])], []);
+    assert.deepEqual(
+      grown.changed.map(({ specifier }) => specifier),
+      ["./extra.js"],
+    );
+    const viaPackage = compareSnapshots([reference("a.ts", "./pkg", ["pkg/package.json"])], [reference("a.ts", "./pkg", ["pkg/package.json"])], []);
+    assert.deepEqual(
+      viaPackage.changed.map(({ specifier }) => specifier),
+      ["./pkg"],
     );
   });
 
@@ -275,6 +311,26 @@ describe("a move checked end to end", () => {
       "e2e/test.ts ../src/view.vue",
       "server/index.ts ../scripts/tool.mjs",
     ]);
+  });
+
+  it("writes nothing when any specifier cannot be rewritten", async (context) => {
+    const root = await makeRepo(context, {
+      "a.ts": 'import "./lib/b.js";\n',
+      "z.ts": 'import "./lib/c";\n',
+      "lib/b.ts": "export {};\n",
+      "lib/c.ts": "export {};\n",
+      "lib/c.js": "export {};\n",
+    });
+    await gitMove(root, "lib/b.ts", "moved/b.ts");
+    await gitMove(root, "lib/c.ts", "x/c.ts");
+    await gitMove(root, "lib/c.js", "y/c.js");
+    const splitting: Renames = [
+      ["lib/b.ts", "moved/b.ts"],
+      ["lib/c.ts", "x/c.ts"],
+      ["lib/c.js", "y/c.js"],
+    ];
+    assert.throws(() => rewriteTree(root, splitting), /move apart or change name/);
+    assert.equal(await readFile(path.join(root, "a.ts"), "utf8"), 'import "./lib/b.js";\n');
   });
 
   it("refuses a rename map that does not invert for the files on disk", async (context) => {

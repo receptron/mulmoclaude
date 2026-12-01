@@ -62,12 +62,16 @@ can be reverted alone.
    git-tracked file list, not the disk: build output left in a checkout, such as the launcher's packed copy of
    `server/`, would otherwise change the answer.
    - `rewrite` is the codemod. It moves the path a specifier literally names, keeping the last segment, a trailing
-     slash and any query as written. It follows a file renamed on its own through its candidates, and throws
-     rather than guess when they move apart or change name. It refuses a rename map that is ambiguous or does not
-     invert for the files on disk.
-   - `compare` fails on any reference whose candidate set changes under the rename map, a reference that
-     disappears, and an importer that exists only after the move. It reports separately a reference that only now
-     resolves.
+     slash and the whole query as written. It follows a file renamed on its own through its candidates, and throws
+     rather than guess when they move apart or change name. It writes nothing unless every file rewrites cleanly.
+   - The rename map must decide each path by exactly one entry: no source or destination used twice or containing
+     another. A subtree that stays behind (`test/scripts/`) is expressed by listing the moving siblings one by one,
+     not by an identity entry inside a moved directory. `rewrite` also refuses a map that does not invert for the
+     files on disk.
+   - `compare` fails on any reference whose candidate set changes under the rename map, one that disappears, and
+     one that appears, in a new importer or an existing one. It also fails on a reference resolved through a
+     directory's `package.json`, whose entry fields it does not read; the tree has none today. It reports
+     separately a reference that only now resolves.
    - **Dry run on the real tree** (a throwaway worktree, the rename map of stage 1):
      - It reported no changed reference.
      - The moved files were pure renames, apart from the rewritten specifiers.

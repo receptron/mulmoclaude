@@ -52,9 +52,15 @@ export function relativeReferences(file, text) {
   );
 }
 
+/** A specifier split at its first `?`: the path, and the query with its `?` (empty when none), kept whole. */
+function splitQuery(specifier) {
+  const at = specifier.indexOf("?");
+  return at === -1 ? { path: specifier, query: "" } : { path: specifier.slice(0, at), query: specifier.slice(at) };
+}
+
 /** The path `specifier` names from `importer`, repo-relative, and whether it was written as a directory (`./dir/`). */
 function namedPath(importer, specifier) {
-  const [bare = ""] = specifier.split("?");
+  const bare = splitQuery(specifier).path;
   return { named: path.posix.normalize(path.posix.join(path.posix.dirname(importer), bare)).replace(/\/$/, ""), isDirectory: bare.endsWith("/") };
 }
 
@@ -113,34 +119,56 @@ export function mapPath(renames, file) {
   return isDirectoryEntry(from) ? to.replace(/\/$/, "") + file.slice(from.length - 1) : to;
 }
 
-/** Throws unless every source and every destination in the map is distinct and directory entries map to directories. */
+// One entry inside another (`a/` and `a/b.ts`, or `a/` and `a/b/`) leaves "first match
+// wins" to decide, and an identity entry carved out of a moved directory is the same
+// overlap. Rejecting it keeps every path's fate decided by exactly one entry.
+const overlaps = (left, right) => left !== right && isDirectoryEntry(left) && (right.startsWith(left) || right === left.slice(0, -1));
+
+/** The first pair of entries in `paths` where one contains the other, or null. */
+function overlappingPair(paths) {
+  const pairs = paths.flatMap((left) => paths.filter((right) => overlaps(left, right)).map((right) => [left, right]));
+  return pairs[0] ?? null;
+}
+
+/**
+ * Throws unless every path's fate is decided by exactly one entry: no source or
+ * destination used twice or containing another, and directory entries mapped to
+ * directories. Carve a subtree out of a moved directory by listing its siblings.
+ */
 export function validateRenames(renames) {
+  const sources = renames.map(([from]) => from);
+  const destinations = renames.map(([, to]) => to);
   const duplicated = (values) => values.find((value, index) => values.indexOf(value) !== index);
-  const sources = duplicated(renames.map(([from]) => from));
-  const destinations = duplicated(renames.map(([, to]) => to));
-  if (sources !== undefined) throw new Error(`rename map: "${sources}" is mapped twice`);
-  if (destinations !== undefined) throw new Error(`rename map: two entries map to "${destinations}"`);
+  if (duplicated(sources) !== undefined) throw new Error(`rename map: "${duplicated(sources)}" is mapped twice`);
+  if (duplicated(destinations) !== undefined) throw new Error(`rename map: two entries map to "${duplicated(destinations)}"`);
   const mixed = renames.find(([from, to]) => isDirectoryEntry(from) !== isDirectoryEntry(to));
   if (mixed) throw new Error(`rename map: "${mixed[0]}" and "${mixed[1]}" must both be directories (trailing /) or both files`);
+  const nested = overlappingPair(sources) ?? overlappingPair(destinations);
+  if (nested) throw new Error(`rename map: "${nested[0]}" contains "${nested[1]}"; list the entries so none contains another`);
 }
 
 const REFERENCE_GONE = "(reference gone)";
-const NEW_IMPORTER = "(importer exists only after the move)";
+const REFERENCE_NEW = "(reference exists only after the move)";
 
 const sameList = (left, right) => left.length === right.length && left.every((value, index) => value === right[index]);
+
+// A directory's package.json names its entry in fields the snapshot does not read, so a
+// reference resolved through one is not proved by its candidate set. None exists today;
+// one arriving fails the comparison rather than passing unchecked.
+const viaPackageJson = (candidates) => Array.isArray(candidates) && candidates.some((candidate) => candidate.endsWith("/package.json"));
 
 /**
  * How each reference in `before` fared in `after`. The renamed importer must hold the
  * same references in the same order, and each must have the same set of candidate files,
- * renamed. `changed` lists any reference whose candidates differ, a reference that
- * disappeared, and every reference in an importer that exists only after the move (a
- * failure). `resolved` lists references with no candidate before and some after, which a
- * move can legitimately cause and the caller must judge.
+ * renamed. `changed` (a failure) lists a reference whose candidates differ, one that
+ * disappeared, one that appeared (in a new importer or an existing one), and one resolved
+ * through a directory's package.json. `resolved` lists references with no candidate before
+ * and some after, which a move can legitimately cause and the caller must judge.
  */
 export function compareSnapshots(before, after, renames) {
   const afterByImporter = Map.groupBy(after, ({ importer }) => importer);
   const beforeByImporter = Map.groupBy(before, ({ importer }) => importer);
-  const movedImporters = new Set([...beforeByImporter.keys()].map((importer) => mapPath(renames, importer)));
+  const beforeCountAt = new Map([...beforeByImporter].map(([importer, references]) => [mapPath(renames, importer), references.length]));
   const outcomes = [...beforeByImporter].flatMap(([importer, references]) => {
     const moved = afterByImporter.get(mapPath(renames, importer)) ?? [];
     return references.map((reference, index) => {
@@ -149,12 +177,16 @@ export function compareSnapshots(before, after, renames) {
       return { importer, specifier: reference.specifier, expected, actual };
     });
   });
-  const added = after
-    .filter(({ importer }) => !movedImporters.has(importer))
-    .map(({ importer, specifier, candidates }) => ({ importer, specifier, expected: NEW_IMPORTER, actual: candidates }));
+  const appeared = [...afterByImporter].flatMap(([importer, references]) =>
+    references
+      .slice(beforeCountAt.get(importer) ?? 0)
+      .map(({ specifier, candidates }) => ({ importer, specifier, expected: REFERENCE_NEW, actual: candidates })),
+  );
+  const differs = ({ expected, actual }) =>
+    actual === REFERENCE_GONE || viaPackageJson(expected) || viaPackageJson(actual) || (expected.length > 0 && !sameList(expected, actual));
   return {
-    changed: [...outcomes.filter(({ expected, actual }) => actual === REFERENCE_GONE || (expected.length > 0 && !sameList(expected, actual))), ...added],
-    resolved: outcomes.filter(({ expected, actual }) => expected.length === 0 && actual !== REFERENCE_GONE && actual.length > 0),
+    changed: [...outcomes.filter(differs), ...appeared],
+    resolved: outcomes.filter((outcome) => !differs(outcome) && outcome.expected.length === 0 && outcome.actual.length > 0),
   };
 }
 
@@ -194,9 +226,9 @@ export function rewriteSpecifier(renames, originalTracked, importer, specifier) 
   const target = relocatedPath(renames, originalTracked, importer, specifier);
   const fromDir = path.posix.dirname(mapPath(renames, importer));
   if (target === namedPath(importer, specifier).named && fromDir === path.posix.dirname(importer)) return specifier;
-  const [, query] = specifier.split("?");
+  const { query } = splitQuery(specifier);
   const rewritten = relativeSpecifier(fromDir, target, namedPath(importer, specifier).isDirectory);
-  return query === undefined ? rewritten : `${rewritten}?${query}`;
+  return rewritten + query;
 }
 
 /** `text` of the file that was at `oldFile` before the move, with each relative specifier rewritten for its new place. */
@@ -228,14 +260,16 @@ export function rewriteTree(root, renames) {
   const unrecoverable = files.find((file) => mapPath(renames, originalPath(renames, file)) !== file);
   if (unrecoverable !== undefined) throw new Error(`rename map does not invert for ${unrecoverable}`);
   const originalTracked = new Set(files.map((file) => originalPath(renames, file)));
-  return files.filter(isCode).filter((file) => {
+  // Every file is rewritten in memory first, so a specifier that cannot be rewritten
+  // throws before anything on disk has changed.
+  const rewrites = files.filter(isCode).flatMap((file) => {
     const absolute = path.join(root, file);
     const text = readFileSync(absolute, "utf8");
     const rewritten = rewriteText(renames, originalTracked, originalPath(renames, file), text);
-    if (rewritten === text) return false;
-    writeFileSync(absolute, rewritten);
-    return true;
+    return rewritten === text ? [] : [{ file, absolute, rewritten }];
   });
+  rewrites.forEach(({ absolute, rewritten }) => writeFileSync(absolute, rewritten));
+  return rewrites.map(({ file }) => file);
 }
 
 function main([command, ...args]) {
