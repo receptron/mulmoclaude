@@ -25,7 +25,7 @@ import "./index.css";
 import "material-icons/iconfont/material-icons.css";
 import "material-symbols/outlined.css";
 
-import.meta.glob(["../node_modules/@gui-chat-plugin/*/dist/style.css", "../node_modules/@mulmochat-plugin/*/dist/style.css"], { eager: true });
+import.meta.glob(["../../../node_modules/@gui-chat-plugin/*/dist/style.css", "../../../node_modules/@mulmochat-plugin/*/dist/style.css"], { eager: true });
 
 // Bearer auth bootstrap (#272). The server embeds the per-startup
 // token into `<meta name="mulmoclaude-auth" content="...">` when it

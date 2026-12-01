@@ -23,12 +23,11 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const REPO_ROOT = path.resolve(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "..");
+const REPO_ROOT = path.resolve(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "..", "..", "..");
 
 /** Tracked production sources only. `git ls-files` is what keeps generated
- *  copies out — `packages/mulmoclaude/src/` is an untracked build artifact of
- *  the launcher's `files` list and is byte-identical to `src/`, so scanning
- *  the filesystem would report it as a second, unprotected surface. */
+ *  copies out — the launcher's packed `dist/src/` is byte-identical to `src/`,
+ *  so scanning the filesystem would report it as a second, unprotected surface. */
 function trackedSources(): string[] {
   // The WHOLE repo, not a pathspec. Limiting this to `src packages` hid
   // `server/api/routes/pdf.ts`, which renders author markdown in a process
@@ -82,14 +81,14 @@ const EXEMPT: Record<string, string> = {
   // These parse with the GLOBAL `marked`, which `src/utils/markdown/setup.ts`
   // configures before the app mounts. They inherit the policy; registering it
   // again would be noise.
-  "src/utils/markdown/renderMarkdown.ts": "renders through the global marked configured by setup.ts",
-  "src/plugins/textResponse/View.vue": "renders through the global marked configured by setup.ts",
-  "src/plugins/textResponse/Preview.vue": "renders through the global marked configured by setup.ts",
-  "src/plugins/wiki/helpers.ts": "renders through the global marked configured by setup.ts",
+  "packages/mulmoclaude/src/utils/markdown/renderMarkdown.ts": "renders through the global marked configured by setup.ts",
+  "packages/mulmoclaude/src/plugins/textResponse/View.vue": "renders through the global marked configured by setup.ts",
+  "packages/mulmoclaude/src/plugins/textResponse/Preview.vue": "renders through the global marked configured by setup.ts",
+  "packages/mulmoclaude/src/plugins/wiki/helpers.ts": "renders through the global marked configured by setup.ts",
   "packages/markdown-utils/src/image/rewriteMarkdownImageRefs.ts": "walks tokens to rewrite image refs; never renders author HTML",
   // Imports `Renderer` to BUILD an extension. It defines no `html` renderer —
   // the separate override guard below is what keeps that true.
-  "src/utils/markdown/workspaceLinkify.ts": "imports Renderer to construct an extension; does not parse",
+  "packages/mulmoclaude/src/utils/markdown/workspaceLinkify.ts": "imports Renderer to construct an extension; does not parse",
 };
 
 describe("every production marked configuration registers the raw-HTML policy", () => {
