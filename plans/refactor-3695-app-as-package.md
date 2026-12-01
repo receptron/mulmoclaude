@@ -83,14 +83,20 @@ can be reverted alone.
        packed copy; after the move they resolve in the repo. That is intended.
    - **Not covered:** paths written as plain strings in configs, CI and scripts. These are not imports; item 2 and
      the stage 1 list handle them.
-2. **One place that knows where the app lives.** `scripts/lib/appPaths.mjs` holds the app root, and the scripts,
-   configs and CI helpers route through it. A guard test fails on a new hard-coded root `server/` or `src/` in
-   `scripts/`.
+2. ~~One place that knows where the app lives.~~ Dropped: most of the paths sit in JSON and YAML configs and CI,
+   which cannot read a JS constant, so stage 1 rewrites them directly.
 3. **Separate the workspace root from the package root in `server/agent/config.ts`.** Today one value stands for
    both. Make the code ask for each explicitly: `node_modules` and `packages/` come from the workspace root, the
    app files from the package root. This is behaviour-preserving in today's layout, where the two are equal, and it
    is pinned by tests for both layouts. After it, the move changes no logic in the sandbox mounts.
-4. **Record the baseline file list of the packed tarball.**
+4. ~~Record the baseline file list of the packed tarball.~~ Taken inside the stage 1 PR instead, from the `main`
+   it branches from, so the baseline cannot go stale between PRs.
+5. **Separate the code root from the package root.** Stage 1 compiles the packed server into the package's `dist/`,
+   so the directory holding the running `server/` and `src/` stops being the one holding `package.json` and the
+   nested `node_modules`. `server/agent/config.ts` mounts `server/` and `src/` from the code root and finds the
+   package root as the nearest `package.json` above it; `server/system/appVersion.ts` reads the nearest
+   `package.json` above itself. Behaviour-preserving in today's layouts, where the two roots are the same
+   directory, and pinned by a test of the `dist/` layout.
 
 ### Stage 1: the move (one PR: renames plus mechanical path rewrites)
 
