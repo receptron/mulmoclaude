@@ -3,12 +3,12 @@
 
 import { describe, it, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { EXTRACT_MARKER } from "../../src/runtime-plugins/extract.ts";
+import { EXTRACT_MARKER, extractBytesAtomically, publishStaged } from "../../src/runtime-plugins/extract.ts";
 import { prepareLedgerEntry, type RuntimePluginLogger, type RuntimePluginRoots } from "../../src/runtime-plugins/load.ts";
 
 const POSIX_ONLY = process.platform === "win32" ? "builds the fixture tgz with POSIX tar" : false;
@@ -124,5 +124,90 @@ describe("prepareLedgerEntry", () => {
     assert.equal(prepareLedgerEntry(entry({}), roots, log), null);
     assert.deepEqual(messages, ["tgz missing — skipping", "extract failed"]);
     assert.deepEqual(readdirSync(path.join(roots.cacheDir, "@x/p", "1.0.0")), []);
+  });
+});
+
+describe("reading the package file at load", { skip: POSIX_ONLY }, () => {
+  it("refuses a file past the limit, and a FIFO without waiting for a writer", (context) => {
+    const { roots, messages, log } = makeFixture(context);
+    writeFileSync(path.join(roots.pluginsDir, "huge.tgz"), Buffer.alloc(50 * 1024 * 1024 + 1));
+    execFileSync("/usr/bin/mkfifo", [path.join(roots.pluginsDir, "pipe.tgz")]);
+    assert.equal(prepareLedgerEntry(entry({ tgz: "huge.tgz" }), roots, log), null);
+    assert.equal(prepareLedgerEntry(entry({ tgz: "pipe.tgz" }), roots, log), null);
+    assert.deepEqual(messages, Array(2).fill("tgz is not a package file within the size limit — skipping"));
+  });
+});
+
+describe("extractBytesAtomically", { skip: POSIX_ONLY }, () => {
+  function packageBytes(context: TestContext, marker: string): Buffer {
+    const { roots } = makeFixture(context);
+    writePluginTgz(roots.pluginsDir, "p.tgz", marker);
+    return readFileSync(path.join(roots.pluginsDir, "p.tgz"));
+  }
+  const leftovers = (dir: string) => readdirSync(path.dirname(dir)).filter((name) => name.startsWith("."));
+
+  it("publishes a complete folder, and keeps one another process published first", (context) => {
+    const { roots } = makeFixture(context);
+    const dest = path.join(roots.cacheDir, "@x/p", "1.0.0", "key");
+    extractBytesAtomically(packageBytes(context, "first"), dest);
+    assert.ok(existsSync(path.join(dest, EXTRACT_MARKER)));
+    extractBytesAtomically(packageBytes(context, "second"), dest);
+    assert.match(readFileSync(path.join(dest, "package.json"), "utf-8"), /first/, "a complete folder is never replaced");
+    assert.deepEqual(leftovers(dest), [], "no staging folder is left behind");
+  });
+
+  it("when another process published first, keeps its folder and drops the staging copy", (context) => {
+    const { roots } = makeFixture(context);
+    const dest = path.join(roots.cacheDir, "k");
+    const staging = path.join(roots.cacheDir, ".k-staging");
+    mkdirSync(dest, { recursive: true });
+    writeFileSync(path.join(dest, EXTRACT_MARKER), "");
+    writeFileSync(path.join(dest, "theirs.js"), "");
+    mkdirSync(staging, { recursive: true });
+    writeFileSync(path.join(staging, EXTRACT_MARKER), "");
+    writeFileSync(path.join(staging, "ours.js"), "");
+    publishStaged(staging, dest);
+    assert.ok(existsSync(path.join(dest, "theirs.js")), "a folder another process may be reading is never removed");
+    assert.equal(existsSync(staging), false);
+  });
+
+  it("replaces a partial leftover that has no marker", (context) => {
+    const { roots } = makeFixture(context);
+    const dest = path.join(roots.cacheDir, "@x/p", "1.0.0", "key");
+    mkdirSync(dest, { recursive: true });
+    writeFileSync(path.join(dest, "half-written.js"), "");
+    extractBytesAtomically(packageBytes(context, "whole"), dest);
+    assert.ok(existsSync(path.join(dest, EXTRACT_MARKER)));
+    assert.equal(existsSync(path.join(dest, "half-written.js")), false);
+    assert.deepEqual(leftovers(dest), []);
+  });
+
+  it("leaves every one of several processes preparing the same entry at once with a complete folder", async (context) => {
+    const { roots } = makeFixture(context);
+    writePluginTgz(roots.pluginsDir, "x-p-1.0.0.tgz", "shared");
+    const loadTs = path.resolve("src/runtime-plugins/load.ts");
+    const script = `
+      import { existsSync } from "node:fs";
+      import path from "node:path";
+      const { prepareLedgerEntry } = await import(${JSON.stringify(loadTs)});
+      const roots = ${JSON.stringify(roots)};
+      const log = { info() {}, warn(m) { console.error(m); }, error(m, d) { console.error(m, JSON.stringify(d)); } };
+      const cachePath = prepareLedgerEntry({ name: "@x/p", version: "1.0.0", tgz: "x-p-1.0.0.tgz", installedAt: "x" }, roots, log);
+      const ok = cachePath !== null && existsSync(path.join(cachePath, "package.json")) && existsSync(path.join(cachePath, ".extract-complete"));
+      process.exit(ok ? 0 : 1);`;
+    const run = () =>
+      new Promise<number | null>((resolve) => {
+        const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], { stdio: ["ignore", "ignore", "inherit"] });
+        child.on("exit", resolve);
+      });
+    const codes = await Promise.all(Array.from({ length: 6 }, run));
+    assert.deepEqual(codes, Array(6).fill(0));
+    const versionDir = path.join(roots.cacheDir, "@x/p", "1.0.0");
+    assert.equal(readdirSync(versionDir).filter((name) => !name.startsWith(".")).length, 1);
+    assert.deepEqual(
+      readdirSync(versionDir).filter((name) => name.startsWith(".")),
+      [],
+      "no staging folder is left behind",
+    );
   });
 });

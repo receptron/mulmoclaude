@@ -12,6 +12,8 @@ An entry used to unpack to `plugins/.cache/<name>/<version>/`, and its server en
   - Different bytes get a different folder and new module URLs.
   - Review round 1: the first version keyed by the `tgz` basename. Two ledger paths can share a basename, and a hand-written entry's file can be replaced in place, so a name is not a key.
   - A `tgz` that is not a regular file within the limit is skipped with a log line.
+  - Review round 2: the file is read once, from one non-blocking handle and bounded to the limit, and those bytes are both hashed and unpacked (`tar -xzf -`). A file swapped or grown after a check is therefore neither read past the limit nor unpacked under another file's key.
+  - Review round 2: `extractBytesAtomically` unpacks into a unique sibling, writes the marker, and renames it into place (`publishStaged`). A complete folder already there (another host won) is kept; a partial leftover with no marker is replaced. Two hosts on one workspace no longer see each other's partial tree.
 - `dropStaleCache` is removed from `installRuntimePlugin`. Nothing has to be deleted for the next load to see new bytes. A replaced version's old folder stays, as an uninstalled plugin's already does.
 - Hosts use `plugin.cachePath` as returned, so nothing else changes: MulmoClaude's asset route and dev loader, and MulmoTerminal's routes.
   - An existing cache in the old layout is no longer read.
@@ -32,4 +34,8 @@ An entry used to unpack to `plugins/.cache/<name>/<version>/`, and its server en
   - keying by name and version only;
   - keying by basename;
   - accepting a non-file;
-  - an install that deletes the version folder.
+  - an install that deletes the version folder;
+  - an unbounded read;
+  - a blocking open (a FIFO hangs);
+  - not keeping the winner in `publishStaged`.
+  - Unpacking straight into the destination (the old non-atomic way) is caught by the six-process test in 2 of 3 runs. It is a race, so the test catches it probabilistically.

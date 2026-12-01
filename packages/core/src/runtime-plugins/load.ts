@@ -2,7 +2,7 @@
 // The host injects what is its own — the runtime a factory plugin is built with, and the logger —
 // so every host that reads the same ledger loads a plugin the same way.
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, readSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { PluginRuntime, ToolDefinition } from "gui-chat-protocol";
@@ -10,7 +10,7 @@ import { isPluginFactory } from "gui-chat-protocol";
 import { isRecord } from "@mulmoclaude/common";
 import { isWithinRoot } from "../files/containment.js";
 import { resolvesInside } from "./containment.js";
-import { extractTgz, isCacheValid } from "./extract.js";
+import { extractBytesAtomically, isCacheValid } from "./extract.js";
 import type { LedgerEntry } from "./ledger.js";
 import { resolveEntrySpecifier, toPackageJson, type PackageJson } from "./packageJson.js";
 
@@ -20,7 +20,7 @@ export interface RuntimePlugin {
   /** Semver string from the tgz's `package.json`. */
   version: string;
   /** Absolute path to the extracted plugin directory, `plugins/.cache/<name>/<version>/<content key>/`
-   *  for a ledger entry (the first hex digits of the package file's sha256). */
+   *  for a ledger entry (the first hex digits of the sha256 of the package file's bytes). */
   cachePath: string;
   /** TOOL_DEFINITION export from the plugin's `dist/index.js`. The
    *  shape matches static plugins, so the same MCP merge / dispatch
@@ -215,21 +215,42 @@ export function ensureInsideBase(candidate: string, base: string): boolean {
 // import is cached by its URL), and the file name alone is no key — two ledger paths can share a
 // basename, and a hand-written entry can have its file's bytes replaced in place. Different bytes
 // therefore unpack to a different folder, and a reinstall never has to delete a folder a running host
-// may still be serving from. The file is read whole to hash it, so it is held to the install's limit.
+// may still be serving from. The file is read ONCE, from one handle and to at most the install's limit,
+// and that same read is both hashed and unpacked, so what is unpacked is what the key names.
 const CACHE_KEY_HEX_LENGTH = 16;
 const MAX_PACKAGE_FILE_BYTES = 50 * 1024 * 1024;
+const READ_CHUNK_BYTES = 64 * 1024;
+// Non-blocking, so a FIFO named in the ledger is refused at open instead of waiting for a writer.
+const READ_FLAGS = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0);
 
-function contentKeyOf(tgzAbs: string): string | null {
-  const info = statSync(tgzAbs, { throwIfNoEntry: false });
-  if (!info?.isFile() || info.size > MAX_PACKAGE_FILE_BYTES) return null;
-  return createHash("sha256").update(readFileSync(tgzAbs)).digest("hex").slice(0, CACHE_KEY_HEX_LENGTH);
+function readChunks(fileHandle: number, maxBytes: number): Buffer | null {
+  const chunks: Buffer[] = [];
+  let received = 0;
+  for (;;) {
+    const chunk = Buffer.alloc(READ_CHUNK_BYTES);
+    const bytesRead = readSync(fileHandle, chunk, 0, READ_CHUNK_BYTES, null);
+    if (bytesRead === 0) return Buffer.concat(chunks, received);
+    received += bytesRead;
+    if (received > maxBytes) return null;
+    chunks.push(chunk.subarray(0, bytesRead));
+  }
 }
 
-function loggedContentKey(tgzAbs: string, entry: LedgerEntry, log: RuntimePluginLogger): string | null {
+/** The package file's bytes, or null when it is not a regular file or grows past the limit while read. */
+function readPackageFile(tgzAbs: string): Buffer | null {
+  const fileHandle = openSync(tgzAbs, READ_FLAGS);
   try {
-    const key = contentKeyOf(tgzAbs);
-    if (key === null) log.warn("tgz is not a package file within the size limit — skipping", { name: entry.name, tgz: entry.tgz });
-    return key;
+    return fstatSync(fileHandle).isFile() ? readChunks(fileHandle, MAX_PACKAGE_FILE_BYTES) : null;
+  } finally {
+    closeSync(fileHandle);
+  }
+}
+
+function loggedPackageBytes(tgzAbs: string, entry: LedgerEntry, log: RuntimePluginLogger): Buffer | null {
+  try {
+    const bytes = readPackageFile(tgzAbs);
+    if (bytes === null) log.warn("tgz is not a package file within the size limit — skipping", { name: entry.name, tgz: entry.tgz });
+    return bytes;
   } catch (err) {
     log.error("tgz unreadable — skipping", { name: entry.name, tgz: entry.tgz, error: String(err) });
     return null;
@@ -259,12 +280,12 @@ export function prepareLedgerEntry(entry: LedgerEntry, roots: RuntimePluginRoots
     log.warn("tgz missing — skipping", { name: entry.name, tgz: entry.tgz });
     return null;
   }
-  const contentKey = loggedContentKey(tgzAbs, entry, log);
-  if (contentKey === null) return null;
-  const cachePath = path.join(versionDir, contentKey);
+  const bytes = loggedPackageBytes(tgzAbs, entry, log);
+  if (bytes === null) return null;
+  const cachePath = path.join(versionDir, createHash("sha256").update(bytes).digest("hex").slice(0, CACHE_KEY_HEX_LENGTH));
   if (!isCacheValid(cachePath)) {
     try {
-      extractTgz(tgzAbs, cachePath);
+      extractBytesAtomically(bytes, cachePath);
       log.info("extracted", { name: entry.name, version: entry.version });
     } catch (err) {
       log.error("extract failed", { name: entry.name, error: String(err) });
