@@ -41,7 +41,7 @@ export const WORKSPACE_FILES = {
   dashboard: "config/dashboard.json",
   /** Install ledger for runtime-loaded plugins (#1043 C-2). One row
    *  per installed plugin; the tgz files sit alongside in `plugins/`,
-   *  extracted to `plugins/.cache/<name>/<version>/` on first boot. */
+   *  extracted to `plugins/.cache/<name>/<version>/<content key>/` on first boot. */
   pluginsLedger: "plugins/plugins.json",
   /** Active notifier entries — JSON file rewritten atomically on
    *  every mutation, loaded fresh on every read. No in-memory cache;

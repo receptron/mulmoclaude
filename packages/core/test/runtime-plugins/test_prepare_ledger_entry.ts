@@ -4,7 +4,8 @@
 import { describe, it, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { EXTRACT_MARKER } from "../../src/runtime-plugins/extract.ts";
@@ -30,13 +31,16 @@ function makeFixture(context: TestContext): Fixture {
   return { roots, messages, log: { info: record, warn: record, error: record } };
 }
 
-function writePluginTgz(pluginsDir: string, tgz: string): void {
+function writePluginTgz(pluginsDir: string, tgz: string, marker = ""): void {
   const stage = mkdtempSync(path.join(tmpdir(), "prepare-ledger-stage-"));
   mkdirSync(path.join(stage, "package"));
-  writeFileSync(path.join(stage, "package", "package.json"), JSON.stringify({ name: "@x/p", version: "1.0.0" }));
+  writeFileSync(path.join(stage, "package", "package.json"), JSON.stringify({ name: "@x/p", version: "1.0.0", description: marker }));
   execFileSync("tar", ["-czf", path.join(pluginsDir, tgz), "-C", stage, "package"]);
   rmSync(stage, { recursive: true, force: true });
 }
+
+/** The folder a package file unpacks to: the first hex digits of its sha256. */
+const keyOf = (file: string): string => createHash("sha256").update(readFileSync(file)).digest("hex").slice(0, 16);
 
 const entry = (fields: Partial<Record<"name" | "version" | "tgz", string>>) => ({
   name: "@x/p",
@@ -51,32 +55,47 @@ describe("prepareLedgerEntry", () => {
     const { roots, messages, log } = makeFixture(context);
     writePluginTgz(roots.pluginsDir, "x-p-1.0.0.tgz");
     const cachePath = prepareLedgerEntry(entry({}), roots, log);
-    assert.equal(cachePath, path.join(roots.cacheDir, "@x/p", "1.0.0", "x-p-1.0.0"));
+    assert.equal(cachePath, path.join(roots.cacheDir, "@x/p", "1.0.0", keyOf(path.join(roots.pluginsDir, "x-p-1.0.0.tgz"))));
     assert.ok(existsSync(path.join(cachePath, "package.json")));
     assert.ok(existsSync(path.join(cachePath, EXTRACT_MARKER)));
     assert.equal(prepareLedgerEntry(entry({}), roots, log), cachePath);
     assert.deepEqual(messages, ["extracted"]);
   });
 
-  it("unpacks two package files of one version into two folders, so each loads its own bytes", { skip: POSIX_ONLY }, (context) => {
+  it("unpacks different bytes of one version into different folders, so each loads its own", { skip: POSIX_ONLY }, (context) => {
     const { roots, log } = makeFixture(context);
-    writePluginTgz(roots.pluginsDir, "x-p-1.0.0-aaaaaaaaaaaa.tgz");
-    writePluginTgz(roots.pluginsDir, "x-p-1.0.0-bbbbbbbbbbbb.tgz");
+    writePluginTgz(roots.pluginsDir, "x-p-1.0.0-aaaaaaaaaaaa.tgz", "first");
+    writePluginTgz(roots.pluginsDir, "x-p-1.0.0-bbbbbbbbbbbb.tgz", "second");
     const first = prepareLedgerEntry(entry({ tgz: "x-p-1.0.0-aaaaaaaaaaaa.tgz" }), roots, log);
     const second = prepareLedgerEntry(entry({ tgz: "x-p-1.0.0-bbbbbbbbbbbb.tgz" }), roots, log);
-    assert.equal(first, path.join(roots.cacheDir, "@x/p", "1.0.0", "x-p-1.0.0-aaaaaaaaaaaa"));
-    assert.equal(second, path.join(roots.cacheDir, "@x/p", "1.0.0", "x-p-1.0.0-bbbbbbbbbbbb"));
-    assert.ok(first !== null && existsSync(path.join(first, EXTRACT_MARKER)));
-    assert.ok(second !== null && existsSync(path.join(second, EXTRACT_MARKER)));
+    assert.ok(first !== null && second !== null && first !== second);
+    assert.match(readFileSync(path.join(first, "package.json"), "utf-8"), /first/);
+    assert.match(readFileSync(path.join(second, "package.json"), "utf-8"), /second/);
   });
 
-  it("keys the folder by the file's basename, and refuses a tgz that names no file", (context) => {
+  it("keys by the bytes, not the name: two paths with one basename, or one file replaced in place", { skip: POSIX_ONLY }, (context) => {
+    const { roots, log } = makeFixture(context);
+    mkdirSync(path.join(roots.pluginsDir, "a"));
+    mkdirSync(path.join(roots.pluginsDir, "b"));
+    writePluginTgz(path.join(roots.pluginsDir, "a"), "foo.tgz", "in a");
+    writePluginTgz(path.join(roots.pluginsDir, "b"), "foo.tgz", "in b");
+    const fromA = prepareLedgerEntry(entry({ tgz: "a/foo.tgz" }), roots, log);
+    const fromB = prepareLedgerEntry(entry({ tgz: "b/foo.tgz" }), roots, log);
+    assert.ok(fromA !== null && fromB !== null && fromA !== fromB, "one basename, different bytes");
+    // A hand-written entry whose file is overwritten with new bytes: the old extract is not reused.
+    writePluginTgz(roots.pluginsDir, "hand.tgz", "before");
+    const before = prepareLedgerEntry(entry({ tgz: "hand.tgz" }), roots, log);
+    writePluginTgz(roots.pluginsDir, "hand.tgz", "after");
+    const after = prepareLedgerEntry(entry({ tgz: "hand.tgz" }), roots, log);
+    assert.ok(before !== null && after !== null && before !== after);
+    assert.match(readFileSync(path.join(after, "package.json"), "utf-8"), /after/);
+  });
+
+  it("skips a tgz that is not a file, before unpacking anything", (context) => {
     const { roots, messages, log } = makeFixture(context);
-    for (const tgz of ["", ".tgz", "..", ".", "sub/..", "./.tgz"]) assert.equal(prepareLedgerEntry(entry({ tgz }), roots, log), null, tgz);
-    assert.ok(
-      messages.every((message) => message === "ledger entry tgz names no file — skipping" || message.startsWith("ledger entry tgz escapes")),
-      messages.join("|"),
-    );
+    mkdirSync(path.join(roots.pluginsDir, "folder.tgz"));
+    for (const tgz of ["", ".", "folder.tgz"]) assert.equal(prepareLedgerEntry(entry({ tgz }), roots, log), null, tgz);
+    assert.deepEqual(messages, Array(3).fill("tgz is not a package file within the size limit — skipping"));
     assert.equal(existsSync(roots.cacheDir), false);
   });
 

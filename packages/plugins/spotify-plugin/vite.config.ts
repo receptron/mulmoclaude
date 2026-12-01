@@ -5,7 +5,7 @@ import dts from "vite-plugin-dts";
 // Two bundles, two externals strategies (mirroring bookmarks-plugin):
 //
 // - `dist/index.js` (server) — self-contained. Runtime loader extracts
-//   the tarball into `~/mulmoclaude/plugins/.cache/<pkg>/<ver>/` with
+//   the tarball into `~/mulmoclaude/plugins/.cache/<pkg>/<ver>/<content key>/` with
 //   no node_modules underneath, so any bare import left as `external`
 //   breaks at load time. Inline `gui-chat-protocol` (just the identity
 //   `definePlugin` helper), `zod`, and `@mulmoclaude/common` (the tiny
