@@ -6,6 +6,7 @@
 // already names the `.js` file, so a sibling `.js` keeps both working unchanged.
 
 import { build } from "esbuild";
+import typescript from "typescript";
 import { readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 
@@ -59,19 +60,48 @@ export async function compileInPlace(rootDir, dirs) {
   return sources.length;
 }
 
-// `from "./x"`, `import "./x"` and `import("./x")` — the shapes esbuild emits.
-const RELATIVE_SPECIFIER = /\b(?:from|import)[\s(]*["'](\.{1,2}\/[^"']+)["']/g;
-
-/** The relative module specifiers `code` imports, re-exports or dynamically imports. */
+/** The relative module specifiers `code` imports, re-exports or dynamically imports,
+ *  read by TypeScript's own scanner so strings and comments never count. */
 export function relativeSpecifiers(code) {
-  return [...code.matchAll(RELATIVE_SPECIFIER)].map((match) => match[1]);
+  return typescript
+    .preProcessFile(code, true, true)
+    .importedFiles.map((file) => file.fileName)
+    .filter((specifier) => specifier.startsWith("./") || specifier.startsWith("../"));
+}
+
+// What plain node loads from a relative specifier without an import attribute.
+const LOADABLE_EXTENSIONS = new Set([".js", ".mjs", ".cjs"]);
+
+// Each path segment must exist under exactly this name: a case-insensitive
+// publish machine resolves `./Foo.js` to `foo.js`, a Linux install does not.
+function namesFileExactly(fromDir, specifier) {
+  const target = specifier.split("/").reduce((dir, segment) => {
+    if (dir === null) return null;
+    if (segment === "." || segment === "..") return path.resolve(dir, segment);
+    return namesIn(dir).includes(segment) ? path.join(dir, segment) : null;
+  }, fromDir);
+  return target !== null && isFile(target);
+}
+
+function namesIn(dir) {
+  try {
+    return readdirSync(dir);
+  } catch {
+    return [];
+  }
+}
+
+/** Whether plain node can load `specifier` from a module in `fromDir`. */
+export function isLoadableImport(fromDir, specifier) {
+  return LOADABLE_EXTENSIONS.has(path.extname(specifier)) && namesFileExactly(fromDir, specifier);
 }
 
 /**
- * Follow relative imports from `entries` and return every one that names a file
- * which does not exist, as `{ importer, specifier }`. A `.js` import whose only
- * target is a deleted `.ts` shows up here, including behind a lazy `import()`
- * that booting the server would not reach.
+ * Follow relative imports from `entries` and return every one plain node cannot
+ * load, as `{ importer, specifier }`: a missing file, a name whose case differs
+ * from the file on disk, or a target that is not `.js`/`.mjs`/`.cjs`. A `.js`
+ * import whose only target is a deleted `.ts` shows up here, including behind a
+ * lazy `import()` that booting the server would not reach.
  */
 export function findUnresolvedImports(entries) {
   const seen = new Set();
@@ -82,8 +112,7 @@ export function findUnresolvedImports(entries) {
     if (seen.has(file)) continue;
     seen.add(file);
     relativeSpecifiers(readFileSync(file, "utf8")).forEach((specifier) => {
-      const target = path.resolve(path.dirname(file), specifier);
-      if (isFile(target)) queue.push(target);
+      if (isLoadableImport(path.dirname(file), specifier)) queue.push(path.resolve(path.dirname(file), specifier));
       else unresolved.push({ importer: file, specifier });
     });
   }

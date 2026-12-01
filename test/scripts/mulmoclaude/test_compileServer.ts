@@ -5,7 +5,14 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { compileInPlace, findUnresolvedImports, listTsSources, nodeTargetFor, relativeSpecifiers } from "../../../scripts/mulmoclaude/compileServer.mjs";
+import {
+  compileInPlace,
+  findUnresolvedImports,
+  isLoadableImport,
+  listTsSources,
+  nodeTargetFor,
+  relativeSpecifiers,
+} from "../../../scripts/mulmoclaude/compileServer.mjs";
 
 async function makeTree(context: TestContext, files: Record<string, string>): Promise<string> {
   const root = await mkdtemp(path.join(tmpdir(), "compile-server-"));
@@ -34,8 +41,19 @@ describe("relativeSpecifiers", () => {
   });
 
   it("ignores packages, node: builtins and non-import strings", () => {
-    const code = ['import express from "express";', 'import fs from "node:fs";', 'const p = "./not-an-import.js";'].join("\n");
+    const code = [
+      'import express from "express";',
+      'import fs from "node:fs";',
+      'const p = "./not-an-import.js";',
+      "const q = 'import x from \"./in-a-string.js\"';",
+      '// import "./line-comment.js";',
+      '/* export * from "./block-comment.js"; */',
+    ].join("\n");
     assert.deepEqual(relativeSpecifiers(code), []);
+  });
+
+  it("finds an import() with a comment between the parenthesis and the specifier", () => {
+    assert.deepEqual(relativeSpecifiers('await import(/* @vite-ignore */ "./heavy.js");'), ["./heavy.js"]);
   });
 });
 
@@ -67,6 +85,27 @@ describe("compileInPlace", () => {
     assert.equal(await compileInPlace(root, ["server"]), 0);
     assert.ok(existsSync(path.join(root, "server", "a.d.ts")));
     assert.ok(existsSync(path.join(root, "server", "b.mjs")));
+  });
+});
+
+describe("isLoadableImport", () => {
+  it("accepts .js, .mjs and .cjs files named exactly, through parent directories", async (context) => {
+    const root = await makeTree(context, { "a/b.js": "", "a/c.mjs": "", "a/d.cjs": "", "e/f.js": "" });
+    const from = path.join(root, "e");
+    assert.equal(isLoadableImport(from, "../a/b.js"), true);
+    assert.equal(isLoadableImport(from, "../a/c.mjs"), true);
+    assert.equal(isLoadableImport(from, "../a/d.cjs"), true);
+    assert.equal(isLoadableImport(from, "./f.js"), true);
+  });
+
+  it("rejects other extensions, case mismatches anywhere in the path, and directories", async (context) => {
+    const root = await makeTree(context, { "a/b.js": "", "a/x.ts": "", "a/y.json": "" });
+    assert.equal(isLoadableImport(root, "./a/x.ts"), false);
+    assert.equal(isLoadableImport(root, "./a/y.json"), false);
+    assert.equal(isLoadableImport(root, "./A/b.js"), false);
+    assert.equal(isLoadableImport(root, "./a/B.js"), false);
+    assert.equal(isLoadableImport(root, "./a"), false);
+    assert.equal(isLoadableImport(root, "./missing/b.js"), false);
   });
 });
 
@@ -124,6 +163,16 @@ describe("findUnresolvedImports", () => {
   it("reports a missing target behind a lazy import() that booting would not reach", async (context) => {
     const root = await makeTree(context, { "entry.js": 'import "./ok.js";\n', "ok.js": 'export const later = () => import("./gone.js");\n' });
     assert.deepEqual(findUnresolvedImports([path.join(root, "entry.js")]), [{ importer: path.join(root, "ok.js"), specifier: "./gone.js" }]);
+  });
+
+  it("reports a wrong-case name, a JSON import and a missing directory, which plain node cannot load", async (context) => {
+    const root = await makeTree(context, {
+      "entry.js": 'import "./Lib/util.js";\nimport data from "./data.json" with { type: "json" };\nimport "./gone/x.js";\nimport "./lib/util.js";\n',
+      "lib/util.js": "export {};\n",
+      "data.json": "{}\n",
+    });
+    const specifiers = findUnresolvedImports([path.join(root, "entry.js")]).map(({ specifier }) => specifier);
+    assert.deepEqual(specifiers, ["./Lib/util.js", "./data.json", "./gone/x.js"]);
   });
 
   it("reports a .js import whose only target is a .ts source, and a directory import", async (context) => {

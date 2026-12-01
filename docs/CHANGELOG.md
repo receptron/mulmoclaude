@@ -22,6 +22,9 @@ since its source fallback is no longer in the package.
 A runtime plugin whose `dist/index.js` only loaded because `tsx` guessed an extension now fails to load
 under `npx mulmoclaude`; [`docs/plugin-runtime.md`](plugin-runtime.md) states what plain `node` needs. If the server
 dies from a signal, the launcher exits with `128` plus the signal number, as it did under `tsx`.
+The pack-time import check reads specifiers with TypeScript's scanner and accepts only `.js`/`.mjs`/`.cjs` files
+named with the exact case on disk, so a JSON import or a wrong-case path fails the pack rather than an npm install;
+`esbuild` is now a declared devDependency (#3700).
 
 ### Added
 

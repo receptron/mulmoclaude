@@ -8,6 +8,8 @@ export function compileInPlace(rootDir: string, dirs: readonly string[]): Promis
 
 export function relativeSpecifiers(code: string): string[];
 
+export function isLoadableImport(fromDir: string, specifier: string): boolean;
+
 export interface UnresolvedImport {
   importer: string;
   specifier: string;
