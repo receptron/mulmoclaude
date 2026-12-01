@@ -1,4 +1,4 @@
-import { basename, dirname, join } from "path";
+import { basename, dirname, isAbsolute, join, relative } from "path";
 import { homedir, tmpdir } from "os";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -300,7 +300,8 @@ function resolveProjectRoot(): string {
 }
 
 // The mulmoclaude package source root — the directory that contains
-// `server/`, `src/`, and (in dev only) `packages/`. Different from
+// `server/` and `src/`. Where the monorepo's `packages/` lives is a separate
+// question, answered by `resolveWorkspaceRoot`. Different from
 // `resolveProjectRoot()` only in the npx layout:
 //
 //   dev (yarn dev):   packageRoot === projectRoot === <repo>
@@ -311,6 +312,44 @@ function resolveProjectRoot(): string {
 // `<packageRoot>/server/agent/config.ts`.
 function resolvePackageRoot(): string {
   return dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+}
+
+interface WorkspaceRootFs {
+  exists: (target: string) => boolean;
+  readText: (target: string) => string;
+}
+
+const realWorkspaceRootFs: WorkspaceRootFs = { exists: existsSync, readText: (target) => readFileSync(target, "utf-8") };
+
+const declaresWorkspaces = (dir: string, probe: WorkspaceRootFs): boolean => {
+  try {
+    const parsed: unknown = JSON.parse(probe.readText(join(dir, "package.json")));
+    return isRecord(parsed) && parsed.workspaces !== undefined;
+  } catch {
+    return false;
+  }
+};
+
+const isInside = (parent: string, child: string): boolean => {
+  const fromParent = relative(parent, child);
+  return fromParent !== "" && !fromParent.startsWith("..") && !isAbsolute(fromParent);
+};
+
+/**
+ * The monorepo root whose `packages/` holds the workspace packages, or null for an
+ * npx install (no `packages/`). The package root itself counts when it holds
+ * `packages/`, as the repo root does today. Otherwise, the nearest ancestor that
+ * declares `workspaces` and has the package root inside its own `packages/`. An
+ * npx install sits under `node_modules/`, never under `packages/`, so a consumer's
+ * own monorepo is not mistaken for ours.
+ */
+export function resolveWorkspaceRoot(packageRoot: string, probe: WorkspaceRootFs = realWorkspaceRootFs): string | null {
+  if (probe.exists(join(packageRoot, "packages"))) return packageRoot;
+  const ancestors = (dir: string): string[] => (dirname(dir) === dir ? [] : [dirname(dir), ...ancestors(dirname(dir))]);
+  const owner = ancestors(packageRoot).find(
+    (dir) => isInside(join(dir, "packages"), packageRoot) && probe.exists(join(dir, "packages")) && declaresWorkspaces(dir, probe),
+  );
+  return owner ?? null;
 }
 
 // The MCP broker source (`server/agent/mcp-server.ts`) is a SIBLING of
@@ -877,6 +916,10 @@ export interface DockerSpawnArgsParams {
    *  `<consumer>/node_modules/mulmoclaude/`. Defaults to
    *  `resolvePackageRoot()`. Overridable for tests. */
   packageRoot?: string;
+  /** The monorepo root holding `packages/`, or null for an npx install. Equals
+   *  `packageRoot` in today's dev layout. Defaults to `resolveWorkspaceRoot(packageRoot)`.
+   *  Overridable for tests. */
+  workspaceRoot?: string | null;
   homeDir?: string;
   /** Extra `-v` / `-e` tokens for opt-in host credentials (#259).
    *  Built by `resolveSandboxAuth` in `sandboxMounts.ts`. Default []. */
@@ -904,10 +947,11 @@ export interface DockerSpawnArgsParams {
 // `src/types/events.ts`, died at load with MODULE_NOT_FOUND. Every tool,
 // `handlePermission` included, then vanished from the agent's registry (#2052).
 //
-// Source/dev layout only (npx installs have no `packages/`), so an absent dir
-// yields an empty list.
-function workspacePackageDirs(packageRoot: string): string[] {
-  const packagesDir = join(packageRoot, "packages");
+// Source/dev layout only (npx installs have no workspace root), so a null root or
+// an absent dir yields an empty list.
+function workspacePackageDirs(workspaceRoot: string | null): string[] {
+  if (workspaceRoot === null) return [];
+  const packagesDir = join(workspaceRoot, "packages");
   if (!existsSync(packagesDir)) return [];
   const dirs: string[] = [];
   for (const entry of readdirSync(packagesDir, { withFileTypes: true })) {
@@ -945,10 +989,10 @@ function scopedPackageName(pkgDir: string): string | null {
 // copy of each `@mulmoclaude/*` package under CONTAINER_WORKSPACE_MODULES_PATH
 // (#1946 — the yarn-workspace junctions dangle inside the Linux container).
 // Empty on every other platform and on npx installs (no `packages/`).
-export function workspaceModuleMounts(packageRoot: string, platform: Platform, toDockerPath: (hostPath: string) => string): string[] {
+export function workspaceModuleMounts(workspaceRoot: string | null, platform: Platform, toDockerPath: (hostPath: string) => string): string[] {
   if (platform !== "win32") return [];
   const mounts: string[] = [];
-  for (const dir of workspacePackageDirs(packageRoot)) {
+  for (const dir of workspacePackageDirs(workspaceRoot)) {
     const name = scopedPackageName(dir);
     if (name) mounts.push("-v", `${toDockerPath(dir)}:${CONTAINER_WORKSPACE_MODULES_PATH}/${name}:ro`);
   }
@@ -968,14 +1012,14 @@ export function workspaceModuleMounts(packageRoot: string, platform: Platform, t
 // `/app/pkg_modules`, while `workspaceModuleMounts` mounts individual packages
 // UNDER it (`/app/pkg_modules/@scope/name`) — the two would collide (a child
 // bind mount into a read-only parent fails `docker run`). They must be mutually
-// exclusive, so skip this whenever a `packages/` tree is present: that's the
-// source layout `workspaceModuleMounts` owns (dev, or an install-from-source /
-// `npm link` that copied the full repo, not just the published `files`). A true
-// npx install has a distinct `packageRoot` and NO `packages/`, which is the only
-// shape this mount serves.
-function nestedNodeModulesMount(projectRoot: string, packageRoot: string, platform: Platform): string[] {
+// exclusive, so skip this whenever there is a workspace root: that's the source
+// layout `workspaceModuleMounts` owns (dev, or an install-from-source / `npm link`
+// that copied the full repo, not just the published `files`). A true npx install
+// has a distinct `packageRoot` and no workspace root, which is the only shape this
+// mount serves.
+function nestedNodeModulesMount(projectRoot: string, packageRoot: string, workspaceRoot: string | null, platform: Platform): string[] {
   if (packageRoot === projectRoot) return [];
-  if (existsSync(join(packageRoot, "packages"))) return [];
+  if (workspaceRoot !== null) return [];
   const nested = join(packageRoot, "node_modules");
   if (!existsSync(nested)) return [];
   return requiredMountArgs({ hostPath: nested, containerPath: CONTAINER_WORKSPACE_MODULES_PATH, readOnly: true }, platform);
@@ -1017,6 +1061,8 @@ export function dockerUserCapArgs(sshAgentForward: boolean, uid: number, gid: nu
 interface DockerBindMountOpts {
   projectRoot: string;
   packageRoot: string;
+  /** The monorepo root holding `packages/`, or null (npx). Defaults to `resolveWorkspaceRoot(packageRoot)`. */
+  workspaceRoot?: string | null;
   workspacePath: string;
   homeDir: string;
   packagesMount: string[];
@@ -1032,6 +1078,7 @@ interface DockerBindMountOpts {
 // the workspace, the CLI's config — so a path no docker flag can express raises
 // rather than being skipped. `requiredMountArgs` names the path in the message.
 export function dockerBindMountArgs(opts: DockerBindMountOpts): string[] {
+  const workspaceRoot = opts.workspaceRoot === undefined ? resolveWorkspaceRoot(opts.packageRoot) : opts.workspaceRoot;
   const required: DockerMountSpec[] = [
     { hostPath: join(opts.projectRoot, "node_modules"), containerPath: "/app/node_modules", readOnly: true },
     { hostPath: join(opts.packageRoot, "server"), containerPath: "/app/server", readOnly: true },
@@ -1045,8 +1092,8 @@ export function dockerBindMountArgs(opts: DockerBindMountOpts): string[] {
   return [
     ...required.flatMap((spec) => requiredMountArgs(spec, opts.platform)),
     ...opts.packagesMount,
-    ...workspaceModuleMounts(opts.packageRoot, opts.platform, (hostPath) => toDockerSource(hostPath, opts.platform)),
-    ...nestedNodeModulesMount(opts.projectRoot, opts.packageRoot, opts.platform),
+    ...workspaceModuleMounts(workspaceRoot, opts.platform, (hostPath) => toDockerSource(hostPath, opts.platform)),
+    ...nestedNodeModulesMount(opts.projectRoot, opts.packageRoot, workspaceRoot, opts.platform),
     ...trailing.flatMap((spec) => requiredMountArgs(spec, opts.platform)),
   ];
 }
@@ -1062,6 +1109,7 @@ export function buildDockerSpawnArgs(params: DockerSpawnArgsParams): string[] {
     platform,
     projectRoot = resolveProjectRoot(),
     packageRoot = resolvePackageRoot(),
+    workspaceRoot = resolveWorkspaceRoot(packageRoot),
     homeDir = homedir(),
     sandboxAuthArgs = [],
     sshAgentForward = false,
@@ -1074,10 +1122,11 @@ export function buildDockerSpawnArgs(params: DockerSpawnArgsParams): string[] {
   // @mulmoclaude/*` after publish). Skip the bind mount when the dir
   // is absent so `docker run` doesn't error on a missing source path
   // in packaged installs (#1770 Docker-side gap @ystknsh flagged).
-  const packagesDir = join(packageRoot, "packages");
-  const packagesMount: string[] = existsSync(packagesDir)
-    ? requiredMountArgs({ hostPath: packagesDir, containerPath: "/app/packages", readOnly: true }, platform)
-    : [];
+  const packagesDir = workspaceRoot === null ? null : join(workspaceRoot, "packages");
+  const packagesMount: string[] =
+    packagesDir !== null && existsSync(packagesDir)
+      ? requiredMountArgs({ hostPath: packagesDir, containerPath: "/app/packages", readOnly: true }, platform)
+      : [];
 
   return [
     "run",
@@ -1111,7 +1160,7 @@ export function buildDockerSpawnArgs(params: DockerSpawnArgsParams): string[] {
     // knob was unreachable in the one environment that needs it (#2234).
     "-e",
     `MCP_CONNECT_TIMEOUT_MS=${MCP_CONNECT_TIMEOUT_MS}`,
-    ...dockerBindMountArgs({ projectRoot, packageRoot, workspacePath, homeDir, packagesMount, platform }),
+    ...dockerBindMountArgs({ projectRoot, packageRoot, workspaceRoot, workspacePath, homeDir, packagesMount, platform }),
     ...sandboxAuthArgs,
     ...extraHosts,
     SANDBOX_IMAGE,
