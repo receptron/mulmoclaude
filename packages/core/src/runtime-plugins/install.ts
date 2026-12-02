@@ -79,7 +79,9 @@ async function writePackageFile(plan: InstallPlan, bytes: Buffer, pluginsDir: st
 }
 
 const sameEntry = (left: LedgerEntry | null, right: LedgerEntry | null): boolean =>
-  left === null || right === null ? left === right : left.version === right.version && left.tgz === right.tgz && left.installedAt === right.installedAt;
+  left === null || right === null
+    ? left === right
+    : left.version === right.version && left.tgz === right.tgz && left.installedAt === right.installedAt && (left.source ?? null) === (right.source ?? null);
 
 /** The ledger as it is now, under the lock, refused when the entry this install replaces is no longer
  *  the one the plan showed: another writer installed or removed it while this one downloaded. */

@@ -3,7 +3,7 @@
 
 import { describe, it, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { LedgerBusyError, ledgerLockPath, withLedgerLock } from "../../src/runtime-plugins/ledgerLock.ts";
@@ -17,17 +17,27 @@ function ledgerIn(context: TestContext): string {
 }
 
 describe("withLedgerLock", () => {
-  it("runs one holder at a time, in turn", async (context) => {
+  it("never runs two holders at once", async (context) => {
     const ledger = ledgerIn(context);
-    const events: string[] = [];
-    const holder = (label: string) =>
+    const state = { inside: 0, most: 0, runs: 0 };
+    const holder = () =>
       withLedgerLock(ledger, async () => {
-        events.push(`${label} in`);
-        await new Promise((resolve) => setTimeout(resolve, 30));
-        events.push(`${label} out`);
+        state.inside += 1;
+        state.most = Math.max(state.most, state.inside);
+        await new Promise((resolve) => setImmediate(resolve));
+        state.inside -= 1;
+        state.runs += 1;
       });
-    await Promise.all([holder("a"), holder("b")]);
-    assert.deepEqual(events, ["a in", "a out", "b in", "b out"]);
+    await Promise.all([holder(), holder(), holder()]);
+    assert.deepEqual({ most: state.most, runs: state.runs }, { most: 1, runs: 3 });
+  });
+
+  it("leaves a lock that no longer carries its token: after a takeover it is someone else's", async (context) => {
+    const ledger = ledgerIn(context);
+    await withLedgerLock(ledger, async () => {
+      writeFileSync(ledgerLockPath(ledger), "another holder\n");
+    });
+    assert.equal(readFileSync(ledgerLockPath(ledger), "utf-8"), "another holder\n");
   });
 
   it("removes the lock file after the work, and after a throw", async (context) => {

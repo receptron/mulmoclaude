@@ -505,6 +505,24 @@ describe("installRuntimePlugin beside another writer of the same ledger", { skip
     );
   });
 
+  it("refuses when only the replaced entry's source changed after the plan was shown", async (context) => {
+    const paths = workspace(context);
+    mkdirSync(paths.pluginsDir, { recursive: true });
+    const before = { ...handWritten("p", "0.9.0"), source: "npm:p@0.9.0" };
+    writeFileSync(paths.ledgerPath, JSON.stringify([before]));
+    const bytes = packageBytes(context, "p", "1.0.0");
+    const result = await installRuntimePlugin("p", {
+      paths,
+      ...registry("p", "1.0.0", bytes),
+      npmRegistry: "https://registry.example",
+      confirm: () => {
+        writeFileSync(paths.ledgerPath, JSON.stringify([{ ...before, source: "github:o/p#v0.9.0" }]));
+        return Promise.resolve(true);
+      },
+    });
+    assert.equal(result.status, "failed");
+  });
+
   it("refuses when the entry it replaces changed after the plan was shown", async (context) => {
     const paths = workspace(context);
     mkdirSync(paths.pluginsDir, { recursive: true });
