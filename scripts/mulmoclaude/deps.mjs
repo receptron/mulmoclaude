@@ -182,8 +182,8 @@ export async function main() {
   console.error("[mulmoclaude:deps] MISSING from packages/mulmoclaude/package.json:");
   for (const name of missing) console.error(`  - ${name}`);
   console.error("");
-  console.error("Add each to packages/mulmoclaude/package.json#dependencies, using the");
-  console.error("version from the root package.json when present. See");
+  console.error("Add each to packages/mulmoclaude/package.json#dependencies with");
+  console.error("`yarn workspace mulmoclaude add <pkg>@<range>`. See");
   console.error(".claude/skills/publish-mulmoclaude/SKILL.md §1 for the fix-up flow.");
   return 1;
 }

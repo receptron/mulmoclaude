@@ -17,7 +17,7 @@ This skill creates a GitHub release for the MulmoClaude **app** (not individual 
    ```
 2. **Get current version and last release**:
    ```bash
-   jq -r .version package.json
+   jq -r .version packages/mulmoclaude/package.json
    gh release list --repo receptron/mulmoclaude --limit 5
    ```
 3. **Ask the user**: What version? (patch / minor / major) and confirm
@@ -44,14 +44,11 @@ This skill creates a GitHub release for the MulmoClaude **app** (not individual 
    - Write concise bullet points — focus on user-visible changes
    - If a previous release entry is misattributed (e.g., a package release using an app version), annotate it with "(package release)"
 
-4. **Update `package.json` version**:
-   ```bash
-   # Edit package.json version field to the new version
-   ```
+4. **Check the app version** in `packages/mulmoclaude/package.json`. It is the app's only version: `/publish-mulmoclaude` bumps it in the commit that publishes the launcher, so it normally already reads X.Y.Z. Bump it here only if this release comes first. The root `package.json` is the private workspace orchestrator and has no version.
 
 5. **Commit version bump** (add files individually):
    ```bash
-   git add docs/CHANGELOG.md package.json
+   git add docs/CHANGELOG.md packages/mulmoclaude/package.json
    git commit -m "chore: bump version to X.Y.Z + update CHANGELOG"
    ```
 

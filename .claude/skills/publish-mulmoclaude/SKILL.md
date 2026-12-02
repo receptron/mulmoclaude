@@ -42,7 +42,7 @@ node scripts/mulmoclaude/deps.mjs
 
 The script walks `server/**/*.ts`, extracts every bare `import`/`export`-from specifier AND every literal `import("pkg")` dynamic import, and compares against the union of `dependencies` + `optionalDependencies` + `peerDependencies` in `packages/mulmoclaude/package.json`. Exit 0 when clean; exit 1 + one-line-per-missing-package on failure. Built-ins are pulled from `node:module`'s `builtinModules` so they track whatever Node version you're running.
 
-For each missing package, read the root `package.json` for the version and add it to `packages/mulmoclaude/package.json`. Use `optionalDependencies` when the import has a `try/catch` fallback (e.g. native modules that may fail to build) — `node-pty` in `server/system/credentials.ts` is the canonical example.
+For each missing package, add it to the app with `yarn workspace mulmoclaude add <pkg>@<range>`. The app's `package.json` is the one dependency list; the root holds only tooling. Use `optionalDependencies` when the import has a `try/catch` fallback (e.g. native modules that may fail to build) — `node-pty` in `server/system/credentials.ts` is the canonical example.
 
 ### 2. Workspace drift check (catches "X does not provide an export named Y")
 
@@ -145,18 +145,9 @@ Expected: **`✓ MulmoClaude is ready` banner + `HTTP 200`**. Any ERR_MODULE_NOT
 
 When iterating (known-broken 0.1.0 → fixed 0.1.1), keep the published version on a throwaway `0.1.x` line and **don't commit the bumps** until a real test-passed version is confirmed. The `console.log("mulmoclaude X.Y.Z")` string inside `bin/mulmoclaude.js` must match the `package.json` version — update both together (both uncommitted while iterating). Recent versions read `version` dynamically from `package.json`, so only `package.json` needs the bump — confirm with `grep "mulmoclaude \${version}" packages/mulmoclaude/bin/mulmoclaude.js` before touching bin.
 
-### 5.5. Sync the ROOT `package.json` version
+### 5.5. The launcher version is the app version
 
-The launcher's `packages/mulmoclaude/package.json` version is the identity that ships to npm. But the ROOT `package.json` is the identity `/release-app` tags — and they MUST stay in lockstep so a v0.9.5 GitHub Release always corresponds to `mulmoclaude@0.9.5` on npm (no "which one am I running?" ambiguity).
-
-`/publish-mulmoclaude` bumps ROOT to the same version as the launcher, in the same commit. `/release-app` then just reads root, tags it, and writes CHANGELOG — it does NOT bump root again.
-
-```bash
-# Same X.Y.Z as the launcher bump in §5.
-node -e "const fs=require('fs');const p='package.json';const d=JSON.parse(fs.readFileSync(p,'utf8'));d.version='<X.Y.Z>';fs.writeFileSync(p, JSON.stringify(d,null,2)+'\n');"
-jq -r .version package.json   # → <X.Y.Z>
-jq -r .version packages/mulmoclaude/package.json   # must match
-```
+`packages/mulmoclaude/package.json`'s `version` is the app's only version: npm ships it and `/release-app` tags it as `vX.Y.Z`. The root `package.json` is the private workspace orchestrator and has no version, so there is nothing to keep in lockstep.
 
 ### 6. Publish
 
@@ -218,15 +209,14 @@ EOF
 
 ### 8. Commit + PR (version bumps + CHANGELOG)
 
-Commit the real (non-test) version bumps + dep additions **and the §9 CHANGELOG entry**, push to a feature branch, open a PR. Never push directly to main. **The root `package.json` bump from §5.5 MUST be part of this commit** so the app release reads the correct version straight away.
+Commit the real (non-test) version bumps + dep additions **and the §9 CHANGELOG entry**, push to a feature branch, open a PR. Never push directly to main. The launcher's `version` bump is the app version, so `/release-app` reads it straight from this commit.
 
 ```bash
-git add package.json \
-        packages/protocol/package.json packages/chat-service/package.json \
+git add packages/protocol/package.json packages/chat-service/package.json \
         packages/mulmoclaude/package.json packages/mulmoclaude/bin/mulmoclaude.js \
         docs/CHANGELOG.md \
         yarn.lock
-git commit -m "chore(mulmoclaude): bump launcher + root to X.Y.Z"
+git commit -m "chore(mulmoclaude): bump launcher to X.Y.Z"
 git push -u origin <branch>
 gh pr create --title "..." --body "..."
 ```
@@ -260,7 +250,7 @@ git log --merges --oneline "$BRANCH_POINT"..origin/main
 
 Read every PR it lists and fold the user-visible ones into the `## [X.Y.Z]` section with a follow-up docs PR. Release-plumbing and dependency-bump PRs need no entry; a behaviour change does. This is not hypothetical — 1.5.0 was one merge away from shipping without the fix for its most-reported symptom (#2563, browser translation breaking every icon glyph), because that PR landed in exactly this window.
 
-**9b. Tag + release at the merged bump commit.** After the §8 PR merges, tag `main` (the tag MUST point at the commit whose root `package.json` is `X.Y.Z`):
+**9b. Tag + release at the merged bump commit.** After the §8 PR merges, tag `main` (the tag MUST point at the commit whose `packages/mulmoclaude/package.json` is `X.Y.Z`):
 
 **Tag before you publish when you can.** `docs/package-releases.md` states the contract
 as *commit + tag → publish*, because publish is irreversible and the tarball must
@@ -321,4 +311,4 @@ EOF
   launcher as `untagged` right after a clean release — the audit keys on `<name>@<version>`
   for every workspace, and the `v` prefix is an app-release convention it does not know.
   §9b now tags both.
-- v0.9.3 release-app tagged root=0.9.3 while `mulmoclaude@0.9.4` was already on npm — one patch of drift that made "which one am I running?" ambiguous. §5.5 (root bump in this flow) exists so the launcher npm version and the `/release-app` tag always match.
+- v0.9.3 release-app tagged root=0.9.3 while `mulmoclaude@0.9.4` was already on npm — one patch of drift that made "which one am I running?" ambiguous. The root and launcher versions were then kept in lockstep by hand; since #3695 stage 2 the root has no version and both npm and the `/release-app` tag read the launcher's (§5.5), so they cannot drift.
