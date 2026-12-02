@@ -96,19 +96,24 @@ function getDockerfileSha256(): string {
  *  reached. Resolving it here rather than letting the Dockerfile say `@latest`
  *  is what makes the version knowable afterwards — and what invalidates the
  *  install layer when the CLI moves, instead of reusing a cached one (#2842). */
-async function resolveClaudeCodeVersion(): Promise<string> {
+async function npmClaudeCodeVersion(): Promise<{ version: string } | { error: string }> {
   try {
     const { stdout } = await execFileAsync("npm", ["view", CLAUDE_CODE_PACKAGE, "version"], { timeout: SUBPROCESS_PROBE_TIMEOUT_MS });
     const version = stdout.trim();
-    // Falling back to `latest` on anything unexpected keeps the build working
-    // while refusing to interpolate an unvetted string into a shell command
-    // that runs inside the image.
-    if (!isSafeVersionArg(version)) return UNRESOLVED_CLAUDE_CODE_VERSION;
-    return version;
+    // An unexpected answer is refused rather than interpolated into a shell command that runs inside
+    // the image.
+    return isSafeVersionArg(version) ? { version } : { error: `unexpected version string ${JSON.stringify(version)}` };
   } catch (err) {
-    log.warn("sandbox", `could not resolve the latest ${CLAUDE_CODE_PACKAGE} version; building with @latest and leaving it unrecorded: ${String(err)}`);
-    return UNRESOLVED_CLAUDE_CODE_VERSION;
+    return { error: String(err) };
   }
+}
+
+async function resolveClaudeCodeVersion(): Promise<string> {
+  const answer = await npmClaudeCodeVersion();
+  if ("version" in answer) return answer.version;
+  // Falling back to `latest` keeps the build working, at the cost of an unrecorded version.
+  log.warn("sandbox", `could not resolve the latest ${CLAUDE_CODE_PACKAGE} version; building with @latest and leaving it unrecorded: ${answer.error}`);
+  return UNRESOLVED_CLAUDE_CODE_VERSION;
 }
 
 async function buildImage(sha: string, resolvedVersion?: string): Promise<void> {
@@ -190,8 +195,10 @@ async function sandboxImageId(): Promise<string | null> {
 
 const sandboxRefreshDeps: SandboxRefreshDeps = {
   latestVersion: async () => {
-    const resolved = await resolveClaudeCodeVersion();
-    return resolved === UNRESOLVED_CLAUDE_CODE_VERSION ? null : resolved;
+    const answer = await npmClaudeCodeVersion();
+    if ("version" in answer) return answer.version;
+    log.info("sandbox", "could not ask npm for a newer Claude CLI; the sandbox image is not refreshed this time", { reason: answer.error });
+    return null;
   },
   inspect: inspectSandboxImage,
   imageId: sandboxImageId,
