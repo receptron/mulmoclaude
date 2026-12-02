@@ -52,7 +52,7 @@
 
         <div class="flex items-center gap-2 text-[10px] text-[var(--text-dim,var(--color-slate-400))] uppercase tracking-wider font-semibold flex-wrap">
           <span>{{ t("collectionsView.discover.fields", { count: entry.fieldCount }) }}</span>
-          <span v-if="entry.views.length" class="text-teal-600">· {{ entry.views.join(" · ") }}</span>
+          <span v-if="entry.views.length" class="text-[var(--accent,var(--color-teal-600))]">· {{ entry.views.join(" · ") }}</span>
           <span v-if="entry.hasSeed">· {{ t("collectionsView.discover.samples", { count: entry.seedCount }) }}</span>
         </div>
 
@@ -65,7 +65,7 @@
             <button
               v-if="stateOf(entry).status === 'done'"
               type="button"
-              class="h-7 px-2.5 flex items-center gap-1 rounded text-teal-700 hover:bg-teal-50 font-semibold text-xs transition-colors"
+              class="h-7 px-2.5 flex items-center gap-1 rounded text-[var(--accent,var(--color-teal-700))] hover:bg-[var(--bg-selected,var(--color-teal-50))] font-semibold text-xs transition-colors"
               :data-testid="`discover-open-${entry.slug}`"
               @click="openImported(entry)"
             >

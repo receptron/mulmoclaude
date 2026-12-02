@@ -9,7 +9,7 @@
         type="text"
         :placeholder="t('collectionsView.searchPlaceholder')"
         :aria-label="t('collectionsView.searchPlaceholder')"
-        class="w-full bg-[var(--bg-subtle,var(--color-slate-50))] border border-[var(--border,var(--color-slate-200))]/80 rounded-xl pl-9 pr-8 py-1.5 text-xs placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:border-[var(--accent,var(--color-indigo-500))] focus:bg-[var(--bg-input,var(--color-white))] transition-all font-medium"
+        class="w-full bg-[var(--bg-subtle,var(--color-slate-50))] border border-[var(--border,var(--color-slate-200))]/80 rounded-xl pl-9 pr-8 py-1.5 text-xs placeholder-[var(--text-dim,var(--color-slate-400))] focus:outline-none focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:border-[var(--accent,var(--color-indigo-500))] focus:bg-[var(--bg-input,var(--color-white))] transition-all font-medium"
       />
       <button
         v-if="searchQuery"

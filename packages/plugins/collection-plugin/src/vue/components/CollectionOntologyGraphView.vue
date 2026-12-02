@@ -4,7 +4,9 @@
     data-testid="collections-map-panel"
   >
     <div v-if="loading" class="flex flex-col items-center justify-center py-20 text-sm text-[var(--text-muted,var(--color-slate-500))] gap-3">
-      <div class="h-8 w-8 border-2 border-[var(--accent,var(--color-indigo-600))]/20 border-t-indigo-600 rounded-full animate-spin"></div>
+      <div
+        class="h-8 w-8 border-2 border-[var(--accent,var(--color-indigo-600))]/20 border-t-[var(--accent,var(--color-indigo-600))] rounded-full animate-spin"
+      ></div>
       <span>{{ t("common.loading") }}</span>
     </div>
 

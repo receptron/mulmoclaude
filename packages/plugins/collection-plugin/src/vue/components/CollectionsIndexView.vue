@@ -25,7 +25,7 @@
               class="px-3 h-7 rounded-md text-xs font-semibold transition-colors"
               :class="
                 tab === 'discover'
-                  ? 'bg-[var(--bg-panel,var(--color-white))] text-teal-700 shadow-sm'
+                  ? 'bg-[var(--bg-panel,var(--color-white))] text-[var(--accent,var(--color-teal-700))] shadow-sm'
                   : 'text-[var(--text-muted,var(--color-slate-500))] hover:text-[var(--text-secondary,var(--color-slate-700))]'
               "
               data-testid="collections-tab-discover"
@@ -67,7 +67,9 @@
       <CollectionOntologyGraphView v-else-if="tab === 'map'" @open="openCollection" />
       <template v-else>
         <div v-if="loading" class="flex flex-col items-center justify-center py-20 text-sm text-[var(--text-muted,var(--color-slate-500))] gap-3">
-          <div class="h-8 w-8 border-2 border-[var(--accent,var(--color-indigo-600))]/20 border-t-indigo-600 rounded-full animate-spin"></div>
+          <div
+            class="h-8 w-8 border-2 border-[var(--accent,var(--color-indigo-600))]/20 border-t-[var(--accent,var(--color-indigo-600))] rounded-full animate-spin"
+          ></div>
           <span>{{ t("common.loading") }}</span>
         </div>
 
@@ -99,7 +101,7 @@
                 type="text"
                 :placeholder="t('collectionsView.indexSearchPlaceholder')"
                 :aria-label="t('collectionsView.indexSearchPlaceholder')"
-                class="w-full bg-[var(--bg-panel,var(--color-white))] border border-[var(--border,var(--color-slate-200))]/80 rounded-xl pl-9 pr-8 py-1.5 text-xs placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:border-[var(--accent,var(--color-indigo-500))] transition-all font-medium"
+                class="w-full bg-[var(--bg-panel,var(--color-white))] border border-[var(--border,var(--color-slate-200))]/80 rounded-xl pl-9 pr-8 py-1.5 text-xs placeholder-[var(--text-dim,var(--color-slate-400))] focus:outline-none focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:border-[var(--accent,var(--color-indigo-500))] transition-all font-medium"
                 data-testid="collections-index-search"
               />
               <button
@@ -242,7 +244,7 @@
               <button
                 v-if="!collection.readonly"
                 type="button"
-                class="h-8 w-8 flex items-center justify-center rounded-lg bg-[var(--bg-subtle,var(--color-slate-50))] text-[var(--text-dim,var(--color-slate-400))] hover:bg-teal-50 hover:text-teal-600 transition-all duration-300"
+                class="h-8 w-8 flex items-center justify-center rounded-lg bg-[var(--bg-subtle,var(--color-slate-50))] text-[var(--text-dim,var(--color-slate-400))] hover:bg-[var(--bg-selected,var(--color-teal-50))] hover:text-[var(--accent,var(--color-teal-600))] transition-all duration-300"
                 :title="t('collectionsView.contribute')"
                 :aria-label="t('collectionsView.contribute')"
                 :data-testid="`collections-contribute-${collection.slug}`"

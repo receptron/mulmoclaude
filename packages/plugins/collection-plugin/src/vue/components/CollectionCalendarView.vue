@@ -224,7 +224,8 @@ const UNDATED_CHIP_DEFAULT =
  *  a record with a resolved colour tints the chip, and one with none (no colour
  *  field) falls back to `uncolored`. */
 function chipClass(entry: CalendarEntry, uncolored: string): string {
-  if (entry.id === props.selected) return "bg-[var(--accent-bg,var(--color-indigo-600))] text-white border-[var(--accent,var(--color-indigo-600))]";
+  if (entry.id === props.selected)
+    return "bg-[var(--accent-bg,var(--color-indigo-600))] text-[var(--on-accent,var(--color-white))] border-[var(--accent,var(--color-indigo-600))]";
   if (!entry.color) return uncolored;
   return `${entry.color.badge} ${entry.color.border} hover:brightness-95`;
 }

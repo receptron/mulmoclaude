@@ -362,7 +362,7 @@
               :disabled="
                 (field.primary === true && (editing.mode === 'edit' || isSingleton)) || (field.type === 'datetime' && render.isServerStamped(editing.text[key]))
               "
-              class="w-full rounded-xl border border-[var(--border,var(--color-slate-200))] px-3 py-2 text-xs focus:border-[var(--accent,var(--color-indigo-500))] focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:outline-none disabled:bg-slate-100 disabled:text-[var(--text-dim,var(--color-slate-400))] font-medium text-[var(--text-secondary,var(--color-slate-700))] transition-all"
+              class="w-full rounded-xl border border-[var(--border,var(--color-slate-200))] px-3 py-2 text-xs focus:border-[var(--accent,var(--color-indigo-500))] focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:outline-none disabled:bg-[var(--bg-elevated,var(--color-slate-100))] disabled:text-[var(--text-dim,var(--color-slate-400))] font-medium text-[var(--text-secondary,var(--color-slate-700))] transition-all"
               :data-testid="`collections-input-${key}`"
             />
 
@@ -589,7 +589,7 @@
           v-model="chatMessage"
           rows="2"
           :placeholder="t('collectionsView.itemChatPlaceholder')"
-          class="flex-1 bg-[var(--bg-subtle,var(--color-slate-50))] border border-[var(--border,var(--color-slate-200))]/80 rounded-xl px-3 py-2 text-xs placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:border-[var(--accent,var(--color-indigo-500))] focus:bg-[var(--bg-input,var(--color-white))] transition-all resize-none"
+          class="flex-1 bg-[var(--bg-subtle,var(--color-slate-50))] border border-[var(--border,var(--color-slate-200))]/80 rounded-xl px-3 py-2 text-xs placeholder-[var(--text-dim,var(--color-slate-400))] focus:outline-none focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:border-[var(--accent,var(--color-indigo-500))] focus:bg-[var(--bg-input,var(--color-white))] transition-all resize-none"
           data-testid="collections-detail-chat-input"
           @keydown.meta.enter="submitItemChat"
           @keydown.ctrl.enter="submitItemChat"
@@ -688,7 +688,7 @@ const { t } = useCollectionI18n();
 // Per-record chat draft. Cleared when the open record changes so a message
 // typed for one record never carries over to the next.
 const DATETIME_INPUT_CLASS =
-  "flex-1 min-w-0 rounded-xl border border-[var(--border,var(--color-slate-200))] px-3 py-2 text-xs focus:border-[var(--accent,var(--color-indigo-500))] focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:outline-none disabled:bg-slate-100 disabled:text-[var(--text-dim,var(--color-slate-400))] font-medium text-[var(--text-secondary,var(--color-slate-700))] transition-all";
+  "flex-1 min-w-0 rounded-xl border border-[var(--border,var(--color-slate-200))] px-3 py-2 text-xs focus:border-[var(--accent,var(--color-indigo-500))] focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:outline-none disabled:bg-[var(--bg-elevated,var(--color-slate-100))] disabled:text-[var(--text-dim,var(--color-slate-400))] font-medium text-[var(--text-secondary,var(--color-slate-700))] transition-all";
 
 // Fields the user switched to All day in this draft. An empty value cannot say
 // "all day" by its shape, so the choice is kept here until a date is picked.

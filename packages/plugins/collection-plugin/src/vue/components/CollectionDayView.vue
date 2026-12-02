@@ -296,13 +296,15 @@ const ALL_DAY_DEFAULT =
   "bg-[var(--bg-subtle,var(--color-slate-50))] text-[var(--text-secondary,var(--color-slate-600))] border-[var(--border,var(--color-slate-200))] hover:bg-[var(--bg-hover,var(--color-slate-100))]";
 
 function timedChipClass(entry: DayEntry): string {
-  if (entry.id === props.selected) return "bg-[var(--accent-bg,var(--color-indigo-600))] text-white border-[var(--accent,var(--color-indigo-600))] z-10";
+  if (entry.id === props.selected)
+    return "bg-[var(--accent-bg,var(--color-indigo-600))] text-[var(--on-accent,var(--color-white))] border-[var(--accent,var(--color-indigo-600))] z-10";
   if (!entry.color) return TIMED_DEFAULT;
   return `${entry.color.badge} ${entry.color.border} hover:brightness-95`;
 }
 
 function allDayChipClass(entry: DayEntry): string {
-  if (entry.id === props.selected) return "bg-[var(--accent-bg,var(--color-indigo-600))] text-white border-[var(--accent,var(--color-indigo-600))]";
+  if (entry.id === props.selected)
+    return "bg-[var(--accent-bg,var(--color-indigo-600))] text-[var(--on-accent,var(--color-white))] border-[var(--accent,var(--color-indigo-600))]";
   if (!entry.color) return ALL_DAY_DEFAULT;
   return `${entry.color.badge} ${entry.color.border} hover:brightness-95`;
 }

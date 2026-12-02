@@ -150,7 +150,7 @@ function itemId(item: CollectionItem): string {
 const NOTIFY_ACCENT: Record<NotifierSeverity, string> = {
   urgent: "border-l-4 border-l-red-500",
   nudge: "border-l-4 border-l-amber-500",
-  info: "border-l-4 border-l-slate-400",
+  info: "border-l-4 border-l-[var(--border,var(--color-slate-400))]",
 };
 
 function notifyAccentClass(item: CollectionItem): string {
