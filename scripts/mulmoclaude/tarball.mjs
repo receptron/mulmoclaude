@@ -30,7 +30,8 @@ const REQUIRED_SANDBOX_FILES = ["Dockerfile.sandbox", "sandbox-entrypoint.sh"];
 const DEFAULT_BOOT_TIMEOUT_MS = 45_000;
 const DEFAULT_POLL_INTERVAL_MS = 500;
 const DEFAULT_PACK_TIMEOUT_MS = 60_000;
-const DEFAULT_INSTALL_TIMEOUT_MS = 180_000;
+// A clean `npm install` on a macOS runner outlasted the previous cap (#3727).
+const DEFAULT_INSTALL_TIMEOUT_MS = 600_000;
 const KILL_GRACE_MS = 2_000;
 // Plugin loading runs inside a fire-and-forget IIFE in `server/index.ts`
 // that fires AFTER `app.listen()` returns. The `/` route therefore goes
@@ -254,6 +255,28 @@ export async function packWorkspaceOverrides({ root, packDir, runCommandImpl = r
   return overrides;
 }
 
+// What to spawn for `cmd args` on `platform`. On Windows `npm` is `npm.cmd`, and Node refuses to
+// spawn a `.cmd` without a shell (EINVAL since the CVE-2024-27980 fix), so the command goes through
+// cmd.exe as one quoted line. Every argument here is a path or flag this script built itself, so one
+// with a double quote or a `%` is refused rather than escaped.
+export function spawnPlan(cmd, args, platform = process.platform) {
+  if (platform !== "win32") return { file: cmd, args, shell: false };
+  const quoted = [cmd, ...args].map((arg) => {
+    // cmd.exe expands %VAR% even inside double quotes, so `%` is refused like a quote.
+    if (/["%]/.test(arg)) throw new Error(`refusing to pass an argument with a double quote or % to cmd.exe: ${arg}`);
+    return /[\s&|<>^()%!]/.test(arg) ? `"${arg}"` : arg;
+  });
+  return { file: quoted.join(" "), args: [], shell: true };
+}
+
+// How to start the installed launcher. POSIX runs npm's `.bin` shim, as `npx mulmoclaude` does. On
+// Windows that shim is a `.cmd`, which cannot be spawned without a shell, so node runs the bin file
+// the shim points at.
+export function launcherCommand(workDir, platform = process.platform, nodePath = process.execPath) {
+  if (platform !== "win32") return { file: path.join(workDir, "node_modules", ".bin", "mulmoclaude"), prefixArgs: [] };
+  return { file: nodePath, prefixArgs: [path.join(workDir, "node_modules", "mulmoclaude", "bin", "mulmoclaude.js")] };
+}
+
 // Spawn a child process, collect stdout/stderr as strings, enforce a
 // timeout. Returns `{ code, signal, stdout, stderr, timedOut }`.
 //
@@ -263,13 +286,20 @@ export async function packWorkspaceOverrides({ root, packDir, runCommandImpl = r
 // overall budget, so the hard kill is a safety net.
 async function runCommand(cmd, args, { cwd, timeoutMs, env } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { cwd, env: env ?? process.env, stdio: ["ignore", "pipe", "pipe"] });
+    const plan = spawnPlan(cmd, args);
+    const child = spawn(plan.file, plan.args, { cwd, env: env ?? process.env, stdio: ["ignore", "pipe", "pipe"], shell: plan.shell });
     const stdout = [];
     const stderr = [];
     let timedOut = false;
     let sigkillTimer = null;
     const killTimer = setTimeout(() => {
       timedOut = true;
+      // On Windows the child is cmd.exe; signalling it would leave npm running underneath.
+      const treeKill = treeKillCommand(child.pid);
+      if (treeKill !== null) {
+        spawn(treeKill.file, treeKill.args, { stdio: "ignore" }).once("error", () => undefined);
+        return;
+      }
       child.kill("SIGTERM");
       sigkillTimer = setTimeout(() => {
         if (child.exitCode === null && child.signalCode === null) {
@@ -536,8 +566,8 @@ async function installTarball({ workDir, tarballAbsolutePath, installTimeoutMs, 
 // the smoke would look like a boot-too-slow failure instead of
 // the actual install/permission bug.
 async function bootAndProbe({ workDir, port, bootTimeoutMs, logFile, extraArgs = [] }) {
-  const bin = path.join(workDir, "node_modules", ".bin", "mulmoclaude");
-  const child = spawn(bin, ["--no-open", "--port", String(port), ...extraArgs], {
+  const launcher = launcherCommand(workDir);
+  const child = spawn(launcher.file, [...launcher.prefixArgs, "--no-open", "--port", String(port), ...extraArgs], {
     cwd: workDir,
     env: { ...process.env, NODE_ENV: "production" },
     stdio: ["ignore", "pipe", "pipe"],
@@ -573,8 +603,19 @@ async function bootAndProbe({ workDir, port, bootTimeoutMs, logFile, extraArgs =
   return { probe, child };
 }
 
+// On Windows SIGTERM terminates the launcher outright, so its own handler never stops the server it
+// started; taskkill /T takes the whole tree.
+export function treeKillCommand(pid, platform = process.platform) {
+  return platform === "win32" ? { file: "taskkill", args: ["/T", "/F", "/PID", String(pid)] } : null;
+}
+
 async function killGracefully(child) {
   if (child.exitCode !== null) return;
+  const treeKill = treeKillCommand(child.pid);
+  if (treeKill !== null) {
+    await new Promise((resolve) => spawn(treeKill.file, treeKill.args, { stdio: "ignore" }).once("close", resolve).once("error", resolve));
+    return;
+  }
   child.kill("SIGTERM");
   const start = Date.now();
   while (Date.now() - start < KILL_GRACE_MS) {

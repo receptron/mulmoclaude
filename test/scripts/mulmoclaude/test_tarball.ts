@@ -9,6 +9,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
+import nodePath from "node:path";
 import * as tarball from "../../../scripts/mulmoclaude/tarball.mjs";
 
 describe("allocateRandomPort", () => {
@@ -636,5 +637,51 @@ describe("packFilenameFrom", () => {
 
   it("returns null for output that is not JSON at all", () => {
     assert.equal(tarball.packFilenameFrom("boom"), null);
+  });
+});
+
+describe("spawnPlan", () => {
+  it("passes the command through untouched off Windows", () => {
+    assert.deepEqual(tarball.spawnPlan("npm", ["pack", "/a b/c"], "linux"), { file: "npm", args: ["pack", "/a b/c"], shell: false });
+    assert.deepEqual(tarball.spawnPlan("npm", ["install"], "darwin"), { file: "npm", args: ["install"], shell: false });
+  });
+
+  it("runs through cmd.exe as one line on Windows, quoting what cmd.exe would split or interpret", () => {
+    assert.deepEqual(tarball.spawnPlan("npm", ["pack", "C:\\Users\\run ner\\pkg", "--json"], "win32"), {
+      file: 'npm pack "C:\\Users\\run ner\\pkg" --json',
+      args: [],
+      shell: true,
+    });
+    assert.equal(tarball.spawnPlan("npm", ["a&b", "x|y", "(z)"], "win32").file, 'npm "a&b" "x|y" "(z)"');
+  });
+
+  it("refuses an argument with a double quote on Windows rather than escaping it", () => {
+    assert.throws(() => tarball.spawnPlan("npm", ['say "hi"'], "win32"), /double quote/);
+  });
+});
+
+describe("launcherCommand", () => {
+  it("runs npm's .bin shim off Windows", () => {
+    const launcher = tarball.launcherCommand("/w", "linux", "/usr/bin/node");
+    assert.deepEqual(launcher, { file: nodePath.join("/w", "node_modules", ".bin", "mulmoclaude"), prefixArgs: [] });
+  });
+
+  it("runs the bin file under node on Windows, where the shim is a .cmd", () => {
+    const launcher = tarball.launcherCommand("C:\\w", "win32", "C:\\node\\node.exe");
+    assert.deepEqual(launcher, { file: "C:\\node\\node.exe", prefixArgs: [nodePath.join("C:\\w", "node_modules", "mulmoclaude", "bin", "mulmoclaude.js")] });
+  });
+});
+
+describe("spawnPlan refuses %", () => {
+  it("refuses an argument with % on Windows, which cmd.exe would expand even inside quotes", () => {
+    assert.throws(() => tarball.spawnPlan("npm", ["C:\\%TEMP%\\x"], "win32"), /double quote or %/);
+    assert.deepEqual(tarball.spawnPlan("npm", ["100%"], "linux").args, ["100%"]);
+  });
+});
+
+describe("treeKillCommand", () => {
+  it("takes the whole tree with taskkill on Windows, and leaves POSIX to signals", () => {
+    assert.deepEqual(tarball.treeKillCommand(4321, "win32"), { file: "taskkill", args: ["/T", "/F", "/PID", "4321"] });
+    assert.equal(tarball.treeKillCommand(4321, "linux"), null);
   });
 });
