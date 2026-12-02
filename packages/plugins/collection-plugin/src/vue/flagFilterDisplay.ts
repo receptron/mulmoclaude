@@ -85,15 +85,15 @@ export function flagChipIconForMode(mode: FlagFilterMode | undefined): string {
 }
 
 export function flagChipIconClassForMode(mode: FlagFilterMode | undefined): string {
-  if (mode === "hide") return "text-slate-600";
-  if (mode === "only") return "text-indigo-600";
-  return "text-slate-300";
+  if (mode === "hide") return "text-[var(--text-secondary,var(--color-slate-600))]";
+  if (mode === "only") return "text-[var(--accent,var(--color-indigo-600))]";
+  return "text-[var(--text-dim,var(--color-slate-300))]";
 }
 
 // Menu-entry state tints: slate for "hide" (rows removed), indigo for "only"
 // (rows isolated), neutral when inactive.
 export function flagChipClassForMode(mode: FlagFilterMode | undefined): string {
-  if (mode === "hide") return "bg-slate-100 text-slate-700";
-  if (mode === "only") return "bg-indigo-50 text-indigo-700";
-  return "text-slate-500";
+  if (mode === "hide") return "bg-[var(--bg-elevated,var(--color-slate-100))] text-[var(--text-secondary,var(--color-slate-700))]";
+  if (mode === "only") return "bg-[var(--bg-selected,var(--color-indigo-50))] text-[var(--accent,var(--color-indigo-700))]";
+  return "text-[var(--text-muted,var(--color-slate-500))]";
 }

@@ -400,14 +400,14 @@ onBeforeUnmount(() => {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: white;
+  background: var(--bg-panel, white);
   overflow: hidden;
 }
 
 .custom-view-message {
   padding: 1rem;
   font-size: 0.875rem;
-  color: #64748b;
+  color: var(--text-muted, #64748b);
 }
 
 [role="alert"].custom-view-message {

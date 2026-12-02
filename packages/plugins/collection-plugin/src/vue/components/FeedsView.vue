@@ -1,11 +1,11 @@
 <template>
-  <div class="h-full overflow-y-auto bg-slate-50/50 px-6 py-6" data-testid="feeds-view-root">
+  <div class="h-full overflow-y-auto bg-[var(--bg-subtle,var(--color-slate-50))]/50 px-6 py-6" data-testid="feeds-view-root">
     <div class="max-w-4xl mx-auto">
       <div class="flex items-center justify-between mb-6">
-        <h1 class="text-xl font-semibold text-slate-800">{{ t("collectionsView.feedsTitle") }}</h1>
+        <h1 class="text-xl font-semibold text-[var(--text,var(--color-slate-800))]">{{ t("collectionsView.feedsTitle") }}</h1>
         <button
           type="button"
-          class="h-8 px-2.5 flex items-center gap-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition-colors shadow-sm"
+          class="h-8 px-2.5 flex items-center gap-1 rounded bg-[var(--accent-bg,var(--color-indigo-600))] hover:bg-[var(--accent-bg-hover,var(--color-indigo-700))] text-[var(--on-accent,var(--color-white))] font-bold text-xs transition-colors shadow-sm"
           data-testid="feeds-add"
           @click="startAddFeedChat"
         >
@@ -23,8 +23,8 @@
         <span>{{ refreshError }}</span>
       </div>
 
-      <div v-if="loading" class="flex flex-col items-center justify-center py-20 text-sm text-slate-500 gap-3">
-        <div class="h-8 w-8 border-2 border-indigo-600/20 border-t-indigo-600 rounded-full animate-spin"></div>
+      <div v-if="loading" class="flex flex-col items-center justify-center py-20 text-sm text-[var(--text-muted,var(--color-slate-500))] gap-3">
+        <div class="h-8 w-8 border-2 border-[var(--accent,var(--color-indigo-600))]/20 border-t-indigo-600 rounded-full animate-spin"></div>
         <span>{{ t("common.loading") }}</span>
       </div>
 
@@ -33,16 +33,19 @@
         <span>{{ t("collectionsView.loadFailed") }}: {{ loadError }}</span>
       </div>
 
-      <div v-else-if="feeds.length === 0" class="rounded-xl border border-slate-200 bg-white px-6 py-12 text-center text-sm text-slate-500 shadow-sm">
-        <span class="material-icons text-4xl text-slate-300 mb-2">dynamic_feed</span>
-        <p class="font-medium text-slate-700">{{ t("collectionsView.feedsEmpty") }}</p>
+      <div
+        v-else-if="feeds.length === 0"
+        class="rounded-xl border border-[var(--border,var(--color-slate-200))] bg-[var(--bg-panel,var(--color-white))] px-6 py-12 text-center text-sm text-[var(--text-muted,var(--color-slate-500))] shadow-sm"
+      >
+        <span class="material-icons text-4xl text-[var(--text-dim,var(--color-slate-300))] mb-2">dynamic_feed</span>
+        <p class="font-medium text-[var(--text-secondary,var(--color-slate-700))]">{{ t("collectionsView.feedsEmpty") }}</p>
       </div>
 
       <div v-else class="grid gap-4 sm:grid-cols-2">
         <div
           v-for="feed in feeds"
           :key="feed.slug"
-          class="group relative rounded-xl border border-slate-200 bg-white p-5 shadow-sm hover:shadow-md hover:border-indigo-300 transition-all duration-300 cursor-pointer flex items-center gap-4 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+          class="group relative rounded-xl border border-[var(--border,var(--color-slate-200))] bg-[var(--bg-panel,var(--color-white))] p-5 shadow-sm hover:shadow-md hover:border-[var(--accent,var(--color-indigo-300))] transition-all duration-300 cursor-pointer flex items-center gap-4 focus:outline-none focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20"
           role="button"
           tabindex="0"
           :data-testid="`feeds-card-${feed.slug}`"
@@ -50,13 +53,15 @@
           @keydown.enter.self="open(feed.slug)"
           @keydown.space.self.prevent="open(feed.slug)"
         >
-          <div class="h-12 w-12 flex items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100/50">
+          <div
+            class="h-12 w-12 flex items-center justify-center rounded-xl bg-[var(--bg-selected,var(--color-indigo-50))] text-[var(--accent,var(--color-indigo-600))] border border-[var(--border,var(--color-indigo-100))]/50"
+          >
             <IconGlyph :icon="feed.icon" fallback="dynamic_feed" size-class="text-2xl" />
           </div>
 
           <div class="flex-1 min-w-0">
-            <span class="block font-semibold text-slate-800 text-[15px] truncate">{{ feed.title }}</span>
-            <span class="block text-[10px] text-slate-400 mt-1 tracking-wider font-semibold uppercase">
+            <span class="block font-semibold text-[var(--text,var(--color-slate-800))] text-[15px] truncate">{{ feed.title }}</span>
+            <span class="block text-[10px] text-[var(--text-dim,var(--color-slate-400))] mt-1 tracking-wider font-semibold uppercase">
               {{ feed.kind }} · {{ feed.schedule }}
               <template v-if="feed.lastFetchedAt"> · {{ formatTime(feed.lastFetchedAt) }}</template>
             </span>
@@ -66,7 +71,7 @@
 
           <button
             type="button"
-            class="h-8 w-8 flex items-center justify-center rounded-lg bg-slate-50 hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 transition-all duration-300 disabled:opacity-50"
+            class="h-8 w-8 flex items-center justify-center rounded-lg bg-[var(--bg-subtle,var(--color-slate-50))] hover:bg-[var(--bg-selected,var(--color-indigo-50))] text-[var(--text-dim,var(--color-slate-400))] hover:text-[var(--accent,var(--color-indigo-600))] transition-all duration-300 disabled:opacity-50"
             :disabled="refreshingSlug === feed.slug"
             :title="t('collectionsView.refreshFeed')"
             :aria-label="t('collectionsView.refreshFeed')"
@@ -82,26 +87,30 @@
     <!-- Add-feed prompt: the user supplies only a URL; the agent fetches
          it, infers the title + fields, and registers the feed itself. -->
     <div v-if="addOpen" class="fixed inset-0 z-40 flex items-center justify-center bg-black/30 p-4" @click.self="closeAdd">
-      <div class="w-full max-w-md rounded-xl bg-white p-5 shadow-xl">
-        <h2 class="text-sm font-semibold text-slate-800 mb-1">{{ t("collectionsView.addFeedTitle") }}</h2>
-        <p class="text-xs text-slate-500 mb-3">{{ t("collectionsView.addFeedHint") }}</p>
+      <div class="w-full max-w-md rounded-xl bg-[var(--bg-panel,var(--color-white))] p-5 shadow-xl">
+        <h2 class="text-sm font-semibold text-[var(--text,var(--color-slate-800))] mb-1">{{ t("collectionsView.addFeedTitle") }}</h2>
+        <p class="text-xs text-[var(--text-muted,var(--color-slate-500))] mb-3">{{ t("collectionsView.addFeedHint") }}</p>
         <input
           ref="addInputEl"
           v-model="addUrl"
           type="url"
           placeholder="https://example.com/feed.xml"
-          class="w-full rounded border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+          class="w-full rounded border border-[var(--border,var(--color-slate-200))] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:border-[var(--accent,var(--color-indigo-500))]"
           data-testid="feeds-add-url"
           @keydown.enter="submitAdd"
           @keydown.esc="closeAdd"
         />
         <div class="mt-4 flex justify-end gap-2">
-          <button type="button" class="h-8 px-3 rounded text-xs font-medium text-slate-600 hover:bg-slate-100" @click="closeAdd">
+          <button
+            type="button"
+            class="h-8 px-3 rounded text-xs font-medium text-[var(--text-secondary,var(--color-slate-600))] hover:bg-[var(--bg-hover,var(--color-slate-100))]"
+            @click="closeAdd"
+          >
             {{ t("common.cancel") }}
           </button>
           <button
             type="button"
-            class="h-8 px-3 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold disabled:opacity-50"
+            class="h-8 px-3 rounded bg-[var(--accent-bg,var(--color-indigo-600))] hover:bg-[var(--accent-bg-hover,var(--color-indigo-700))] text-[var(--on-accent,var(--color-white))] text-xs font-bold disabled:opacity-50"
             :disabled="!addUrl.trim()"
             data-testid="feeds-add-submit"
             @click="submitAdd"

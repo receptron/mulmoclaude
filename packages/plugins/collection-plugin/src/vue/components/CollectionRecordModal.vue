@@ -20,7 +20,7 @@
     >
       <div
         ref="dialogEl"
-        class="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl focus:outline-none"
+        class="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-[var(--bg-panel,var(--color-white))] shadow-xl focus:outline-none"
         role="dialog"
         aria-modal="true"
         tabindex="-1"

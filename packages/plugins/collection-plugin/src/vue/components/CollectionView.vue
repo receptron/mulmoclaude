@@ -1,5 +1,5 @@
 <template>
-  <div class="h-full flex flex-col bg-slate-50/30">
+  <div class="h-full flex flex-col bg-[var(--bg-subtle,var(--color-slate-50))]/30">
     <CollectionHeader
       ref="collectionHeaderRef"
       :collection="collection"
@@ -32,10 +32,10 @@
          refresh started rather than leaving the click feeling like a no-op. -->
     <div
       v-if="refreshNote"
-      class="mx-6 mt-2 rounded-lg border border-indigo-200 bg-indigo-50/60 px-4 py-2 text-sm text-indigo-800 flex items-center gap-2"
+      class="mx-6 mt-2 rounded-lg border border-[var(--border,var(--color-indigo-200))] bg-[var(--bg-selected,var(--color-indigo-50))]/60 px-4 py-2 text-sm text-[var(--accent,var(--color-indigo-800))] flex items-center gap-2"
       data-testid="collections-refresh-note"
     >
-      <span class="material-icons text-base text-indigo-600">hourglass_top</span>
+      <span class="material-icons text-base text-[var(--accent,var(--color-indigo-600))]">hourglass_top</span>
       <span class="flex-1">{{ refreshNote }}</span>
     </div>
 
@@ -79,8 +79,8 @@
     <CollectionRepairBanner v-if="collection && dataIssues.length > 0" :count="dataIssues.length" @repair="repairCollection" />
 
     <div class="flex-1 overflow-auto">
-      <div v-if="loading" class="flex flex-col items-center justify-center py-20 text-sm text-slate-500 gap-3">
-        <div class="h-8 w-8 border-2 border-indigo-600/20 border-t-indigo-600 rounded-full animate-spin"></div>
+      <div v-if="loading" class="flex flex-col items-center justify-center py-20 text-sm text-[var(--text-muted,var(--color-slate-500))] gap-3">
+        <div class="h-8 w-8 border-2 border-[var(--accent,var(--color-indigo-600))]/20 border-t-indigo-600 rounded-full animate-spin"></div>
         <span>{{ t("common.loading") }}</span>
       </div>
 
@@ -222,20 +222,29 @@
         />
       </div>
 
-      <div v-else-if="items.length === 0 && editing?.mode !== 'create'" class="flex flex-col items-center justify-center py-20 text-sm text-slate-400 gap-2">
-        <span class="material-icons text-4xl text-slate-300">folder_open</span>
-        <p class="font-semibold text-slate-600">{{ t(isReadOnly ? "collectionsView.itemsEmptyReadonly" : "collectionsView.itemsEmpty") }}</p>
+      <div
+        v-else-if="items.length === 0 && editing?.mode !== 'create'"
+        class="flex flex-col items-center justify-center py-20 text-sm text-[var(--text-dim,var(--color-slate-400))] gap-2"
+      >
+        <span class="material-icons text-4xl text-[var(--text-dim,var(--color-slate-300))]">folder_open</span>
+        <p class="font-semibold text-[var(--text-secondary,var(--color-slate-600))]">
+          {{ t(isReadOnly ? "collectionsView.itemsEmptyReadonly" : "collectionsView.itemsEmpty") }}
+        </p>
       </div>
 
       <div
         v-else-if="tableFilteredItems.length === 0 && editing?.mode !== 'create'"
-        class="flex flex-col items-center justify-center py-20 text-sm text-slate-400 gap-2"
+        class="flex flex-col items-center justify-center py-20 text-sm text-[var(--text-dim,var(--color-slate-400))] gap-2"
       >
-        <span class="material-icons text-4xl text-slate-300">search_off</span>
-        <p class="font-semibold text-slate-600">{{ t("collectionsView.noMatchingItems") }}</p>
+        <span class="material-icons text-4xl text-[var(--text-dim,var(--color-slate-300))]">search_off</span>
+        <p class="font-semibold text-[var(--text-secondary,var(--color-slate-600))]">{{ t("collectionsView.noMatchingItems") }}</p>
         <!-- Clears the flag chips too — either narrowing can be the one
              that emptied the table. -->
-        <button type="button" class="text-xs text-indigo-600 font-semibold hover:underline" @click="((searchQuery = ''), (flagFilters = {}))">
+        <button
+          type="button"
+          class="text-xs text-[var(--accent,var(--color-indigo-600))] font-semibold hover:underline"
+          @click="((searchQuery = ''), (flagFilters = {}))"
+        >
           {{ t("collectionsView.clearSearch") }}
         </button>
       </div>

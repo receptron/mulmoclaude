@@ -1,16 +1,20 @@
 <template>
-  <div class="h-full overflow-y-auto bg-slate-50/50 px-6 py-6" data-testid="collections-view-root">
+  <div class="h-full overflow-y-auto bg-[var(--bg-subtle,var(--color-slate-50))]/50 px-6 py-6" data-testid="collections-view-root">
     <div class="max-w-4xl mx-auto">
       <div class="flex items-center justify-between mb-6">
         <div class="flex items-center gap-4">
-          <h1 class="text-xl font-semibold text-slate-800">
+          <h1 class="text-xl font-semibold text-[var(--text,var(--color-slate-800))]">
             {{ t("collectionsView.title") }}
           </h1>
-          <div class="flex items-center gap-0.5 rounded-lg bg-slate-100 p-0.5">
+          <div class="flex items-center gap-0.5 rounded-lg bg-[var(--bg-elevated,var(--color-slate-100))] p-0.5">
             <button
               type="button"
               class="px-3 h-7 rounded-md text-xs font-semibold transition-colors"
-              :class="tab === 'installed' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'"
+              :class="
+                tab === 'installed'
+                  ? 'bg-[var(--bg-panel,var(--color-white))] text-[var(--accent,var(--color-indigo-700))] shadow-sm'
+                  : 'text-[var(--text-muted,var(--color-slate-500))] hover:text-[var(--text-secondary,var(--color-slate-700))]'
+              "
               data-testid="collections-tab-installed"
               @click="tab = 'installed'"
             >
@@ -19,7 +23,11 @@
             <button
               type="button"
               class="px-3 h-7 rounded-md text-xs font-semibold transition-colors"
-              :class="tab === 'discover' ? 'bg-white text-teal-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'"
+              :class="
+                tab === 'discover'
+                  ? 'bg-[var(--bg-panel,var(--color-white))] text-teal-700 shadow-sm'
+                  : 'text-[var(--text-muted,var(--color-slate-500))] hover:text-[var(--text-secondary,var(--color-slate-700))]'
+              "
               data-testid="collections-tab-discover"
               @click="tab = 'discover'"
             >
@@ -29,7 +37,11 @@
               v-if="hasOntology"
               type="button"
               class="px-3 h-7 rounded-md text-xs font-semibold transition-colors"
-              :class="tab === 'map' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'"
+              :class="
+                tab === 'map'
+                  ? 'bg-[var(--bg-panel,var(--color-white))] text-[var(--accent,var(--color-indigo-700))] shadow-sm'
+                  : 'text-[var(--text-muted,var(--color-slate-500))] hover:text-[var(--text-secondary,var(--color-slate-700))]'
+              "
               data-testid="collections-tab-map"
               @click="tab = 'map'"
             >
@@ -40,7 +52,7 @@
         <button
           v-if="tab === 'installed'"
           type="button"
-          class="h-8 px-2.5 flex items-center gap-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition-colors shadow-sm"
+          class="h-8 px-2.5 flex items-center gap-1 rounded bg-[var(--accent-bg,var(--color-indigo-600))] hover:bg-[var(--accent-bg-hover,var(--color-indigo-700))] text-[var(--on-accent,var(--color-white))] font-bold text-xs transition-colors shadow-sm"
           data-testid="collections-add-collection"
           @click="showNewCollectionModal = true"
         >
@@ -54,8 +66,8 @@
       <DiscoverPanel v-if="tab === 'discover'" @imported="loadCollections" />
       <CollectionOntologyGraphView v-else-if="tab === 'map'" @open="openCollection" />
       <template v-else>
-        <div v-if="loading" class="flex flex-col items-center justify-center py-20 text-sm text-slate-500 gap-3">
-          <div class="h-8 w-8 border-2 border-indigo-600/20 border-t-indigo-600 rounded-full animate-spin"></div>
+        <div v-if="loading" class="flex flex-col items-center justify-center py-20 text-sm text-[var(--text-muted,var(--color-slate-500))] gap-3">
+          <div class="h-8 w-8 border-2 border-[var(--accent,var(--color-indigo-600))]/20 border-t-indigo-600 rounded-full animate-spin"></div>
           <span>{{ t("common.loading") }}</span>
         </div>
 
@@ -64,9 +76,12 @@
           <span>{{ t("collectionsView.loadFailed") }}: {{ loadError }}</span>
         </div>
 
-        <div v-else-if="collections.length === 0" class="rounded-xl border border-slate-200 bg-white px-6 py-12 text-center text-sm text-slate-500 shadow-sm">
-          <span class="material-icons text-4xl text-slate-300 mb-2">dashboard_customize</span>
-          <p class="font-medium text-slate-700">{{ t("collectionsView.indexEmpty") }}</p>
+        <div
+          v-else-if="collections.length === 0"
+          class="rounded-xl border border-[var(--border,var(--color-slate-200))] bg-[var(--bg-panel,var(--color-white))] px-6 py-12 text-center text-sm text-[var(--text-muted,var(--color-slate-500))] shadow-sm"
+        >
+          <span class="material-icons text-4xl text-[var(--text-dim,var(--color-slate-300))] mb-2">dashboard_customize</span>
+          <p class="font-medium text-[var(--text-secondary,var(--color-slate-700))]">{{ t("collectionsView.indexEmpty") }}</p>
         </div>
 
         <div v-else>
@@ -76,7 +91,7 @@
                separate out), and the display-order toggle on the right. -->
           <div class="flex items-center flex-wrap gap-x-3 gap-y-2 mb-4">
             <div class="relative flex-1 min-w-[12rem] max-w-xs">
-              <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400 pointer-events-none">
+              <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-[var(--text-dim,var(--color-slate-400))] pointer-events-none">
                 <span class="material-icons text-lg">search</span>
               </span>
               <input
@@ -84,14 +99,14 @@
                 type="text"
                 :placeholder="t('collectionsView.indexSearchPlaceholder')"
                 :aria-label="t('collectionsView.indexSearchPlaceholder')"
-                class="w-full bg-white border border-slate-200/80 rounded-xl pl-9 pr-8 py-1.5 text-xs placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all font-medium"
+                class="w-full bg-[var(--bg-panel,var(--color-white))] border border-[var(--border,var(--color-slate-200))]/80 rounded-xl pl-9 pr-8 py-1.5 text-xs placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:border-[var(--accent,var(--color-indigo-500))] transition-all font-medium"
                 data-testid="collections-index-search"
               />
               <button
                 v-if="searchQuery"
                 type="button"
                 :aria-label="t('collectionsView.clearSearch')"
-                class="absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400 hover:text-slate-600"
+                class="absolute inset-y-0 right-0 flex items-center pr-2.5 text-[var(--text-dim,var(--color-slate-400))] hover:text-[var(--text-secondary,var(--color-slate-600))]"
                 data-testid="collections-index-search-clear"
                 @click="searchQuery = ''"
               >
@@ -107,8 +122,8 @@
                 class="px-3 h-7 rounded-full text-xs font-semibold border transition-colors"
                 :class="
                   filter === chip
-                    ? 'bg-indigo-600 border-indigo-600 text-white'
-                    : 'bg-white border-slate-200 text-slate-500 hover:text-slate-700 hover:bg-slate-50'
+                    ? 'bg-[var(--accent-bg,var(--color-indigo-600))] border-[var(--accent,var(--color-indigo-600))] text-[var(--on-accent,var(--color-white))]'
+                    : 'bg-[var(--bg-panel,var(--color-white))] border-[var(--border,var(--color-slate-200))] text-[var(--text-muted,var(--color-slate-500))] hover:text-[var(--text-secondary,var(--color-slate-700))] hover:bg-[var(--bg-hover,var(--color-slate-50))]'
                 "
                 :data-testid="`collections-filter-${chip}`"
                 @click="filter = chip"
@@ -118,14 +133,18 @@
             </div>
 
             <div v-if="canSort" class="ml-auto flex items-center gap-2" data-testid="collections-sort">
-              <span class="text-xs font-medium text-slate-400">{{ t("collectionsView.sort.label") }}</span>
-              <div class="flex items-center gap-0.5 rounded-lg bg-slate-100 p-0.5">
+              <span class="text-xs font-medium text-[var(--text-dim,var(--color-slate-400))]">{{ t("collectionsView.sort.label") }}</span>
+              <div class="flex items-center gap-0.5 rounded-lg bg-[var(--bg-elevated,var(--color-slate-100))] p-0.5">
                 <button
                   v-for="key in INDEX_SORT_KEYS"
                   :key="key"
                   type="button"
                   class="px-3 h-7 rounded-md text-xs font-semibold transition-colors"
-                  :class="sort === key ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'"
+                  :class="
+                    sort === key
+                      ? 'bg-[var(--bg-panel,var(--color-white))] text-[var(--accent,var(--color-indigo-700))] shadow-sm'
+                      : 'text-[var(--text-muted,var(--color-slate-500))] hover:text-[var(--text-secondary,var(--color-slate-700))]'
+                  "
                   :data-testid="`collections-sort-${key}`"
                   :aria-pressed="sort === key"
                   @click="setSort(key)"
@@ -138,12 +157,12 @@
 
           <div
             v-if="visibleCollections.length === 0"
-            class="flex flex-col items-center justify-center py-20 text-sm text-slate-400 gap-2"
+            class="flex flex-col items-center justify-center py-20 text-sm text-[var(--text-dim,var(--color-slate-400))] gap-2"
             data-testid="collections-index-no-matches"
           >
-            <span class="material-icons text-4xl text-slate-300">search_off</span>
-            <p class="font-semibold text-slate-600">{{ t("collectionsView.indexNoMatches") }}</p>
-            <button type="button" class="text-xs text-indigo-600 font-semibold hover:underline" @click="clearNarrowing">
+            <span class="material-icons text-4xl text-[var(--text-dim,var(--color-slate-300))]">search_off</span>
+            <p class="font-semibold text-[var(--text-secondary,var(--color-slate-600))]">{{ t("collectionsView.indexNoMatches") }}</p>
+            <button type="button" class="text-xs text-[var(--accent,var(--color-indigo-600))] font-semibold hover:underline" @click="clearNarrowing">
               {{ t("collectionsView.clearSearch") }}
             </button>
           </div>
@@ -152,7 +171,7 @@
             <div
               v-for="collection in visibleCollections"
               :key="collection.slug"
-              class="group relative rounded-xl border border-slate-200 bg-white p-5 shadow-sm hover:shadow-md hover:border-indigo-300 transition-all duration-300 cursor-pointer flex items-center gap-4 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              class="group relative rounded-xl border border-[var(--border,var(--color-slate-200))] bg-[var(--bg-panel,var(--color-white))] p-5 shadow-sm hover:shadow-md hover:border-[var(--accent,var(--color-indigo-300))] transition-all duration-300 cursor-pointer flex items-center gap-4 focus:outline-none focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20"
               role="button"
               tabindex="0"
               :aria-label="t('collectionsView.openCollection', { title: collection.title })"
@@ -164,7 +183,7 @@
               <!-- Left border color line showing source -->
               <div
                 class="absolute left-0 top-0 bottom-0 w-1 rounded-l-xl transition-all duration-300 group-hover:w-1.5"
-                :class="collection.source === 'project' ? 'bg-indigo-600' : 'bg-violet-600'"
+                :class="collection.source === 'project' ? 'bg-[var(--accent-bg,var(--color-indigo-600))]' : 'bg-violet-600'"
               ></div>
 
               <!-- Styled icon badge -->
@@ -172,7 +191,7 @@
                 class="h-12 w-12 flex items-center justify-center rounded-xl transition-all duration-300 group-hover:scale-105 shadow-sm"
                 :class="
                   collection.source === 'project'
-                    ? 'bg-indigo-50 text-indigo-600 group-hover:bg-indigo-100/80 border border-indigo-100/50'
+                    ? 'bg-[var(--bg-selected,var(--color-indigo-50))] text-[var(--accent,var(--color-indigo-600))] group-hover:bg-indigo-100/80 border border-[var(--border,var(--color-indigo-100))]/50'
                     : 'bg-violet-50 text-violet-600 group-hover:bg-violet-100/80 border border-violet-100/50'
                 "
               >
@@ -180,13 +199,23 @@
               </div>
 
               <div class="flex-1 min-w-0">
-                <span class="block font-semibold text-slate-800 text-[15px] group-hover:text-indigo-950 transition-colors truncate">
+                <span
+                  class="block font-semibold text-[var(--text,var(--color-slate-800))] text-[15px] group-hover:text-[var(--accent,var(--color-indigo-950))] transition-colors truncate"
+                >
                   {{ collection.title }}
                 </span>
-                <span class="block text-[10px] text-slate-400 mt-1 tracking-wider font-semibold uppercase flex items-center gap-1.5">
-                  <span class="h-1.5 w-1.5 rounded-full" :class="collection.source === 'project' ? 'bg-indigo-500' : 'bg-violet-500'"></span>
+                <span
+                  class="block text-[10px] text-[var(--text-dim,var(--color-slate-400))] mt-1 tracking-wider font-semibold uppercase flex items-center gap-1.5"
+                >
+                  <span
+                    class="h-1.5 w-1.5 rounded-full"
+                    :class="collection.source === 'project' ? 'bg-[var(--accent-bg,var(--color-indigo-500))]' : 'bg-violet-500'"
+                  ></span>
                   {{ t(`collectionsView.source.${collection.source}`) }} ·
-                  <code class="text-[10px] bg-slate-100 px-1 rounded lowercase text-slate-500 font-mono font-normal">{{ collection.slug }}</code>
+                  <code
+                    class="text-[10px] bg-[var(--bg-elevated,var(--color-slate-100))] px-1 rounded lowercase text-[var(--text-muted,var(--color-slate-500))] font-mono font-normal"
+                    >{{ collection.slug }}</code
+                  >
                   <span
                     v-if="collection.readonly"
                     class="inline-flex items-center gap-0.5 px-1.5 py-px rounded bg-amber-50 text-amber-700 border border-amber-200 normal-case tracking-normal"
@@ -213,7 +242,7 @@
               <button
                 v-if="!collection.readonly"
                 type="button"
-                class="h-8 w-8 flex items-center justify-center rounded-lg bg-slate-50 text-slate-400 hover:bg-teal-50 hover:text-teal-600 transition-all duration-300"
+                class="h-8 w-8 flex items-center justify-center rounded-lg bg-[var(--bg-subtle,var(--color-slate-50))] text-[var(--text-dim,var(--color-slate-400))] hover:bg-teal-50 hover:text-teal-600 transition-all duration-300"
                 :title="t('collectionsView.contribute')"
                 :aria-label="t('collectionsView.contribute')"
                 :data-testid="`collections-contribute-${collection.slug}`"
@@ -223,7 +252,7 @@
               </button>
 
               <div
-                class="h-8 w-8 flex items-center justify-center rounded-lg bg-slate-50 group-hover:bg-indigo-50 text-slate-400 group-hover:text-indigo-600 transition-all duration-300"
+                class="h-8 w-8 flex items-center justify-center rounded-lg bg-[var(--bg-subtle,var(--color-slate-50))] group-hover:bg-[var(--bg-selected,var(--color-indigo-50))] text-[var(--text-dim,var(--color-slate-400))] group-hover:text-[var(--accent,var(--color-indigo-600))] transition-all duration-300"
               >
                 <span class="material-icons text-lg transition-transform duration-300 group-hover:translate-x-0.5">chevron_right</span>
               </div>

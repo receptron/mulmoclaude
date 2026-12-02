@@ -5,16 +5,16 @@
         v-for="column in columns"
         :key="column.value"
         :data-testid="`collection-kanban-column-${column.value || 'uncategorized'}`"
-        class="w-72 shrink-0 flex flex-col bg-slate-100 rounded-lg"
+        class="w-72 shrink-0 flex flex-col bg-[var(--bg-elevated,var(--color-slate-100))] rounded-lg"
       >
         <!-- Column header (columns are NOT draggable: order is fixed by the
              enum's declared `values`). -->
-        <div class="flex items-center justify-between px-3 py-2 border-b border-slate-200">
+        <div class="flex items-center justify-between px-3 py-2 border-b border-[var(--border,var(--color-slate-200))]">
           <div class="flex items-center gap-2 min-w-0">
             <span class="w-2 h-2 rounded-full shrink-0" :class="resolveEnumColor(schema, groupField, column.value).dot" />
-            <span class="font-semibold text-xs text-slate-600 truncate" :title="column.label">{{ column.label }}</span>
+            <span class="font-semibold text-xs text-[var(--text-secondary,var(--color-slate-600))] truncate" :title="column.label">{{ column.label }}</span>
           </div>
-          <span class="text-[11px] text-slate-400 shrink-0">{{ itemsByColumn(column.value).length }}</span>
+          <span class="text-[11px] text-[var(--text-dim,var(--color-slate-400))] shrink-0">{{ itemsByColumn(column.value).length }}</span>
         </div>
 
         <!-- Cards. Dragging a card to another column writes the group field
@@ -34,8 +34,11 @@
               tabindex="0"
               role="button"
               :aria-label="t('collectionsView.kanbanOpenCard', { label: itemLabel(element) })"
-              class="bg-white border border-slate-200 rounded shadow-sm p-2 cursor-grab hover:shadow active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
-              :class="[itemId(element) === selected ? 'ring-2 ring-indigo-500 border-indigo-300' : '', notifyAccentClass(element)]"
+              class="bg-[var(--bg-panel,var(--color-white))] border border-[var(--border,var(--color-slate-200))] rounded shadow-sm p-2 cursor-grab hover:shadow active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+              :class="[
+                itemId(element) === selected ? 'ring-2 ring-[var(--accent,var(--color-indigo-500))] border-[var(--accent,var(--color-indigo-300))]' : '',
+                notifyAccentClass(element),
+              ]"
               @click="emit('select', itemId(element))"
               @keydown.enter.prevent.self="(e) => !e.repeat && emit('select', itemId(element))"
               @keydown.space.prevent.self="(e) => !e.repeat && emit('select', itemId(element))"
@@ -48,13 +51,13 @@
                   v-if="cardToggle && !readonly"
                   type="checkbox"
                   :checked="cardChecked(element)"
-                  class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500/20 cursor-pointer shrink-0"
+                  class="mt-0.5 h-4 w-4 rounded border-[var(--border,var(--color-slate-300))] text-[var(--accent,var(--color-indigo-600))] focus:ring-[var(--accent,var(--color-indigo-500))]/20 cursor-pointer shrink-0"
                   :aria-label="cardToggle.label"
                   :data-testid="`collection-kanban-toggle-${itemId(element)}`"
                   @click.stop
                   @change="onCardToggle(element)"
                 />
-                <div class="text-sm font-medium text-slate-800 truncate">{{ itemLabel(element) }}</div>
+                <div class="text-sm font-medium text-[var(--text,var(--color-slate-800))] truncate">{{ itemLabel(element) }}</div>
               </div>
             </div>
           </template>

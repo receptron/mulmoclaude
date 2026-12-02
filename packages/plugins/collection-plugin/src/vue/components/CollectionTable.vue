@@ -1,12 +1,12 @@
 <template>
   <table class="min-w-full text-xs">
     <thead>
-      <tr class="bg-slate-50 border-b border-slate-200">
+      <tr class="bg-[var(--bg-subtle,var(--color-slate-50))] border-b border-[var(--border,var(--color-slate-200))]">
         <th
           v-for="[key, field] in listColumnFields"
           :key="key"
           :aria-sort="isSortableField(field) ? sortAriaValue(key) : undefined"
-          class="px-5 py-3 font-bold text-slate-500 text-left uppercase tracking-wider whitespace-nowrap"
+          class="px-5 py-3 font-bold text-[var(--text-muted,var(--color-slate-500))] text-left uppercase tracking-wider whitespace-nowrap"
         >
           <div class="flex items-center gap-1">
             <span class="truncate max-w-[14rem]" :title="field.label">{{ field.label }}</span>
@@ -27,11 +27,11 @@
         </th>
       </tr>
     </thead>
-    <tbody class="divide-y divide-slate-100 bg-white">
+    <tbody class="divide-y divide-slate-100 bg-[var(--bg-panel,var(--color-white))]">
       <template v-for="item in sortedItems" :key="String(item[collection.schema.primaryKey] ?? '')">
         <tr
-          class="hover:bg-slate-50/70 cursor-pointer transition-colors focus:outline-none focus:bg-indigo-50/30"
-          :class="rowHighlighted(item) ? 'bg-indigo-50/40' : ''"
+          class="hover:bg-[var(--bg-hover,var(--color-slate-50))]/70 cursor-pointer transition-colors focus:outline-none focus:bg-[var(--bg-selected,var(--color-indigo-50))]/30"
+          :class="rowHighlighted(item) ? 'bg-[var(--bg-selected,var(--color-indigo-50))]/40' : ''"
           role="button"
           tabindex="0"
           :aria-label="t('collectionsView.openItem', { id: String(item[collection.schema.primaryKey] ?? '') })"

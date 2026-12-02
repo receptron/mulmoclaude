@@ -225,7 +225,7 @@ onBeforeUnmount(() => window.removeEventListener("message", onWindowMessage));
   justify-content: center;
   gap: 8px;
   padding: 16px;
-  background: #f1f5f9;
+  background: var(--bg-subtle, #f1f5f9);
   overflow: hidden;
 }
 
@@ -241,7 +241,7 @@ onBeforeUnmount(() => window.removeEventListener("message", onWindowMessage));
   border: 8px solid #0f172a;
   border-radius: 28px;
   overflow: hidden;
-  background: white;
+  background: var(--bg-panel, white);
 }
 
 .phone-screen {
@@ -252,13 +252,13 @@ onBeforeUnmount(() => window.removeEventListener("message", onWindowMessage));
 
 .remote-preview-caption {
   font-size: 12px;
-  color: #64748b;
+  color: var(--text-muted, #64748b);
 }
 
 .remote-preview-message {
   padding: 1rem;
   font-size: 0.875rem;
-  color: #64748b;
+  color: var(--text-muted, #64748b);
 }
 
 [role="alert"].remote-preview-message {

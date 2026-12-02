@@ -143,14 +143,14 @@ describe("flag chip icon / colour mappings", () => {
   });
 
   it("icon colour distinguishes hide / only / inactive", () => {
-    assert.equal(flagChipIconClassForMode("hide"), "text-slate-600");
-    assert.equal(flagChipIconClassForMode("only"), "text-indigo-600");
-    assert.equal(flagChipIconClassForMode(undefined), "text-slate-300");
+    assert.equal(flagChipIconClassForMode("hide"), "text-[var(--text-secondary,var(--color-slate-600))]");
+    assert.equal(flagChipIconClassForMode("only"), "text-[var(--accent,var(--color-indigo-600))]");
+    assert.equal(flagChipIconClassForMode(undefined), "text-[var(--text-dim,var(--color-slate-300))]");
   });
 
   it("entry tint distinguishes hide / only / inactive", () => {
-    assert.equal(flagChipClassForMode("hide"), "bg-slate-100 text-slate-700");
-    assert.equal(flagChipClassForMode("only"), "bg-indigo-50 text-indigo-700");
-    assert.equal(flagChipClassForMode(undefined), "text-slate-500");
+    assert.equal(flagChipClassForMode("hide"), "bg-[var(--bg-elevated,var(--color-slate-100))] text-[var(--text-secondary,var(--color-slate-700))]");
+    assert.equal(flagChipClassForMode("only"), "bg-[var(--bg-selected,var(--color-indigo-50))] text-[var(--accent,var(--color-indigo-700))]");
+    assert.equal(flagChipClassForMode(undefined), "text-[var(--text-muted,var(--color-slate-500))]");
   });
 });
