@@ -1,8 +1,9 @@
 // What the user-installed plugin load remembers between reads of the ledger (#3703). A plugin loaded
 // once stays loaded for the same unpacked folder (its name carries the package file's hash), so a
 // reload does not run an unchanged plugin's setup a second time — setup registers tasks and
-// subscriptions that have no way to be undone. And the names the ledger supplied, which every role is
-// offered.
+// subscriptions that have no way to be undone. And which loaded plugins came from the ledger — by
+// unpacked folder, not by name, so a preset that shares a package name is not mistaken for one —
+// which every role is offered.
 import type { RuntimePlugin } from "@mulmoclaude/core/runtime-plugins";
 
 export interface InstalledPluginMemo {
@@ -10,9 +11,9 @@ export interface InstalledPluginMemo {
   load: (cachePath: string, load: () => Promise<RuntimePlugin | null>) => Promise<RuntimePlugin | null>;
   /** Forgets every folder not in `cachePaths`: removed or replaced plugins. */
   retainOnly: (cachePaths: ReadonlySet<string>) => void;
-  /** Records the package names the ledger supplied at this load. */
-  setInstalled: (names: readonly string[]) => void;
-  isInstalled: (packageName: string) => boolean;
+  /** Records the plugins the ledger supplied at this load. */
+  setInstalled: (plugins: readonly Pick<RuntimePlugin, "cachePath">[]) => void;
+  isInstalled: (plugin: Pick<RuntimePlugin, "cachePath">) => boolean;
 }
 
 export function createInstalledPluginMemo(): InstalledPluginMemo {
@@ -29,11 +30,11 @@ export function createInstalledPluginMemo(): InstalledPluginMemo {
     retainOnly: (cachePaths) => {
       [...byCachePath.keys()].filter((cachePath) => !cachePaths.has(cachePath)).forEach((cachePath) => byCachePath.delete(cachePath));
     },
-    setInstalled: (names) => {
+    setInstalled: (plugins) => {
       installed.clear();
-      names.forEach((name) => installed.add(name));
+      plugins.forEach((plugin) => installed.add(plugin.cachePath));
     },
-    isInstalled: (packageName) => installed.has(packageName),
+    isInstalled: (plugin) => installed.has(plugin.cachePath),
   };
 }
 

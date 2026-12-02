@@ -6,6 +6,7 @@ import {
   getRuntimePlugins,
   getRuntimePluginByToolName,
   getRuntimeToolDefinitions,
+  getDispatchableRuntimePlugin,
   _resetRuntimeRegistryForTest,
 } from "../../server/plugins/runtime-registry.js";
 import type { RuntimePlugin } from "@mulmoclaude/core/runtime-plugins";
@@ -113,5 +114,32 @@ describe("runtime-registry", () => {
     assert.equal(getRuntimePlugins().length, 1);
     registerRuntimePlugins(new Set(), []);
     assert.equal(getRuntimePlugins().length, 0);
+  });
+});
+
+describe("getDispatchableRuntimePlugin", () => {
+  beforeEach(() => _resetRuntimeRegistryForTest());
+
+  it("keeps a plugin a later registration dropped dispatchable, for a turn that still lists it", () => {
+    const weather = fakePlugin("@x/weather", "1.0.0", "fetchWeather");
+    registerRuntimePlugins(new Set(), [weather]);
+    registerRuntimePlugins(new Set(), []);
+    assert.equal(getRuntimePlugins().length, 0, "new turns no longer list it");
+    assert.equal(getDispatchableRuntimePlugin("@x/weather"), weather);
+  });
+
+  it("prefers the registered plugin, and forgets the dropped one once it is registered again", () => {
+    const old = fakePlugin("@x/weather", "1.0.0", "fetchWeather");
+    const next = fakePlugin("@x/weather", "2.0.0", "fetchWeather");
+    registerRuntimePlugins(new Set(), [old]);
+    registerRuntimePlugins(new Set(), []);
+    registerRuntimePlugins(new Set(), [next]);
+    assert.equal(getDispatchableRuntimePlugin("@x/weather"), next);
+    registerRuntimePlugins(new Set(), []);
+    assert.equal(getDispatchableRuntimePlugin("@x/weather"), next, "the latest dropped one");
+  });
+
+  it("answers null for a package never registered", () => {
+    assert.equal(getDispatchableRuntimePlugin("@x/none"), null);
   });
 });

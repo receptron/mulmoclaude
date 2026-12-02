@@ -148,7 +148,7 @@ export function getActiveToolDescriptors(role: Role): ActiveToolDescriptor[] {
     // to every role is how a non-cooking role once saw `manageRecipes`. A plugin the user installed
     // into the ledger is offered to every role (#3703): installing one is asking to use it, and a tool
     // that installs but never appears reads as broken.
-    if (!allowed.has(def.name) && !installedPluginMemo.isInstalled(plugin.name)) continue;
+    if (!allowed.has(def.name) && !installedPluginMemo.isInstalled(plugin)) continue;
     out.push({
       name: def.name,
       fullName: fullNameFor(def.name),

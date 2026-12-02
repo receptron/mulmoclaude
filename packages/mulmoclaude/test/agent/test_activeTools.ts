@@ -79,12 +79,25 @@ describe("getActiveToolDescriptors — single source of truth", () => {
   });
 
   it("offers a plugin the user installed into the ledger to every role, but not a preset", () => {
-    registerRuntimePlugins(new Set(), [fakeRuntimePlugin("@user/weather", "fetchWeather"), fakeRuntimePlugin("@preset/recipes", "manageRecipes")]);
-    installedPluginMemo.setInstalled(["@user/weather"]);
+    const installed = fakeRuntimePlugin("@user/weather", "fetchWeather");
+    registerRuntimePlugins(new Set(), [installed, fakeRuntimePlugin("@preset/recipes", "manageRecipes")]);
+    installedPluginMemo.setInstalled([installed]);
     try {
       const names = getActiveToolDescriptors(fakeRole([])).map((descriptor) => descriptor.name);
       assert.ok(names.includes("fetchWeather"), "a ledger-installed plugin is offered without being listed");
       assert.ok(!names.includes("manageRecipes"), "a preset still needs the role to list it");
+    } finally {
+      installedPluginMemo.setInstalled([]);
+    }
+  });
+
+  it("does not offer a preset to every role because a ledger plugin shares its package name", () => {
+    const preset = { ...fakeRuntimePlugin("@same/name", "presetTool"), cachePath: "/presets/@same/name" };
+    registerRuntimePlugins(new Set(), [preset]);
+    installedPluginMemo.setInstalled([fakeRuntimePlugin("@same/name", "ledgerTool")]);
+    try {
+      const names = getActiveToolDescriptors(fakeRole([])).map((descriptor) => descriptor.name);
+      assert.ok(!names.includes("presetTool"));
     } finally {
       installedPluginMemo.setInstalled([]);
     }

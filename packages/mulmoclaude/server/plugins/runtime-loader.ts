@@ -152,7 +152,7 @@ export async function loadRuntimePlugins(deps: LoaderDeps = {}): Promise<Runtime
     if (plugin) loaded.push(plugin);
   }
   installedPluginMemo.retainOnly(current);
-  installedPluginMemo.setInstalled(loaded.map((plugin) => plugin.name));
+  installedPluginMemo.setInstalled(loaded);
   if (entries.length > 0) log.info(LOG_PREFIX, "loaded", { requested: entries.length, succeeded: loaded.length });
   return loaded;
 }

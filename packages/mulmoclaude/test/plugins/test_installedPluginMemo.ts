@@ -61,12 +61,12 @@ describe("createInstalledPluginMemo", () => {
     assert.equal(loads.count, 2, "a removed then reinstalled folder loads again");
   });
 
-  it("answers which package names the ledger supplied at the last load", () => {
+  it("answers which loaded plugins the ledger supplied at the last load, by unpacked folder", () => {
     const memo = createInstalledPluginMemo();
-    memo.setInstalled(["@a/one", "@b/two"]);
-    assert.equal(memo.isInstalled("@a/one"), true);
-    memo.setInstalled(["@b/two"]);
-    assert.equal(memo.isInstalled("@a/one"), false);
-    assert.equal(memo.isInstalled("@b/two"), true);
+    memo.setInstalled([plugin("@a/one", "/cache/one"), plugin("@b/two", "/cache/two")]);
+    assert.equal(memo.isInstalled(plugin("@a/one", "/cache/one")), true);
+    assert.equal(memo.isInstalled(plugin("@a/one", "/presets/one")), false, "a preset sharing the name is not the installed one");
+    memo.setInstalled([plugin("@b/two", "/cache/two")]);
+    assert.equal(memo.isInstalled(plugin("@a/one", "/cache/one")), false);
   });
 });

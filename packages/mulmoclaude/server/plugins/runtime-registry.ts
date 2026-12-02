@@ -21,6 +21,11 @@ const LOG_PREFIX = "plugins/registry";
 let registry: RuntimePlugin[] = [];
 let toolNameIndex = new Map<string, RuntimePlugin>();
 let oauthAliasIndex = new Map<string, RuntimePlugin>();
+// Plugins a later registration dropped (#3703: the ledger read again while the server runs). A turn
+// that started before the drop still lists them — its MCP server read the ledger at spawn — so its
+// calls must keep reaching them. New turns no longer list them. A plugin's setup cannot be undone
+// anyway, so keeping it callable until restart frees nothing that is not already held.
+const retiredByName = new Map<string, RuntimePlugin>();
 
 export interface RegisterResult {
   /** Plugins that landed in the registry. */
@@ -82,14 +87,27 @@ export function registerRuntimePlugins(staticToolNames: ReadonlySet<string>, plu
       oauthAliases.set(plugin.oauthCallbackAlias, plugin);
     }
   }
+  retire(registry, registered);
   registry = registered;
   toolNameIndex = seen;
   oauthAliasIndex = oauthAliases;
   return { registered, collisions, oauthAliasCollisions };
 }
 
+function retire(previous: readonly RuntimePlugin[], next: readonly RuntimePlugin[]): void {
+  const kept = new Set(next.map((plugin) => plugin.name));
+  previous.filter((plugin) => !kept.has(plugin.name)).forEach((plugin) => retiredByName.set(plugin.name, plugin));
+  next.forEach((plugin) => retiredByName.delete(plugin.name));
+}
+
 export function getRuntimePlugins(): readonly RuntimePlugin[] {
   return registry;
+}
+
+/** The plugin to dispatch `packageName` to: the registered one, else one a reload dropped while a
+ *  turn that still lists it may be running. */
+export function getDispatchableRuntimePlugin(packageName: string): RuntimePlugin | null {
+  return registry.find((entry) => entry.name === packageName) ?? retiredByName.get(packageName) ?? null;
 }
 
 export function getRuntimePluginByToolName(toolName: string): RuntimePlugin | null {
@@ -109,4 +127,5 @@ export function _resetRuntimeRegistryForTest(): void {
   registry = [];
   toolNameIndex = new Map();
   oauthAliasIndex = new Map();
+  retiredByName.clear();
 }
