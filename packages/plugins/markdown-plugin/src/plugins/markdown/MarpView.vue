@@ -7,7 +7,7 @@
            no-op for non-toggle consumers (FileContentRenderer). -->
       <slot name="toolbar" />
       <button
-        class="h-8 px-2.5 flex items-center gap-1 rounded bg-green-600 hover:bg-green-700 text-white text-sm disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+        class="h-8 px-2.5 flex items-center gap-1 rounded bg-[var(--accent-bg,var(--color-green-600))] hover:bg-[var(--accent-bg-hover,var(--color-green-700))] text-[var(--on-accent,var(--color-white))] text-sm disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
         :disabled="pdfDownloading"
         @click="onExportPdf"
       >

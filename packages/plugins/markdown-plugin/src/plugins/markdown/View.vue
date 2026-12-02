@@ -110,7 +110,7 @@
           <span class="material-icons text-base" aria-hidden="true">refresh</span>
         </button>
         <button
-          class="h-8 px-2.5 flex items-center gap-1 rounded bg-green-600 hover:bg-green-700 text-white text-sm disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+          class="h-8 px-2.5 flex items-center gap-1 rounded bg-[var(--accent-bg,var(--color-green-600))] hover:bg-[var(--accent-bg-hover,var(--color-green-700))] text-[var(--on-accent,var(--color-white))] text-sm disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
           :disabled="pdfDownloading"
           @click="downloadPdf"
         >
@@ -1553,7 +1553,7 @@ watch(
 .markdown-editor:focus {
   outline: none;
   border-color: var(--accent, #4caf50);
-  box-shadow: 0 0 0 2px rgba(76, 175, 80, 0.1);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #4caf50) 10%, transparent);
 }
 
 .apply-btn {
@@ -1573,18 +1573,18 @@ watch(
 }
 
 .apply-btn:active {
-  background: #3d8b40;
+  background: var(--accent-bg-hover, #3d8b40);
 }
 
 .apply-btn:disabled {
-  background: #cccccc;
-  color: #666666;
+  background: var(--bg-elevated, #cccccc);
+  color: var(--text-muted, #666666);
   cursor: not-allowed;
   opacity: 0.6;
 }
 
 .apply-btn:disabled:hover {
-  background: #cccccc;
+  background: var(--bg-elevated, #cccccc);
 }
 
 .editor-actions {
