@@ -11,9 +11,11 @@
     "useUnknownInCatchVariables": true,
     "noImplicitReturns": true,
     "noImplicitOverride": true,
-    "noFallthroughCasesInSwitch": true
+    "noFallthroughCasesInSwitch": true,
+    // The configs import `.ts` files by their real names so Vite's native config loader (Node) can resolve them.
+    "rewriteRelativeImportExtensions": true
   },
   // `vite.config.ts` alone left the modules it imports outside the project, so
   // they were type-checked by nothing (TS6307 the moment `strict` went on).
-  "include": ["vite.config.ts", "scripts/lib/**/*.ts", "scripts/wait-for-backend.ts", "packages/mulmoclaude/server/utils/envCoerce.ts"]
+  "include": ["vite.config.ts", "scripts/lib/**/*.ts", "scripts/wait-for-backend.ts", "packages/mulmoclaude/server/utils/envCoerce.ts", "packages/mulmoclaude/server/api/auth/ownerTokenHandoff.ts"]
 }

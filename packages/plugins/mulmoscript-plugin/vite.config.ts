@@ -1,7 +1,7 @@
 import vue from "@vitejs/plugin-vue";
 import tailwindcss from "@tailwindcss/vite";
 import { resolve } from "node:path";
-import { createVuePluginConfig } from "../../../scripts/lib/pluginViteConfig";
+import { createVuePluginConfig } from "../../../scripts/lib/pluginViteConfig.ts";
 
 // Three entries: the browser-safe `.` core (save/update executes + tool
 // definition), the browser `./vue` (View/Preview), and the Node-only
@@ -17,9 +17,9 @@ import { createVuePluginConfig } from "../../../scripts/lib/pluginViteConfig";
 export default createVuePluginConfig({
   plugins: [vue(), tailwindcss()],
   entry: {
-    index: resolve(__dirname, "src/index.ts"),
-    vue: resolve(__dirname, "src/vue/index.ts"),
-    server: resolve(__dirname, "src/server/index.ts"),
+    index: resolve(import.meta.dirname, "src/index.ts"),
+    vue: resolve(import.meta.dirname, "src/vue/index.ts"),
+    server: resolve(import.meta.dirname, "src/server/index.ts"),
   },
   name: "GUIChatPluginMulmoScript",
   external: [

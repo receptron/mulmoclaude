@@ -1,14 +1,14 @@
 import vue from "@vitejs/plugin-vue";
 import tailwindcss from "@tailwindcss/vite";
 import { resolve } from "node:path";
-import { createVuePluginConfig } from "../../../scripts/lib/pluginViteConfig";
+import { createVuePluginConfig } from "../../../scripts/lib/pluginViteConfig.ts";
 
 export default createVuePluginConfig({
   plugins: [vue(), tailwindcss()],
   entry: {
-    index: resolve(__dirname, "src/index.ts"),
-    core: resolve(__dirname, "src/core/index.ts"),
-    vue: resolve(__dirname, "src/vue/index.ts"),
+    index: resolve(import.meta.dirname, "src/index.ts"),
+    core: resolve(import.meta.dirname, "src/core/index.ts"),
+    vue: resolve(import.meta.dirname, "src/vue/index.ts"),
   },
   name: "GUIChatPluginForm",
   // gui-chat-protocol is externalized (not bundled) so the plugin and host

@@ -1,6 +1,6 @@
 import vue from "@vitejs/plugin-vue";
 import tailwindcss from "@tailwindcss/vite";
-import { createVuePluginConfig } from "../../../scripts/lib/pluginViteConfig";
+import { createVuePluginConfig } from "../../../scripts/lib/pluginViteConfig.ts";
 
 // Three-surface package built as a multi-entry library:
 //   · ./shared — isomorphic enums/meta (browser-safe; no node:*, no vue)
