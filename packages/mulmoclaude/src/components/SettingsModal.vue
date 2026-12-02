@@ -356,7 +356,7 @@ const mcpServers = ref<McpServerEntry[]>([]);
 const connectors = ref<{ name: string; connected: boolean }[]>([]);
 const connectorsLoading = ref(false);
 const loadError = ref("");
-// App version (root package.json), surfaced from /api/health. Fetched
+// App version (the launcher's package.json), surfaced from /api/health. Fetched
 // once on first open and kept — it can't change mid-process.
 const appVersion = ref("");
 const statusMessage = ref("");

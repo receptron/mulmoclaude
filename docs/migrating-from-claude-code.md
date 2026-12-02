@@ -75,7 +75,7 @@ MulmoClaude は **「`~/mulmoclaude/`」を中心とする独立したアプリ*
 ```
 
 ポイント:
-- **`~/mulmoclaude/` の場所は `MULMOCLAUDE_WORKSPACE_PATH` で変更できる** (`server/workspace/paths.ts` — `workspacePath`)。`~/mulmoclaude` は env 未設定時のフォールバック。モジュール読み込み時に一度だけ評価されるので、起動時に指定して再起動する
+- **`~/mulmoclaude/` の場所は `MULMOCLAUDE_WORKSPACE_PATH` で変更できる** (`packages/mulmoclaude/server/workspace/paths.ts` — `workspacePath`)。`~/mulmoclaude` は env 未設定時のフォールバック。モジュール読み込み時に一度だけ評価されるので、起動時に指定して再起動する
 - **MulmoClaude は `~/.claude/skills/` を再利用** ([後述](#3-skill-の移行))
 - それ以外の Claude Code 設定は読み込まれない
 
@@ -125,7 +125,7 @@ yarn dev
   (`PORT` 指定時はそのポート — 塞がっていれば先へ進まず終了する。未指定なら既定 `3001` から
   空きへ進む) で listen し、実際のポートは起動ログの
   `[server] listening port=…` と `<workspace>/.server-port` に出る
-- 起動中もホットリロード — `src/` を編集すれば即反映
+- 起動中もホットリロード — `packages/mulmoclaude/src/` を編集すれば即反映
 - `~/mulmoclaude/` ワークスペースは A と共有 (= 並行運用しないこと、後述)
 
 ##### 最新を取り込み続ける運用
@@ -211,10 +211,10 @@ Claude Code には role の概念がないので、ここが一番違う。
 
 ### 3.1 共有される場所
 
-MulmoClaude は **Claude Code と同じ `~/.claude/skills/` を読む** (`server/workspace/skills/paths.ts:18-19`)。
+MulmoClaude は **Claude Code と同じ `~/.claude/skills/` を読む** (`packages/mulmoclaude/server/workspace/skills/paths.ts:18-19`)。
 
 ```ts
-// server/workspace/skills/paths.ts
+// packages/mulmoclaude/server/workspace/skills/paths.ts
 export const USER_SKILLS_DIR = join(homedir(), ".claude", "skills");
 ```
 
@@ -229,7 +229,7 @@ MulmoClaude の skill は2つのスコープを持ち、後者が前者を上書
 | **user** | `~/.claude/skills/<name>/SKILL.md` | **read-only** — MulmoClaude UI から編集不可 |
 | **project** | `~/mulmoclaude/.claude/skills/<name>/SKILL.md` | **writable** — `manageSkills` プラグインで CRUD |
 
-同じ名前の skill が両方にある場合、**project が勝つ** (`server/workspace/skills/discovery.ts:109`)。
+同じ名前の skill が両方にある場合、**project が勝つ** (`packages/mulmoclaude/server/workspace/skills/discovery.ts:109`)。
 
 ### 3.3 Frontmatter の互換性
 
@@ -243,7 +243,7 @@ schedule: "interval 168h"          # MulmoClaude 固有: scheduler で自動実�
 ---
 ```
 
-**MulmoClaude 固有**: `schedule:` フィールドを書くと内蔵 scheduler が指定間隔で skill を自動起動する (`server/api/routes/scheduler.ts`)。Claude Code には scheduler はないので、ここを書いても Claude Code 側では無視される (= 互換)。
+**MulmoClaude 固有**: `schedule:` フィールドを書くと内蔵 scheduler が指定間隔で skill を自動起動する (`packages/mulmoclaude/server/api/routes/scheduler.ts`)。Claude Code には scheduler はないので、ここを書いても Claude Code 側では無視される (= 互換)。
 
 ### 3.4 移行手順 (まとめ)
 
@@ -278,7 +278,7 @@ cp -r ~/projects/my-project/docs/*.md ~/mulmoclaude/data/wiki/pages/
 
 **注意点**:
 - ファイル名はそのまま slug になる (例: `architecture.md` → wiki page `architecture`)
-- スラッグ規則は `lowercase-hyphen-separated` 推奨 (`server/workspace/wiki-pages/io.ts`)
+- スラッグ規則は `lowercase-hyphen-separated` 推奨 (`packages/mulmoclaude/server/workspace/wiki-pages/io.ts`)
 - `[[wiki link]]` 構文がそのまま機能する (cross-reference)
 - 既存の frontmatter (title, tags, created, updated) は維持される
 
@@ -313,13 +313,13 @@ cp -r ~/projects/my-project/docs/*.md ~/mulmoclaude/data/wiki/pages/
 2. MulmoClaude を再起動
 
 **特徴**:
-- Docker mode では **ファイルシステム強制 read-only マウント** (`:ro`) (`server/workspace/reference-dirs.ts:1-7`)
+- Docker mode では **ファイルシステム強制 read-only マウント** (`:ro`) (`packages/mulmoclaude/server/workspace/reference-dirs.ts:1-7`)
 - 非 Docker mode ではプロンプト指示ベースの read-only (緩い)
 - AI は内容を読めるが書き込めない
 - 機密ディレクトリ (`.ssh`, `.aws`, `/etc` 等) は自動でブロック
-- **Docker mode ではコンテナ内のパスが変わる** — `/mnt/readonly/<basename>-<hash8>` にマウントされ、ホストの絶対パスはコンテナ内に存在しない (`server/workspace/reference-dirs.ts` — `containerPath`)。システムプロンプトにはラベルとマウント先の対応表が入るので、**チャットやカスタム role の `prompt` では絶対パスではなくラベルで指す**こと。ホストパスを直書きすると Docker mode では何も読めず、しかもエラーが出ない
+- **Docker mode ではコンテナ内のパスが変わる** — `/mnt/readonly/<basename>-<hash8>` にマウントされ、ホストの絶対パスはコンテナ内に存在しない (`packages/mulmoclaude/server/workspace/reference-dirs.ts` — `containerPath`)。システムプロンプトにはラベルとマウント先の対応表が入るので、**チャットやカスタム role の `prompt` では絶対パスではなくラベルで指す**こと。ホストパスを直書きすると Docker mode では何も読めず、しかもエラーが出ない
 
-**最大エントリ数**: 20 (`server/workspace/reference-dirs.ts` — `MAX_ENTRIES`)
+**最大エントリ数**: 20 (`packages/mulmoclaude/server/workspace/reference-dirs.ts` — `MAX_ENTRIES`)
 
 ### 4.4 どれを選ぶか
 
@@ -337,7 +337,7 @@ cp -r ~/projects/my-project/docs/*.md ~/mulmoclaude/data/wiki/pages/
 ## 5. CLAUDE.md の扱い
 
 **MulmoClaude は `~/.claude/CLAUDE.md` もプロジェクト `CLAUDE.md` も自動では読まない**。
-理由: MulmoClaude は **role-based persona** で system prompt を組み立てる構造で、生の `CLAUDE.md` 注入は仕組み上の対応外 (`server/agent/prompt.ts:683` の `buildSystemPrompt` 参照)。
+理由: MulmoClaude は **role-based persona** で system prompt を組み立てる構造で、生の `CLAUDE.md` 注入は仕組み上の対応外 (`packages/mulmoclaude/server/agent/prompt.ts:683` の `buildSystemPrompt` 参照)。
 
 ### 移植先の選び方
 
@@ -345,7 +345,7 @@ cp -r ~/projects/my-project/docs/*.md ~/mulmoclaude/data/wiki/pages/
 
 | 内容 | MulmoClaude での移植先 |
 |---|---|
-| 言語設定 / 口調 / 一般的な指示 | UI 言語は `VITE_LOCALE` で明示固定可、未設定時は `navigator.languages` / `navigator.language` (= ブラウザ / OS) から自動判定 (`src/lib/vue-i18n.ts` `detectLocale`)、最終フォールバック `en` ; 口調 / 一般的な指示は role の `prompt` に書く (manageRoles) |
+| 言語設定 / 口調 / 一般的な指示 | UI 言語は `VITE_LOCALE` で明示固定可、未設定時は `navigator.languages` / `navigator.language` (= ブラウザ / OS) から自動判定 (`packages/mulmoclaude/src/lib/vue-i18n.ts` `detectLocale`)、最終フォールバック `en` ; 口調 / 一般的な指示は role の `prompt` に書く (manageRoles) |
 | プロジェクト固有の文脈 / コーディング規約 | **新しい role** を作る (`manageRoles`) — その role の `prompt` に書く |
 | 「特定のファイルを参照」「特定ディレクトリを read」 | **reference dirs** (§4.3) で物理的にマウント |
 | 「このコマンドを使え」「このツールは使うな」 | role の `availablePlugins` でプラグインを絞る |
@@ -353,7 +353,7 @@ cp -r ~/projects/my-project/docs/*.md ~/mulmoclaude/data/wiki/pages/
 
 ### Claude Code が CLAUDE.md でやっていた system prompt 拡張は MulmoClaude にはない
 
-MulmoClaude の system prompt は `server/agent/prompt.ts:683` の `buildSystemPrompt` で組み立てられる:
+MulmoClaude の system prompt は `packages/mulmoclaude/server/agent/prompt.ts:683` の `buildSystemPrompt` で組み立てられる:
 
 - ベース ⊕ role.prompt ⊕ 各 plugin の prompt セクション ⊕ skill 一覧 ⊕ memory 抜粋 ⊕ workspace 概要
 
@@ -368,7 +368,7 @@ MulmoClaude の system prompt は `server/agent/prompt.ts:683` の `buildSystemP
 **MulmoClaude 自身の設定**は Claude Code とは別ファイルに置く:
 
 - Claude Code: `~/.claude/settings.json` (theme, model, hooks 等) — **MulmoClaude 起動時もそのまま Claude CLI が読む**
-- MulmoClaude: `~/mulmoclaude/config/settings.json` (`AppSettings` 型 — `server/system/config.ts`) — 現状フィールドは **`extraAllowedTools` のみ** (Allowed Tools の追記分)。MCP servers / 参照ディレクトリといった残りのアプリ設定は `~/mulmoclaude/config/` 配下の別ファイル群 (`mcp.json`、`workspace-dirs.json` など) に分かれている。
+- MulmoClaude: `~/mulmoclaude/config/settings.json` (`AppSettings` 型 — `packages/mulmoclaude/server/system/config.ts`) — 現状フィールドは **`extraAllowedTools` のみ** (Allowed Tools の追記分)。MCP servers / 参照ディレクトリといった残りのアプリ設定は `~/mulmoclaude/config/` 配下の別ファイル群 (`mcp.json`、`workspace-dirs.json` など) に分かれている。
 
 両方が並列で効く。MulmoClaude の **Settings モーダル** (サイドバー上部の歯車アイコン → `<SettingsModal>` を開く ; URL 直アクセスのルートは無い) からは Allowed Tools / MCP servers / 参照ディレクトリを編集できる (それぞれ別の保存先)。
 **Gemini API key は `.env` で管理** — Settings モーダルの Gemini タブは「`.env` に `GEMINI_API_KEY` を追加して再起動」という案内 + Ask ボタンのみで、UI 上での入力・保存はできない。
@@ -390,7 +390,7 @@ UI 操作で使いたい場合は **scheduler + skill** で代用するのも手
 - Claude Code: `~/.claude/projects/<encoded-cwd>/<sessionId>.jsonl`
 - MulmoClaude: `~/mulmoclaude/conversations/chat/<sessionId>.jsonl` (新規)
 
-ただし MulmoClaude は内部で Claude Code を `--resume <sessionId>` で起動するので、**MulmoClaude の同じ session を継続**することは可能 (`server/agent/config.ts:249-250`)。
+ただし MulmoClaude は内部で Claude Code を `--resume <sessionId>` で起動するので、**MulmoClaude の同じ session を継続**することは可能 (`packages/mulmoclaude/server/agent/config.ts:249-250`)。
 別アプリ間で履歴を共有する経路はない。
 
 ---
@@ -418,7 +418,7 @@ sandbox なしで動かすなら `DISABLE_SANDBOX=1 npx mulmoclaude`。
 
 ### 7.5 「~/mulmoclaude を別の場所に置きたい」
 
-→ `MULMOCLAUDE_WORKSPACE_PATH` で指定する (`server/workspace/paths.ts` — `workspacePath`)。`~/mulmoclaude` は env 未設定時のフォールバック:
+→ `MULMOCLAUDE_WORKSPACE_PATH` で指定する (`packages/mulmoclaude/server/workspace/paths.ts` — `workspacePath`)。`~/mulmoclaude` は env 未設定時のフォールバック:
 
 ```bash
 mv ~/mulmoclaude /Volumes/External/mulmoclaude

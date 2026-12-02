@@ -1,6 +1,6 @@
 ---
 paths:
-  - "src/lang/de.ts"
+  - "packages/mulmoclaude/src/lang/de.ts"
 ---
 
 # German locale — typographic quote handling
@@ -26,7 +26,7 @@ tool silently produce broken code when writing these characters.
 ```bash
 node -e "
 const fs = require('fs');
-const file = 'src/lang/de.ts';
+const file = 'packages/mulmoclaude/src/lang/de.ts';
 const content = fs.readFileSync(file, 'utf8');
 const newLine = '    key: \"Die Seite \u201E{title}\u201C existiert.\",';
 const updated = content.replace('    nextKey:', newLine + '\n    nextKey:');
@@ -38,5 +38,5 @@ fs.writeFileSync(file, updated, 'utf8');
   safe — existing Unicode bytes are preserved if they are not in `old_string`
   or `new_string`.
 - After any edit to `de.ts`, verify bytes with:
-  `sed -n '<line>p' src/lang/de.ts | xxd` — look for `e2 80 9e` (U+201E)
+  `sed -n '<line>p' packages/mulmoclaude/src/lang/de.ts | xxd` — look for `e2 80 9e` (U+201E)
   and `e2 80 9c` (U+201C).

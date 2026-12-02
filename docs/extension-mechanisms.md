@@ -45,7 +45,7 @@ MulmoClaude が LLM (Claude Agent SDK) に対して提供する **拡張・連�
 
 凡例:
 - **標準提供**: `yarn install` 直後、追加設定なしで使えるか
-- **system prompt 注入**: `buildSystemPrompt` (server/agent/prompt.ts) が実行時に prompt に書き込むか
+- **system prompt 注入**: `buildSystemPrompt` (packages/mulmoclaude/server/agent/prompt.ts) が実行時に prompt に書き込むか
 - **LLM が tool 呼出**: LLM が `tools/call` で起動できるか (= プログラム連携可能か)
 - **MCP 経由公開**: in-process MCP サーバ `mulmoclaude` のリストに乗るか / 別 server-id で乗るか
 - **Role でゲート**: `role.availablePlugins` の対象になるか
@@ -60,34 +60,34 @@ MulmoClaude が LLM (Claude Agent SDK) に対して提供する **拡張・連�
 canvas 上で結果を可視化したい場合の第一選択。
 
 **例**:
-- `src/plugins/accounting/` — 仕訳入力、損益、貸借
-- `src/plugins/presentHtml/` — その場 HTML プレビュー
-- `src/plugins/chart/`, `src/plugins/spreadsheet/`, `src/plugins/markdown/`
-- `src/plugins/manageRoles/`, `src/plugins/manageSkills/`
+- `packages/mulmoclaude/src/plugins/accounting/` — 仕訳入力、損益、貸借
+- `packages/mulmoclaude/src/plugins/presentHtml/` — その場 HTML プレビュー
+- `packages/mulmoclaude/src/plugins/chart/`, `packages/mulmoclaude/src/plugins/spreadsheet/`, `packages/mulmoclaude/src/plugins/markdown/`
+- `packages/mulmoclaude/src/plugins/manageRoles/`, `packages/mulmoclaude/src/plugins/manageSkills/`
 
 **追加方法**:
 
-1. `src/plugins/<name>/` に以下を置く
+1. `packages/mulmoclaude/src/plugins/<name>/` に以下を置く
    - `meta.ts` — `definePluginMeta({ toolName, apiRoutesKey, apiRoutes, workspaceDirs?, staticChannels? })`
    - `definition.ts` — MCP `ToolDefinition`
    - `index.ts` — `PluginRegistration` (View/Preview を `wrapWithScope` でラップ)
    - `View.vue` / `Preview.vue`
 2. **3 つのバレル**に登録:
-   - `src/plugins/metas.ts` の `BUILT_IN_PLUGIN_METAS` に append
-   - `src/plugins/index.ts` の `BUILT_IN_PLUGINS` に append
-   - `src/plugins/server.ts` の `BUILT_IN_SERVER_BINDINGS` に append
-3. ルートを `server/api/routes/<name>.ts` に追加 (plugin が endpoint を持つ場合)
+   - `packages/mulmoclaude/src/plugins/metas.ts` の `BUILT_IN_PLUGIN_METAS` に append
+   - `packages/mulmoclaude/src/plugins/index.ts` の `BUILT_IN_PLUGINS` に append
+   - `packages/mulmoclaude/src/plugins/server.ts` の `BUILT_IN_SERVER_BINDINGS` に append
+3. ルートを `packages/mulmoclaude/server/api/routes/<name>.ts` に追加 (plugin が endpoint を持つ場合)
 
 **ソース実装**:
 
-- 集約: `src/plugins/metas.ts` (`defineHostAggregate`)
-- 静的 binding 一覧: `src/plugins/server.ts` の `BUILT_IN_SERVER_BINDINGS`
-- LLM 露出: `server/agent/activeTools.ts:82-94` — `PLUGIN_DEFS` を `role.availablePlugins` でフィルタ
-- 外部 endpoint: `TOOL_ENDPOINTS[def.name]` (`server/agent/plugin-names.ts`)
-- Role ゲート: `server/agent/activeTools.ts:78` — `const allowed = new Set<string>(role.availablePlugins)`
+- 集約: `packages/mulmoclaude/src/plugins/metas.ts` (`defineHostAggregate`)
+- 静的 binding 一覧: `packages/mulmoclaude/src/plugins/server.ts` の `BUILT_IN_SERVER_BINDINGS`
+- LLM 露出: `packages/mulmoclaude/server/agent/activeTools.ts:82-94` — `PLUGIN_DEFS` を `role.availablePlugins` でフィルタ
+- 外部 endpoint: `TOOL_ENDPOINTS[def.name]` (`packages/mulmoclaude/server/agent/plugin-names.ts`)
+- Role ゲート: `packages/mulmoclaude/server/agent/activeTools.ts:78` — `const allowed = new Set<string>(role.availablePlugins)`
 
 ```ts
-// server/agent/activeTools.ts:82
+// packages/mulmoclaude/server/agent/activeTools.ts:82
 for (const def of PLUGIN_DEFS) {
   if (!allowed.has(def.name) || seen.has(def.name)) continue;
   out.push({
@@ -107,18 +107,18 @@ for (const def of PLUGIN_DEFS) {
 
 **何**: GUI を持たず、サーバ側ロジックだけで完結する MCP tool。
 
-**例**: `server/agent/mcp-tools/notify.ts`, `server/agent/mcp-tools/x.ts` (`readXPost` / `searchX`)
+**例**: `packages/mulmoclaude/server/agent/mcp-tools/notify.ts`, `server/agent/mcp-tools/x.ts` (`readXPost` / `searchX`)
 
-**ENV ゲート**: 個別 tool 側が `requiredEnv: [...]` を宣言した場合のみ、`isMcpToolEnabled` (`server/agent/mcp-tools/index.ts`) がその ENV var を見て出し入れする。現状 ENV ゲートされているのは `x` (`readXPost` / `searchX` — `X_BEARER_TOKEN` 必須) のみ。`notify` は `requiredEnv` を持たないので常に有効。
+**ENV ゲート**: 個別 tool 側が `requiredEnv: [...]` を宣言した場合のみ、`isMcpToolEnabled` (`packages/mulmoclaude/server/agent/mcp-tools/index.ts`) がその ENV var を見て出し入れする。現状 ENV ゲートされているのは `x` (`readXPost` / `searchX` — `X_BEARER_TOKEN` 必須) のみ。`notify` は `requiredEnv` を持たないので常に有効。
 
 **ソース実装**:
 
-- 一覧: `server/agent/mcp-tools/index.ts` の `mcpTools`
+- 一覧: `packages/mulmoclaude/server/agent/mcp-tools/index.ts` の `mcpTools`
 - Gating: `isMcpToolEnabled(tool)` (同ファイル)
-- LLM 露出: `server/agent/activeTools.ts:95-106`
+- LLM 露出: `packages/mulmoclaude/server/agent/activeTools.ts:95-106`
 
 ```ts
-// server/agent/activeTools.ts:95
+// packages/mulmoclaude/server/agent/activeTools.ts:95
 for (const tool of mcpTools) {
   const toolName = tool.definition.name;
   if (!allowed.has(toolName) || seen.has(toolName) || !isMcpToolEnabled(tool)) continue;
@@ -147,19 +147,19 @@ boot 時に `node_modules/<pkg>/` から `import()` して登録される。
 - `@mulmoclaude/debug-plugin` — `/debug` ページ
 
 **Preset と user-installed の違い**:
-- preset: `server/plugins/preset-list.ts` の `PRESET_PLUGINS` に列挙、`yarn install` で自動入る
+- preset: `packages/mulmoclaude/server/plugins/preset-list.ts` の `PRESET_PLUGINS` に列挙、`yarn install` で自動入る
 - user-installed: `<workspace>/plugins/` の workspace ledger 経由 (`/api/plugins/runtime/install`)
 
 **ソース実装**:
 
-- Preset 一覧: `server/plugins/preset-list.ts:29` — `PRESET_PLUGINS`
-- 登録: `server/plugins/runtime-registry.ts:43` — `registerRuntimePlugins`
-- 取得: `server/plugins/runtime-registry.ts:91` — `getRuntimePlugins`
-- LLM 露出 (常時 ON): `server/agent/activeTools.ts:108-125`
-- Dispatch route: `server/api/routes/runtime-plugin.ts:68` — `POST /api/plugins/runtime/:pkg/dispatch`
+- Preset 一覧: `packages/mulmoclaude/server/plugins/preset-list.ts:29` — `PRESET_PLUGINS`
+- 登録: `packages/mulmoclaude/server/plugins/runtime-registry.ts:43` — `registerRuntimePlugins`
+- 取得: `packages/mulmoclaude/server/plugins/runtime-registry.ts:91` — `getRuntimePlugins`
+- LLM 露出 (常時 ON): `packages/mulmoclaude/server/agent/activeTools.ts:108-125`
+- Dispatch route: `packages/mulmoclaude/server/api/routes/runtime-plugin.ts:68` — `POST /api/plugins/runtime/:pkg/dispatch`
 
 ```ts
-// server/agent/activeTools.ts:108 — runtime は role gate を通さず always-on
+// packages/mulmoclaude/server/agent/activeTools.ts:108 — runtime は role gate を通さず always-on
 for (const plugin of getRuntimePlugins()) {
   const def = plugin.definition;
   if (seen.has(def.name)) continue;
@@ -176,7 +176,7 @@ for (const plugin of getRuntimePlugins()) {
 ```
 
 ```ts
-// server/plugins/preset-list.ts:29
+// packages/mulmoclaude/server/plugins/preset-list.ts:29
 export const PRESET_PLUGINS: readonly PresetPlugin[] = [
   { packageName: "@mulmoclaude/spotify-plugin" },
   { packageName: "@mulmoclaude/recipe-book-plugin" },
@@ -211,14 +211,14 @@ in-process の `mcp__mulmoclaude__*` とは **別の MCP server** として並�
 
 **ソース実装**:
 
-- スペック型: `server/system/config.ts:122` — `McpConfigFile`
-- 読込: `server/system/config.ts:191` — `loadMcpConfig()`
-- agent 起動時の merge: `server/agent/index.ts:54-60`
-- Docker パス書き換え: `server/agent/config.ts:50-77` — `prepareUserHttpServer` / `prepareUserStdioServer`
-- 健全性チェック: `server/agent/mcpHealth.ts` — package validation, npm 解決テスト
+- スペック型: `packages/mulmoclaude/server/system/config.ts:122` — `McpConfigFile`
+- 読込: `packages/mulmoclaude/server/system/config.ts:191` — `loadMcpConfig()`
+- agent 起動時の merge: `packages/mulmoclaude/server/agent/index.ts:54-60`
+- Docker パス書き換え: `packages/mulmoclaude/server/agent/config.ts:50-77` — `prepareUserHttpServer` / `prepareUserStdioServer`
+- 健全性チェック: `packages/mulmoclaude/server/agent/mcpHealth.ts` — package validation, npm 解決テスト
 
 ```ts
-// server/agent/index.ts:54
+// packages/mulmoclaude/server/agent/index.ts:54
 const userMcpRaw = loadMcpConfig().mcpServers;
 const userServers = prepareUserServers(userMcpRaw, useDocker, workspacePath);
 const hasUserServers = Object.keys(userServers).length > 0;
@@ -256,7 +256,7 @@ schedule: "interval 168h"
 ---
 ```
 
-**`schedule:` を持つ skill** は scheduler が自動実行する (`server/api/routes/scheduler.ts`)。
+**`schedule:` を持つ skill** は scheduler が自動実行する (`packages/mulmoclaude/server/api/routes/scheduler.ts`)。
 
 **Preset skills (launcher 同梱)**:
 
@@ -270,7 +270,7 @@ schedule: "interval 168h"
 | `mc-library` | 読書記録 — 読みたい本 / 読了の登録、感想を本人の言葉で記録、後から想起できるジャーナル |
 | `mc-cooking-coach` | レシピの保存・更新・削除と `data/cooking/recipes/README.md` 索引維持 |
 
-同期の実装は `server/workspace/skills-preset.ts` (`syncPresetSkills`)。起動時に `server/workspace/workspace.ts` から呼ばれる。
+同期の実装は `packages/mulmoclaude/server/workspace/skills-preset.ts` (`syncPresetSkills`)。起動時に `packages/mulmoclaude/server/workspace/workspace.ts` から呼ばれる。
 
 **Catalog vs Active 分離 (#1335 PR-A)**:
 
@@ -284,13 +284,13 @@ Catalog にあるだけでは prompt に乗らない (Claude Code の resolver �
 
 **ソース実装**:
 
-- Discovery: `server/workspace/skills/index.ts` の `discoverSkills` — どのスコープを読むか / 衝突時にどれが勝つかはこの関数が単一の source of truth（現在は plugin → user → project で後勝ち）
-- Route: `server/api/routes/skills.ts:57` — `GET /api/skills`
+- Discovery: `packages/mulmoclaude/server/workspace/skills/index.ts` の `discoverSkills` — どのスコープを読むか / 衝突時にどれが勝つかはこの関数が単一の source of truth（現在は plugin → user → project で後勝ち）
+- Route: `packages/mulmoclaude/server/api/routes/skills.ts:57` — `GET /api/skills`
 - 編集 (project scope のみ): `saveProjectSkill` / `updateProjectSkill` / `deleteProjectSkill`
-- MulmoClaude UI: `src/plugins/manageSkills/View.vue` — CRUD UI
+- MulmoClaude UI: `packages/mulmoclaude/src/plugins/manageSkills/View.vue` — CRUD UI
 
 ```ts
-// server/api/routes/skills.ts:57
+// packages/mulmoclaude/server/api/routes/skills.ts:57
 const skills = await discoverSkills({ workspaceRoot: workspacePath });
 ```
 
@@ -320,19 +320,19 @@ const skills = await discoverSkills({ workspaceRoot: workspacePath });
 
 **追加 (user-defined)**: MulmoClaude の Settings → Roles から `manageRoles` 経由、または `<workspace>/config/roles/<id>.json` を直接置く
 
-ローダ (`server/workspace/roles.ts` — `loadCustomRoles`) が読むのは **`.json` のみ**。`.md` など他の拡張子は読み込み対象にすら入らない。読めなかったファイルは（壊れた1件で一覧を落とさないため）スキップされるが、**理由はサーバログに `[roles]` の warn として出る** — ファイル名 + 「空 / JSON 構文エラー / スキーマ検証失敗（どのフィールドか）/ 読み取り失敗」まで出るので、置いた role が一覧に出ないときはログを見れば切り分けられる (#2649)。`.json` 以外を置いた場合も 1 行にまとめて警告される。
+ローダ (`packages/mulmoclaude/server/workspace/roles.ts` — `loadCustomRoles`) が読むのは **`.json` のみ**。`.md` など他の拡張子は読み込み対象にすら入らない。読めなかったファイルは（壊れた1件で一覧を落とさないため）スキップされるが、**理由はサーバログに `[roles]` の warn として出る** — ファイル名 + 「空 / JSON 構文エラー / スキーマ検証失敗（どのフィールドか）/ 読み取り失敗」まで出るので、置いた role が一覧に出ないときはログを見れば切り分けられる (#2649)。`.json` 以外を置いた場合も 1 行にまとめて警告される。
 
-**ファイル名は `<id>.json` にする**。一覧に出る id は**ファイルの中身**の `id` だが、`manageRoles` の update / delete は**ファイル名**で role を探す (`server/utils/files/roles-io.ts`)。手で置いた / 手でリネームしたファイルで両者が食い違うと **一覧に出ている id では `Role '<id>' not found.` になる**（ファイル名側の id なら操作できる。ただし ① ファイル名が `isValidRoleId` の `[a-zA-Z0-9_-]+` を外れる場合（`my role.json` 等）は `Invalid role id` で弾かれ**どちらの名前でも届かない**、② 逆に中身の `id` がパターンを外れる場合（`RoleSchema.id` は素の `z.string()` なので手置きファイルでは起こる）は `<id>.json` への rename が唯一の handle を潰すので id 側を直す、③ 中身の `id` が built-in と一致していると built-in を shadow するため一覧側の id は「built-in は消せない」で弾かれる。warn message は ①②③ と両方不正のケースを区別し、**実際に有効な直し方だけ**を出す）。同じ `id` を持つファイルが 2 つあると、**両方が一覧に出た上で** `getRole` の解決先は `readdir` 順で先に見つかった方になる。どちらも role を落とす理由にはならないので**警告だけ出す**（食い違い: ファイル名と `id` の両方 / 重複: 解決先と無視された側のファイル名）(#2656)。`manageRoles` 経由で作れば `saveRole(role.id, role)` なので常に一致する。
+**ファイル名は `<id>.json` にする**。一覧に出る id は**ファイルの中身**の `id` だが、`manageRoles` の update / delete は**ファイル名**で role を探す (`packages/mulmoclaude/server/utils/files/roles-io.ts`)。手で置いた / 手でリネームしたファイルで両者が食い違うと **一覧に出ている id では `Role '<id>' not found.` になる**（ファイル名側の id なら操作できる。ただし ① ファイル名が `isValidRoleId` の `[a-zA-Z0-9_-]+` を外れる場合（`my role.json` 等）は `Invalid role id` で弾かれ**どちらの名前でも届かない**、② 逆に中身の `id` がパターンを外れる場合（`RoleSchema.id` は素の `z.string()` なので手置きファイルでは起こる）は `<id>.json` への rename が唯一の handle を潰すので id 側を直す、③ 中身の `id` が built-in と一致していると built-in を shadow するため一覧側の id は「built-in は消せない」で弾かれる。warn message は ①②③ と両方不正のケースを区別し、**実際に有効な直し方だけ**を出す）。同じ `id` を持つファイルが 2 つあると、**両方が一覧に出た上で** `getRole` の解決先は `readdir` 順で先に見つかった方になる。どちらも role を落とす理由にはならないので**警告だけ出す**（食い違い: ファイル名と `id` の両方 / 重複: 解決先と無視された側のファイル名）(#2656)。`manageRoles` 経由で作れば `saveRole(role.id, role)` なので常に一致する。
 
 **ソース実装**:
 
-- Schema: `src/config/roles.ts` — `RoleSchema`
-- Built-in: `src/config/roles.ts` — `export const ROLES: Role[]` (`BUILTIN_ROLES` として再エクスポート)
-- Persona prompt 注入: `server/agent/prompt.ts:683` — `buildSystemPrompt`
-- Plugin gate: `server/agent/activeTools.ts:78` — `role.availablePlugins`
+- Schema: `packages/mulmoclaude/src/config/roles.ts` — `RoleSchema`
+- Built-in: `packages/mulmoclaude/src/config/roles.ts` — `export const ROLES: Role[]` (`BUILTIN_ROLES` として再エクスポート)
+- Persona prompt 注入: `packages/mulmoclaude/server/agent/prompt.ts:683` — `buildSystemPrompt`
+- Plugin gate: `packages/mulmoclaude/server/agent/activeTools.ts:78` — `role.availablePlugins`
 
 ```ts
-// src/config/roles.ts
+// packages/mulmoclaude/src/config/roles.ts
 export const RoleSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -372,7 +372,7 @@ npx @mulmobridge/discord@latest       # 別マシンから接続
 
 - 各 bridge: `packages/<name>/` (公式) または `packages/bridges/<name>/`
 - 接続プロトコル: `packages/protocol/` の socket.io イベント定義
-- サーバ側 endpoint: `server/agent/index.ts` の `runAgent` を bridge から socket.io 経由で叩く
+- サーバ側 endpoint: `packages/mulmoclaude/server/agent/index.ts` の `runAgent` を bridge から socket.io 経由で叩く
 
 **重要**: bridge は MulmoClaude の **入り口** であって LLM の拡張ではない。
 LLM 視点では bridge は見えない (= ユーザメッセージは普通の chat 入力として届く)。
@@ -381,14 +381,14 @@ LLM 視点では bridge は見えない (= ユーザメッセージは普通の 
 
 ## 4. 全体像 — LLM がどう発見するか
 
-session 開始時の処理 (`server/agent/index.ts:39-99`):
+session 開始時の処理 (`packages/mulmoclaude/server/agent/index.ts:39-99`):
 
 ```
         user が role を選択
               │
               ▼
   ┌────────────────────────────────────────┐
-  │  getActiveToolDescriptors(role)        │  server/agent/activeTools.ts:77
+  │  getActiveToolDescriptors(role)        │  packages/mulmoclaude/server/agent/activeTools.ts:77
   │                                        │
   │  - PLUGIN_DEFS (静的 GUI)  +  role gate │
   │  - mcpTools     (静的 MCP) +  role gate │
@@ -396,16 +396,16 @@ session 開始時の処理 (`server/agent/index.ts:39-99`):
   └─────────┬──────────────────────────────┘
             │
             ├─→ buildMcpConfig() で in-process MCP サーバ「mulmoclaude」起動
-            │     server/agent/config.ts:176
+            │     packages/mulmoclaude/server/agent/config.ts:176
             │     (上記 tool 群が tools/list で公開される)
             │
             ├─→ buildSystemPrompt() で role.prompt + 各 tool の prompt を組成
-            │     server/agent/prompt.ts:683
+            │     packages/mulmoclaude/server/agent/prompt.ts:683
             │     ・skills は workspace から discover して prompt に注入
             │     ・plugin の prompt セクションは buildPluginPromptSections (line 484)
             │
             ├─→ loadMcpConfig() で <workspace>/config/mcp.json を merge
-            │     server/agent/index.ts:54
+            │     packages/mulmoclaude/server/agent/index.ts:54
             │     (External MCP は別 server-id として並列に登録される)
             │
             └─→ Claude Agent SDK 起動 (--mcp-config + --allowedTools)
@@ -414,7 +414,7 @@ session 開始時の処理 (`server/agent/index.ts:39-99`):
 ```
 
 `getActiveToolDescriptors` がアプリ側 tool の **唯一の真実** であることが重要。
-過去に config.ts / prompt.ts / mcp-server.ts それぞれが独自フィルタを持っていて drift した経緯があり、現在は3つともこの descriptor リストを参照する (`server/agent/activeTools.ts:1-25` のコメント参照)。
+過去に config.ts / prompt.ts / mcp-server.ts それぞれが独自フィルタを持っていて drift した経緯があり、現在は3つともこの descriptor リストを参照する (`packages/mulmoclaude/server/agent/activeTools.ts:1-25` のコメント参照)。
 
 ---
 

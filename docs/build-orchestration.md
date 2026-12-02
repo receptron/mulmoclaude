@@ -28,7 +28,7 @@ NEVER name a non-runtime-plugin package `@mulmoclaude/foo-plugin` (e.g. a helper
 
 ## The hook dispatcher bundle is built, not committed
 
-`server/build/dispatcher.mjs` is an esbuild bundle of `server/workspace/hooks/dispatcher.ts` that inlines
+`server/build/dispatcher.mjs` is an esbuild bundle of `packages/mulmoclaude/server/workspace/hooks/dispatcher.ts` that inlines
 `@mulmoclaude/core`, `@mulmoclaude/common` and `@mulmoclaude/markdown-utils`. It is git-ignored, like
 `server/build/mcp-server.mjs` beside it (#3693): esbuild records core's hashed chunk names as comments, so a
 committed copy went stale on every core rebuild.
@@ -38,7 +38,7 @@ committed copy went stale on every core rebuild.
 - `packages/mulmoclaude/bin/prepare-dist.js` (the launcher's `prepack`) rebuilds it too, so a direct `npm pack` /
   `npm publish` cannot ship one built from older source. The server only warns and installs no workspace hook
   when the bundle is missing, so nothing downstream would catch it.
-- `test/workspace/hooks/test_provision.ts` reads the real bundle, so run `yarn build:hooks` before a bare
+- `packages/mulmoclaude/test/workspace/hooks/test_provision.ts` reads the real bundle, so run `yarn build:hooks` before a bare
   `yarn test`.
 
 ## yarn 4 compatibility

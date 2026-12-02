@@ -1,7 +1,7 @@
 # Server Logging
 
 The MulmoClaude server has a small, dependency-free structured logger at
-`server/system/logger/`. It writes to the console **and** to rotating files
+`packages/mulmoclaude/server/system/logger/`. It writes to the console **and** to rotating files
 under `server/system/logs/` by default, with independent configuration for
 each sink.
 
@@ -54,7 +54,7 @@ The `data` key is omitted when no structured payload was supplied. So is
 ## Who wrote this line
 
 More than one process writes to the same log file. The **MCP broker**
-(`server/agent/mcp-server.ts`) is spawned fresh **once per turn** and shares the
+(`packages/mulmoclaude/server/agent/mcp-server.ts`) is spawned fresh **once per turn** and shares the
 parent server's file sink, so its boot-time lines repeat all day:
 
 ```text
@@ -78,7 +78,7 @@ Rules of thumb when reading a log:
 
 Any process that shares the log file should name itself via `LOG_SOURCE`. The
 logger treats it as an opaque label; composing the value is the spawning code's
-job (`BROKER_LOG_SOURCE` in `server/agent/config.ts`).
+job (`BROKER_LOG_SOURCE` in `packages/mulmoclaude/server/agent/config.ts`).
 
 ## Log levels
 
@@ -182,7 +182,7 @@ LOG_LEVEL=debug yarn dev
 
 ## What is logged
 
-### Agent path (`server/agent/index.ts` + `server/api/routes/agent.ts`)
+### Agent path (`packages/mulmoclaude/server/agent/index.ts` + `packages/mulmoclaude/server/api/routes/agent.ts`)
 
 - **Request received** — sessionId, chatSessionId, roleId, messageLen, whether the session is being resumed
 - **Claude CLI spawn** — roleId, useDocker, hasMcp, resumed, sessionId
@@ -219,12 +219,12 @@ log.error("my-module", "operation failed", { error: String(err) });
   formatter adds `[ ]` itself.
 - `data` payload keys should be scalar when possible so the text
   format renders cleanly; nested objects are JSON-serialized.
-- Never call `console.*` directly outside `server/system/logger/`.
+- Never call `console.*` directly outside `packages/mulmoclaude/server/system/logger/`.
 
 ### Adding a new sink
 
-Implement the `Sink` interface from `server/system/logger/types.ts`, then
-wire it into `createLogger` in `server/system/logger/index.ts`. A sink's
+Implement the `Sink` interface from `packages/mulmoclaude/server/system/logger/types.ts`, then
+wire it into `createLogger` in `packages/mulmoclaude/server/system/logger/index.ts`. A sink's
 `write` **must not throw** — errors should be caught and logged out
 of band (see `createFileSink`'s `onError` callback for the pattern).
 

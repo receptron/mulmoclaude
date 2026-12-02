@@ -81,11 +81,11 @@ warning listing the added hosts.
 
 ## Pointers
 
-- Policy builder + validation: `src/utils/html/previewCsp.ts`
+- Policy builder + validation: `packages/mulmoclaude/src/utils/html/previewCsp.ts`
   (`buildCsp` / `buildCustomViewCsp` / `sanitizeCspExtra`).
-- Config read: `server/utils/files/csp-io.ts` (`readCspExtraSync`,
+- Config read: `packages/mulmoclaude/server/utils/files/csp-io.ts` (`readCspExtraSync`,
   `warnIfCspExtended`).
 - Base CDN allowlist (hardcoded, shared): `@mulmoclaude/core/remote-view`
   (`SANDBOXED_VIEW_CDN_ALLOWLIST`).
-- Violation → banner: `src/composables/useCspViolations.ts`.
+- Violation → banner: `packages/mulmoclaude/src/composables/useCspViolations.ts`.
 - Design: [#1989](https://github.com/receptron/mulmoclaude/issues/1989).

@@ -1,11 +1,11 @@
 # UI Cheatsheet — ASCII layouts anchored to component / testid names
 
-A quick visual reference so chat instructions about UI ("the bell at the top right has stale state") can be unambiguous without screenshots. Names in `[brackets]` are real `data-testid` values from the source — so you can `grep -rn 'data-testid="<name>"' src/` to jump to the rendering site, and `gh pr review` comments can reference them in plain text.
+A quick visual reference so chat instructions about UI ("the bell at the top right has stale state") can be unambiguous without screenshots. Names in `[brackets]` are real `data-testid` values from the source — so you can `grep -rn 'data-testid="<name>"' packages/mulmoclaude/src/` to jump to the rendering site, and `gh pr review` comments can reference them in plain text.
 
 ## Conventions
 
 - `[name]` — a real `data-testid` you can grep for.
-- `<Component>` — a Vue component name (also greppable: `grep -rn 'name: "Component"' src/` or import sites).
+- `<Component>` — a Vue component name (also greppable: `grep -rn 'name: "Component"' packages/mulmoclaude/src/` or import sites).
 - `(:route)` — the URL route the surface lives under.
 - ASCII art captures **layout intent**, not pixels. Animation, hover state, exact spacing, and CSS regressions are out of scope — use a screenshot for those.
 - This file goes **out of date as the UI evolves**. When you change a layout or rename a testid, update the matching block here in the same PR. Treat it like CHANGELOG entries — small, mechanical updates per PR keep the doc honest.
@@ -281,7 +281,7 @@ this is a moment-in-time view, not the live page.
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
-The preview pane renders by file type (markdown, images, JSON/JSONL syntax highlight, Marp slides, …). System-managed files (`config/*.json`, `data/wiki/*.md`, `conversations/memory.md`, …) get a `[system-file-banner]` above the body explaining what the file is, who writes it, and whether hand-edits survive (descriptors live in `src/config/systemFileDescriptors.ts`; #832).
+The preview pane renders by file type (markdown, images, JSON/JSONL syntax highlight, Marp slides, …). System-managed files (`config/*.json`, `data/wiki/*.md`, `conversations/memory.md`, …) get a `[system-file-banner]` above the body explaining what the file is, who writes it, and whether hand-edits survive (descriptors live in `packages/mulmoclaude/src/config/systemFileDescriptors.ts`; #832).
 
 ## /collections — schema-driven record tables
 

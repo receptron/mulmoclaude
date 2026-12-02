@@ -18,7 +18,7 @@ Maintainer review time is the bottleneck. These rules keep that time productive:
 
 - **One issue covers exactly one topic.** If you have two unrelated proposals, file two issues. A combined issue is hard to scope, hard to review, and tends to stall on whichever half is harder.
 - **Keep it short.** Long issues do not get read carefully. Aim for the smallest amount of text that fully covers the problem, the proposal, and any decision points the maintainer needs to weigh in on. If your draft does not fit on two screens, it is probably two issues.
-- **Be specific.** Replace vague phrases with the concrete thing you mean. Instead of "the roles", write "the three built-in roles defined in `src/config/roles.ts`". Instead of "improve performance", write "reduce the number of `readFile` calls in `GET /api/sessions`".
+- **Be specific.** Replace vague phrases with the concrete thing you mean. Instead of "the roles", write "the three built-in roles defined in `packages/mulmoclaude/src/config/roles.ts`". Instead of "improve performance", write "reduce the number of `readFile` calls in `GET /api/sessions`".
 - **Spell things out.** Avoid project-internal abbreviations and acronyms unless the same form already appears in the code or in [README.md](../README.md) / [CLAUDE.md](../CLAUDE.md). A reader who is new to MulmoClaude should be able to follow the issue without opening other documents.
 
 ### Why this flow — and why we close large unsolicited pull requests
@@ -56,15 +56,15 @@ The `.github/workflows/pr_triage.yaml` workflow runs on every PR and enforces th
 
 All env vars are **optional unless flagged "required"**. The server reads them at process start (or per-agent-invocation where noted); set them in `.env` (loaded via `dotenv`) or your shell.
 
-> **CLI flag equivalents**: the launch-time boolean toggles also accept a `--flag` form on `yarn dev`, `yarn server` and `npx mulmoclaude` alike (handy on Windows PowerShell / IDE run configs). On `yarn dev` that works because `scripts/dev.mjs` translates the flags to env before the chain starts — a compound `a && b && c` script hands trailing args to its LAST command only, so they were silently dropped there until #3113. An unrecognised flag is now refused rather than ignored. Toggles: `DISABLE_SANDBOX` → `--disable-sandbox`, `DISABLE_MACOS_REMINDER_NOTIFICATIONS` → `--disable-macos-reminders`, `PERSIST_TOOL_CALLS` → `--persist-tool-calls`, `JOURNAL_FORCE_RUN_ON_STARTUP` → `--journal-force-run`, `CHAT_INDEX_FORCE_RUN_ON_STARTUP` → `--chat-index-force-run`, `MULMOCLAUDE_ALLOW_MULTIPLE_INSTANCES` → `--allow-multiple-instances`. Registry: `server/utils/cli-flags.mjs`. Secret-bearing vars have no flag form (argv leaks via `ps`).
+> **CLI flag equivalents**: the launch-time boolean toggles also accept a `--flag` form on `yarn dev`, `yarn server` and `npx mulmoclaude` alike (handy on Windows PowerShell / IDE run configs). On `yarn dev` that works because `scripts/dev.mjs` translates the flags to env before the chain starts — a compound `a && b && c` script hands trailing args to its LAST command only, so they were silently dropped there until #3113. An unrecognised flag is now refused rather than ignored. Toggles: `DISABLE_SANDBOX` → `--disable-sandbox`, `DISABLE_MACOS_REMINDER_NOTIFICATIONS` → `--disable-macos-reminders`, `PERSIST_TOOL_CALLS` → `--persist-tool-calls`, `JOURNAL_FORCE_RUN_ON_STARTUP` → `--journal-force-run`, `CHAT_INDEX_FORCE_RUN_ON_STARTUP` → `--chat-index-force-run`, `MULMOCLAUDE_ALLOW_MULTIPLE_INSTANCES` → `--allow-multiple-instances`. Registry: `packages/mulmoclaude/server/utils/cli-flags.mjs`. Secret-bearing vars have no flag form (argv leaks via `ps`).
 
 ### API keys
 
 | Variable                    | Used by                       | Notes                                                                                                                                                    |
 | --------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GEMINI_API_KEY`            | `server/utils/gemini.ts`      | Enables Gemini image generation / editing. Without it, image plugins surface a UI warning. The `geminiAvailable` flag in `GET /api/health` mirrors this, and `geminiEnvFilePath` beside it names the `.env` this launch would read it from. Also settable from Settings → Gemini, which stores it in `~/.mulmoclaude/secrets/` and OVERRIDES this variable — see `server/system/secrets.ts` (#871). |
+| `GEMINI_API_KEY`            | `packages/mulmoclaude/server/utils/gemini.ts`      | Enables Gemini image generation / editing. Without it, image plugins surface a UI warning. The `geminiAvailable` flag in `GET /api/health` mirrors this, and `geminiEnvFilePath` beside it names the `.env` this launch would read it from. Also settable from Settings → Gemini, which stores it in `~/.mulmoclaude/secrets/` and OVERRIDES this variable — see `packages/mulmoclaude/server/system/secrets.ts` (#871). |
 | `X_BEARER_TOKEN`            | `server/agent/mcp-tools/x.ts` | **Required** to enable `readXPost` / `searchX` MCP tools. Tools are silently disabled if absent.                                                         |
-| `TYPESAFE_API_KEY`          | `kenteiscript` (`server/plugins/kentei-builtin.ts`) | **Required** by `manageKenteiScript` (Tutor role): TypeSafe JEV grades each quiz answer on the server. Without it the tool is not offered at all (`STATIC_PLUGIN_REQUIRED_ENV` in `server/agent/activeTools.ts`), so the Tutor quizzes with `putQuestions` instead; a View left from before still refuses to grade. Optional `JEV_MODEL` / `JEV_URL` override the model / endpoint (`JEV_URL` is for tests, e.g. kenteiscript's `scripts/mock-jev.mjs`). Key: https://typesafe.ai |
+| `TYPESAFE_API_KEY`          | `kenteiscript` (`packages/mulmoclaude/server/plugins/kentei-builtin.ts`) | **Required** by `manageKenteiScript` (Tutor role): TypeSafe JEV grades each quiz answer on the server. Without it the tool is not offered at all (`STATIC_PLUGIN_REQUIRED_ENV` in `packages/mulmoclaude/server/agent/activeTools.ts`), so the Tutor quizzes with `putQuestions` instead; a View left from before still refuses to grade. Optional `JEV_MODEL` / `JEV_URL` override the model / endpoint (`JEV_URL` is for tests, e.g. kenteiscript's `scripts/mock-jev.mjs`). Key: https://typesafe.ai |
 | `TELEGRAM_BOT_TOKEN`        | `@mulmobridge/telegram`       | **Required** for the Telegram bridge. BotFather token. Treat like a password. See [`message_apps/telegram/`](message_apps/telegram/).                    |
 | `TELEGRAM_ALLOWED_CHAT_IDS` | `@mulmobridge/telegram`       | CSV of integer Telegram chat IDs allowed to message the bot. Empty / unset → deny everyone. A non-integer entry halts startup.                           |
 | `TELEGRAM_POLL_TIMEOUT_SEC` | `@mulmobridge/telegram`       | Long-polling timeout in seconds. Defaults `25` (Telegram's recommended max).                                                                             |
@@ -73,23 +73,23 @@ All env vars are **optional unless flagged "required"**. The server reads them a
 
 | Variable                               | Default                        | Effect                                                                                                                                                                                                                                                                                            |
 | -------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PORT`                                 | `3001`                         | Express listen port (`server/system/env.ts` — `env.port`) **and the port `yarn dev`'s Vite proxy targets** (#2650), so setting it moves both halves together and a second instance stays separate. Resolved the same way the server resolves it — shell first, then `.env` (`scripts/lib/devServerPort.ts`). Left unset, a busy port walks forward so a stale `yarn dev` doesn't crash the launch, and the proxy follows: it reads `<workspace>/.server-port` at startup and re-aims itself from the next request when that file changes (#2995). The server reports the walk at info level for exactly that reason. That walk only happens when no MulmoClaude is already serving this workspace — one that is stops the launch outright (#3079, see `MULMOCLAUDE_ALLOW_MULTIPLE_INSTANCES`). Set **explicitly** and a busy port exits instead, matching `npx mulmoclaude --port`. See [Running two instances](#running-two-instances). |
-| `MULMOCLAUDE_WORKSPACE_PATH`           | `<homedir>/mulmoclaude`        | Absolute path to the workspace (`server/workspace/paths.ts` — `workspacePath`). **Evaluated once at module load**, so it is a start-time choice: there is no API, UI, or CLI flag that switches workspaces on a running server. A path that does not exist yet is created on boot, `git init` included. Under a test runner with an un-overridden `HOME` the default becomes `<tmpdir>/mulmoclaude-test` instead. Point it elsewhere to run a second, fully isolated instance — see [Running two instances](#running-two-instances). |
-| `MULMOCLAUDE_ALLOW_MULTIPLE_INSTANCES` | unset                          | Set to `1` to start even when another server is already running against this workspace (`--allow-multiple-instances` is the equivalent flag) (`server/utils/instance-guard.mjs`). Off by default because the two overwrite each other's `.session-token` and plugin views then stop rendering on one of them, with nothing erroring (#3079). A second instance pointed at its own `MULMOCLAUDE_WORKSPACE_PATH` needs no flag — the check is per workspace, not per port. |
-| `MULMOCLAUDE_CLIENT_DIR`               | `<serverDir>/../client`        | Absolute path to the built client Express serves when `NODE_ENV=production` (`server/index.ts`, `server/utils/clientDir.ts`). The default is the layout `packages/mulmoclaude/bin/prepare-dist.js` produces when packaging the tarball; set it when the bundle lives elsewhere — e.g. running from a source clone, where it points at `<repo-root>/dist/client`. Empty string falls back to the default. |
+| `PORT`                                 | `3001`                         | Express listen port (`packages/mulmoclaude/server/system/env.ts` — `env.port`) **and the port `yarn dev`'s Vite proxy targets** (#2650), so setting it moves both halves together and a second instance stays separate. Resolved the same way the server resolves it — shell first, then `.env` (`scripts/lib/devServerPort.ts`). Left unset, a busy port walks forward so a stale `yarn dev` doesn't crash the launch, and the proxy follows: it reads `<workspace>/.server-port` at startup and re-aims itself from the next request when that file changes (#2995). The server reports the walk at info level for exactly that reason. That walk only happens when no MulmoClaude is already serving this workspace — one that is stops the launch outright (#3079, see `MULMOCLAUDE_ALLOW_MULTIPLE_INSTANCES`). Set **explicitly** and a busy port exits instead, matching `npx mulmoclaude --port`. See [Running two instances](#running-two-instances). |
+| `MULMOCLAUDE_WORKSPACE_PATH`           | `<homedir>/mulmoclaude`        | Absolute path to the workspace (`packages/mulmoclaude/server/workspace/paths.ts` — `workspacePath`). **Evaluated once at module load**, so it is a start-time choice: there is no API, UI, or CLI flag that switches workspaces on a running server. A path that does not exist yet is created on boot, `git init` included. Under a test runner with an un-overridden `HOME` the default becomes `<tmpdir>/mulmoclaude-test` instead. Point it elsewhere to run a second, fully isolated instance — see [Running two instances](#running-two-instances). |
+| `MULMOCLAUDE_ALLOW_MULTIPLE_INSTANCES` | unset                          | Set to `1` to start even when another server is already running against this workspace (`--allow-multiple-instances` is the equivalent flag) (`packages/mulmoclaude/server/utils/instance-guard.mjs`). Off by default because the two overwrite each other's `.session-token` and plugin views then stop rendering on one of them, with nothing erroring (#3079). A second instance pointed at its own `MULMOCLAUDE_WORKSPACE_PATH` needs no flag — the check is per workspace, not per port. |
+| `MULMOCLAUDE_CLIENT_DIR`               | `<serverDir>/../client`        | Absolute path to the built client Express serves when `NODE_ENV=production` (`packages/mulmoclaude/server/index.ts`, `packages/mulmoclaude/server/utils/clientDir.ts`). The default is the layout `packages/mulmoclaude/bin/prepare-dist.js` produces when packaging the tarball; set it when the bundle lives elsewhere — e.g. running from a source clone, where it points at `<repo-root>/dist/client`. Empty string falls back to the default. |
 | `NODE_ENV`                             | unset / `production`           | When `production`, Express serves the built client from `dist/client` and falls back to `index.html` for SPA history-mode routing. Auto-set by tooling — you rarely set this manually.                                                                                                            |
-| `DISABLE_SANDBOX`                      | unset                          | Set to `1` to bypass the Docker sandbox even when Docker is available. The agent runs `claude` directly on the host. Useful for debugging without container rebuild overhead (`server/system/docker.ts:49`, `server/index.ts:147`).                                                               |
+| `DISABLE_SANDBOX`                      | unset                          | Set to `1` to bypass the Docker sandbox even when Docker is available. The agent runs `claude` directly on the host. Useful for debugging without container rebuild overhead (`packages/mulmoclaude/server/system/docker.ts:49`, `packages/mulmoclaude/server/index.ts:147`).                                                               |
 | `SANDBOX_SSH_AGENT_FORWARD`            | unset                          | Set to `1` to forward the host's `$SSH_AUTH_SOCK` into the sandbox. Private keys stay on the host; the agent signs on the container's behalf. Full contract: [docs/sandbox-credentials.md](sandbox-credentials.md).                                                                               |
-| `SANDBOX_MOUNT_CONFIGS`                | unset                          | CSV of allowlisted config mounts (currently `gh`, `gitconfig`). Each entry resolves to a fixed host→container path pair defined in `server/agent/sandboxMounts.ts`; unknown names are logged and ignored.                                                                                         |
+| `SANDBOX_MOUNT_CONFIGS`                | unset                          | CSV of allowlisted config mounts (currently `gh`, `gitconfig`). Each entry resolves to a fixed host→container path pair defined in `packages/mulmoclaude/server/agent/sandboxMounts.ts`; unknown names are logged and ignored.                                                                                         |
 | `SANDBOX_ENV`                          | unset                          | CSV of host env var names passed into the sandbox as `-e NAME` (value read by docker from the server's environment, never in argv). Names the sandbox already sets are refused. Full contract: [docs/sandbox-credentials.md](sandbox-credentials.md#mechanism-3--extra-environment-variables). |
 | `SANDBOX_ENV_FILE`                     | unset                          | Path to a docker-style env file for the sandbox. Checked lines reach docker through a pipe (`--env-file /dev/fd/3`), never a file on disk; not supported on Windows hosts; a file under any host path the sandbox bind-mounts (workspace, `~/.claude`, reference dirs, plugin trees, …) is refused. Same doc as above. |
-| `SESSIONS_LIST_WINDOW_DAYS`            | `90`                           | Caps how far back the sidebar looks when listing chat sessions (`server/api/routes/sessions.ts`). Set to `0` to disable the cutoff entirely. Introduced in PR #203 to keep `GET /api/sessions` cheap on long-lived workspaces; anything older is still on disk, just hidden from the list.        |
+| `SESSIONS_LIST_WINDOW_DAYS`            | `90`                           | Caps how far back the sidebar looks when listing chat sessions (`packages/mulmoclaude/server/api/routes/sessions.ts`). Set to `0` to disable the cutoff entirely. Introduced in PR #203 to keep `GET /api/sessions` cheap on long-lived workspaces; anything older is still on disk, just hidden from the list.        |
 | `DISABLE_MACOS_REMINDER_NOTIFICATIONS` | unset                          | The macOS Reminders sink is **on by default on darwin** and off everywhere else; there is no enabling variable. Set this to `1` (or pass `--disable-macos-reminders`) to silence it — `env.ts` reads it through `flagOf`, and nothing reads an enabling spelling. Auto-disabled under `node:test` so a suite cannot write to the real Reminders.app. There is also a Settings toggle (`macosRemindersEnabled`, #2617) — this variable and the flag WIN over it, and the UI says so, because an icon launch (#2613) passes neither and the toggle is then the only way off. The sink mirrors notifications via `osascript`, passing title and body as argv rather than as an `osascript` attribute, so text containing `osascript`-meta characters cannot escape into the script (#789). |
 | `MULMOCLAUDE_DEV_LAN`                  | unset                          | Set to `1` to bind the Vite dev server to every interface instead of `127.0.0.1`, so another device on the network can load the page. The backend stays loopback-only either way: with LAN enabled, a non-loopback caller receives an **empty** auth token and the proxied backend paths (`/api`, `/artifacts`, `/htmlfile`, `/ws`) are refused, so the page loads but cannot reach the API. Only enable it on a network you trust. Dev server only — `vite build` output is unaffected. |
 | `MULMOCLAUDE_DEV_WATCH_PACKAGES`       | unset                          | Windows-only escape hatch. `yarn dev` stops watching `packages/*/dist` on win32 because every sandboxed agent spawn bind-mounts the workspace packages into the container and Docker Desktop bumps their mtimes, which full-reloads the page mid-turn (#2632). Set to `1` while iterating on a workspace package to get its rebuild HMR back — at the cost of the reload storms. No effect on macOS/Linux, where those mounts never happen and the dists stay watched. |
-| `MULMOCLAUDE_DEV_WAIT_MS`              | `60000`                        | How long `yarn dev` waits for the backend to start listening before it starts Vite anyway (#2975). The client half blocks on `scripts/wait-for-backend.ts` until the API port accepts a connection, which is also the moment the session token exists on disk (`server/index.ts` writes it before `app.listen`) — so the first page load gets neither a body-less 502 from the proxy nor an empty auth token baked into `index.html`. On timeout it logs why and starts Vite regardless, so a backend that never boots cannot hold the dev server hostage. Raise it on a slow machine (a cold `tsx` boot behind a Windows virus scanner is the case this exists for); it replaced a flat 2-second sleep that Windows routinely lost. |
-| `MULMOCLAUDE_TRUSTED_ORIGINS`          | unset                          | CSV of additional `Origin` values allowed by the CSRF guard (`server/api/csrfGuard.ts`) for cross-origin state-changing requests. Match is verbatim — include the scheme and port, no trailing slash. Localhost is always allowed regardless of this list. The literal string `null` (browsers send it for sandboxed iframes / `file://` / `data:` pages) is rejected even if listed — there is no opt-in escape hatch for opaque origins. Note this only widens the **Origin** check; it does not by itself make the dev server reachable off-host (see `MULMOCLAUDE_DEV_LAN`), and the backend refuses non-loopback callers regardless. |
-| `CLAUDE_CONFIG_DIR`                    | `<homedir>/.claude`            | Absolute path to the user's Claude Code CLI config directory. This is Claude Code's own env var, so setting it relocates the real install — and `.claude.json` **moves with it**, into the directory rather than staying at `~/.claude.json` (verified against the CLI; its docs mention neither the interaction nor the file's default). MulmoClaude follows that, so this one var is enough (#2654). Resolved by `server/utils/claudeConfigPath.ts` and consumed by the sandbox pre-flight (`server/system/docker.ts`), the Docker bind mounts (`server/agent/config.ts`), the credentials probe (`server/index.ts`), and the user-scope skills lookup (`server/workspace/skills/paths.ts`). Issue #87 §2. |
+| `MULMOCLAUDE_DEV_WAIT_MS`              | `60000`                        | How long `yarn dev` waits for the backend to start listening before it starts Vite anyway (#2975). The client half blocks on `scripts/wait-for-backend.ts` until the API port accepts a connection, which is also the moment the session token exists on disk (`packages/mulmoclaude/server/index.ts` writes it before `app.listen`) — so the first page load gets neither a body-less 502 from the proxy nor an empty auth token baked into `index.html`. On timeout it logs why and starts Vite regardless, so a backend that never boots cannot hold the dev server hostage. Raise it on a slow machine (a cold `tsx` boot behind a Windows virus scanner is the case this exists for); it replaced a flat 2-second sleep that Windows routinely lost. |
+| `MULMOCLAUDE_TRUSTED_ORIGINS`          | unset                          | CSV of additional `Origin` values allowed by the CSRF guard (`packages/mulmoclaude/server/api/csrfGuard.ts`) for cross-origin state-changing requests. Match is verbatim — include the scheme and port, no trailing slash. Localhost is always allowed regardless of this list. The literal string `null` (browsers send it for sandboxed iframes / `file://` / `data:` pages) is rejected even if listed — there is no opt-in escape hatch for opaque origins. Note this only widens the **Origin** check; it does not by itself make the dev server reachable off-host (see `MULMOCLAUDE_DEV_LAN`), and the backend refuses non-loopback callers regardless. |
+| `CLAUDE_CONFIG_DIR`                    | `<homedir>/.claude`            | Absolute path to the user's Claude Code CLI config directory. This is Claude Code's own env var, so setting it relocates the real install — and `.claude.json` **moves with it**, into the directory rather than staying at `~/.claude.json` (verified against the CLI; its docs mention neither the interaction nor the file's default). MulmoClaude follows that, so this one var is enough (#2654). Resolved by `packages/mulmoclaude/server/utils/claudeConfigPath.ts` and consumed by the sandbox pre-flight (`packages/mulmoclaude/server/system/docker.ts`), the Docker bind mounts (`packages/mulmoclaude/server/agent/config.ts`), the credentials probe (`packages/mulmoclaude/server/index.ts`), and the user-scope skills lookup (`packages/mulmoclaude/server/workspace/skills/paths.ts`). Issue #87 §2. |
 | `CLAUDE_CONFIG_JSON`                   | `<CLAUDE_CONFIG_DIR>/.claude.json`, else `<homedir>/.claude.json` | MulmoClaude-only escape hatch for the top-level JSON config alone; resolved by the same helper, and it wins over `CLAUDE_CONFIG_DIR`. Claude Code itself does not read this var, so setting it alone points MulmoClaude at a file the CLI is not using — reach for it only when the file genuinely sits outside its config dir (test fixture, corporate redirect). A blank value in either var counts as unset. |
 
 ### Bridges & relay
@@ -102,7 +102,7 @@ All env vars are **optional unless flagged "required"**. The server reads them a
 
 ### Debug startup hooks
 
-Both gate idempotent backfills that normally run on a schedule. Set to `1` to force-run once at server start (`server/index.ts:197`, `:209`):
+Both gate idempotent backfills that normally run on a schedule. Set to `1` to force-run once at server start (`packages/mulmoclaude/server/index.ts:197`, `:209`):
 
 | Variable                          | Forces                                                            |
 | --------------------------------- | ----------------------------------------------------------------- |
@@ -111,7 +111,7 @@ Both gate idempotent backfills that normally run on a schedule. Set to `1` to fo
 
 ### Logger (`LOG_*`)
 
-The structured logger (`server/system/logger/`) reads its config fresh at process start. Full reference in [`docs/logging.md`](logging.md). Quick map:
+The structured logger (`packages/mulmoclaude/server/system/logger/`) reads its config fresh at process start. Full reference in [`docs/logging.md`](logging.md). Quick map:
 
 | Variable                                   | Default              | Values                                                                                              |
 | ------------------------------------------ | -------------------- | --------------------------------------------------------------------------------------------------- |
@@ -130,7 +130,7 @@ Client-side env vars use the `VITE_` prefix so Vite exposes them to the bundled 
 
 | Variable      | Default | Effect                                                                                                                                                                                                         |
 | ------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VITE_LOCALE` | `en`    | Locale passed to vue-i18n (`src/lib/vue-i18n.ts`). Supports `en` / `ja` / `zh` / `ko` / `es` / `pt-BR` / `fr` / `de` (see `SUPPORTED_LOCALES`). Missing keys fall back to English. See [i18n](#i18n-vue-i18n). |
+| `VITE_LOCALE` | `en`    | Locale passed to vue-i18n (`packages/mulmoclaude/src/lib/vue-i18n.ts`). Supports `en` / `ja` / `zh` / `ko` / `es` / `pt-BR` / `fr` / `de` (see `SUPPORTED_LOCALES`). Missing keys fall back to English. See [i18n](#i18n-vue-i18n). |
 
 ### Launcher → server handoff
 
@@ -138,13 +138,13 @@ Set by `npx mulmoclaude` on the server it spawns. Auto-computed like the contain
 
 | Variable | Set by | Purpose |
 | -------- | ------ | ------- |
-| `MULMOCLAUDE_LAUNCH_ENV_PATH` | launcher | Absolute path of the `.env` the CLI consulted, set whether or not that file exists. The server cannot recompute it — its own cwd is the package directory — and it is what `server/system/geminiKeyGuidance.ts` names when a key is missing, instead of describing a launch directory an icon launch does not have (#2626). Absent under a direct `tsx server/index.ts` / `yarn dev`, where `<cwd>/.env` is the honest answer. |
-| `MULMOCLAUDE_LAUNCHED_FROM` | icon launcher | `icon` when the desktop launcher started the chain (`server/utils/launcher/start.mjs`). Only effect: guidance stops offering a shell `export`, which cannot reach this route — `resolve-path.sh` harvests PATH from the login shell and nothing else (#2626). Absent for a terminal launch. |
-| `MULMOCLAUDE_SHADOWED_ENV_KEYS` | launcher | CSV of launch-dir `.env` key NAMES the shell had already defined, so the file's values lost (#2604). Read once at boot by `server/system/shadowedEnv.ts`, which raises a bell notification — otherwise a user editing `.env` against a stale `export` gets no hint why nothing changes. Names only, never values; the server drops any token that isn't an env var name. Absent when there is no conflict. Outside `npx mulmoclaude` the same notification still fires, from the server's own `.env` load instead (`server/system/loadEnv.ts`, #2610) — that path is where `yarn dev` lands. |
+| `MULMOCLAUDE_LAUNCH_ENV_PATH` | launcher | Absolute path of the `.env` the CLI consulted, set whether or not that file exists. The server cannot recompute it — its own cwd is the package directory — and it is what `packages/mulmoclaude/server/system/geminiKeyGuidance.ts` names when a key is missing, instead of describing a launch directory an icon launch does not have (#2626). Absent under a direct `tsx packages/mulmoclaude/server/index.ts` / `yarn dev`, where `<cwd>/.env` is the honest answer. |
+| `MULMOCLAUDE_LAUNCHED_FROM` | icon launcher | `icon` when the desktop launcher started the chain (`packages/mulmoclaude/server/utils/launcher/start.mjs`). Only effect: guidance stops offering a shell `export`, which cannot reach this route — `resolve-path.sh` harvests PATH from the login shell and nothing else (#2626). Absent for a terminal launch. |
+| `MULMOCLAUDE_SHADOWED_ENV_KEYS` | launcher | CSV of launch-dir `.env` key NAMES the shell had already defined, so the file's values lost (#2604). Read once at boot by `packages/mulmoclaude/server/system/shadowedEnv.ts`, which raises a bell notification — otherwise a user editing `.env` against a stale `export` gets no hint why nothing changes. Names only, never values; the server drops any token that isn't an env var name. Absent when there is no conflict. Outside `npx mulmoclaude` the same notification still fires, from the server's own `.env` load instead (`packages/mulmoclaude/server/system/loadEnv.ts`, #2610) — that path is where `yarn dev` lands. |
 
 ### Container-only env (auto-set)
 
-You never set these by hand; the server constructs them when spawning Claude inside the Docker sandbox (`server/agent/config.ts` and `server/agent/mcp-server.ts`). They're listed here so log lines / failures involving them are decodable.
+You never set these by hand; the server constructs them when spawning Claude inside the Docker sandbox (`packages/mulmoclaude/server/agent/config.ts` and `packages/mulmoclaude/server/agent/mcp-server.ts`). They're listed here so log lines / failures involving them are decodable.
 
 | Variable                         | Set by         | Purpose                                                                                                                                                                                                                                                                       |
 | -------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -160,7 +160,7 @@ You never set these by hand; the server constructs them when spawning Claude ins
 | `HOME`                           | container only | `/home/node` so Claude CLI finds its credentials at `~/.claude`.                                                                                                                                                                                                              |
 | Sentinel `X_BEARER_TOKEN=1` etc. | container only | `isMcpToolEnabled()` re-evaluates inside the container; the actual API call still happens on the host, so we only signal "enabled" with `1`.                                                                                                                                  |
 
-> **Paths inside the sandbox are not host paths.** The container sees the workspace at `/home/node/mulmoclaude` (`server/agent/config.ts` — `CONTAINER_WORKSPACE_PATH`), and each configured reference directory at `/mnt/readonly/<basename>-<hash8>` (`server/workspace/reference-dirs.ts` — `containerPath`), never at its host location. Anything that hands the agent a **literal host path** — a custom role's `prompt`, a collection action template, a skill — therefore reads nothing in Docker mode, and does so silently. Refer to a reference directory by its **label**: the host injects a label→mount-path table into the system prompt (`buildReferenceDirsPrompt`), and the built-in roles keep every path workspace-relative for the same reason.
+> **Paths inside the sandbox are not host paths.** The container sees the workspace at `/home/node/mulmoclaude` (`packages/mulmoclaude/server/agent/config.ts` — `CONTAINER_WORKSPACE_PATH`), and each configured reference directory at `/mnt/readonly/<basename>-<hash8>` (`packages/mulmoclaude/server/workspace/reference-dirs.ts` — `containerPath`), never at its host location. Anything that hands the agent a **literal host path** — a custom role's `prompt`, a collection action template, a skill — therefore reads nothing in Docker mode, and does so silently. Refer to a reference directory by its **label**: the host injects a label→mount-path table into the system prompt (`buildReferenceDirsPrompt`), and the built-in roles keep every path workspace-relative for the same reason.
 
 ---
 
@@ -187,7 +187,7 @@ You never set these by hand; the server constructs them when spawning Claude ins
 | `yarn lint:summary`     | That same report on stdout, for reading it locally.                                |
 | `yarn format`           | Prettier auto-fix on `{src,server,test,e2e,e2e-live,packages,scripts,batch,config}/**/*.{ts,mts,mjs,json,yaml,vue}`. |
 | `yarn typecheck`        | `vue-tsc --noEmit` for the client.                                                 |
-| `yarn typecheck:server` | `tsc -p server/tsconfig.json --noEmit` for the server (separate, stricter config). |
+| `yarn typecheck:server` | `tsc -p packages/mulmoclaude/server/tsconfig.json --noEmit` for the server (separate, stricter config). |
 | `yarn build`            | Vite client build → `dist/client`, then server typecheck.                          |
 | `yarn build:client`     | Client build only.                                                                 |
 
@@ -200,8 +200,8 @@ You never set these by hand; the server constructs them when spawning Claude ins
 | `yarn test:e2e`                                      | Playwright (Chromium headless). Auto-starts Vite dev client.                                                                          |
 | `yarn test:e2e -- tests/smoke.spec.ts`               | Single file.                                                                                                                          |
 | `yarn test:e2e -- --headed`                          | Visible browser, useful for debugging.                                                                                                |
-| `npx tsx --test test/agent/test_mcp_smoke.ts`        | MCP server subprocess smoke test (CI).                                                                                                |
-| `npx tsx --test test/agent/test_mcp_docker_smoke.ts` | MCP server Docker smoke test (local only, requires `mulmoclaude-sandbox` image). Run after changing package exports or Docker mounts. |
+| `npx tsx --test packages/mulmoclaude/test/agent/test_mcp_smoke.ts`        | MCP server subprocess smoke test (CI).                                                                                                |
+| `npx tsx --test packages/mulmoclaude/test/agent/test_mcp_docker_smoke.ts` | MCP server Docker smoke test (local only, requires `mulmoclaude-sandbox` image). Run after changing package exports or Docker mounts. |
 
 ### Docker sandbox
 
@@ -217,9 +217,9 @@ You never set these by hand; the server constructs them when spawning Claude ins
 
 Three independent Node processes cooperate at runtime:
 
-1. **Express server** (`server/index.ts`) — listens on `127.0.0.1` at the port it resolves: `PORT` when set — and it exits rather than moving if that one is busy — otherwise `3001`, walking forward when *that* is busy. The bound port is published to `<workspace>/.server-port`, which is how everything outside the process finds it (#2650, #2981). IPv4 loopback only — `localhost` resolves to `::1` first on a dual-stack host, where nothing answers. Hosts every `/api/*` endpoint, the SSE stream for `POST /api/agent`, the pub-sub bus, and the cron-like [task manager](task-manager.md). Spawns the Claude CLI per agent invocation.
+1. **Express server** (`packages/mulmoclaude/server/index.ts`) — listens on `127.0.0.1` at the port it resolves: `PORT` when set — and it exits rather than moving if that one is busy — otherwise `3001`, walking forward when *that* is busy. The bound port is published to `<workspace>/.server-port`, which is how everything outside the process finds it (#2650, #2981). IPv4 loopback only — `localhost` resolves to `::1` first on a dual-stack host, where nothing answers. Hosts every `/api/*` endpoint, the SSE stream for `POST /api/agent`, the pub-sub bus, and the cron-like [task manager](task-manager.md). Spawns the Claude CLI per agent invocation.
 2. **Vite dev client** — listens on `localhost:5173`, proxies `/api/*` to the port the backend published, re-aiming itself when that file changes after startup (#2995). Following is gated on `MULMOCLAUDE_DEV_FOLLOW_PORT=1`, which only `yarn dev` sets: `yarn dev:client` starts no backend, so a `.server-port` it found would be a leftover, and it targets what `PORT` implies instead. Production builds skip Vite and let Express serve the static `dist/client`.
-3. **MCP stdio bridge** (`server/agent/mcp-server.ts`) — spawned by the Claude CLI subprocess via `--mcp-config`. No HTTP listener: speaks JSON-RPC over stdin/stdout, forwards Claude's tool calls back to the Express server (`MCP_HOST:PORT/api/*`).
+3. **MCP stdio bridge** (`packages/mulmoclaude/server/agent/mcp-server.ts`) — spawned by the Claude CLI subprocess via `--mcp-config`. No HTTP listener: speaks JSON-RPC over stdin/stdout, forwards Claude's tool calls back to the Express server (`MCP_HOST:PORT/api/*`).
 
 ### Running two instances
 
@@ -258,7 +258,7 @@ MULMOCLAUDE_CLIENT_DIR="$PWD/dist/client" \
 
 ## Workspace layout (`~/mulmoclaude/`)
 
-`initWorkspace()` creates / refreshes this on every server start (`server/workspace/workspace.ts`). The location defaults to `~/mulmoclaude` and is overridden with [`MULMOCLAUDE_WORKSPACE_PATH`](#runtime), read once at module load. Everything is plain files tracked in a private git repo, grouped into four top-level buckets by purpose (issue #284):
+`initWorkspace()` creates / refreshes this on every server start (`packages/mulmoclaude/server/workspace/workspace.ts`). The location defaults to `~/mulmoclaude` and is overridden with [`MULMOCLAUDE_WORKSPACE_PATH`](#runtime), read once at module load. Everything is plain files tracked in a private git repo, grouped into four top-level buckets by purpose (issue #284):
 
 ```text
 ~/mulmoclaude/
@@ -302,13 +302,13 @@ Pre-#284 workspaces (with `chat/`, `summaries/`, `memory.md` at the workspace ro
 
 ## Auth (bearer token on `/api/*`)
 
-Every HTTP call to `/api/*` requires `Authorization: Bearer <token>`. Layered on top of the CSRF origin check (`server/api/csrfGuard.ts`): **both** must pass. The origin check stops cross-origin browser attacks; the bearer check refuses callers that bypass browser CORS without the token. It is not a boundary against a process on the same machine, which can read the owner token from a direct localhost `GET /` (see *Named client tokens* below); local code is outside the threat model (#3627).
+Every HTTP call to `/api/*` requires `Authorization: Bearer <token>`. Layered on top of the CSRF origin check (`packages/mulmoclaude/server/api/csrfGuard.ts`): **both** must pass. The origin check stops cross-origin browser attacks; the bearer check refuses callers that bypass browser CORS without the token. It is not a boundary against a process on the same machine, which can read the owner token from a direct localhost `GET /` (see *Named client tokens* below); local code is outside the threat model (#3627).
 
 **`/ws/pubsub` (#3433)**: the socket.io handshake presents the same token as `auth.token` (`usePubSub.ts` reads it through `getAuthToken()`), and a server middleware refuses a handshake without it with the same generic `unauthorized`. socket.io does not retry a refused handshake — the client socket is destroyed, so `socket.active` is false — so the SPA reconnects it explicitly, and only once it holds a token the server has not refused (next paragraph).
 
-**A server restart under an open page (#3438)**: the token is regenerated, so the page's next `/api/*` call answers 401 and its socket handshake is refused. index.html is served without a token and carries the current one on every request, so the page fetches `/` again (`src/utils/auth/authTokenRecovery.ts`), installs the token it carries, and goes on: `apiCall` and `apiFetchRaw` re-issue the refused request once, and `usePubSub` calls `socket.connect()`. Both happen only when index.html carried a token DIFFERENT from the refused one — a 401 the server sends for its own reasons (`/api/remote-host/reconnect` on an expired blob) reaches the caller unchanged, and a token refused twice is not retried. When index.html carries no usable token, `authTokenStale` raises `AuthTokenStaleBanner` with a Reload button, the last resort.
+**A server restart under an open page (#3438)**: the token is regenerated, so the page's next `/api/*` call answers 401 and its socket handshake is refused. index.html is served without a token and carries the current one on every request, so the page fetches `/` again (`packages/mulmoclaude/src/utils/auth/authTokenRecovery.ts`), installs the token it carries, and goes on: `apiCall` and `apiFetchRaw` re-issue the refused request once, and `usePubSub` calls `socket.connect()`. Both happen only when index.html carried a token DIFFERENT from the refused one — a 401 the server sends for its own reasons (`/api/remote-host/reconnect` on an expired blob) reaches the caller unchanged, and a token refused twice is not retried. When index.html carries no usable token, `authTokenStale` raises `AuthTokenStaleBanner` with a Reload button, the last resort.
 
-**Exceptions** (`server/api/auth/bearerExemption.ts`, `isBearerExempt`): requests the browser makes itself and cannot attach a header to. `GET` / `HEAD` under `/api/files/` is the main one — rendered markdown (`presentDocument`, wiki pages) embeds `<img src="/api/files/raw?path=...">`. The file routes that write or start an OS handler (`create`, `upload`, `PUT content`, `open`, `reveal`) are not GET and need the token (#3628). The others are custom-view data paths (scoped view token instead), runtime-plugin asset GET/HEAD, and the runtime-plugin OAuth callback. The loopback-only binding applies to all of them, and the CSRF origin check to all but the custom-view data paths, which skip it and rely on their scoped view token.
+**Exceptions** (`packages/mulmoclaude/server/api/auth/bearerExemption.ts`, `isBearerExempt`): requests the browser makes itself and cannot attach a header to. `GET` / `HEAD` under `/api/files/` is the main one — rendered markdown (`presentDocument`, wiki pages) embeds `<img src="/api/files/raw?path=...">`. The file routes that write or start an OS handler (`create`, `upload`, `PUT content`, `open`, `reveal`) are not GET and need the token (#3628). The others are custom-view data paths (scoped view token instead), runtime-plugin asset GET/HEAD, and the runtime-plugin OAuth callback. The loopback-only binding applies to all of them, and the CSRF origin check to all but the custom-view data paths, which skip it and rely on their scoped view token.
 
 **Token lifecycle**
 
@@ -316,7 +316,7 @@ Every HTTP call to `/api/*` requires `Authorization: Bearer <token>`. Layered on
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | Server start                     | `generateAndWriteToken()` writes a fresh 32-byte hex token to `<workspace>/.session-token` (mode 0600)                                 |
 | Vue page load / reload / new tab | Vite plugin (dev) / Express handler (prod) reads the file and substitutes `<meta name="mulmoclaude-auth" content="…">` into index.html |
-| Vue bootstrap (`src/main.ts`)    | Reads the meta tag, calls `setAuthToken()` so every `apiFetch` attaches the header                                                     |
+| Vue bootstrap (`packages/mulmoclaude/src/main.ts`)    | Reads the meta tag, calls `setAuthToken()` so every `apiFetch` attaches the header                                                     |
 | Server restart under an open page | The next 401 or socket refusal fetches `/` again, installs the token it carries and retries (#3438) — no reload                      |
 | HMR                              | No file I/O — token stays in Vue memory, SPA never reloads                                                                             |
 | `SIGINT` / `SIGTERM`             | Best-effort `unlink` of BOTH `.session-token` and `.server-port` (#3082)                                                               |
@@ -328,18 +328,18 @@ Every HTTP call to `/api/*` requires `Authorization: Bearer <token>`. Layered on
 
 **Current scope**: Vue client (HTTP and the `/ws/pubsub` socket), Express middleware, the pub/sub handshake middleware, the `/ws/chat` handshake in `@mulmobridge/chat-service`, and every bridge through `@mulmobridge/client`. A bridge presents the token in the socket.io handshake (`auth`), not as a `fetch` header, and it resolves it from `MULMOCLAUDE_AUTH_TOKEN` or `<workspace>/.session-token` — re-reading that pair after a failed connection rather than once at startup (#3078).
 
-**Named client tokens (#3618)**: besides the owner token above, `mulmoclaude token add|list|revoke <name>` (`yarn token …`) issues tokens of the form `mct_<id>_<secret>` into `~/.mulmoclaude/client-tokens.json` (0600, hashes only). Every bearer surface goes through `server/api/auth/principal.ts`: the owner token first, then the store, which is consulted only for a token in the client format and re-read when the file changes (so `revoke` needs no restart). A client token is refused with 403 on the paths in `server/api/auth/clientTokenAccess.ts`, and on collection actions of kind `agent` (the handler asks `isClientTokenRequest`). A token's `scopes` (#3636) are `["full"]` or any of `read` and `collection:<slug>`; `server/api/auth/clientTokenScope.ts` decides them (pure), `bearerAuth` refuses with 403 outside them, the collection list filters through `isCollectionVisibleToRequest`, and the sockets accept only the owner and `full` tokens (`isSocketAuthorizedBearer`). A store record with a scope the server does not know is dropped, so an older server fails closed on a newer store. Open `/ws/pubsub` and `/ws/chat` sockets are re-checked periodically, and each chat message re-checks its token, so a revoke also closes them. `token add|revoke` holds `client-tokens.json.lock` for its read-modify-write. Settings → API tokens (#3637) reads `GET /api/config/client-tokens` and revokes through `DELETE /api/config/client-tokens/:name?id=<id>` (`server/api/routes/clientTokens.ts`), which takes the same lock (`revokeStoredClientToken`) and answers 409 while a CLI command holds it, when the name now belongs to a different token than the listed id, or when the store holds entries this server cannot read (a rewrite would drop them); the listing reads the store fresh and fails with 500 on an unreadable one rather than showing no tokens; both sit under the owner-only `/config`. Last-used times are kept per token id at minute resolution by `server/api/auth/clientTokenUsage.ts`, recorded in `resolveTokenPrincipal` (so sockets count too) and flushed to `~/.mulmoclaude/client-tokens-usage.json` in batches (`USAGE_FLUSH_DELAY_MS`, retried after a failed write) and on graceful shutdown — never into the store itself, which would make the server re-read it and contend with the CLI's lock. Recording a use never fails the request. `test/server/test_clientTokens.ts` fails when a new `/api/<segment>` is routed without being classified in `clientTokenAccess.ts`. Until the server has its own token, client tokens are refused too. `GET /` embeds the owner token only for a direct localhost load (`server/api/auth/ownerTokenHandoff.ts`: loopback peer, origin-form target, exactly one `Host`, naming `localhost` / `127.0.0.1` / `[::1]`, no proxy header; the page is sent `no-store`), so a tunnel or reverse proxy never hands it out; a process on the same machine can still read it (#3627), so the 403 list is a guard against misuse rather than a security boundary; `GET /api/files/*` skips bearer auth, so a file is readable without a token.
+**Named client tokens (#3618)**: besides the owner token above, `mulmoclaude token add|list|revoke <name>` (`yarn token …`) issues tokens of the form `mct_<id>_<secret>` into `~/.mulmoclaude/client-tokens.json` (0600, hashes only). Every bearer surface goes through `packages/mulmoclaude/server/api/auth/principal.ts`: the owner token first, then the store, which is consulted only for a token in the client format and re-read when the file changes (so `revoke` needs no restart). A client token is refused with 403 on the paths in `packages/mulmoclaude/server/api/auth/clientTokenAccess.ts`, and on collection actions of kind `agent` (the handler asks `isClientTokenRequest`). A token's `scopes` (#3636) are `["full"]` or any of `read` and `collection:<slug>`; `packages/mulmoclaude/server/api/auth/clientTokenScope.ts` decides them (pure), `bearerAuth` refuses with 403 outside them, the collection list filters through `isCollectionVisibleToRequest`, and the sockets accept only the owner and `full` tokens (`isSocketAuthorizedBearer`). A store record with a scope the server does not know is dropped, so an older server fails closed on a newer store. Open `/ws/pubsub` and `/ws/chat` sockets are re-checked periodically, and each chat message re-checks its token, so a revoke also closes them. `token add|revoke` holds `client-tokens.json.lock` for its read-modify-write. Settings → API tokens (#3637) reads `GET /api/config/client-tokens` and revokes through `DELETE /api/config/client-tokens/:name?id=<id>` (`packages/mulmoclaude/server/api/routes/clientTokens.ts`), which takes the same lock (`revokeStoredClientToken`) and answers 409 while a CLI command holds it, when the name now belongs to a different token than the listed id, or when the store holds entries this server cannot read (a rewrite would drop them); the listing reads the store fresh and fails with 500 on an unreadable one rather than showing no tokens; both sit under the owner-only `/config`. Last-used times are kept per token id at minute resolution by `packages/mulmoclaude/server/api/auth/clientTokenUsage.ts`, recorded in `resolveTokenPrincipal` (so sockets count too) and flushed to `~/.mulmoclaude/client-tokens-usage.json` in batches (`USAGE_FLUSH_DELAY_MS`, retried after a failed write) and on graceful shutdown — never into the store itself, which would make the server re-read it and contend with the CLI's lock. Recording a use never fails the request. `packages/mulmoclaude/test/server/test_clientTokens.ts` fails when a new `/api/<segment>` is routed without being classified in `clientTokenAccess.ts`. Until the server has its own token, client tokens are refused too. `GET /` embeds the owner token only for a direct localhost load (`packages/mulmoclaude/server/api/auth/ownerTokenHandoff.ts`: loopback peer, origin-form target, exactly one `Host`, naming `localhost` / `127.0.0.1` / `[::1]`, no proxy header; the page is sent `no-store`), so a tunnel or reverse proxy never hands it out; a process on the same machine can still read it (#3627), so the 403 list is a guard against misuse rather than a security boundary; `GET /api/files/*` skips bearer auth, so a file is readable without a token.
 
 **Files**
 
-- `server/api/auth/token.ts` — generate / write / unlink
-- `server/api/auth/bearerAuth.ts` — Express middleware
+- `packages/mulmoclaude/server/api/auth/token.ts` — generate / write / unlink
+- `packages/mulmoclaude/server/api/auth/bearerAuth.ts` — Express middleware
 - `@mulmoclaude/common/token-guard` — the bearer rule (constant-time compare on byte lengths, non-empty checks, the generic message) shared by the middleware, the view-token check, the pub/sub handshake guard, the `/ws/chat` handshake in `@mulmobridge/chat-service` and the webhook bridge
-- `server/events/pub-sub/handshakeAuth.ts` — the `/ws/pubsub` handshake rule (pure); `server/events/pub-sub/index.ts` installs it as socket.io middleware
-- `src/utils/auth/authToken.ts` — the one token store: `setAuthToken()` at bootstrap, `getAuthToken()` for every header and the socket handshake
-- `src/utils/auth/authTokenRecovery.ts` — fetches `/` again after a refusal and installs the token it carries; `authTokenStale` drives `AuthTokenStaleBanner.vue`
-- `src/utils/api.ts` — header injection (no call site changes needed; `apiFetch` auto-attaches) and the one re-issue after a 401, for `apiCall` and `apiFetchRaw` alike
-- `src/composables/usePubSub.ts` — presents the token in the socket.io handshake and reconnects after a refusal once a different token is installed
+- `packages/mulmoclaude/server/events/pub-sub/handshakeAuth.ts` — the `/ws/pubsub` handshake rule (pure); `packages/mulmoclaude/server/events/pub-sub/index.ts` installs it as socket.io middleware
+- `packages/mulmoclaude/src/utils/auth/authToken.ts` — the one token store: `setAuthToken()` at bootstrap, `getAuthToken()` for every header and the socket handshake
+- `packages/mulmoclaude/src/utils/auth/authTokenRecovery.ts` — fetches `/` again after a refusal and installs the token it carries; `authTokenStale` drives `AuthTokenStaleBanner.vue`
+- `packages/mulmoclaude/src/utils/api.ts` — header injection (no call site changes needed; `apiFetch` auto-attaches) and the one re-issue after a 401, for `apiCall` and `apiFetchRaw` alike
+- `packages/mulmoclaude/src/composables/usePubSub.ts` — presents the token in the socket.io handshake and reconnects after a refusal once a different token is installed
 - `vite.config.ts` — `mulmoclaudeAuthTokenPlugin` for dev HTML substitution
 - `@mulmobridge/client` (token.ts) — bridge-side resolver (env var → file)
 - `@mulmobridge/client` (client.ts) — shared socket.io setup for every bridge (see `docs/bridge-protocol.md`)
@@ -381,31 +381,31 @@ scheme-relative `//host/…` is rejected, because the bell renders it as a link.
 
 ### Publishing
 
-**There is no generic publish endpoint, deliberately.** `server/api/routes/notifier.ts` states
+**There is no generic publish endpoint, deliberately.** `packages/mulmoclaude/server/api/routes/notifier.ts` states
 the reason: bearer auth proves "the caller is on this machine and knows the token", not "the
 caller is plugin X", so an HTTP publish would let any token holder publish under any plugin's
 namespace. Publishers are in-process:
 
 - **A plugin** calls `runtime.notifier.publish`, which `makeScopedNotifier`
-  (`server/plugins/runtime.ts`) binds to the calling plugin's own `pluginPkg` — a plugin
+  (`packages/mulmoclaude/server/plugins/runtime.ts`) binds to the calling plugin's own `pluginPkg` — a plugin
   literally cannot publish under another's namespace.
-- **Most host code** calls `publishNotification()` in `server/events/notifications.ts`, the
-  legacy wrapper below — `server/agent/mcp-tools/notify.ts`, `server/plugins/diagnostics.ts`,
-  `server/agent/mcpFailureMonitor.ts` and `server/system/shadowedEnv.ts` among them. Do not trust that list to stay complete —
+- **Most host code** calls `publishNotification()` in `packages/mulmoclaude/server/events/notifications.ts`, the
+  legacy wrapper below — `packages/mulmoclaude/server/agent/mcp-tools/notify.ts`, `packages/mulmoclaude/server/plugins/diagnostics.ts`,
+  `packages/mulmoclaude/server/agent/mcpFailureMonitor.ts` and `packages/mulmoclaude/server/system/shadowedEnv.ts` among them. Do not trust that list to stay complete —
   and do not expect a grep to give you a clean count either, because two of the callers
   (`mcp-tools/notify.ts`, `mcpFailureMonitor.ts`) take it as an injected `publish` dependency so
   tests can mock it, and at least one file names it only in a comment:
 
   ```bash
-  grep -rn publishNotification server/ --exclude-dir=build | grep -v events/notifications.ts
+  grep -rn publishNotification packages/mulmoclaude/server/ --exclude-dir=build | grep -v events/notifications.ts
   ```
 
   Read those hits rather than counting them.
 - **A few call `engine.publish` directly**, with every namespace-bearing field fixed at the call
-  site rather than taken from a request: `server/api/routes/collectionAgentActions.ts` publishes
+  site rather than taken from a request: `packages/mulmoclaude/server/api/routes/collectionAgentActions.ts` publishes
   an action-failure notice as `pluginPkg: "host"`.
 
-`server/events/notifications.ts` is a legacy wrapper kept so those older call sites did not have
+`packages/mulmoclaude/server/events/notifications.ts` is a legacy wrapper kept so those older call sites did not have
 to change: it maps the old `kind` to a `pluginPkg`, the old `priority` to a `severity`, and
 flattens a typed `NotificationAction` to a relative URL through `legacyActionToNavigateTarget()`.
 Its bridge fan-out is gone — the only callers that ever set `transportId` were the PoC test route
@@ -420,10 +420,10 @@ sees every plugin's entries, and must be able to dismiss any of them. The per-pl
 `pluginPkg` is what they enforce with: each compares it against the entry and no-ops on a
 mismatch, so one plugin cannot reach another's entries.
 
-`src/composables/useNotifications.ts` seeds both lists from that endpoint and then follows
+`packages/mulmoclaude/src/composables/useNotifications.ts` seeds both lists from that endpoint and then follows
 `PUBSUB_CHANNELS.notifier`. Events are a discriminated union — `published`, `updated`, `cleared`,
 `cancelled` — and the composable rebuilds each payload field by field, because pub-sub JSON is
-untrusted. `src/components/NotificationBell.vue` renders the active list plus a read-only
+untrusted. `packages/mulmoclaude/src/components/NotificationBell.vue` renders the active list plus a read-only
 History section — five entries at first, the rest behind "Show more", so a cap's worth of
 repetitive terminations cannot swamp the panel.
 
@@ -446,7 +446,7 @@ records `terminalType` (`cleared` / `cancelled`) and `terminalAt`.
 
 ### Coverage
 
-- **Unit**: `packages/core/test/notifier/test_engine.ts` and `test/server/notifier/test_engine.ts`.
+- **Unit**: `packages/core/test/notifier/test_engine.ts` and `packages/mulmoclaude/test/server/notifier/test_engine.ts`.
 - **E2E**: `e2e/tests/notifications.spec.ts` — four suites over the bell (navigation, dismiss,
   history more/less, history body expansion). Run via `yarn test:e2e notifications`.
 
@@ -480,8 +480,8 @@ The favicon reflects the **current session only**. If another session has unread
 
 | File                                   | Role                                                          |
 | -------------------------------------- | ------------------------------------------------------------- |
-| `src/composables/useDynamicFavicon.ts` | Canvas rendering + `<link rel="icon">` injection              |
-| `src/composables/useFaviconState.ts`   | State derivation (isRunning / hasUnread / notification badge) |
+| `packages/mulmoclaude/src/composables/useDynamicFavicon.ts` | Canvas rendering + `<link rel="icon">` injection              |
+| `packages/mulmoclaude/src/composables/useFaviconState.ts`   | State derivation (isRunning / hasUnread / notification badge) |
 
 ---
 
@@ -491,16 +491,16 @@ Cross-module string literals (endpoint paths, tool names, role IDs, etc.) are de
 
 | Constant                               | Module                         | Consumers                                                                                                                                            |
 | -------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `API_ROUTES`                           | `src/config/apiRoutes.ts`      | Server route files (`router.post(API_ROUTES.scheduler.tasks, ...)`), frontend fetch calls (`fetch(API_ROUTES.scheduler.tasks)`), MCP bridge `postJson` calls |
-| `EVENT_TYPES` / `EventType`            | `src/types/events.ts`          | SSE stream emitters, pub-sub session events, chat jsonl parsers, `AgentEvent` union discriminators                                                   |
-| `WORKSPACE_PATHS` / `WORKSPACE_DIRS`   | `server/workspace/paths.ts`    | Every server module that reads or writes workspace files                                                                                             |
-| `TOOL_NAMES` / `ToolName`              | `src/config/toolNames.ts`      | Role definitions (`availablePlugins`), plugin registry, session-store tool matching                                                                  |
-| `BUILTIN_ROLE_IDS` / `BuiltInRoleId`   | `src/config/roles.ts`          | Anywhere a built-in role ID appears outside the role definition itself                                                                               |
-| `PUBSUB_CHANNELS` / `sessionChannel()` | `src/config/pubsubChannels.ts` | Pub-sub publish/subscribe sites in session-store and task-manager                                                                                    |
+| `API_ROUTES`                           | `packages/mulmoclaude/src/config/apiRoutes.ts`      | Server route files (`router.post(API_ROUTES.scheduler.tasks, ...)`), frontend fetch calls (`fetch(API_ROUTES.scheduler.tasks)`), MCP bridge `postJson` calls |
+| `EVENT_TYPES` / `EventType`            | `packages/mulmoclaude/src/types/events.ts`          | SSE stream emitters, pub-sub session events, chat jsonl parsers, `AgentEvent` union discriminators                                                   |
+| `WORKSPACE_PATHS` / `WORKSPACE_DIRS`   | `packages/mulmoclaude/server/workspace/paths.ts`    | Every server module that reads or writes workspace files                                                                                             |
+| `TOOL_NAMES` / `ToolName`              | `packages/mulmoclaude/src/config/toolNames.ts`      | Role definitions (`availablePlugins`), plugin registry, session-store tool matching                                                                  |
+| `BUILTIN_ROLE_IDS` / `BuiltInRoleId`   | `packages/mulmoclaude/src/config/roles.ts`          | Anywhere a built-in role ID appears outside the role definition itself                                                                               |
+| `PUBSUB_CHANNELS` / `sessionChannel()` | `packages/mulmoclaude/src/config/pubsubChannels.ts` | Pub-sub publish/subscribe sites in session-store and task-manager                                                                                    |
 
 **Convention**: add new entries to the appropriate module before writing the first consumer. Keep the `as const` assertion so TypeScript infers literal types, not `string`.
 
-**Plugin-aware aggregators** — `API_ROUTES`, `TOOL_NAMES`, `WORKSPACE_DIRS`, and `PUBSUB_CHANNELS` are not pure host records. Each is built via `defineHostAggregate(BUILT_IN_PLUGIN_METAS, { hostRecord, extract, … })` (see `src/plugins/metas.ts`) which merges per-plugin contributions from each plugin's `meta.ts` into the host record at module load. First-write-wins semantics: a plugin claiming a key the host already owns is dropped and reported on the bell; two plugins claiming the same key keep the first registration and drop the second. To add a plugin's tool name, route, dir, or channel, edit the plugin's `meta.ts` rather than the host module — the aggregator does the rest.
+**Plugin-aware aggregators** — `API_ROUTES`, `TOOL_NAMES`, `WORKSPACE_DIRS`, and `PUBSUB_CHANNELS` are not pure host records. Each is built via `defineHostAggregate(BUILT_IN_PLUGIN_METAS, { hostRecord, extract, … })` (see `packages/mulmoclaude/src/plugins/metas.ts`) which merges per-plugin contributions from each plugin's `meta.ts` into the host record at module load. First-write-wins semantics: a plugin claiming a key the host already owns is dropped and reported on the bell; two plugins claiming the same key keep the first registration and drop the second. To add a plugin's tool name, route, dir, or channel, edit the plugin's `meta.ts` rather than the host module — the aggregator does the rest.
 
 ---
 
@@ -510,14 +510,14 @@ CLAUDE.md mandates `$t()` / `useI18n()` for all template strings — never hardc
 
 | File                  | Purpose                                                                                                   |
 | --------------------- | --------------------------------------------------------------------------------------------------------- |
-| `src/lib/vue-i18n.ts` | `createI18n({ legacy: false, locale, fallbackLocale: "en", messages })`. Locale comes from `VITE_LOCALE`. |
-| `src/lang/en.ts`      | English dictionary — the **source of truth** for key shape. Missing keys in other locales fall back here. |
-| `src/lang/ja.ts`      | Japanese dictionary. Mirror the tree shape of `en.ts`; any missing key silently falls back.               |
+| `packages/mulmoclaude/src/lib/vue-i18n.ts` | `createI18n({ legacy: false, locale, fallbackLocale: "en", messages })`. Locale comes from `VITE_LOCALE`. |
+| `packages/mulmoclaude/src/lang/en.ts`      | English dictionary — the **source of truth** for key shape. Missing keys in other locales fall back here. |
+| `packages/mulmoclaude/src/lang/ja.ts`      | Japanese dictionary. Mirror the tree shape of `en.ts`; any missing key silently falls back.               |
 
 ### Adding a string
 
-1. Add the key to `src/lang/en.ts` first, grouped by feature area (e.g. `common.*`, `chat.*`, `session.*`). Keep nested objects over flat `dot.keys` strings so related entries stay together.
-2. Mirror the new key in **all 7 sibling locales** (`ja.ts`, `ko.ts`, `zh.ts`, `es.ts`, `pt-BR.ts`, `fr.ts`, `de.ts`). `src/lang/en.ts` is the schema source of truth — `typeof enMessages` is threaded through `createI18n` in `src/lib/vue-i18n.ts`, so `vue-tsc` treats every missing key as a type error. Translate properly per locale (don't copy the English string); placeholders like `{count}` / `{error}` stay verbatim.
+1. Add the key to `packages/mulmoclaude/src/lang/en.ts` first, grouped by feature area (e.g. `common.*`, `chat.*`, `session.*`). Keep nested objects over flat `dot.keys` strings so related entries stay together.
+2. Mirror the new key in **all 7 sibling locales** (`ja.ts`, `ko.ts`, `zh.ts`, `es.ts`, `pt-BR.ts`, `fr.ts`, `de.ts`). `packages/mulmoclaude/src/lang/en.ts` is the schema source of truth — `typeof enMessages` is threaded through `createI18n` in `packages/mulmoclaude/src/lib/vue-i18n.ts`, so `vue-tsc` treats every missing key as a type error. Translate properly per locale (don't copy the English string); placeholders like `{count}` / `{error}` stay verbatim.
 3. In a component:
 
    ```vue
@@ -534,11 +534,11 @@ CLAUDE.md mandates `$t()` / `useI18n()` for all template strings — never hardc
 
 ### Changing the running locale
 
-Set `VITE_LOCALE` in `.env` and restart `yarn dev`. Supported values: `en`, `ja`, `ko`, `zh`, `es`, `pt-BR`, `fr`, `de` (see `SUPPORTED_LOCALES` in `src/lib/vue-i18n.ts`). Vite inlines env vars at build time, so the app must be re-bundled for a new locale — there's no runtime selector.
+Set `VITE_LOCALE` in `.env` and restart `yarn dev`. Supported values: `en`, `ja`, `ko`, `zh`, `es`, `pt-BR`, `fr`, `de` (see `SUPPORTED_LOCALES` in `packages/mulmoclaude/src/lib/vue-i18n.ts`). Vite inlines env vars at build time, so the app must be re-bundled for a new locale — there's no runtime selector.
 
 ### Scope today vs. plans
 
-`src/lang/*.ts` currently holds only a seed (`common.save` / `common.cancel`). Existing hard-coded strings across `src/**/*.vue` will be extracted incrementally in follow-up PRs. See `plans/done/feat-vue-i18n-setup.md` for the rationale and [issue #559](https://github.com/receptron/mulmoclaude/issues/559).
+`packages/mulmoclaude/src/lang/*.ts` currently holds only a seed (`common.save` / `common.cancel`). Existing hard-coded strings across `packages/mulmoclaude/src/**/*.vue` will be extracted incrementally in follow-up PRs. See `plans/done/feat-vue-i18n-setup.md` for the rationale and [issue #559](https://github.com/receptron/mulmoclaude/issues/559).
 
 ---
 
@@ -555,7 +555,7 @@ yarn sandbox:remove && docker builder prune -a -f
 
 A stale CLI here surfaces as `handlePermission not found` (versions before 2.1.206 crash on `--permission-prompt-tool` before the broker connects) — see #2202 and `packages/core/assets/helps/error-recovery.md`.
 
-**Bind mounts** (constructed by `buildDockerSpawnArgs` in `server/agent/config.ts`):
+**Bind mounts** (constructed by `buildDockerSpawnArgs` in `packages/mulmoclaude/server/agent/config.ts`):
 
 | Host             | Container                 | Mode             |
 | ---------------- | ------------------------- | ---------------- |
@@ -567,7 +567,7 @@ A stale CLI here surfaces as `handlePermission not found` (versions before 2.1.2
 | `~/.claude`      | `/home/node/.claude`      | rw (credentials) |
 | `~/.claude.json` | `/home/node/.claude.json` | rw               |
 
-The last two rows' host paths come from `server/utils/claudeConfigPath.ts`, so `CLAUDE_CONFIG_DIR` moves BOTH — `.claude.json` lives inside that directory, not beside it (#2654). The container side never moves: `CLAUDE_CONFIG_*` is not forwarded with `-e`, so the CLI inside finds both at its own defaults.
+The last two rows' host paths come from `packages/mulmoclaude/server/utils/claudeConfigPath.ts`, so `CLAUDE_CONFIG_DIR` moves BOTH — `.claude.json` lives inside that directory, not beside it (#2654). The container side never moves: `CLAUDE_CONFIG_*` is not forwarded with `-e`, so the CLI inside finds both at its own defaults.
 
 **Path translation**: `resolveMcpConfigPaths()` writes the per-session MCP config to `<workspace>/.mulmoclaude/mcp-<id>.json` on the host and passes the container path to `--mcp-config`.
 
@@ -589,11 +589,11 @@ Users can paste or drop files into the chat input. The server converts non-nativ
 | PPTX                                                 | libreoffice → PDF    | `type: "document"` | LibreOffice     | Docker sandbox or native install |
 | anything else                                        | none — file only     | none               | —               | All                              |
 
-**File-only attachments**: a type not in the table is still accepted. It is stored under `data/attachments/` as `<id>.<original ext>.bin` (`storedExtensionFor` in `server/utils/files/attachment-mime.ts` — always ending in `.bin`, so no extension-dispatching route treats it as HTML etc.) and announced to the agent by its `[Attached file: …]` marker, with no content block. The chat-input chip says the content can't be read.
+**File-only attachments**: a type not in the table is still accepted. It is stored under `data/attachments/` as `<id>.<original ext>.bin` (`storedExtensionFor` in `packages/mulmoclaude/server/utils/files/attachment-mime.ts` — always ending in `.bin`, so no extension-dispatching route treats it as HTML etc.) and announced to the agent by its `[Attached file: …]` marker, with no content block. The chat-input chip says the content can't be read.
 
-**PPTX conversion path**: the server process runs on the host (macOS/Linux), but LibreOffice lives inside the Docker sandbox image. `convertPptxToPdf()` in `server/agent/attachmentConverter.ts` tries native `libreoffice` first; if not found, falls back to `docker run --rm -v tmpdir:/data mulmoclaude-sandbox libreoffice --headless --convert-to pdf`. Without either, the user sees a text hint suggesting PDF or image export.
+**PPTX conversion path**: the server process runs on the host (macOS/Linux), but LibreOffice lives inside the Docker sandbox image. `convertPptxToPdf()` in `packages/mulmoclaude/server/agent/attachmentConverter.ts` tries native `libreoffice` first; if not found, falls back to `docker run --rm -v tmpdir:/data mulmoclaude-sandbox libreoffice --headless --convert-to pdf`. Without either, the user sees a text hint suggesting PDF or image export.
 
-**Adding a new type**: add its handling in `server/agent/attachmentConverter.ts` (`convertAttachment`, or `TEXT_MIME_TYPES` for text), add the MIME ↔ extension pair to both tables in `server/utils/files/attachment-mime.ts` (otherwise it is stored as `.bin` and stays file-only), and add the MIME to `READABLE_MIMES` in `src/utils/attachment/readableTypes.ts` — `test_readableTypes.ts` fails until the two sets match.
+**Adding a new type**: add its handling in `packages/mulmoclaude/server/agent/attachmentConverter.ts` (`convertAttachment`, or `TEXT_MIME_TYPES` for text), add the MIME ↔ extension pair to both tables in `packages/mulmoclaude/server/utils/files/attachment-mime.ts` (otherwise it is stored as `.bin` and stays file-only), and add the MIME to `READABLE_MIMES` in `packages/mulmoclaude/src/utils/attachment/readableTypes.ts` — `test_readableTypes.ts` fails until the two sets match.
 
 ---
 
@@ -601,14 +601,14 @@ Users can paste or drop files into the chat input. The server converts non-nativ
 
 Full reference: [`docs/logging.md`](logging.md). Two rules to keep in mind when contributing:
 
-1. **Never call `console.*` outside `server/system/logger/`.** Import and use `log.{error,warn,info,debug}(prefix, msg, data?)` instead. The structured payload powers JSON file shipping and grep-friendly text output. The only sanctioned `console.error` is the file-sink fallback inside the logger itself.
+1. **Never call `console.*` outside `packages/mulmoclaude/server/system/logger/`.** Import and use `log.{error,warn,info,debug}(prefix, msg, data?)` instead. The structured payload powers JSON file shipping and grep-friendly text output. The only sanctioned `console.error` is the file-sink fallback inside the logger itself.
 2. **Prefix is lowercase, hyphenated, no brackets.** The text formatter wraps it in `[ ]`. Keep payload values scalar; nested objects are JSON-stringified.
 
 Existing prefixes in use: `agent`, `agent-stderr`, `server`, `workspace`, `sandbox`, `mcp`, `task-manager`, `journal`, `chat-index`, `pdf`, `config`, `image`, `wiki`, `pipeline`, `pipeline.fetch`, `scheduler`, `scheduler-tasks`, `sources`, `notifications`, `auth`.
 
 ### Layered logging template (#779)
 
-Routes that do anything more than echo state should follow this shape, mirroring [`server/api/routes/image.ts`](../packages/mulmoclaude/server/api/routes/image.ts) (PR #780) and [`server/api/routes/wiki.ts`](../packages/mulmoclaude/server/api/routes/wiki.ts):
+Routes that do anything more than echo state should follow this shape, mirroring [`packages/mulmoclaude/server/api/routes/image.ts`](../packages/mulmoclaude/server/api/routes/image.ts) (PR #780) and [`packages/mulmoclaude/server/api/routes/wiki.ts`](../packages/mulmoclaude/server/api/routes/wiki.ts):
 
 | Stage                                      | Level   | Required payload                                                                                                                                     |
 | ------------------------------------------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -616,7 +616,7 @@ Routes that do anything more than echo state should follow this shape, mirroring
 | Success                                    | `info`  | bytes / item count / generated id                                                                                                                    |
 | External SDK / fetch returned no data      | `warn`  | input fingerprint + reason                                                                                                                           |
 | Internal exception (we threw, not the SDK) | `error` | input fingerprint + `errorMessage(err)`                                                                                                              |
-| External SDK request/response shape        | `debug` | only inside the SDK wrapper (`server/utils/gemini.ts` etc.); never inside route files                                                                |
+| External SDK request/response shape        | `debug` | only inside the SDK wrapper (`packages/mulmoclaude/server/utils/gemini.ts` etc.); never inside route files                                                                |
 
 The "input fingerprint" in the warn / error rows is whichever helper the entry log used — `promptMeta` for freeform prompts, `previewSnippet` for identifiers. Pick by call-site shape, per the table below:
 
@@ -635,11 +635,11 @@ When a user reports "this failed with no UI feedback" and you can't reproduce it
 
 ## Test layout
 
-`test/` mirrors `server/` and `src/` 1:1; e.g. `server/workspace/journal/dailyPass.ts` → `test/journal/test_dailyPass.ts`. The pattern: extract pure helpers from route handlers / Vue composables, then unit-test them without an HTTP harness. The test glob in `package.json` walks 1–3 directory levels — keep new tests at the right depth or extend the glob.
+`test/` mirrors `packages/mulmoclaude/server/` and `packages/mulmoclaude/src/` 1:1; e.g. `packages/mulmoclaude/server/workspace/journal/dailyPass.ts` → `packages/mulmoclaude/test/journal/test_dailyPass.ts`. The pattern: extract pure helpers from route handlers / Vue composables, then unit-test them without an HTTP harness. The test glob in `package.json` walks 1–3 directory levels — keep new tests at the right depth or extend the glob.
 
 E2E tests live in `e2e/tests/*.spec.ts`. **No backend runs**; `await mockAllApis(page)` from `e2e/fixtures/api.ts` intercepts every `/api/*` call. Per-test mocks registered AFTER `mockAllApis` win because Playwright walks routes last-registered-first.
 
-Assert "the shell rendered" with `page.getByTestId("app-title")`, never `page.getByText("MulmoClaude")`. The app name also appears in the empty-chat role suggestion chips (`src/config/roles.ts`), so the text locator resolves to five elements whenever those render and Playwright's strict mode fails the assertion — a spec then goes red for a reason unrelated to what it tests, and only on the runs where the chat happened to come up empty.
+Assert "the shell rendered" with `page.getByTestId("app-title")`, never `page.getByText("MulmoClaude")`. The app name also appears in the empty-chat role suggestion chips (`packages/mulmoclaude/src/config/roles.ts`), so the text locator resolves to five elements whenever those render and Playwright's strict mode fails the assertion — a spec then goes red for a reason unrelated to what it tests, and only on the runs where the chat happened to come up empty.
 
 When to add E2E coverage is documented in [CLAUDE.md](../CLAUDE.md#when-to-add-e2e-coverage).
 
@@ -703,18 +703,18 @@ See [`packages/README.md`](../packages/README.md) for the MulmoBridge architectu
 
 ## Plugin development
 
-Built-in plugins live under `src/plugins/<name>/` and own their entire identity — `toolName`, dispatch URL(s), workspace dirs, pubsub channels — in their own `meta.ts`. Host aggregator records (`API_ROUTES`, `TOOL_NAMES`, `WORKSPACE_DIRS`, `PUBSUB_CHANNELS`) auto-merge those contributions at module load via `defineHostAggregate` (`src/plugins/metas.ts`). Host code holds zero plugin-specific literals — adding a plugin doesn't touch `src/config/apiRoutes.ts`, `src/config/toolNames.ts`, `src/config/pubsubChannels.ts`, or `server/workspace/paths.ts`.
+Built-in plugins live under `packages/mulmoclaude/src/plugins/<name>/` and own their entire identity — `toolName`, dispatch URL(s), workspace dirs, pubsub channels — in their own `meta.ts`. Host aggregator records (`API_ROUTES`, `TOOL_NAMES`, `WORKSPACE_DIRS`, `PUBSUB_CHANNELS`) auto-merge those contributions at module load via `defineHostAggregate` (`packages/mulmoclaude/src/plugins/metas.ts`). Host code holds zero plugin-specific literals — adding a plugin doesn't touch `packages/mulmoclaude/src/config/apiRoutes.ts`, `packages/mulmoclaude/src/config/toolNames.ts`, `packages/mulmoclaude/src/config/pubsubChannels.ts`, or `packages/mulmoclaude/server/workspace/paths.ts`.
 
 Runtime-loaded plugins (npm packages installed into a workspace at runtime) have a separate contract — see [`docs/plugin-runtime.md`](./plugin-runtime.md). The `meta.ts` pattern below is for built-in plugins only.
 
 ### Files per plugin
 
-Plugin-local (lives entirely under `src/plugins/<name>/`):
+Plugin-local (lives entirely under `packages/mulmoclaude/src/plugins/<name>/`):
 
 - **`meta.ts`** — `definePluginMeta({ toolName, apiNamespace?, apiRoutes?, mcpDispatch?, workspaceDirs?, staticChannels? })`. Browser- and server-safe (no Vue / no Node-only imports). Single source of truth for the plugin's identity. Each route in `apiRoutes` is `{ method, path }`; the host composes `/api/<apiNamespace><path>` and exposes `{ method, url }` to consumers (#1141). `mcpDispatch` names the route key the MCP bridge POSTs to — host derives the binding URL from META, no duplication.
 
   ```ts
-  // src/plugins/markdown/meta.ts
+  // packages/mulmoclaude/src/plugins/markdown/meta.ts
   import { definePluginMeta } from "../meta-types.js";
   export const META = definePluginMeta({
     toolName: "presentDocument",
@@ -741,7 +741,7 @@ Plugin-local (lives entirely under `src/plugins/<name>/`):
   export default toolDefinition;
   ```
 
-- **`index.ts`** — `PluginRegistration` exporting `REGISTRATION` (single-entry plugins) or `REGISTRATIONS` (multi-entry, e.g. scheduler's calendar+automations). The executor calls `pluginEndpoints<E>(scope)` from `../api` rather than importing `API_ROUTES` directly — the ESLint rule (#1144) enforces this for every file under `src/plugins/<name>/`. Vue components are wrapped via `wrapWithScope(scope, Component)` so descendants get the plugin runtime via `useRuntime()`.
+- **`index.ts`** — `PluginRegistration` exporting `REGISTRATION` (single-entry plugins) or `REGISTRATIONS` (multi-entry, e.g. scheduler's calendar+automations). The executor calls `pluginEndpoints<E>(scope)` from `../api` rather than importing `API_ROUTES` directly — the ESLint rule (#1144) enforces this for every file under `packages/mulmoclaude/src/plugins/<name>/`. Vue components are wrapped via `wrapWithScope(scope, Component)` so descendants get the plugin runtime via `useRuntime()`.
 
 - **`View.vue` / `Preview.vue`** — Vue surfaces. `useRuntime()` from `gui-chat-protocol/vue` returns a `BrowserPluginRuntime` (see "Plugin runtime API" below). Plain HTTP calls go through `apiCall(url, { method, body })` — pull both fields off the resolved route. The two `markdown` routes above have no path parameters, so the View just reads `endpoints.<key>.url`:
 
@@ -766,7 +766,7 @@ Plugin-local (lives entirely under `src/plugins/<name>/`):
 
 Server-side, only when the plugin owns endpoints:
 
-- **`server/api/routes/<name>.ts`** — Express handlers. Use `bindRoute(router, route, ...handlers)` from `server/utils/router.ts` to wire each METHOD+URL pair from META in one line:
+- **`packages/mulmoclaude/server/api/routes/<name>.ts`** — Express handlers. Use `bindRoute(router, route, ...handlers)` from `packages/mulmoclaude/server/utils/router.ts` to wire each METHOD+URL pair from META in one line:
 
   ```ts
   import { bindRoute } from "../../utils/router.js";
@@ -781,22 +781,22 @@ Server-side, only when the plugin owns endpoints:
 
 Host wiring, exactly once per plugin:
 
-- **`src/main.ts`** — entry in the host endpoint registry passed to `installHostContext({ endpoints })`. The DI registry is the only place that maps a plugin's scope name to its `API_ROUTES.<apiNamespace>` object; plugin code reads via `pluginEndpoints<E>(scope)` and never sees the host config tree.
+- **`packages/mulmoclaude/src/main.ts`** — entry in the host endpoint registry passed to `installHostContext({ endpoints })`. The DI registry is the only place that maps a plugin's scope name to its `API_ROUTES.<apiNamespace>` object; plugin code reads via `pluginEndpoints<E>(scope)` and never sees the host config tree.
 
-Role wiring is independent — to expose a plugin to a Role's chat, add its `toolName` to that role's `availablePlugins` in `src/config/roles.ts`.
+Role wiring is independent — to expose a plugin to a Role's chat, add its `toolName` to that role's `availablePlugins` in `packages/mulmoclaude/src/config/roles.ts`.
 
 ### Auto-discovery (no host barrel edits)
 
-The 3 host barrels (`src/plugins/metas.ts`, `src/plugins/index.ts`, `src/plugins/server.ts`) used to need a manual append per plugin — easy to forget, the `presentForm` scope mismatch in #1141 was caught the same way. The barrels now re-export from `src/plugins/_generated/{metas,registrations,server-bindings}.ts`, regenerated by `scripts/codegen-plugin-barrels.ts` on every `yarn dev` / `yarn build` (and verifiable in CI via `yarn plugins:codegen:check`). Adding a built-in plugin is the 5 plugin-local files plus `src/main.ts` registry — barrels untouched.
+The 3 host barrels (`packages/mulmoclaude/src/plugins/metas.ts`, `packages/mulmoclaude/src/plugins/index.ts`, `packages/mulmoclaude/src/plugins/server.ts`) used to need a manual append per plugin — easy to forget, the `presentForm` scope mismatch in #1141 was caught the same way. The barrels now re-export from `packages/mulmoclaude/src/plugins/_generated/{metas,registrations,server-bindings}.ts`, regenerated by `scripts/codegen-plugin-barrels.ts` on every `yarn dev` / `yarn build` (and verifiable in CI via `yarn plugins:codegen:check`). Adding a built-in plugin is the 5 plugin-local files plus `packages/mulmoclaude/src/main.ts` registry — barrels untouched.
 
-Plugins that don't fit the standard convention (image plugins sharing the host's `/api/image/*`, external npm plugins like `@gui-chat-plugin/mindmap`) live in `src/plugins/_extras.ts` instead. The list there is small and stable.
+Plugins that don't fit the standard convention (image plugins sharing the host's `/api/image/*`, external npm plugins like `@gui-chat-plugin/mindmap`) live in `packages/mulmoclaude/src/plugins/_extras.ts` instead. The list there is small and stable.
 
 ### When the plugin needs significant server-side state
 
-The standard pattern above keeps the entire plugin under `src/plugins/<name>/` because most plugins push their work to thin Express handlers in `server/api/routes/<name>.ts`. Plugins with non-trivial server-side state (scheduled background work, on-disk DSLs, mutex-serialised dispatch, custom file I/O) split their code:
+The standard pattern above keeps the entire plugin under `packages/mulmoclaude/src/plugins/<name>/` because most plugins push their work to thin Express handlers in `packages/mulmoclaude/server/api/routes/<name>.ts`. Plugins with non-trivial server-side state (scheduled background work, on-disk DSLs, mutex-serialised dispatch, custom file I/O) split their code:
 
-- `src/plugins/<name>/` — only the browser-safe surface: `meta.ts`, `definition.ts`, `index.ts` (with `execute` posting to the apiNamespace), and the View component. ESLint forbids importing from `server/` here.
-- `server/<name>/` — every other piece (handlers, tick body, lock, notifier wrapper, on-disk format helpers, …). Imported only by `server/api/routes/<name>.ts` and by `server/index.ts` for boot wiring.
+- `packages/mulmoclaude/src/plugins/<name>/` — only the browser-safe surface: `meta.ts`, `definition.ts`, `index.ts` (with `execute` posting to the apiNamespace), and the View component. ESLint forbids importing from `packages/mulmoclaude/server/` here.
+- `packages/mulmoclaude/server/<name>/` — every other piece (handlers, tick body, lock, notifier wrapper, on-disk format helpers, …). Imported only by `packages/mulmoclaude/server/api/routes/<name>.ts` and by `packages/mulmoclaude/server/index.ts` for boot wiring.
 
 ### Plugin runtime API
 
@@ -811,13 +811,13 @@ The standard pattern above keeps the entire plugin under `src/plugins/<name>/` b
 | `openUrl(url)`                            | Open an external link in a new tab with `noopener,noreferrer`. Allowlists `http:` / `https:` only — `javascript:` / `data:` are rejected.                                                                   | `runtime.openUrl("https://example.com")`              |
 | `locale`                                  | `Ref<string>` with the active vue-i18n locale (`en`, `ja`, `zh`, `ko`, `es`, `pt-BR`, `fr`, `de`). Reactive — re-render on locale change.                                                                   | `<span>{{ runtime.locale }}</span>`                   |
 
-Plugin code is also bound by ESLint's plugin import rule (#1144): under `src/plugins/<name>/` you cannot import from `src/config/*`, `src/tools/*` (value imports), or `server/*`. Use the runtime API or the DI helpers (`pluginEndpoints<E>(scope)`, `pluginBuiltinRoleIds()`, `pluginPageRoute(name)` from `../api`) instead.
+Plugin code is also bound by ESLint's plugin import rule (#1144): under `packages/mulmoclaude/src/plugins/<name>/` you cannot import from `packages/mulmoclaude/src/config/*`, `packages/mulmoclaude/src/tools/*` (value imports), or `packages/mulmoclaude/server/*`. Use the runtime API or the DI helpers (`pluginEndpoints<E>(scope)`, `pluginBuiltinRoleIds()`, `pluginPageRoute(name)` from `../api`) instead.
 
 ### Two mounting paths, both must work
 
 A plugin's `View` / `Preview` components mount in two distinct trees, and both must provide the plugin runtime so descendant `useRuntime()` calls resolve:
 
-1. **Chat canvas** (tool-result rendering). The `wrapWithScope(scope, View)` helper in `src/plugins/scope.ts` produces a component that mounts `<PluginScopedRoot pkg-name :endpoints>` around the inner View. Used by `BUILT_IN_PLUGINS` entries.
+1. **Chat canvas** (tool-result rendering). The `wrapWithScope(scope, View)` helper in `packages/mulmoclaude/src/plugins/scope.ts` produces a component that mounts `<PluginScopedRoot pkg-name :endpoints>` around the inner View. Used by `BUILT_IN_PLUGINS` entries.
 2. **Standalone routes** (`/automations`, `/wiki`, etc.). These mount the View directly, outside the plugin registry, so the host wraps them at the call site:
    ```vue
    <PluginScopedRoot pkg-name="scheduler" :endpoints="API_ROUTES.scheduler">
@@ -830,17 +830,17 @@ A plugin's `View` / `Preview` components mount in two distinct trees, and both m
 
 ### Diagnostics
 
-Aggregator collisions don't throw — they're filtered and reported. `server/plugins/diagnostics.ts` collects them at boot via `log.warn` and a system notification on the bell; the late-mount `usePluginDiagnostics()` composable fetches `/api/plugins/diagnostics` so a tab opening after the boot push still sees the warning. Notification title/body are localized in all 8 locales via the `pluginDiagnostics.*` i18n keys.
+Aggregator collisions don't throw — they're filtered and reported. `packages/mulmoclaude/server/plugins/diagnostics.ts` collects them at boot via `log.warn` and a system notification on the bell; the late-mount `usePluginDiagnostics()` composable fetches `/api/plugins/diagnostics` so a tab opening after the boot push still sees the warning. Notification title/body are localized in all 8 locales via the `pluginDiagnostics.*` i18n keys.
 
 ### Sync invariants
 
-`test/plugins/test_meta_aggregation.ts` enforces:
+`packages/mulmoclaude/test/plugins/test_meta_aggregation.ts` enforces:
 
 - `defineHostAggregate` first-write-wins semantics (the second plugin claiming a key is dropped, not silently overwritten).
 - `apiNamespace ?? toolName` default when META omits the explicit namespace.
 - `BUILT_IN_SERVER_BINDINGS` → META — every server-bound built-in plugin has a matching META. The reverse direction is intentionally not asserted: GUI-only / deprecated plugins (e.g. wiki) legitimately have META without a binding. External-package plugins (`@gui-chat-plugin/mindmap` and friends) are exempt via an allowlist.
 
-`test/composables/test_usePluginErrorBoundary.ts` covers the error-boundary state machine (capture / details / retry / mountKey bump). The CI step `yarn plugins:codegen:check` fails the build if a developer added a plugin directory without re-running the codegen.
+`packages/mulmoclaude/test/composables/test_usePluginErrorBoundary.ts` covers the error-boundary state machine (capture / details / retry / mountKey bump). The CI step `yarn plugins:codegen:check` fails the build if a developer added a plugin directory without re-running the codegen.
 
 ---
 
@@ -849,10 +849,10 @@ Aggregator collisions don't throw — they're filtered and reported. `server/plu
 > Setup-time symptoms (unstyled UI, `dist/*` 404s, Windows/OneDrive, `401` after a restart) live in [`troubleshooting.md`](troubleshooting.md).
 
 - **Playwright uses its own port `:45173`** (`dev:client:e2e` in `package.json` + `webServer` in `e2e/playwright.config.ts`), so it doesn't collide with a running `yarn dev` on `:5173`. `reuseExistingServer: true` is still on for that port — if a stale `vite` process from a different working tree is already serving `:45173`, Playwright will happily talk to _that_ one. Symptom: tests fail because UI changes "haven't landed". Kill the stray process: `lsof -i :45173 | grep LISTEN`.
-- **CSRF guard is strict.** `requireSameOrigin` (`server/api/csrfGuard.ts`) rejects state-changing requests from non-localhost origins. Requests with no `Origin` header (CLI tools, server-to-server) are allowed because the listener is bound to `127.0.0.1`. If you ever expose the listener publicly, tighten this middleware first.
+- **CSRF guard is strict.** `requireSameOrigin` (`packages/mulmoclaude/server/api/csrfGuard.ts`) rejects state-changing requests from non-localhost origins. Requests with no `Origin` header (CLI tools, server-to-server) are allowed because the listener is bound to `127.0.0.1`. If you ever expose the listener publicly, tighten this middleware first.
 - **Workspace is git-init'd.** The first server start creates `~/mulmoclaude/.git`. Don't be surprised when journal / wiki edits show up in `git log`.
 - **`.vue` cognitive-complexity is warn-only.** A few legacy components exceed 15. The override demotes the rule to warn so CI isn't blocked. Each fix should re-raise to error in `eslint.config.mjs`.
-- **MCP plugin registration touches several places.** See the [Plugin development](#plugin-development) section below. Forgetting one location silently drops the plugin (no error, just missing tool); a sync-invariant test (`test/plugins/test_meta_aggregation.ts`) catches the most common mismatch — a `BUILT_IN_SERVER_BINDINGS` row without a matching META in `BUILT_IN_PLUGIN_METAS`.
+- **MCP plugin registration touches several places.** See the [Plugin development](#plugin-development) section below. Forgetting one location silently drops the plugin (no error, just missing tool); a sync-invariant test (`packages/mulmoclaude/test/plugins/test_meta_aggregation.ts`) catches the most common mismatch — a `BUILT_IN_SERVER_BINDINGS` row without a matching META in `BUILT_IN_PLUGIN_METAS`.
 - **Settings reload is per-agent-call, not per-process.** `loadSettings()` runs every time `runAgent` spawns Claude, so the Settings UI takes effect on the next message — but a long-running script that holds an agent reference won't pick up changes mid-stream.
 
 ---
@@ -861,9 +861,9 @@ Aggregator collisions don't throw — they're filtered and reported. `server/plu
 
 | Problem area                  | File / dir                                                                                                                                                                                                          |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Adding a new `/api/*` route   | `server/api/routes/<name>.ts`, wire in `server/index.ts`                                                                                                                                                            |
-| Adding a shared server helper | `server/utils/<concept>.ts` (one concept per file)                                                                                                                                                                  |
+| Adding a new `/api/*` route   | `packages/mulmoclaude/server/api/routes/<name>.ts`, wire in `packages/mulmoclaude/server/index.ts`                                                                                                                                                            |
+| Adding a shared server helper | `packages/mulmoclaude/server/utils/<concept>.ts` (one concept per file)                                                                                                                                                                  |
 | Adding a Vue composable       | `src/composables/use<Name>.ts`                                                                                                                                                                                      |
-| Adding a plugin               | `src/plugins/<name>/{meta,definition,index,View,Preview}.{ts,vue}` (host barrels regenerate via codegen) — see [Plugin development](#plugin-development) and [Auto-discovery](#auto-discovery-no-host-barrel-edits) |
+| Adding a plugin               | `packages/mulmoclaude/src/plugins/<name>/{meta,definition,index,View,Preview}.{ts,vue}` (host barrels regenerate via codegen) — see [Plugin development](#plugin-development) and [Auto-discovery](#auto-discovery-no-host-barrel-edits) |
 | Adding a test                 | `test/<mirrored-source-path>/test_<module>.ts`                                                                                                                                                                      |
 | New developer-facing doc      | `docs/<name>.md` and link from the table at the top of the README                                                                                                                                                   |

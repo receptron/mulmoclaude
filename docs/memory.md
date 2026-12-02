@@ -53,7 +53,7 @@ The four types and their meanings (also shown to the agent in the Memory Managem
 
 ## How the agent reads it
 
-`buildMemoryContext()` in [`server/agent/prompt.ts`](../packages/mulmoclaude/server/agent/prompt.ts) injects the current memory directly into the system prompt under a `## Memory` section, wrapped in a `<reference type="memory">` envelope so a poisoned entry can't impersonate instructions. Since #1432 only an index line per topic file lands in the prompt (`[type] <type>/<topic>.md — sections`), not the file's body; when a line looks relevant, the agent `Read`s that file before answering.
+`buildMemoryContext()` in [`packages/mulmoclaude/server/agent/prompt.ts`](../packages/mulmoclaude/server/agent/prompt.ts) injects the current memory directly into the system prompt under a `## Memory` section, wrapped in a `<reference type="memory">` envelope so a poisoned entry can't impersonate instructions. Since #1432 only an index line per topic file lands in the prompt (`[type] <type>/<topic>.md — sections`), not the file's body; when a line looks relevant, the agent `Read`s that file before answering.
 
 `MEMORY.md` is the on-disk index, not the source of truth — its line per topic file is `- <type>/<topic>.md — <H2 sections>`, grouped under a `## <type>` heading.
 
@@ -111,8 +111,8 @@ The migration scaffolding is one-shot. After every active workspace has flipped,
 
 - `topic-migrate.ts`, `topic-cluster.ts`, `topic-swap.ts`, `topic-run.ts`
 - `scripts/memory-swap-topic-staging.ts` and the `yarn memory:swap` script entry
-- The migration call in `server/index.ts` startup
-- The `else` branch in `buildMemoryContext` (atomic + legacy readers) and the `ATOMIC_MEMORY_MANAGEMENT` constant in `server/agent/prompt.ts`
+- The migration call in `packages/mulmoclaude/server/index.ts` startup
+- The `else` branch in `buildMemoryContext` (atomic + legacy readers) and the `ATOMIC_MEMORY_MANAGEMENT` constant in `packages/mulmoclaude/server/agent/prompt.ts`
 - `io.ts`, `migrate.ts`, `run.ts`, `llm-classifier.ts`, `types.ts` — the atomic-format reader chain
 
 What stays: `topic-types.ts`, `topic-io.ts`, `topic-detect.ts` (minus the atomic-format branch), and the topic half of `buildMemoryContext`.

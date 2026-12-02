@@ -31,7 +31,7 @@ Two boot modes:
 future `L-FRESH-*` siblings) spawn their OWN isolated dev server via
 `spawnIsolatedDevServer` (`e2e-live/fixtures/isolated-dev-server.ts`).
 The shared `E2E_LIVE_BASE_URL` server stays untouched — the spec
-boots a separate `tsx server/index.ts` subprocess with `HOME` /
+boots a separate `tsx packages/mulmoclaude/server/index.ts` subprocess with `HOME` /
 `MULMOCLAUDE_WORKSPACE_PATH` / `PORT` / `MULMOCLAUDE_AUTH_TOKEN` all
 overridden, then drives Playwright at `http://127.0.0.1:<random>`.
 This is the only acceptable pattern for spec-controlled boot-path
@@ -56,14 +56,14 @@ is missing (see "Specs that need a live Google account" below).
 ## Two backends behind the agent
 
 The chat flow goes through an `LLMBackend` (see
-`server/agent/backend/types.ts`). There are two implementations:
+`packages/mulmoclaude/server/agent/backend/types.ts`). There are two implementations:
 
 | Backend | Activation | Where it runs |
 |---|---|---|
 | `claudeCodeBackend` | Default | Local dev, pre-release, weekly Claude-credentialed cron |
 | `fakeEchoBackend` | `MULMOCLAUDE_FAKE_AGENT=1` at server boot | The `.github/workflows/e2e_live_no_llm.yaml` matrix |
 
-The boot wiring is in `server/index.ts`:
+The boot wiring is in `packages/mulmoclaude/server/index.ts`:
 
 ```ts
 if (process.env.MULMOCLAUDE_FAKE_AGENT === "1") {
@@ -86,7 +86,7 @@ decision is made once at module load.
 - **Tool calls** for the present-family plugins are detected from
   the prompt (see `detectPresentForm` / `detectPresentHtml` /
   `detectPresentChart` / `detectPresentMulmoScript` in
-  `server/agent/backend/fake-echo.ts`). fake-echo POSTs to the same
+  `packages/mulmoclaude/server/agent/backend/fake-echo.ts`). fake-echo POSTs to the same
   internal API the MCP bridge uses (`/api/form`, `/api/html`,
   `/api/chart`, `/api/mulmoScript/save`), so the actual server-side
   handler runs and the canvas mounts the View.

@@ -137,9 +137,9 @@ For acceptable `--allowedTools` shapes (per-server shorthand, glob, etc.), see [
 
 ### 既知のトレードオフ / Known trade-off
 
-**JA**: 現在 MulmoClaude は connector まるごと（read 系も write/delete 系も）を `--allowedTools` で pre-allow しています。これは「prompt なしで自然に使える」体験のためですが、**プロンプトインジェクション攻撃で `Gmail.send_message` 等が無確認で発火するリスク**を伴います。粒度のある同意 UI（read は自動 / write は確認）は将来 issue で改善予定。気になる場合は `server/agent/config.ts` の `CLAUDE_AI_CONNECTOR_SERVERS` を編集すれば一時的に空にできます。
+**JA**: 現在 MulmoClaude は connector まるごと（read 系も write/delete 系も）を `--allowedTools` で pre-allow しています。これは「prompt なしで自然に使える」体験のためですが、**プロンプトインジェクション攻撃で `Gmail.send_message` 等が無確認で発火するリスク**を伴います。粒度のある同意 UI（read は自動 / write は確認）は将来 issue で改善予定。気になる場合は `packages/mulmoclaude/server/agent/config.ts` の `CLAUDE_AI_CONNECTOR_SERVERS` を編集すれば一時的に空にできます。
 
-**EN**: As of writing, MulmoClaude pre-allows every connector tool (read AND write/delete) via `--allowedTools` for friction-free UX. This means a **prompt-injection attack could trigger `Gmail.send_message`, `Drive.delete_file`, etc. without user confirmation**. A per-tool consent UI (auto-allow reads, prompt on writes) is tracked as a follow-up. To opt out today, empty `CLAUDE_AI_CONNECTOR_SERVERS` in `server/agent/config.ts`.
+**EN**: As of writing, MulmoClaude pre-allows every connector tool (read AND write/delete) via `--allowedTools` for friction-free UX. This means a **prompt-injection attack could trigger `Gmail.send_message`, `Drive.delete_file`, etc. without user confirmation**. A per-tool consent UI (auto-allow reads, prompt on writes) is tracked as a follow-up. To opt out today, empty `CLAUDE_AI_CONNECTOR_SERVERS` in `packages/mulmoclaude/server/agent/config.ts`.
 
 ## 6. Connector を切る / Disabling a connector
 
@@ -157,5 +157,5 @@ claude
 
 - Permissions: <https://code.claude.com/docs/en/permissions.md>
 - MCP: <https://code.claude.com/docs/en/mcp.md>
-- MulmoClaude side wiring: [`server/agent/config.ts`](../packages/mulmoclaude/server/agent/config.ts) (`buildCliArgs`, `CLAUDE_AI_CONNECTOR_SERVERS`)
+- MulmoClaude side wiring: [`packages/mulmoclaude/server/agent/config.ts`](../packages/mulmoclaude/server/agent/config.ts) (`buildCliArgs`, `CLAUDE_AI_CONNECTOR_SERVERS`)
 - Allowed-tools vocabulary: [`docs/claude-code-allowed-tools.md`](./claude-code-allowed-tools.md)

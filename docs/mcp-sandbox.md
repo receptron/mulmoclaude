@@ -143,7 +143,7 @@ Option B above (a per-MCP host-side gateway) is available as an explicit, per-se
 }
 ```
 
-What happens then (`server/agent/config.ts` `prepareUserServers` → `server/agent/stdioHttpShim.ts`):
+What happens then (`packages/mulmoclaude/server/agent/config.ts` `prepareUserServers` → `packages/mulmoclaude/server/agent/stdioHttpShim.ts`):
 
 1. MulmoClaude spawns the stdio server **on the host** — wrapped in a `stdio ↔ HTTP` gateway (`supergateway`). Because it runs on the host, `npx` has Node + network + your real home directory, so the runtime / filesystem / auth problems above don't apply.
 2. The per-session MCP config handed to Claude is rewritten to `type: "http"` pointing at that gateway (`localhost` → `host.docker.internal` for the container). The sandboxed agent reaches the server over HTTP, exactly like any HTTP MCP.
@@ -168,7 +168,7 @@ stdio entries take an `env` map — this is how you hand credentials (API keys, 
 
 When the Docker sandbox is on, two things happen to each MCP entry from `~/mulmoclaude/config/mcp.json`:
 
-1. `prepareUserServers` (`server/agent/config.ts`) drops any `type: "stdio"` entry from the per-session MCP config it writes. Claude CLI never sees them — no spawn attempt, no silent exit.
+1. `prepareUserServers` (`packages/mulmoclaude/server/agent/config.ts`) drops any `type: "stdio"` entry from the per-session MCP config it writes. Claude CLI never sees them — no spawn attempt, no silent exit.
 2. `userServerAllowedToolNames` (same file) drops the same entries from the `--allowedTools` allowlist. So even if a previously-cached `mcp__<server>` tool name somehow leaked through, the CLI wouldn't be permitted to call it.
 
 The exception is `"hostExecInDocker": true`: `prepareUserServers` starts those servers on the host and rewrites them to `type: "http"` *before* the drop, so they survive as HTTP entries the sandboxed agent can reach.
@@ -185,9 +185,9 @@ The settings UI surfaces this directly: any stdio entry shown while the Docker s
 
 ## Related code
 
-- `server/agent/config.ts` — `prepareUserServers`, `userServerAllowedToolNames` (the drop sites)
-- `server/agent/index.ts` — picks `useDocker` and passes it down
-- `src/components/SettingsMcpTab.vue` — the settings UI warning that links here
+- `packages/mulmoclaude/server/agent/config.ts` — `prepareUserServers`, `userServerAllowedToolNames` (the drop sites)
+- `packages/mulmoclaude/server/agent/index.ts` — picks `useDocker` and passes it down
+- `packages/mulmoclaude/src/components/SettingsMcpTab.vue` — the settings UI warning that links here
 - `docs/sandbox-credentials.md` — orthogonal: how secrets get into the sandbox at all
 
 ## History

@@ -24,7 +24,7 @@ Dependencies flow one way. Nothing below depends on anything above it.
 ```text
   mulmoclaude  (the launcher — the only package end users install)
        │  depends on 18 internal packages, AND ships the app itself:
-       │  files: bin/ client/ server/ src/  ← built app code, via prepack
+       │  files: bin/ dist/  ← built app code, via prepack
        ▼
   ┌─────────────────────────────┬──────────────────────────────┐
   │  @mulmoclaude/*-plugin      │  @mulmobridge/<service>       │
@@ -109,7 +109,7 @@ commit + tag → publish → release notes. Only then start the next package.
 ### Publish a dependent as well when
 
 - it **imports something the published dependency does not have**. This is the case that
-  bites: #2643 moved the runner's outer ring into core, and `server/remoteHost/` began
+  bites: #2643 moved the runner's outer ring into core, and `packages/mulmoclaude/server/remoteHost/` began
   importing `startResilientHostRunner` — absent from `@mulmoclaude/core@1.9.0`. Core had
   to ship as `1.10.0`, with the ranges swept, before the launcher could go at all. Here
   the range sweep is load-bearing rather than tidy;
@@ -119,11 +119,10 @@ commit + tag → publish → release notes. Only then start the next package.
 
 ### The launcher is the exception that catches people
 
-`mulmoclaude` does not merely depend on the other packages. Its `files` include
-`bin/ client/ server/ src/`, filled by `prepack` (`bin/prepare-dist.js`) from this
-repo's own `server/` and `src/`. So:
+`mulmoclaude` does not merely depend on the other packages. Its `files` are `bin/ dist/`, and
+`prepack` (`bin/prepare-dist.js`) fills `dist/` from its own `server/` and `src/` and the client build. So:
 
-> **Any change to app code — `server/`, `src/` — reaches npm users only through a
+> **Any change to app code — `packages/mulmoclaude/server/`, `packages/mulmoclaude/src/` — reaches npm users only through a
 > `mulmoclaude` publish.** No amount of package publishing delivers it.
 
 Use `/publish-mulmoclaude` for that, never the generic flow, and never bump the
@@ -145,26 +144,26 @@ git diff "@scope/name@$(npm view @scope/name version)" HEAD -- packages/<dir>
 
 # the launcher is the exception — its shipped source is not all under its own dir
 git diff "mulmoclaude@$(npm view mulmoclaude version)" HEAD -- \
-  packages/mulmoclaude server src Dockerfile.sandbox sandbox-entrypoint.sh \
-  scripts/mulmoclaude/compileServer.mjs scripts/build-hooks.mjs scripts/build-mcp-broker.mjs
+  packages/mulmoclaude Dockerfile.sandbox sandbox-entrypoint.sh \
+  scripts/mulmoclaude/compileServer.mjs scripts/build-hooks.mjs scripts/build-mcp-broker.mjs \
+  index.html vite.config.ts scripts/lib
 ```
 
-**The launcher is audited across the repo root too.** `packages/mulmoclaude/server/`
-and `src/` are not in git — `prepack` copies them in from the repo root at pack time —
-so a diff scoped to `packages/mulmoclaude` sees none of the app code. The audit widens
-the launcher's pathspec to the roots `bin/prepare-dist.js` copies (`server`, `src`,
-`Dockerfile.sandbox`, `sandbox-entrypoint.sh`) and the scripts that turn them into what ships
-(`scripts/mulmoclaude/compileServer.mjs`, `scripts/build-hooks.mjs`,
-`scripts/build-mcp-broker.mjs`); every other workspace stays scoped to
-its own directory. Without this the launcher read `clean` while the change only it
-could ship sat undelivered (#2827).
+**The launcher is audited across the repo root too.** The app's own code is in its directory
+(`packages/mulmoclaude/server/` and `src/`, which `prepack` compiles into `dist/`), but the tarball is
+also built from repo-root files: the sandbox build context (`Dockerfile.sandbox`,
+`sandbox-entrypoint.sh`), the scripts that compile and bundle the server
+(`scripts/mulmoclaude/compileServer.mjs`, `scripts/build-hooks.mjs`, `scripts/build-mcp-broker.mjs`), and
+the client build's inputs (`index.html`, `vite.config.ts`, `scripts/lib`). The audit widens the
+launcher's pathspec to those roots; every other workspace stays scoped to its own directory. Without
+this the launcher once read `clean` while the change only it could ship sat undelivered (#2827).
 
 `state` is the useful column:
 
 | state | meaning |
 |---|---|
 | `clean` | nothing that feeds the tarball has changed, judged against **the package's own `files`** plus `src/` and `bin/` (which produce the shipped `dist/`) and README (npm ships it regardless). Tests and tsconfig land here only because no package here lists them in `files` — a package that starts shipping them is classified accordingly |
-| `code drift` | unreleased behaviour in something the package ships: `src/` or `bin/` (they become `dist/`), any root listed in its `files`, or README. For the launcher this also covers the repo-root `server/` and `src/` that `prepack` copies in |
+| `code drift` | unreleased behaviour in something the package ships: `src/` or `bin/` (they become `dist/`), any root listed in its `files`, or README. For the launcher this also covers its `server/`, which `prepack` compiles into `dist/server`, and the repo-root files above |
 | `manifest drift` | a **published** `package.json` field moved — `dependencies`, `exports`, `files`, `bin`, `engines`, … A dependency-range sweep shows up here; it reaches users at this package's next release, so it is a decision, not an emergency |
 | `untagged` | published, but no tag, so drift **cannot be measured** — fix the tag first |
 | `unpublished` | never went to npm — decide whether it is meant to |

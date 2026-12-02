@@ -6,7 +6,7 @@ UTC daily", "tick every 5 minutes". One `setInterval`, no cron
 library, no persistence — designed for development-workstation
 lifetimes, not 24/7 infrastructure.
 
-Canonical module: [`server/events/task-manager/index.ts`](../packages/mulmoclaude/server/events/task-manager/index.ts).
+Canonical module: [`packages/mulmoclaude/server/events/task-manager/index.ts`](../packages/mulmoclaude/server/events/task-manager/index.ts).
 Design rationale: [`plans/done/task_manager.md`](../plans/done/task_manager.md).
 
 ---
@@ -74,7 +74,7 @@ export function registerMyFeatureTasks(taskManager: ITaskManager) {
 }
 ```
 
-Then wire it into [`server/index.ts`](../packages/mulmoclaude/server/index.ts)'s
+Then wire it into [`packages/mulmoclaude/server/index.ts`](../packages/mulmoclaude/server/index.ts)'s
 `startRuntimeServices` next to the existing `taskManager` setup:
 
 ```ts
@@ -120,7 +120,7 @@ interface ITaskManager {
 
 Tasks can `removeTask` themselves from inside `run()` — that's how
 `debug.counter` self-removes after 10 fires (see
-`server/index.ts#registerDebugTasks`).
+`packages/mulmoclaude/server/index.ts#registerDebugTasks`).
 
 ### `TaskDefinition`
 
@@ -191,7 +191,7 @@ then `registerTask` it for subsequent ticks.
 
 The task-manager is the **tick loop** — it calls `setInterval`, walks registered tasks, and fires the ones that are due. It has no persistence: if the server restarts, it starts fresh.
 
-[`@receptron/task-scheduler`](https://www.npmjs.com/package/@receptron/task-scheduler) (in `packages/scheduler/`) adds **persistence and catch-up** on top. It tracks execution state in a JSON file, detects missed windows after a restart, and applies per-task catch-up policies (skip / run-once / run-all). The scheduler-adapter (`server/events/scheduler-adapter.ts`) wires the two together: it registers system tasks with the task-manager for ongoing ticks, and uses the scheduler library's `computeCatchUpPlan()` on startup.
+[`@receptron/task-scheduler`](https://www.npmjs.com/package/@receptron/task-scheduler) (in `packages/scheduler/`) adds **persistence and catch-up** on top. It tracks execution state in a JSON file, detects missed windows after a restart, and applies per-task catch-up policies (skip / run-once / run-all). The scheduler-adapter (`packages/mulmoclaude/server/events/scheduler-adapter.ts`) wires the two together: it registers system tasks with the task-manager for ongoing ticks, and uses the scheduler library's `computeCatchUpPlan()` on startup.
 
 In short: task-manager = timer, @receptron/task-scheduler = state + catch-up.
 
@@ -220,7 +220,7 @@ every second. `registerDebugTasks` installs a self-removing
 `debug.counter` task that publishes `debug.beat` to the pub-sub
 bus for 10 ticks, then unregisters itself. Useful for eyeballing
 the loop and for tests that need "is scheduling alive?" signal.
-Relevant code: `server/index.ts#registerDebugTasks`.
+Relevant code: `packages/mulmoclaude/server/index.ts#registerDebugTasks`.
 
 ---
 

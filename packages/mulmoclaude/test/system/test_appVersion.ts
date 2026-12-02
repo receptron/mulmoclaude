@@ -1,7 +1,5 @@
-// Verifies APP_VERSION resolves to the repo's package.json version.
-// The helper reads `../../package.json` relative to its own file
-// (server/system/appVersion.ts → repo root in dev), which this test
-// re-derives independently so a version bump never needs a test edit.
+// Verifies APP_VERSION resolves to the launcher's package.json version, which this
+// test re-derives independently so a version bump never needs a test edit.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -23,7 +21,7 @@ describe("appVersion APP_VERSION", () => {
   it("is a non-empty, non-'unknown' string in this layout", () => {
     assert.equal(typeof APP_VERSION, "string");
     assert.ok(APP_VERSION.length > 0);
-    assert.notEqual(APP_VERSION, "unknown", "package.json should resolve from the repo root in tests");
+    assert.notEqual(APP_VERSION, "unknown", "the launcher's package.json should resolve in tests");
   });
 
   it("looks like a semver", () => {

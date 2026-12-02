@@ -1,9 +1,5 @@
-// The running app's version, read once from the nearest package.json above this file:
-//   - dev (`yarn dev`):  <repo>/server/system/appVersion.ts        → <repo>/package.json
-//   - tarball (`npx`):   <pkgDir>/server/system/appVersion.ts      → <pkgDir>/package.json
-// The launcher keeps `packages/mulmoclaude/package.json` in lockstep
-// with the root version at publish time, so either resolution yields
-// the same user-facing app version.
+// The running app's version, read once from the nearest package.json above this file — the
+// launcher's own, in dev (`packages/mulmoclaude/server/…`) and in a tarball (`<pkg>/dist/server/…`).
 
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

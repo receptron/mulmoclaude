@@ -8,7 +8,7 @@ There are **two sources** of runtime plugins, both feeding the same registry:
 
 | Source             | Where it lives                                                                                                                                                                                     | Who controls it  | Use case                                               |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | ------------------------------------------------------ |
-| **Preset**         | `node_modules/<pkg>/`, listed in [`server/plugins/preset-list.ts`](../packages/mulmoclaude/server/plugins/preset-list.ts) (kept under `server/` so it's available at runtime in Docker, where `config/` is not mounted) | repo / committer | First-launch UX. Plugins that ship with mulmoclaude.   |
+| **Preset**         | `node_modules/<pkg>/`, listed in [`packages/mulmoclaude/server/plugins/preset-list.ts`](../packages/mulmoclaude/server/plugins/preset-list.ts) (kept under `packages/mulmoclaude/server/` so it's available at runtime in Docker, where `config/` is not mounted) | repo / committer | First-launch UX. Plugins that ship with mulmoclaude.   |
 | **User-installed** | `~/mulmoclaude/plugins/<pkg>.tgz`, listed in `~/mulmoclaude/plugins/plugins.json`                                                                                                                  | end user         | Per-workspace extensions the user installs themselves. |
 
 `PRESET_PLUGINS` is currently empty — the framework is in place but no preset ships by default. Past attempts to preset `@gui-chat-plugin/weather` produced "name collides with already-loaded runtime plugin" warnings on every boot for users who had also installed it via the workspace ledger; until that double-source state is handled cleanly, presets stay empty and `@gui-chat-plugin/weather` is just one of the packages a user can install themselves.
@@ -63,13 +63,13 @@ Both sources merge into the same registry. The user-installed plugin sees preset
 
 There are three flavours of collision and the behaviour differs by source:
 
-1. **Runtime plugin name collides with a manifest-listed GUI plugin or a pure MCP tool** (everything fed into `MCP_PLUGIN_NAMES` plus `mcpToolDefs` keys: `notify`, `readXPost`, `searchX`, plus the manifest entries in [`src/plugins/server.ts`](../packages/mulmoclaude/src/plugins/server.ts)). The runtime loader **rejects** the entry at registration time. The boot log records this:
+1. **Runtime plugin name collides with a manifest-listed GUI plugin or a pure MCP tool** (everything fed into `MCP_PLUGIN_NAMES` plus `mcpToolDefs` keys: `notify`, `readXPost`, `searchX`, plus the manifest entries in [`packages/mulmoclaude/src/plugins/server.ts`](../packages/mulmoclaude/src/plugins/server.ts)). The runtime loader **rejects** the entry at registration time. The boot log records this:
 
    ```text
    [plugins/registry] skipping runtime plugin — name collides with static tool plugin=@x/notify-clone tool=notify
    ```
 
-2. **Runtime plugin name collides with a build-time-bundled GUI plugin that is NOT in the manifest** (the legacy entries in [`src/tools/index.ts`](../packages/mulmoclaude/src/tools/index.ts) under keys like `"text-response"`, `manageScheduler`, etc. that aren't agent-callable). The runtime loader does NOT see these names; it accepts the runtime entry. The frontend's `getPlugin(name)` lookup checks the static map first, so the build-time entry shadows the runtime one for rendering. The runtime entry is still listed by `getAllPluginNames()` and visible to MCP, so this state is best avoided — use a different `TOOL_DEFINITION.name` for runtime plugins.
+2. **Runtime plugin name collides with a build-time-bundled GUI plugin that is NOT in the manifest** (the legacy entries in [`packages/mulmoclaude/src/tools/index.ts`](../packages/mulmoclaude/src/tools/index.ts) under keys like `"text-response"`, `manageScheduler`, etc. that aren't agent-callable). The runtime loader does NOT see these names; it accepts the runtime entry. The frontend's `getPlugin(name)` lookup checks the static map first, so the build-time entry shadows the runtime one for rendering. The runtime entry is still listed by `getAllPluginNames()` and visible to MCP, so this state is best avoided — use a different `TOOL_DEFINITION.name` for runtime plugins.
 
 3. **Runtime-vs-runtime collision** (preset and user-installed both register the same `TOOL_DEFINITION.name`, or two user-installed plugins do). First-loaded wins; presets are loaded before user-installed, so a preset always wins. The skipped entry is logged with `reason=runtime`.
 
@@ -129,15 +129,15 @@ Asserts:
 ### Automated: server-side unit tests
 
 ```bash
-npx tsx --test test/plugins/test_preset_loader.ts
-npx tsx --test test/plugins/test_runtime_loader.ts
-npx tsx --test test/plugins/test_runtime_registry.ts
-npx tsx --test test/api/routes/test_runtimePluginRoot.ts
+npx tsx --test packages/mulmoclaude/test/plugins/test_preset_loader.ts
+npx tsx --test packages/mulmoclaude/test/plugins/test_runtime_loader.ts
+npx tsx --test packages/mulmoclaude/test/plugins/test_runtime_registry.ts
+npx tsx --test packages/mulmoclaude/test/api/routes/test_runtimePluginRoot.ts
 ```
 
 Cover:
 
-- `loadPresetPlugins` reads every entry from `server/plugins/preset-list.ts`, resolves it against `node_modules/<pkg>/`, and produces `RuntimePlugin` records with non-empty version + valid `TOOL_DEFINITION`.
+- `loadPresetPlugins` reads every entry from `packages/mulmoclaude/server/plugins/preset-list.ts`, resolves it against `node_modules/<pkg>/`, and produces `RuntimePlugin` records with non-empty version + valid `TOOL_DEFINITION`.
 - `loadPluginFromCacheDir` (used by both loader paths) handles missing `package.json`, malformed JSON, missing `TOOL_DEFINITION`, wrong shape, missing entry file, and the legacy `main` fallback.
 - `registerRuntimePlugins` enforces the collision policy: static names win, runtime first-loaded wins on intra-runtime collision, repeated registration replaces the set.
 - `pluginAssetScope` gives the verified scope a registered plugin's assets are served from: a plugin installed into the workspace is anchored at the workspace, so a cache folder replaced by a link out is refused; a preset at its own realpath. Encoded `../` in either segment never matches a registered name.
@@ -145,7 +145,7 @@ Cover:
 ### Automated: Docker MCP smoke
 
 ```bash
-npx tsx --test test/agent/test_mcp_docker_smoke.ts
+npx tsx --test packages/mulmoclaude/test/agent/test_mcp_docker_smoke.ts
 ```
 
 Verifies the MCP child process boots inside the Docker sandbox (the runtime loader runs in a `runtimeReady` Promise instead of top-level await because the container's tsx output target is cjs).
@@ -182,7 +182,7 @@ const result = await installRuntimePlugin("@gui-chat-plugin/weather@2.1.0", {
    yarn add @some-org/some-plugin
    ```
 
-2. Append an entry to [`server/plugins/preset-list.ts`](../packages/mulmoclaude/server/plugins/preset-list.ts):
+2. Append an entry to [`packages/mulmoclaude/server/plugins/preset-list.ts`](../packages/mulmoclaude/server/plugins/preset-list.ts):
 
    ```ts
    export const PRESET_PLUGINS: readonly PresetPlugin[] = [{ packageName: "@gui-chat-plugin/weather" }, { packageName: "@some-org/some-plugin" }];
@@ -390,9 +390,9 @@ import vueParser from "vue-eslint-parser";
 import pluginPreset from "gui-chat-protocol/eslint-preset";
 
 export default [
-  { files: ["src/**/*.ts"],  languageOptions: { parser: tseslint.parser, parserOptions: { ecmaVersion: "latest", sourceType: "module" } } },
-  { files: ["src/**/*.vue"], languageOptions: { parser: vueParser, parserOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" } } },
-  ...pluginPreset.map((entry) => ({ ...entry, files: ["src/**/*.{ts,vue}"] })),
+  { files: ["packages/mulmoclaude/src/**/*.ts"],  languageOptions: { parser: tseslint.parser, parserOptions: { ecmaVersion: "latest", sourceType: "module" } } },
+  { files: ["packages/mulmoclaude/src/**/*.vue"], languageOptions: { parser: vueParser, parserOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" } } },
+  ...pluginPreset.map((entry) => ({ ...entry, files: ["packages/mulmoclaude/src/**/*.{ts,vue}"] })),
 ];
 ```
 

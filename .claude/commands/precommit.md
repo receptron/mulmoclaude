@@ -6,29 +6,29 @@ Run `git diff --stat` and `git diff` first, then check every item below against 
 
 ## 1. DRY — No Duplication & Small Functions
 
-- [ ] No function or 3+ line block is copy-pasted across files. If the same logic appears twice, it MUST be extracted to a shared helper under `server/utils/` or `src/utils/`.
+- [ ] No function or 3+ line block is copy-pasted across files. If the same logic appears twice, it MUST be extracted to a shared helper under `packages/mulmoclaude/server/utils/` or `packages/mulmoclaude/src/utils/`.
 - [ ] Utility functions are grouped by concern: file ops → `utils/files/`, dates → `utils/date.ts`, strings → `utils/slug.ts`, JSON → `utils/json.ts`, types → `utils/types.ts`, spawn → `utils/spawn.ts`, network → `utils/fetch.ts`, markdown → `utils/markdown.ts`, IDs → `utils/id.ts`, errors → `utils/errors.ts`.
-- [ ] No new `makeId()`, `isRecord()`, `formatSpawnFailure()`, `isValidSlug()`, `extractJsonObject()`, or similar that already exists in `server/utils/`.
+- [ ] No new `makeId()`, `isRecord()`, `formatSpawnFailure()`, `isValidSlug()`, `extractJsonObject()`, or similar that already exists in `packages/mulmoclaude/server/utils/`.
 - [ ] **Functions are as small as possible.** Each function does one thing. If a function body exceeds ~20 lines, look for extractable sub-steps. Before writing a new helper, grep the codebase — it may already exist.
 - [ ] **Every new function MUST have a corresponding test.** No exceptions. If it's exported, it has a test file. If it's private but contains non-trivial logic, extract it as a testable exported pure function.
 
 ## 2. Tests
 
 - [ ] Every new exported function has at least one unit test (happy path + error case).
-- [ ] Every new API endpoint has a route-level test in `test/routes/`.
+- [ ] Every new API endpoint has a route-level test in `packages/mulmoclaude/test/routes/`.
 - [ ] Every `.vue` component change that affects template bindings, event handlers, or reactive state has an E2E test or extends an existing one.
-- [ ] Test files mirror source layout: `server/utils/date.ts` → `test/utils/test_date.ts`.
+- [ ] Test files mirror source layout: `packages/mulmoclaude/server/utils/date.ts` → `packages/mulmoclaude/test/utils/test_date.ts`.
 - [ ] Tests use `node:test` + `node:assert/strict`. External APIs are mocked — tests run without API keys.
 - [ ] Test coverage includes: happy path, edge cases, boundary values, empty/null inputs, error cases.
 - [ ] No test relies on hardcoded POSIX paths — use `path.join(path.sep, ...)` or `os.tmpdir()`.
 
 ## 3. Centralized Constants — No Raw String Literals
 
-- [ ] API endpoint paths use `API_ROUTES.*` from `src/config/apiRoutes.ts` — no raw `"/api/..."` strings in server routes or client fetch calls.
+- [ ] API endpoint paths use `API_ROUTES.*` from `packages/mulmoclaude/src/config/apiRoutes.ts` — no raw `"/api/..."` strings in server routes or client fetch calls.
 - [ ] Workspace paths use `WORKSPACE_PATHS.*` / `WORKSPACE_DIRS.*` — no hardcoded `"chat"`, `"wiki"`, etc.
-- [ ] Event types use `EVENT_TYPES.*` from `src/types/events.ts` — no raw `"tool_result"`, `"session_finished"`, etc.
-- [ ] Tool names use `TOOL_NAMES.*` from `src/config/toolNames.ts`.
-- [ ] Role IDs use `BUILTIN_ROLE_IDS.*` from `src/config/roles.ts`.
+- [ ] Event types use `EVENT_TYPES.*` from `packages/mulmoclaude/src/types/events.ts` — no raw `"tool_result"`, `"session_finished"`, etc.
+- [ ] Tool names use `TOOL_NAMES.*` from `packages/mulmoclaude/src/config/toolNames.ts`.
+- [ ] Role IDs use `BUILTIN_ROLE_IDS.*` from `packages/mulmoclaude/src/config/roles.ts`.
 - [ ] Pub-sub channels use `sessionChannel()` / `PUBSUB_CHANNELS.*`.
 
 ## 4. TypeScript Quality
@@ -45,7 +45,7 @@ Run `git diff --stat` and `git diff` first, then check every item below against 
 ## 5. Error Handling
 
 - [ ] Every `fetch()` call (client and server) has try/catch for network errors AND `!response.ok` check for HTTP errors.
-- [ ] Client fetch uses `apiGet`/`apiPost`/etc. from `src/utils/api.ts` — never raw `fetch("/api/...")`.
+- [ ] Client fetch uses `apiGet`/`apiPost`/etc. from `packages/mulmoclaude/src/utils/api.ts` — never raw `fetch("/api/...")`.
 - [ ] MCP server bridge uses `postJson()` with auth header — never raw `fetch`.
 - [ ] Network requests include timeout via `AbortController`.
 - [ ] Error messages include context (URL, file path, operation name).
@@ -81,10 +81,10 @@ Run `git diff --stat` and `git diff` first, then check every item below against 
 
 ## 9. Logging & Security
 
-- [ ] No `console.*` outside `server/system/logger/` — use `log.{error,warn,info,debug}(prefix, msg, data?)`.
+- [ ] No `console.*` outside `packages/mulmoclaude/server/system/logger/` — use `log.{error,warn,info,debug}(prefix, msg, data?)`.
 - [ ] Structured data in `data` payload, not interpolated into `msg` string.
 - [ ] No user-provided content in log messages without truncation/sanitization.
-- [ ] Path-traversal checks use `resolveWithinRoot()` from `server/utils/files/`.
+- [ ] Path-traversal checks use `resolveWithinRoot()` from `packages/mulmoclaude/server/utils/files/`.
 - [ ] Sensitive files (`.env`, credentials, private keys) blocked from file API via `isSensitivePath()`.
 
 ## 10. Documentation & Plugin Checklist
@@ -95,7 +95,7 @@ Run `git diff --stat` and `git diff` first, then check every item below against 
 - [ ] **Any spec change, feature addition, or API change MUST be reflected in README.md, CLAUDE.md, and docs/ in the same PR.** Do not leave documentation updates as a follow-up — they are part of the definition of done.
 - [ ] `docs/manual-testing.md` updated if a scenario is deliberately left uncovered by E2E.
 - [ ] New plugins update all required places (see Plugin Development in CLAUDE.md — 4 places for package, 8 for local).
-- [ ] New endpoints added to `src/config/apiRoutes.ts` FIRST, then referenced.
+- [ ] New endpoints added to `packages/mulmoclaude/src/config/apiRoutes.ts` FIRST, then referenced.
 - [ ] If this PR completes work tracked by a plan file under `plans/`, move that file to `plans/done/` in the same PR.
 
 ## 11. Git Hygiene
@@ -110,7 +110,7 @@ Run `git diff --stat` and `git diff` first, then check every item below against 
 
 - [ ] Top-level `import` only — `await import()` (dynamic import) is **prohibited** unless there is a documented reason (e.g., platform-specific optional dependency that must not be loaded unconditionally). If used, add a comment explaining why.
 - [ ] **No re-exports.** Each module exports its own symbols. NEVER create barrel files or `export { X } from "./other.js"` forwarding. Callers import from the canonical source directly.
-- [ ] Import from the canonical location (e.g., `server/utils/slug.ts` not a re-export in `sources/paths.ts`).
+- [ ] Import from the canonical location (e.g., `packages/mulmoclaude/server/utils/slug.ts` not a re-export in `sources/paths.ts`).
 
 ## 13. Lint Suppression
 
@@ -120,7 +120,7 @@ Run `git diff --stat` and `git diff` first, then check every item below against 
 ## 14. Workspace Package Exports (Docker)
 
 - [ ] Every workspace package `package.json` with an `"exports"` field, including `packages/*` and `packages/bridges/*`, includes `"require"` and `"default"` conditions (not just `"import"`). Missing `"require"` silently breaks the MCP server in the Docker sandbox.
-- [ ] If Docker volume mounts in `server/agent/config.ts` changed, or package exports changed, run `npx tsx --test test/agent/test_mcp_docker_smoke.ts` locally to verify.
+- [ ] If Docker volume mounts in `packages/mulmoclaude/server/agent/config.ts` changed, or package exports changed, run `npx tsx --test packages/mulmoclaude/test/agent/test_mcp_docker_smoke.ts` locally to verify.
 
 ## 15. Dependencies
 

@@ -16,5 +16,5 @@ file twice: `world` / `japan` named by `name`, and `world-ja` / `japan-ja` by `n
 
 To rebuild, for each feature keep `{ type, properties: { name, name_ja }, geometry: { type,
 coordinates } }` as above, round every coordinate, and write compact JSON with non-ASCII kept.
-`test/plugins/chart/test_chartExtensions.ts` checks the result: named polygons of finite points,
+`packages/mulmoclaude/test/plugins/chart/test_chartExtensions.ts` checks the result: named polygons of finite points,
 unique names in both languages, the 47 prefectures with plain-ASCII English names.
