@@ -457,7 +457,7 @@ async function printToPdf() {
 
 .html-source {
   padding: 0.5rem;
-  background: var(--bg-subtle, #f5f5f5);
+  background: var(--bg-deep, #f5f5f5);
   border-top: 1px solid var(--border, #e0e0e0);
   font-family: Consolas, "MS Gothic", "BIZ UDGothic", monospace;
   font-size: 0.85rem;
