@@ -119,7 +119,19 @@ export interface SandboxImageWarning {
   data: Record<string, unknown>;
 }
 
-const REFRESH_HINT = "force a refresh with `docker rmi mulmoclaude-sandbox` and restart — the next boot rebuilds with npm's current CLI";
+const REFRESH_HINT =
+  "MulmoClaude rebuilds a stale image in the background when npm has a newer CLI (#3728); offline, or to force it, run `docker rmi mulmoclaude-sandbox` and restart";
+
+/** Whether a background rebuild should replace the image now (#3728): only an image old enough to
+ *  be stale, and only when npm has a CLI newer than the one inside it. `latestVersion` is null when
+ *  npm could not be asked; then nothing is rebuilt, since a rebuild could not name its version. An
+ *  image whose CLI version was never recorded is rebuilt once it is stale. */
+export function shouldRefreshSandboxImage(info: SandboxImageInfo | null, latestVersion: string | null): boolean {
+  if (info === null || latestVersion === null || info.ageDays === null) return false;
+  if (info.ageDays < SANDBOX_IMAGE_STALE_DAYS) return false;
+  if (info.claudeCodeVersion === null) return true;
+  return isAtLeastVersion(info.claudeCodeVersion, latestVersion) === false;
+}
 
 /** Every reason to nudge the user about this image, as data the caller logs.
  *  Returned rather than logged so the rules stay testable without a log spy. */

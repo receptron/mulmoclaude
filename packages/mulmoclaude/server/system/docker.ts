@@ -16,6 +16,7 @@ import {
   parseSandboxImageInfo,
   sandboxImageWarnings,
   type SandboxImageInfo,
+  shouldRefreshSandboxImage,
 } from "./sandboxImageInfo.js";
 
 const execFileAsync = promisify(execFile);
@@ -110,8 +111,8 @@ async function resolveClaudeCodeVersion(): Promise<string> {
   }
 }
 
-async function buildImage(sha: string): Promise<void> {
-  const claudeCodeVersion = await resolveClaudeCodeVersion();
+async function buildImage(sha: string, resolvedVersion?: string): Promise<void> {
+  const claudeCodeVersion = resolvedVersion ?? (await resolveClaudeCodeVersion());
   log.info("sandbox", "building with Claude CLI", { claudeCodeVersion });
   const args = [
     "build",
@@ -177,11 +178,56 @@ function needsRebuild(info: SandboxImageInfo | null, expectedSha: string): boole
   return true;
 }
 
+/** The image's id, so the one a refresh replaced can be removed; null when docker cannot say. */
+async function sandboxImageId(): Promise<string | null> {
+  try {
+    const { stdout } = await execFileAsync("docker", ["image", "inspect", IMAGE_NAME, "--format", "{{.Id}}"]);
+    return stdout.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+// The replaced image is still referenced by any container started before the tag moved; removing it
+// then fails, which is fine — it goes once nothing uses it, at the next refresh or by hand.
+async function removeReplacedImage(imageId: string): Promise<void> {
+  try {
+    await execFileAsync("docker", ["image", "rm", imageId]);
+  } catch (err) {
+    log.info("sandbox", "the replaced sandbox image is still in use; left in place", { imageId, reason: String(err) });
+  }
+}
+
+const refreshState = { running: false };
+
+/** Rebuilds a stale image under the same tag while the server keeps using the old one (#3728).
+ *  `docker build -t` moves the tag only when the build finishes, so a turn started meanwhile runs the
+ *  old image and the next one the new. Never throws: a failed refresh leaves the old image in place. */
+async function refreshSandboxImageInBackground(existing: SandboxImageInfo | null, sha: string): Promise<void> {
+  if (refreshState.running) return;
+  refreshState.running = true;
+  try {
+    const resolved = await resolveClaudeCodeVersion();
+    const latest = resolved === UNRESOLVED_CLAUDE_CODE_VERSION ? null : resolved;
+    if (!shouldRefreshSandboxImage(existing, latest)) return;
+    const replacedId = await sandboxImageId();
+    log.info("sandbox", "rebuilding the stale sandbox image in the background", { from: existing?.claudeCodeVersion ?? "unrecorded", to: latest });
+    await buildImage(sha, resolved);
+    log.info("sandbox", "sandbox image refreshed; the next agent turn uses it", { claudeCodeVersion: latest });
+    if (replacedId !== null && replacedId !== (await sandboxImageId())) await removeReplacedImage(replacedId);
+  } catch (err) {
+    log.warn("sandbox", "background refresh of the sandbox image failed; the current image stays", { error: String(err) });
+  } finally {
+    refreshState.running = false;
+  }
+}
+
 export async function ensureSandboxImage(): Promise<void> {
   const expectedSha = getDockerfileSha256();
   const existing = await inspectSandboxImage();
   if (!needsRebuild(existing, expectedSha)) {
     reportSandboxImage(existing);
+    void refreshSandboxImageInBackground(existing, expectedSha);
     return;
   }
   await buildImage(expectedSha);
