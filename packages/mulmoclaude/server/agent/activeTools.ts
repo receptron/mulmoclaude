@@ -32,6 +32,7 @@ import { PLUGIN_DEFS, PLUGIN_PACKAGE_BY_TOOL, TOOL_ENDPOINTS } from "./plugin-na
 import { agentRunsOnHost } from "../system/docker.js";
 import { toolPromptFor } from "./promptFiles.js";
 import { getRuntimePlugins } from "../plugins/runtime-registry.js";
+import { installedPluginMemo } from "../plugins/installedPluginMemo.js";
 
 /** The MCP server id the parent registers via `--mcp-config` (see
  *  `buildMulmoclaudeServer` in `config.ts`). The Claude Agent SDK
@@ -143,17 +144,11 @@ export function getActiveToolDescriptors(role: Role): ActiveToolDescriptor[] {
   for (const plugin of getRuntimePlugins()) {
     const def = plugin.definition;
     if (seen.has(def.name)) continue; // runtime-registry collision
-    // Runtime plugins (preset + user-installed alike) are now gated
-    // by `role.availablePlugins`, mirroring the static-GUI / static-MCP
-    // loops above. Previously they were auto-included regardless of
-    // role — that broke the role's stated promise of "exactly these
-    // tools" and surfaced as a real bug when a non-cooking role
-    // started seeing `manageRecipes`. Roles that want a runtime
-    // plugin must list its `toolName` in `availablePlugins`. The
-    // Settings → Roles UI lets users add tool names per role; preset
-    // plugin names land in the `general` role's `availablePlugins`
-    // out of the box.
-    if (!allowed.has(def.name)) continue;
+    // Preset and dev plugins are gated by `role.availablePlugins`, like the loops above: a preset shown
+    // to every role is how a non-cooking role once saw `manageRecipes`. A plugin the user installed
+    // into the ledger is offered to every role (#3703): installing one is asking to use it, and a tool
+    // that installs but never appears reads as broken.
+    if (!allowed.has(def.name) && !installedPluginMemo.isInstalled(plugin.name)) continue;
     out.push({
       name: def.name,
       fullName: fullNameFor(def.name),

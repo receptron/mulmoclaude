@@ -340,22 +340,22 @@ const deMessages = {
     },
     installedPluginsTab: {
       intro:
-        "In plugins/plugins.json dieses Arbeitsbereichs installierte Plugins. MulmoTerminal liest dieselbe Liste. Der Code eines Plugins läuft bei der Installation nicht; MulmoClaude lädt es beim nächsten Start.",
+        "In plugins/plugins.json dieses Arbeitsbereichs installierte Plugins. MulmoTerminal liest dieselbe Liste. Der Code eines Plugins läuft bei der Installation nicht; ein laufendes MulmoClaude lädt es kurz danach und bietet es ab der nächsten Nachricht in allen Rollen an.",
       noSource: "Quelle nicht erfasst",
       offers: "Stellt das Werkzeug {tool} bereit",
-      notLoaded: "Nicht geladen — MulmoClaude neu starten oder, falls es so bleibt, das Server-Log prüfen",
+      notLoaded: "Noch nicht geladen — es wird kurz nach der Installation angeboten; bleibt es so, das Server-Log prüfen",
       none: "Keine Plugins installiert.",
       add: "Plugin hinzufügen",
       addHint: () =>
         "ein npm-Name (@scope/name, name@1.2.0) oder ein GitHub-Release (github:owner/repo#tag). Für eine lokale Paketdatei npx mulmoclaude plugin add ./x.tgz verwenden.",
       check: "Prüfen",
       replaces: "Ersetzt die installierte Version {version}",
-      notRunNow: "Sein Code läuft jetzt nicht; MulmoClaude führt ihn aus, wenn es das Plugin beim nächsten Start lädt.",
+      notRunNow: "Sein Code läuft jetzt nicht; MulmoClaude führt ihn aus, wenn es das Plugin kurz nach der Installation lädt.",
       install: "Installieren",
       cancel: "Abbrechen",
       remove: "Entfernen",
       working: "Wird ausgeführt…",
-      restart: "MulmoClaude neu starten, um die Änderung zu laden.",
+      restart: "Ab deiner nächsten Nachricht verfügbar. Lade die Seite neu, um die Karte eines neuen Plugins zu sehen.",
       confirmRemove: "{name} aus der Liste entfernen? Paketdatei und Daten bleiben erhalten.",
     },
     photosTab: {

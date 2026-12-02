@@ -21,8 +21,8 @@ export const PLUGIN_USAGE = [
   "",
   "  GITHUB_TOKEN, when set, is sent to GitHub's API: a private repository needs it.",
   "",
-  "A plugin's code does not run here. MulmoClaude loads it at its next start; MulmoTerminal",
-  "reads the same ledger.",
+  "A plugin's code does not run here. A running MulmoClaude loads the change a moment later and",
+  "offers it from the next message; MulmoTerminal reads the same ledger.",
 ].join("\n");
 
 const POSITIONALS_FOR = new Map([
@@ -99,11 +99,12 @@ export function planLines(plan) {
     const from = plan.replaces.source ? ` (${plan.replaces.source})` : "";
     lines.push(`  replacing the installed ${plan.replaces.version}${from}`);
   }
-  lines.push("  Its code is not run now; MulmoClaude runs it when it loads the plugin at its next start.");
+  lines.push("  Its code is not run now; MulmoClaude runs it when it loads the plugin, a moment after this if it is running.");
   return lines;
 }
 
-export const RESTART_LINE = "Restart MulmoClaude to load the change. MulmoTerminal on the same workspace reads the same ledger.";
+export const RESTART_LINE =
+  "A running MulmoClaude picks this up in a moment and offers it from the next message; reload an open page to see a new plugin's card. MulmoTerminal on the same workspace reads the same ledger.";
 
 export function installResultLines(result) {
   if (result.status === "failed") return [`Not installed: ${result.error}`];

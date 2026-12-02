@@ -16,6 +16,7 @@ import type { ToolDefinition } from "gui-chat-protocol";
 import { getActiveToolDescriptors, isMcpToolOfferedTo, isStaticPluginEnabled, MCP_SERVER_ID } from "../../server/agent/activeTools.ts";
 import { registerRuntimePlugins, _resetRuntimeRegistryForTest } from "../../server/plugins/runtime-registry.ts";
 import type { RuntimePlugin } from "@mulmoclaude/core/runtime-plugins";
+import { installedPluginMemo } from "../../server/plugins/installedPluginMemo.ts";
 
 const fakeDef = (name: string, description = `tool ${name}`, prompt?: string): ToolDefinition => ({
   type: "function",
@@ -75,6 +76,18 @@ describe("getActiveToolDescriptors — single source of truth", () => {
     assert.ok(weather, "runtime plugins listed in availablePlugins must surface");
     assert.equal(weather?.source, "runtime");
     assert.ok(weather?.endpoint?.includes("/api/plugins/runtime/"), "runtime plugins use the generic dispatch route");
+  });
+
+  it("offers a plugin the user installed into the ledger to every role, but not a preset", () => {
+    registerRuntimePlugins(new Set(), [fakeRuntimePlugin("@user/weather", "fetchWeather"), fakeRuntimePlugin("@preset/recipes", "manageRecipes")]);
+    installedPluginMemo.setInstalled(["@user/weather"]);
+    try {
+      const names = getActiveToolDescriptors(fakeRole([])).map((descriptor) => descriptor.name);
+      assert.ok(names.includes("fetchWeather"), "a ledger-installed plugin is offered without being listed");
+      assert.ok(!names.includes("manageRecipes"), "a preset still needs the role to list it");
+    } finally {
+      installedPluginMemo.setInstalled([]);
+    }
   });
 
   it("EXCLUDES a runtime plugin when role.availablePlugins doesn't list its toolName", () => {

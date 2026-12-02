@@ -183,7 +183,7 @@ lists them with when each was last used, and revokes one without a terminal.
 
 ## Plugins
 
-Install a [`gui-chat-protocol`](https://www.npmjs.com/package/gui-chat-protocol) plugin into your workspace, then restart MulmoClaude:
+Install a [`gui-chat-protocol`](https://www.npmjs.com/package/gui-chat-protocol) plugin into your workspace. A running MulmoClaude picks it up a moment later and offers it from your next message, in every role (reload an open page to see its card):
 
 ```bash
 npx mulmoclaude plugin add @gui-chat-plugin/weather     # an npm package

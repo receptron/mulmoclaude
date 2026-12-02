@@ -33,6 +33,7 @@ import type { MulmoclaudeRuntime } from "../notifier/runtime-api.js";
 import { WORKSPACE_PATHS } from "../workspace/paths.js";
 import { readLedger } from "../utils/files/plugins-io.js";
 import { log } from "../system/logger/index.js";
+import { installedPluginMemo } from "./installedPluginMemo.js";
 
 const LOG_PREFIX = "plugins/runtime";
 
@@ -140,14 +141,18 @@ export function loadPluginFromCacheDir(name: string, version: string, cachePath:
  *  `tools/list` which needs `TOOL_DEFINITION` only. */
 export async function loadRuntimePlugins(deps: LoaderDeps = {}): Promise<RuntimePlugin[]> {
   const entries = readLedger();
-  if (entries.length === 0) return [];
   const roots = { pluginsDir: WORKSPACE_PATHS.plugins, cacheDir: WORKSPACE_PATHS.pluginCache };
   const loaded: RuntimePlugin[] = [];
+  const current = new Set<string>();
   for (const entry of entries) {
     const cachePath = prepareLedgerEntry(entry, roots, runtimeLog);
-    const plugin = cachePath === null ? null : await loadPluginFromCacheDir(entry.name, entry.version, cachePath, deps);
+    if (cachePath !== null) current.add(cachePath);
+    const plugin =
+      cachePath === null ? null : await installedPluginMemo.load(cachePath, () => loadPluginFromCacheDir(entry.name, entry.version, cachePath, deps));
     if (plugin) loaded.push(plugin);
   }
-  log.info(LOG_PREFIX, "loaded", { requested: entries.length, succeeded: loaded.length });
+  installedPluginMemo.retainOnly(current);
+  installedPluginMemo.setInstalled(loaded.map((plugin) => plugin.name));
+  if (entries.length > 0) log.info(LOG_PREFIX, "loaded", { requested: entries.length, succeeded: loaded.length });
   return loaded;
 }

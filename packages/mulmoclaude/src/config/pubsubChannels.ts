@@ -191,6 +191,10 @@ const HOST_STATIC_CHANNELS = {
    *  `location.reload()` so the author sees their save without ⌘R.
    *  Payload: `{ name: string, changedFiles: string[], serverSideChange: boolean }`. */
   devPluginChanged: "dev-plugin-changed",
+  /** The server read the installed-plugin ledger again (#3703): an install or removal from the
+   *  command, Settings, MulmoTerminal or a hand edit. Payload: `{ plugins: string[] }`, the installed
+   *  package names now. Same name as MulmoTerminal's channel for the same event. */
+  installedPluginsChanged: "installed-plugins:changed",
   /** Notifier state-change events (`published` / `updated` / `cleared`
    *  / `cancelled`) as a discriminated union. Single global channel;
    *  subscribers filter by `pluginPkg` client-side. Publisher:

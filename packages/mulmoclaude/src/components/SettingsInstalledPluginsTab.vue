@@ -88,11 +88,14 @@
 <script setup lang="ts">
 // Settings → Installed plugins (#3703): the workspace ledger MulmoTerminal shares, what each entry
 // offers, and the two-step install — Check shows what would be installed, Install takes exactly that.
-// MulmoClaude loads plugins at start, so a change says to restart.
-import { onMounted, ref, watch } from "vue";
+// The server reads the ledger again after any change (here, the command, MulmoTerminal), and this list
+// follows when told so — a row reads "not loaded" only until then.
+import { onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { InstalledPluginRow, InstallPlanView } from "../config/installedPlugins";
 import { checkPlugin, installPlugin, listInstalledPlugins, removePlugin } from "../utils/installedPluginsApi";
+import { usePubSub } from "../composables/usePubSub";
+import { PUBSUB_CHANNELS } from "../config/pubsubChannels";
 
 const { t } = useI18n();
 
@@ -175,4 +178,13 @@ const remove = (row: InstalledPluginRow) =>
 onMounted(async () => {
   error.value = await refresh();
 });
+
+// A background read keeps the alert line for the user's own actions; a failure here shows only when
+// nothing else is shown.
+const { subscribe } = usePubSub();
+const stopListening = subscribe(PUBSUB_CHANNELS.installedPluginsChanged, async () => {
+  const failure = await refresh();
+  if (failure !== null && error.value === null) error.value = failure;
+});
+onUnmounted(stopListening);
 </script>

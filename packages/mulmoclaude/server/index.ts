@@ -69,6 +69,7 @@ import "./plugins/shapescript-builtin.js";
 import "./plugins/kentei-builtin.js";
 import { enableShapeScriptManifold } from "./plugins/shapescript-csg.js";
 import { loadRuntimePlugins } from "./plugins/runtime-loader.js";
+import { watchInstalledPlugins } from "./plugins/installedPluginWatcher.js";
 import { evaluateDevPluginGate, loadDevPlugins, parseDevPluginsEnv } from "./plugins/dev-loader.js";
 import { watchDevPlugins } from "./plugins/dev-watcher.js";
 import { loadPresetPlugins } from "./plugins/preset-loader.js";
@@ -1127,17 +1128,8 @@ async function loadRuntimePluginsFor(pubsub: IPubSub, taskManager: ITaskManager)
       });
       registerShutdownHook(() => handle.close());
     }
-    // Pass the full static-tool set (MCP plugins + ENABLED MCP tools
-    // like readXPost / searchX) as the collision policy so the floor
-    // matches the standalone mcp-server's STATIC_TOOL_NAMES exactly
-    // (#1077 / #1116 review). Filter via `isMcpToolEnabled` so the
-    // child process's `mcpToolDefs` (only enabled tools) and the
-    // parent's reservation set agree — otherwise a runtime plugin
-    // colliding with a disabled tool would be rejected here but
-    // accepted by the child, and the child's `/dispatch` would 404
-    // because the parent never registered a route for it.
-    const staticToolNames = new Set([...MCP_PLUGIN_NAMES, ...mcpTools.filter(isMcpToolEnabled).map((tool) => tool.definition.name)]);
-    const result = registerRuntimePlugins(staticToolNames, [...presets, ...userInstalled, ...devLoad.plugins]);
+    const register = registerWithInstalled(presets, devLoad.plugins);
+    const result = register(userInstalled);
     log.info("plugins/runtime", "registered runtime plugins", {
       presets: presets.length,
       userInstalled: userInstalled.length,
@@ -1146,10 +1138,50 @@ async function loadRuntimePluginsFor(pubsub: IPubSub, taskManager: ITaskManager)
       collisions: result.collisions.length,
       oauthAliasCollisions: result.oauthAliasCollisions.length,
     });
-    syncAllPromptFiles(result.registered);
+    startInstalledPluginReload(pubsub, runtimeFactory, register, userInstalled);
   } catch (err) {
     log.error("plugins/runtime", "registry init failed; runtime plugins disabled this session", { error: String(err) });
   }
+}
+
+type LoadedPlugins = Awaited<ReturnType<typeof loadRuntimePlugins>>;
+
+/** Registers presets, the given user-installed plugins and dev plugins as the one runtime set, and
+ *  rewrites the prompt files. The static-tool floor is the full set of MCP plugins plus ENABLED MCP
+ *  tools, so it matches the standalone mcp-server's STATIC_TOOL_NAMES (#1077 / #1116 review): a
+ *  runtime plugin colliding with a disabled tool would otherwise be rejected here but accepted by the
+ *  child, whose `/dispatch` would then 404. */
+function registerWithInstalled(presets: LoadedPlugins, devPlugins: LoadedPlugins): (installed: LoadedPlugins) => ReturnType<typeof registerRuntimePlugins> {
+  const staticToolNames = new Set([...MCP_PLUGIN_NAMES, ...mcpTools.filter(isMcpToolEnabled).map((tool) => tool.definition.name)]);
+  return (installed) => {
+    const result = registerRuntimePlugins(staticToolNames, [...presets, ...installed, ...devPlugins]);
+    syncAllPromptFiles(result.registered);
+    return result;
+  };
+}
+
+/** Reads the ledger again whenever it changes while the server runs (#3703), re-registers, and tells
+ *  open pages. The MCP server is spawned per turn and reads the ledger itself, so the next turn sees
+ *  the change; a turn already running keeps the tools it started with. */
+function startInstalledPluginReload(
+  pubsub: IPubSub,
+  runtimeFactory: (pkgName: string) => ReturnType<typeof makePluginRuntime>,
+  register: (installed: LoadedPlugins) => void,
+  initial: LoadedPlugins,
+): void {
+  const state = { installed: initial.map((plugin) => plugin.name) };
+  const stop = watchInstalledPlugins({
+    pluginsDir: WORKSPACE_PATHS.plugins,
+    reload: async () => {
+      const loaded = await loadRuntimePlugins({ runtimeFactory });
+      register(loaded);
+      const before = state.installed;
+      state.installed = loaded.map((plugin) => plugin.name);
+      return { before, after: state.installed };
+    },
+    notify: (plugins) => pubsub.publish(PUBSUB_CHANNELS.installedPluginsChanged, { plugins }),
+  });
+  registerShutdownHook(stop);
 }
 
 /** Write every prompt file this host serves: built-in plugins, host MCP tools,
