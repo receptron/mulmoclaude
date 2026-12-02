@@ -1,14 +1,13 @@
-// The cross-process lock around plugin-ledger edits: one holder at a time, a dead holder's lock
-// removed once stale, a busy lock refused after the wait, and the lock file gone afterwards.
+// The cross-process lock around plugin-ledger edits: one holder at a time, a busy lock refused after
+// the wait (naming a dead writer's lock), no lock ever removed by anyone but its holder, and the lock
+// file gone afterwards.
 
 import { describe, it, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { LedgerBusyError, ledgerLockPath, withLedgerLock } from "../../src/runtime-plugins/ledgerLock.ts";
-
-const SECOND_MS = 1000;
+import { LedgerBusyError, ledgerLockPath, processIsRunning, withLedgerLock } from "../../src/runtime-plugins/ledgerLock.ts";
 
 function ledgerIn(context: TestContext): string {
   const dir = mkdtempSync(path.join(tmpdir(), "ledger-lock-"));
@@ -61,13 +60,21 @@ describe("withLedgerLock", () => {
     });
   });
 
-  it("takes over a lock a dead writer left behind once it is stale", async (context) => {
+  it("never removes a lock it does not hold, and names a dead writer's lock in the error", async (context) => {
     const ledger = ledgerIn(context);
     await withLedgerLock(ledger, () => Promise.resolve());
-    writeFileSync(ledgerLockPath(ledger), "12345\n");
-    const old = new Date(Date.now() - 60 * SECOND_MS);
-    utimesSync(ledgerLockPath(ledger), old, old);
-    const ran = await withLedgerLock(ledger, () => Promise.resolve("ran"), { waitMs: 500 });
-    assert.equal(ran, "ran");
+    writeFileSync(ledgerLockPath(ledger), "424242 left-behind\n");
+    const dead = withLedgerLock(ledger, () => Promise.resolve(), { waitMs: 100, isRunning: () => false });
+    await assert.rejects(dead, (err: unknown) => err instanceof LedgerBusyError && /no longer running \(pid 424242\); remove it/.test(err.message));
+    const alive = withLedgerLock(ledger, () => Promise.resolve(), { waitMs: 100, isRunning: () => true });
+    await assert.rejects(alive, (err: unknown) => err instanceof LedgerBusyError && /another install or removal/.test(err.message));
+    assert.equal(readFileSync(ledgerLockPath(ledger), "utf-8"), "424242 left-behind\n");
+  });
+});
+
+describe("processIsRunning", () => {
+  it("is true for this process and false for a pid nobody has", () => {
+    assert.equal(processIsRunning(process.pid), true);
+    assert.equal(processIsRunning(2 ** 22 + 12345), false);
   });
 });

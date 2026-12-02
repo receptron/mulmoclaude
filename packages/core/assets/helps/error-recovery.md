@@ -1760,3 +1760,21 @@ bridges  in-process bridges running  { transports: [ 'telegram' ] }
 ```
 
 Absence of that line means nothing started.
+
+## A plugin install or removal says the ledger is busy, or that a writer "is no longer running"
+
+### Symptom
+
+- Installing or removing a plugin (Settings → Installed plugins, `npx mulmoclaude plugin`, or MulmoTerminal) fails with "another install or removal is editing …/plugins/plugins.json".
+- Or it fails with "…/plugins/plugins.json.lock was left by a writer that is no longer running (pid N); remove it and try again".
+
+### Cause
+
+Every edit of the plugin ledger holds `plugins/plugins.json.lock` for the few milliseconds it takes. The lock keeps MulmoClaude's server, its `plugin` command and MulmoTerminal from overwriting each other's changes. A writer waits a while for the lock and then gives up. Nothing removes another writer's lock automatically. A lock that stays behind therefore means a writer crashed in the middle of an edit.
+
+### Fix
+
+- **"another install or removal is editing"** — another change was running. Try again once it finishes.
+- **"no longer running (pid N)"** — that writer is gone. Delete the named `plugins.json.lock` and try again. Check `plugins/plugins.json` afterwards: the crashed edit may not have been written.
+
+Do not delete the lock while an install or removal is in progress.

@@ -1,22 +1,19 @@
 // One writer of a workspace's plugin ledger at a time, across processes: MulmoClaude's server, its
 // `plugin` command and MulmoTerminal all edit the same plugins.json. The lock is a file beside the
-// ledger created with O_EXCL, holding a token only its holder knows. A lock older than the stale limit
-// is taken to belong to a writer that died mid-edit; an edit takes milliseconds, so a live writer
-// never holds it that long.
+// ledger created with O_EXCL, holding the holder's pid and a token.
 //
-// Two rules keep a takeover from ever removing a live writer's lock: a holder removes the lock only
-// while it still carries its own token, and a stale lock is renamed aside atomically and removed only
-// if what was moved is the very file that was seen to be stale — otherwise it is put back.
+// Nothing ever removes another writer's lock. Taking over a lock that looks abandoned cannot be made
+// safe with files alone — every scheme tried let a third writer in while the first still worked — and
+// an edit holds the lock for milliseconds, so a lock left behind means a writer crashed mid-edit. A
+// writer that waits past the limit fails instead, and when the pid in the lock is not running, it says
+// which file to remove.
 import { randomUUID, timingSafeEqual } from "node:crypto";
-import { link, mkdir, open, readFile, rename, rm, stat } from "node:fs/promises";
-import type { Stats } from "node:fs";
+import { mkdir, open, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { isRecord } from "@mulmoclaude/common";
 
 /** How long a writer waits for another to finish before giving up. */
 export const LEDGER_LOCK_WAIT_MS = 10_000;
-/** A lock this old is a dead writer's, and is removed. */
-export const STALE_LEDGER_LOCK_MS = 30_000;
 const LEDGER_LOCK_RETRY_MS = 50;
 
 export class LedgerBusyError extends Error {}
@@ -25,7 +22,8 @@ export interface LedgerLockDeps {
   now?: () => number;
   sleep?: (delayMs: number) => Promise<void>;
   waitMs?: number;
-  staleMs?: number;
+  /** Whether a process with this pid is running; injectable for tests. */
+  isRunning?: (pid: number) => boolean;
 }
 
 export const ledgerLockPath = (ledgerPath: string): string => `${ledgerPath}.lock`;
@@ -50,29 +48,32 @@ async function tryCreate(lockPath: string, token: string): Promise<boolean> {
   return true;
 }
 
-const sameFile = (left: Stats, right: Stats): boolean => left.ino === right.ino && left.mtimeMs === right.mtimeMs;
-
-/** Moves a stale lock aside and removes it — unless what moved is not the file seen to be stale, which
- *  goes back. A failure anywhere means another writer got there first; the next create will tell. */
-async function removeIfStale(lockPath: string, nowMs: number, staleMs: number): Promise<void> {
-  const seen = await stat(lockPath).catch(() => null);
-  if (seen === null || nowMs - seen.mtimeMs <= staleMs) return;
-  const aside = `${lockPath}.stale-${randomUUID()}`;
-  const moved = await rename(lockPath, aside).then(
-    () => true,
-    () => false,
-  );
-  if (!moved) return;
-  const movedStat = await stat(aside).catch(() => null);
-  if (movedStat !== null && !sameFile(movedStat, seen)) await link(aside, lockPath).catch(() => undefined);
-  await rm(aside, { force: true });
-}
-
-/** Removes the lock only while it still carries `token`: after a takeover it is someone else's. */
+/** Removes the lock only while it still carries `token`: if someone removed it by hand, it is not ours. */
 async function release(lockPath: string, token: string): Promise<void> {
   const held = await readFile(lockPath).catch(() => null);
   const ours = Buffer.from(token);
   if (held !== null && held.length === ours.length && timingSafeEqual(held, ours)) await rm(lockPath, { force: true });
+}
+
+/** `kill(pid, 0)` sends nothing: ESRCH means no such process, EPERM means one we may not signal. */
+export function processIsRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return hasCode(err, "EPERM");
+  }
+}
+
+const PID_PREFIX = /^(\d+) /;
+
+async function busyError(lockPath: string, ledgerPath: string, isRunning: (pid: number) => boolean): Promise<LedgerBusyError> {
+  const held = await readFile(lockPath, "utf-8").catch(() => "");
+  const pid = Number(PID_PREFIX.exec(held)?.[1] ?? Number.NaN);
+  if (Number.isInteger(pid) && pid > 0 && !isRunning(pid)) {
+    return new LedgerBusyError(`${lockPath} was left by a writer that is no longer running (pid ${pid}); remove it and try again`);
+  }
+  return new LedgerBusyError(`another install or removal is editing ${ledgerPath}; try again when it finishes`);
 }
 
 const defaultSleep = (delayMs: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, delayMs));
@@ -86,8 +87,7 @@ export async function withLedgerLock<T>(ledgerPath: string, work: () => Promise<
   await mkdir(path.dirname(lockPath), { recursive: true });
   const deadline = now() + (deps.waitMs ?? LEDGER_LOCK_WAIT_MS);
   while (!(await tryCreate(lockPath, token))) {
-    await removeIfStale(lockPath, now(), deps.staleMs ?? STALE_LEDGER_LOCK_MS);
-    if (now() >= deadline) throw new LedgerBusyError(`another install or removal is editing ${ledgerPath}; try again when it finishes`);
+    if (now() >= deadline) throw await busyError(lockPath, ledgerPath, deps.isRunning ?? processIsRunning);
     await sleep(LEDGER_LOCK_RETRY_MS);
   }
   try {
