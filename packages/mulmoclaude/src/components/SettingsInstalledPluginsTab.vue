@@ -33,6 +33,7 @@
           v-model="source"
           class="h-8 flex-1 rounded border border-gray-300 px-2 font-mono text-sm"
           data-testid="installed-plugins-source"
+          :disabled="busy"
           placeholder="@scope/name  ·  github:owner/repo#v1.0.0"
           :aria-label="t('settingsModal.installedPluginsTab.add')"
           spellcheck="false"
@@ -108,15 +109,21 @@ const changed = ref(false);
 // Set once a list has been read: an unreadable ledger is an error, not an empty one.
 const loaded = ref(false);
 
-// A plan belongs to what was typed when Check ran: editing the field withdraws it, so the field and
-// the Install button never name two different packages.
+// A plan belongs to what was typed when Check ran: editing the field withdraws it, and the field is
+// locked while Check runs, so the field and the Install button never name two different packages.
 watch(source, (typed) => {
   if (plan.value && typed.trim() !== checkedInput.value) plan.value = null;
 });
 
+// Counts list reads, so only the newest one is applied: the read on opening can answer after the
+// read that follows an install, and must not put the older list back.
+const listReads = ref(0);
+
 /** Reads the list again; answers why it could not, for the alert line. */
 async function refresh(): Promise<string | null> {
+  const read = ++listReads.value;
   const listed = await listInstalledPlugins();
+  if (read !== listReads.value) return null;
   if (!listed.ok) return listed.error;
   plugins.value = listed.value.plugins;
   ledgerPath.value = listed.value.ledgerPath;
