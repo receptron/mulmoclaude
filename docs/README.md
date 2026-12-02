@@ -72,7 +72,7 @@ Two distinct plugin paths — pick by distribution model.
 
 | Document                                                                           | Description                                                                                                                                                                            |
 | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Plugin development](developer.md#plugin-development)                              | META shape (`definePluginMeta` + `(method, path)` route tuples), the `useRuntime<E>()` API, two mounting paths, error boundary, sync invariants, ESLint coupling rules                 |
+| [Mulmo App development](developer.md#mulmo-app-development)                        | META shape (`definePluginMeta` + `(method, path)` route tuples), the `useRuntime<E>()` API, two mounting paths, error boundary, sync invariants, ESLint coupling rules                 |
 | [Auto-discovery (no host barrel edits)](developer.md#auto-discovery-no-host-barrel-edits) | How `scripts/codegen-plugin-barrels.ts` rewrites `packages/mulmoclaude/src/plugins/_generated/*.ts` from each plugin directory — adding a plugin = `mkdir` + write the 5 files + `yarn dev`                |
 
 **Runtime-loaded plugins** are standalone npm packages installed into a workspace at runtime (#1043). Different contract from built-ins — single-dispatch endpoint, factory shape via `definePlugin`, runtime registry.
@@ -88,7 +88,7 @@ Code structure, APIs, and build instructions for the host itself. Plugin authors
 
 | Document                                      | Language | Description                                                                                                                                  |
 | --------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Developer Guide](developer.md)               | English  | Environment variables, scripts, workspace structure, CI, internal packages, and the in-tree [plugin development](developer.md#plugin-development) reference |
+| [Developer Guide](developer.md)               | English  | Environment variables, scripts, workspace structure, CI, internal packages, and the in-tree [Mulmo App development](developer.md#mulmo-app-development) reference |
 | [Shared Utilities Catalog](shared-utils.md)   | English  | One-stop list of cross-cutting helpers (time, errors, paths, files, network, markdown, …). Check this before writing a new helper; append a 1-line entry when adding one |
 | [UI Cheatsheet](ui-cheatsheet.md)             | English  | ASCII layouts of every major UI surface, anchored to component / `data-testid` names so chat / PR text can reference them precisely |
 | [Bridge Protocol](bridge-protocol.md)         | English  | MulmoBridge wire protocol spec (socket.io events, auth)                                                                             |

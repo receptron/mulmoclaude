@@ -1,6 +1,8 @@
 # create-mulmoclaude-plugin
 
-Scaffold a new MulmoClaude runtime plugin.
+Scaffold a new MulmoClaude runtime Mulmo App.
+
+A Mulmo App is an app built on [`gui-chat-protocol`](https://www.npmjs.com/package/gui-chat-protocol) that the LLM calls as a tool and that answers with a GUI in the chat. Mulmo Apps used to be called plugins, which is why this package and the generated code still say `plugin`. This scaffold is part of MulmoKit, the toolkit for building them.
 
 ```bash
 npx create-mulmoclaude-plugin my-plugin
@@ -9,13 +11,13 @@ npx create-mulmoclaude-plugin @example/cool-plugin
 ```
 
 Creates a directory in the current working directory with a runnable
-counter sample plugin: server-side `definePlugin` factory, `View.vue`
-canvas component, plugin-local i18n, and the build / lint config the
-in-tree reference plugins (`bookmarks-plugin`, `accounting-plugin`)
+counter sample Mulmo App: server-side `definePlugin` factory, `View.vue`
+canvas component, app-local i18n, and the build / lint config the
+in-tree reference Mulmo Apps (`bookmarks-plugin`, `accounting-plugin`)
 use.
 
 The output is a starting point — rename the tool, replace the counter
-logic with whatever your plugin actually does, ship.
+logic with whatever your Mulmo App actually does, ship.
 
 ## Output
 
@@ -48,7 +50,7 @@ yarn install
 yarn build
 ```
 
-To develop against MulmoClaude, hand the plugin's project dir to
+To develop against MulmoClaude, hand the Mulmo App's project dir to
 the launcher with `--dev-plugin`:
 
 ```bash
@@ -62,14 +64,14 @@ mulmoclaude --dev-plugin /abs/path/to/my-plugin
 mulmoclaude --dev-plugin ./my-plugin --dev-plugin ../other-plugin
 ```
 
-The plugin appears in the runtime registry under its `package.json`
+The Mulmo App appears in the runtime registry under its `package.json`
 name with version `dev` and is served straight from your `dist/`. Edit
 source → vite rebuilds → **the browser auto-reloads** to pick up the
 new bundle.
 
 Hard-fails fast on:
 - Missing `dist/index.js` (run `yarn build` or `yarn dev` first).
-- Name collision between the dev plugin and an installed (published)
+- Name collision between the dev Mulmo App and an installed (published)
   one — both abs paths are logged so you can see what conflicted.
 
 Server-side caveat: when you change `src/index.ts` (the `definePlugin`
@@ -84,7 +86,7 @@ restart.
 
 - **npm** — `npm publish --access public` (a scoped name needs
   `--access public` to be installable by others).
-- **GitHub release** — from a GitHub repository holding the plugin,
+- **GitHub release** — from a GitHub repository holding the Mulmo App,
   push a tag matching `package.json`'s version
   (`git tag v0.1.0 && git push origin v0.1.0`). The generated
   `release.yml` builds, runs `npm pack`, and attaches that one `.tgz`
@@ -92,17 +94,17 @@ restart.
   refuses a release that already holds a different `.tgz`. A host
   installs `github:<owner>/<repo>#<tag>`
   from exactly that asset (one `.tgz`, no more), so the workflow is
-  what makes a GitHub-hosted plugin installable.
+  what makes a GitHub-hosted Mulmo App installable.
 
-Users install either into the workspace's plugin ledger, which
+Users install either into the workspace's Mulmo App ledger, which
 MulmoClaude and MulmoTerminal share — see the generated README.
 
-## Why a sample, not an empty plugin
+## Why a sample, not an empty Mulmo App
 
-Every line of the counter sample exists because a plugin author
+Every line of the counter sample exists because a Mulmo App author
 needs to know *how* to do that thing. Boilerplate is fine if it
 demonstrates the runtime API surface. The trade-off is a handful of
-deletions when you're ready to write your real plugin — small price
+deletions when you're ready to write your real Mulmo App — small price
 for not having to reverse-engineer the API on day one.
 
 ## Related projects
