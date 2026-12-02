@@ -79,7 +79,7 @@
     "test:e2e:live:plugin-dispatch": "yarn ensure:playwright-browsers && cross-env E2E_LIVE_REPORT_SUBDIR=plugin-dispatch playwright test --config e2e-live/playwright.config.ts plugin-dispatch.spec.ts",
     "test:e2e:live:journey-llm": "yarn ensure:playwright-browsers && cross-env E2E_LIVE_REPORT_SUBDIR=journey-llm playwright test --config e2e-live/playwright.config.ts journey-llm.spec.ts",
     "test:e2e:live:calendar": "cross-env E2E_LIVE_REPORT_SUBDIR=calendar playwright test --config e2e-live/playwright.config.ts calendar-push.spec.ts",
-    "test:coverage": "tsx --test --experimental-test-coverage ./test/*/test_*.ts ./test/*/*/test_*.ts ./packages/mulmoclaude/test/*/test_*.ts ./packages/mulmoclaude/test/*/*/test_*.ts && yarn workspaces run test",
+    "test:coverage": "tsx --test --experimental-test-coverage ./test/*/test_*.ts ./test/*/*/test_*.ts ./packages/mulmoclaude/test/*/test_*.ts ./packages/mulmoclaude/test/*/*/test_*.ts ./packages/mulmoclaude/test/*/*/*/test_*.ts && yarn workspaces run test",
     "sandbox:remove": "docker rmi mulmoclaude-sandbox",
     "sandbox:login": "tsx scripts/sandbox-login.ts",
     "sandbox:logout": "rm -f ~/.claude/.credentials.json && echo 'Credentials file removed'",
