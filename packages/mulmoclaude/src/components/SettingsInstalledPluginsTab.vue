@@ -147,8 +147,9 @@ async function run(work: () => Promise<string | null>): Promise<void> {
   if (busy.value) return;
   busy.value = true;
   error.value = null;
-  errorFromRead.value = false;
   error.value = await work();
+  // Set after the await: a background read may have marked the alert while the action ran.
+  errorFromRead.value = false;
   busy.value = false;
 }
 
