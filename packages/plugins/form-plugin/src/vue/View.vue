@@ -41,7 +41,7 @@
                 v-for="(segment, index) in splitExcerpt(field.text, field.highlights)"
                 :key="index"
                 class="whitespace-pre-wrap"
-                :class="{ 'bg-amber-200 text-[var(--text,var(--color-gray-900))] rounded px-0.5': segment.highlighted }"
+                :class="{ 'bg-amber-200 text-gray-900 rounded px-0.5': segment.highlighted }"
                 >{{ segment.text }}</component
               >
             </blockquote>
@@ -185,7 +185,7 @@
               v-model="formValues[field.id]"
               :aria-invalid="hasError(field.id) && touched.has(field.id)"
               :aria-describedby="hasError(field.id) && touched.has(field.id) ? `${field.id}-error` : undefined"
-              class="w-full px-4 py-2 border-2 border-[var(--border,var(--color-gray-300))] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--accent,var(--color-blue-500))] transition-colors bg-[var(--bg-panel,var(--color-white))]"
+              class="w-full px-4 py-2 border-2 border-[var(--border,var(--color-gray-300))] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--accent,var(--color-blue-500))] transition-colors bg-[var(--bg-input,var(--color-white))]"
               :class="{
                 'border-red-500 focus:ring-red-500': hasError(field.id) && touched.has(field.id),
                 'border-[var(--border,var(--color-gray-300))]': !hasError(field.id) || !touched.has(field.id),

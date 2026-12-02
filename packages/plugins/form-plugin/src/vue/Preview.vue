@@ -1,6 +1,6 @@
 <template>
   <div
-    class="w-full h-full flex flex-col items-center justify-center p-4 bg-gradient-to-br from-blue-50 to-indigo-50 rounded-lg border-2 border-[var(--border,var(--color-gray-200))]"
+    class="w-full h-full flex flex-col items-center justify-center p-4 bg-gradient-to-br from-[var(--bg-panel,var(--color-blue-50))] to-[var(--bg-panel,var(--color-indigo-50))] rounded-lg border-2 border-[var(--border,var(--color-gray-200))]"
   >
     <div class="text-center">
       <svg class="w-12 h-12 mx-auto mb-3 text-[var(--accent,var(--color-blue-600))]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
