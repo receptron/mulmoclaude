@@ -671,3 +671,17 @@ describe("launcherCommand", () => {
     assert.deepEqual(launcher, { file: "C:\\node\\node.exe", prefixArgs: [nodePath.join("C:\\w", "node_modules", "mulmoclaude", "bin", "mulmoclaude.js")] });
   });
 });
+
+describe("spawnPlan refuses %", () => {
+  it("refuses an argument with % on Windows, which cmd.exe would expand even inside quotes", () => {
+    assert.throws(() => tarball.spawnPlan("npm", ["C:\\%TEMP%\\x"], "win32"), /double quote or %/);
+    assert.deepEqual(tarball.spawnPlan("npm", ["100%"], "linux").args, ["100%"]);
+  });
+});
+
+describe("treeKillCommand", () => {
+  it("takes the whole tree with taskkill on Windows, and leaves POSIX to signals", () => {
+    assert.deepEqual(tarball.treeKillCommand(4321, "win32"), { file: "taskkill", args: ["/T", "/F", "/PID", "4321"] });
+    assert.equal(tarball.treeKillCommand(4321, "linux"), null);
+  });
+});
