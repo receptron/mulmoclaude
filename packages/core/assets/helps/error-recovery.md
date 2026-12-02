@@ -972,7 +972,7 @@ layouts cause that:
 
 1. **Windows source checkout.** `yarn` links workspace packages into `node_modules/` as **NTFS
    junctions**; their absolute Windows target (`C:\Users\…`) does not exist in the Linux container,
-   so every junction dangles. `server/agent/config.ts` bind-mounts a junction-free copy of each
+   so every junction dangles. `packages/mulmoclaude/server/agent/config.ts` bind-mounts a junction-free copy of each
    workspace package at `/app/pkg_modules/<name>`; a package missing from that list is invisible.
 2. **npx install with nested `node_modules`.** npm sometimes places a dep in the nested
    `<packageRoot>/node_modules` (a version conflict, or a half-deduped npx cache from repeated
@@ -1061,7 +1061,7 @@ shipped builders produce, and asserts `handlePermission` comes back over the MCP
 ### Cause
 
 The image freezes whichever CLI was current when it was built, and
-`ensureSandboxImage()` (`server/system/docker.ts`) rebuilds only when the **Dockerfile's SHA**
+`ensureSandboxImage()` (`packages/mulmoclaude/server/system/docker.ts`) rebuilds only when the **Dockerfile's SHA**
 changes. A new CLI release upstream doesn't change that SHA, so nothing retriggers the build.
 
 ### Fix
