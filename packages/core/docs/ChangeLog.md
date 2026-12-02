@@ -2,6 +2,14 @@
 
 Newest first. Each entry corresponds to a tagged release. Written in English.
 
+## @mulmoclaude/core@7.7.2 — 2026-12-02
+
+**The sandbox and error-recovery helps name the app's new source paths** (#3695, PR #3724). The sandbox mount table now says where the app's `server/` and `src/` live — `packages/mulmoclaude/` in a source checkout, `dist/` inside the installed `mulmoclaude` package — and two source pointers in `assets/helps/error-recovery.md` now name `packages/mulmoclaude/server/...`. No code changes.
+
+Every workspace consumer's core range moves to `^7.7.2` with this release.
+
+📦 **npm**: [`@mulmoclaude/core@7.7.2`](https://www.npmjs.com/package/@mulmoclaude/core/v/7.7.2)
+
 ## @mulmoclaude/core@7.7.1 — 2026-12-02
 
 **The bug-report FAQ points at the app's new source paths** (#3695, PR #3714). The app moved into `packages/mulmoclaude`, so the `source:` lines in `assets/helps/bug-report-faq.md` that named `server/...` now name `packages/mulmoclaude/server/...`. No code changes.
