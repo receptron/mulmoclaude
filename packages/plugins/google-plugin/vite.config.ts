@@ -1,5 +1,5 @@
 import dts from "vite-plugin-dts";
-import { createServerPluginConfig, SERVER_DTS_OPTIONS } from "../../../scripts/lib/pluginViteConfig";
+import { createServerPluginConfig, SERVER_DTS_OPTIONS } from "../../../scripts/lib/pluginViteConfig.ts";
 
 // Server-only plugin: one entry, no Vue. `gui-chat-protocol` and `zod`
 // are inlined (same strategy as edgar-plugin) so the bundled

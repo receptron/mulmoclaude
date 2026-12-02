@@ -1,6 +1,6 @@
 import vue from "@vitejs/plugin-vue";
 import tailwindcss from "@tailwindcss/vite";
-import { createVuePluginConfig } from "../../../scripts/lib/pluginViteConfig";
+import { createVuePluginConfig } from "../../../scripts/lib/pluginViteConfig.ts";
 
 // `./vue` = browser UI layer (composition API + SFCs), imported only by the host
 // frontend. The isomorphic engine + node storage engine moved to

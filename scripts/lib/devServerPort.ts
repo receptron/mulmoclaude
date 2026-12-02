@@ -20,7 +20,7 @@
 //     let the proxy pick up `.env`'s value instead (Codex, #2653).
 //
 // This file only reads the winning value and reports what it cannot follow.
-import { asInt, DEFAULT_PORT, PORT_RANGE } from "../../packages/mulmoclaude/server/utils/envCoerce.js";
+import { asInt, DEFAULT_PORT, PORT_RANGE } from "../../packages/mulmoclaude/server/utils/envCoerce.ts";
 import { mergeLaunchEnv } from "../../packages/mulmoclaude/server/utils/launch-env.mjs";
 
 export const DEFAULT_SERVER_PORT = DEFAULT_PORT;

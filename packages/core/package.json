@@ -1,6 +1,6 @@
 {
   "name": "@mulmoclaude/core",
-  "version": "7.7.2",
+  "version": "7.8.0",
   "description": "Shared server-side core for MulmoClaude and MulmoTerminal — the always-shipped-together subsystems consolidated behind subpath exports so the two hosts can't drift. Server-only except the browser-safe ./artifacts, ./whisper/client, ./workspace-setup/slug, ./translation/client, ./remote-view, ./remote-host and ./plugin-vue entries. All host specifics are injected.",
   "repository": {
     "type": "git",
@@ -271,10 +271,10 @@
     "gui-chat-protocol": "^2.3.0",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
-    "vite": "^8.3.7",
+    "vite": "^8.4.1",
     "vite-plugin-dts": "^5.1.2",
     "vue": "^3.5.45",
-    "vue-i18n": "^11.4.18"
+    "vue-i18n": "^11.4.25"
   },
   "license": "MIT",
   "keywords": [

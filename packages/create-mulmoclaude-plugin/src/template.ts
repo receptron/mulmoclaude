@@ -67,7 +67,7 @@ const PACKAGE_JSON = `{
     "gui-chat-protocol": "^1.2.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.0.0",
-    "vite": "^8.3.7",
+    "vite": "^8.4.1",
     "vite-plugin-dts": "^5.1.2",
     "vue": "^3.5.45",
     "vue-eslint-parser": "^10.0.0",
