@@ -1,9 +1,9 @@
 <template>
   <div class="p-2 text-sm" data-testid="mulmo-script-preview">
-    <div class="font-medium text-gray-700 truncate mb-1" data-testid="mulmo-script-preview-title">
+    <div class="font-medium text-[var(--text-secondary,var(--color-gray-700))] truncate mb-1" data-testid="mulmo-script-preview-title">
       {{ title }}
     </div>
-    <div v-if="description" class="text-xs text-gray-500 leading-relaxed" data-testid="mulmo-script-preview-description">
+    <div v-if="description" class="text-xs text-[var(--text-muted,var(--color-gray-500))] leading-relaxed" data-testid="mulmo-script-preview-description">
       {{ description }}
     </div>
   </div>

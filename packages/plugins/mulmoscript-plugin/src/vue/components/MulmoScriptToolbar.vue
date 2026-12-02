@@ -29,7 +29,7 @@
          button). -->
     <button
       v-if="moviePath && !movieGenerating && canFetchMedia"
-      class="h-8 px-2.5 flex items-center gap-1 rounded bg-green-600 hover:bg-green-700 text-white text-sm disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+      class="h-8 px-2.5 flex items-center gap-1 rounded bg-[var(--accent-bg,var(--color-green-600))] hover:bg-[var(--accent-bg-hover,var(--color-green-700))] text-[var(--on-accent,var(--color-white))] text-sm disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
       :disabled="movieDownloading"
       data-testid="mulmo-script-download-movie-button"
       @click="emit('downloadMovie')"
@@ -42,7 +42,7 @@
          the subject clear, so the "Movie" label only adds noise. -->
     <button
       v-if="moviePath && !movieGenerating"
-      class="h-8 w-8 flex items-center justify-center rounded border border-gray-200 text-gray-600 hover:bg-gray-100 transition-colors"
+      class="h-8 w-8 flex items-center justify-center rounded border border-[var(--border,var(--color-gray-200))] text-[var(--text-secondary,var(--color-gray-600))] hover:bg-[var(--bg-hover,var(--color-gray-100))] transition-colors"
       :title="m.regenerateMovie"
       :aria-label="m.regenerateMovie"
       data-testid="mulmo-script-regenerate-movie-button"
@@ -55,7 +55,7 @@
          they're triggering. -->
     <button
       v-else
-      class="h-8 px-2.5 flex items-center gap-1 text-sm rounded border border-gray-200 text-gray-600 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+      class="h-8 px-2.5 flex items-center gap-1 text-sm rounded border border-[var(--border,var(--color-gray-200))] text-[var(--text-secondary,var(--color-gray-600))] hover:bg-[var(--bg-hover,var(--color-gray-100))] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
       :disabled="movieGenerating"
       data-testid="mulmo-script-generate-movie-button"
       @click="emit('generateMovie')"
@@ -86,7 +86,7 @@
     </button>
     <button
       v-if="pdfPath && !pdfGenerating"
-      class="h-8 w-8 flex items-center justify-center rounded border border-gray-200 text-gray-600 hover:bg-gray-100 transition-colors"
+      class="h-8 w-8 flex items-center justify-center rounded border border-[var(--border,var(--color-gray-200))] text-[var(--text-secondary,var(--color-gray-600))] hover:bg-[var(--bg-hover,var(--color-gray-100))] transition-colors"
       :title="m.regeneratePdf"
       :aria-label="m.regeneratePdf"
       data-testid="mulmo-script-regenerate-pdf-button"
@@ -96,7 +96,7 @@
     </button>
     <button
       v-else
-      class="h-8 px-2.5 flex items-center gap-1 text-sm rounded border border-gray-200 text-gray-600 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+      class="h-8 px-2.5 flex items-center gap-1 text-sm rounded border border-[var(--border,var(--color-gray-200))] text-[var(--text-secondary,var(--color-gray-600))] hover:bg-[var(--bg-hover,var(--color-gray-100))] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
       :disabled="pdfGenerating"
       data-testid="mulmo-script-generate-pdf-button"
       @click="emit('generatePdf')"

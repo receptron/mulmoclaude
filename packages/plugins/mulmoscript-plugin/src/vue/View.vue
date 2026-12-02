@@ -1,15 +1,15 @@
 <template>
-  <div class="h-full bg-white flex flex-col overflow-hidden">
+  <div class="h-full bg-[var(--bg-panel,var(--color-white))] flex flex-col overflow-hidden">
     <!-- Header -->
-    <div class="flex items-start justify-between px-6 py-4 border-b border-gray-100 shrink-0">
+    <div class="flex items-start justify-between px-6 py-4 border-b border-[var(--border,var(--color-gray-100))] shrink-0">
       <div class="min-w-0 flex-1">
-        <h2 class="text-lg font-semibold text-gray-800 truncate" data-testid="mulmo-script-title">
+        <h2 class="text-lg font-semibold text-[var(--text,var(--color-gray-800))] truncate" data-testid="mulmo-script-title">
           {{ script.title || "Untitled Script" }}
         </h2>
-        <p v-if="script.description" class="text-sm text-gray-500 mt-0.5 truncate" data-testid="mulmo-script-description">
+        <p v-if="script.description" class="text-sm text-[var(--text-muted,var(--color-gray-500))] mt-0.5 truncate" data-testid="mulmo-script-description">
           {{ script.description }}
         </p>
-        <div class="flex items-center gap-3 mt-1 text-xs text-gray-400">
+        <div class="flex items-center gap-3 mt-1 text-xs text-[var(--text-dim,var(--color-gray-400))]">
           <span>{{ m.beatCount(beats.length) }}</span>
           <span v-if="script.lang">{{ script.lang }}</span>
           <span v-if="filePath" class="truncate">{{ filePath }}</span>
@@ -119,13 +119,13 @@
 
     <!-- Per-beat media list: thumbnails, narration, audio / image / movie generation. -->
     <div v-else ref="beatListEl" class="flex-1 overflow-y-auto p-2 space-y-1.5">
-      <div v-for="(beat, index) in beats" :key="index" class="rounded-lg border border-gray-200 overflow-hidden">
+      <div v-for="(beat, index) in beats" :key="index" class="rounded-lg border border-[var(--border,var(--color-gray-200))] overflow-hidden">
         <!-- Beat body: thumbnail + narration side by side -->
         <div class="flex gap-3 items-stretch">
           <!-- Thumbnail -->
           <div
-            class="relative shrink-0 w-[45%] overflow-hidden bg-gray-50 transition-colors"
-            :class="beatDragOver[index] ? 'bg-blue-50' : ''"
+            class="relative shrink-0 w-[45%] overflow-hidden bg-[var(--bg-subtle,var(--color-gray-50))] transition-colors"
+            :class="beatDragOver[index] ? 'bg-[var(--bg-selected,var(--color-blue-50))]' : ''"
             @dragover="onBeatDragOver($event, index)"
             @dragleave="onBeatDragLeave(index)"
             @drop="onBeatDrop($event, index)"
@@ -145,7 +145,7 @@
             <template v-if="beatMovieOpen[index] && beatMovieUrls[index]">
               <video :src="beatMovieUrls[index]" class="w-full object-contain" controls autoplay :data-testid="`mulmo-script-beat-movie-player-${index}`" />
               <button
-                class="absolute top-1.5 right-1.5 flex items-center justify-center w-6 h-6 rounded border border-gray-400 text-gray-600 bg-white hover:bg-gray-50"
+                class="absolute top-1.5 right-1.5 flex items-center justify-center w-6 h-6 rounded border border-[var(--border,var(--color-gray-400))] text-[var(--text-secondary,var(--color-gray-600))] bg-[var(--bg-panel,var(--color-white))] hover:bg-[var(--bg-hover,var(--color-gray-50))]"
                 :title="m.close"
                 :aria-label="m.close"
                 :data-testid="`mulmo-script-beat-movie-close-${index}`"
@@ -203,7 +203,7 @@
               </button>
               <button
                 v-if="renderedImages[index] && renderState[index] !== 'rendering'"
-                class="absolute top-1.5 right-1.5 flex items-center gap-1 px-2 py-0.5 text-xs rounded border border-gray-400 text-gray-600 bg-white hover:bg-gray-50 disabled:opacity-60 disabled:cursor-not-allowed"
+                class="absolute top-1.5 right-1.5 flex items-center gap-1 px-2 py-0.5 text-xs rounded border border-[var(--border,var(--color-gray-400))] text-[var(--text-secondary,var(--color-gray-600))] bg-[var(--bg-panel,var(--color-white))] hover:bg-[var(--bg-hover,var(--color-gray-50))] disabled:opacity-60 disabled:cursor-not-allowed"
                 :disabled="movieGenerating"
                 @click.stop="regenerateBeat(index)"
               >
@@ -221,20 +221,25 @@
                   <span class="text-xs text-red-400 text-center">{{ renderErrors[index] }}</span>
                 </template>
                 <template v-else>
-                  <span v-if="effectiveBeat(index).imagePrompt" class="text-xs text-gray-400 text-center italic leading-relaxed px-1">{{
-                    effectiveBeat(index).imagePrompt
-                  }}</span>
+                  <span
+                    v-if="effectiveBeat(index).imagePrompt"
+                    class="text-xs text-[var(--text-dim,var(--color-gray-400))] text-center italic leading-relaxed px-1"
+                    >{{ effectiveBeat(index).imagePrompt }}</span
+                  >
                   <span v-else class="text-xs text-gray-300">{{ beat.image?.type ?? "—" }}</span>
                 </template>
               </div>
             </template>
             <!-- Beat drop hint / overlay -->
-            <div v-if="beatDragOver[index]" class="absolute inset-0 flex items-center justify-center bg-blue-50/80 pointer-events-none">
+            <div
+              v-if="beatDragOver[index]"
+              class="absolute inset-0 flex items-center justify-center bg-[var(--bg-selected,var(--color-blue-50))]/80 pointer-events-none"
+            >
               <span class="text-xs text-blue-500 font-medium">{{ m.drop }}</span>
             </div>
             <div
               v-else-if="!hasBeatVisual(index) && renderState[index] !== 'rendering'"
-              class="absolute bottom-0 inset-x-0 text-center text-xs text-gray-400 bg-white/70 py-0.5 pointer-events-none"
+              class="absolute bottom-0 inset-x-0 text-center text-xs text-[var(--text-dim,var(--color-gray-400))] bg-[var(--bg-panel,var(--color-white))]/70 py-0.5 pointer-events-none"
             >
               {{ m.orDropImage }}
             </div>
@@ -246,7 +251,7 @@
                  the narration text (mulmocast prompt.js). -->
             <button
               v-if="!hasBeatVisual(index) && renderState[index] !== 'rendering' && !movieGenerating && !isBeatImageReference(effectiveBeat(index))"
-              class="absolute top-1.5 right-1.5 flex items-center gap-1 px-2 py-0.5 text-xs rounded border border-blue-400 text-blue-600 bg-white hover:bg-blue-50"
+              class="absolute top-1.5 right-1.5 flex items-center gap-1 px-2 py-0.5 text-xs rounded border border-blue-400 text-[var(--accent,var(--color-blue-600))] bg-[var(--bg-panel,var(--color-white))] hover:bg-blue-50"
               @click="renderBeat(index)"
             >
               {{ m.generate }}
@@ -255,7 +260,7 @@
 
           <!-- Narration text -->
           <div class="flex flex-col flex-1 min-w-0 px-2 py-1.5">
-            <span class="text-sm text-gray-800 leading-relaxed">{{ effectiveBeat(index).text }}</span>
+            <span class="text-sm text-[var(--text,var(--color-gray-800))] leading-relaxed">{{ effectiveBeat(index).text }}</span>
             <div class="flex justify-between mt-auto pt-1">
               <!-- Audio controls -->
               <div class="flex items-center gap-1">
@@ -279,7 +284,7 @@
                   </span>
                   <button
                     v-if="effectiveBeat(index).text"
-                    class="text-xs px-2 py-0.5 rounded border border-gray-300 text-gray-500 hover:bg-gray-50 disabled:opacity-50"
+                    class="text-xs px-2 py-0.5 rounded border border-[var(--border,var(--color-gray-300))] text-[var(--text-muted,var(--color-gray-500))] hover:bg-[var(--bg-hover,var(--color-gray-50))] disabled:opacity-50"
                     :disabled="movieGenerating"
                     @click="generateAudio(index)"
                   >
@@ -288,14 +293,14 @@
                 </template>
                 <button
                   v-else-if="effectiveBeat(index).text"
-                  class="text-xs px-2 py-0.5 rounded border border-gray-300 text-gray-500 hover:bg-gray-50"
+                  class="text-xs px-2 py-0.5 rounded border border-[var(--border,var(--color-gray-300))] text-[var(--text-muted,var(--color-gray-500))] hover:bg-[var(--bg-hover,var(--color-gray-50))]"
                   @click="generateAudio(index)"
                 >
                   {{ m.generateAudio }}
                 </button>
               </div>
               <button
-                class="text-gray-400 hover:text-gray-600"
+                class="text-[var(--text-dim,var(--color-gray-400))] hover:text-[var(--text-secondary,var(--color-gray-600))]"
                 :title="sourceOpen[index] ? 'Hide source' : 'Show source'"
                 :data-testid="`mulmo-script-beat-source-toggle-${index}`"
                 @click="toggleSource(index)"
@@ -319,10 +324,10 @@
         </div>
 
         <!-- Source editor -->
-        <div v-if="sourceOpen[index]" class="border-t border-gray-100">
+        <div v-if="sourceOpen[index]" class="border-t border-[var(--border,var(--color-gray-100))]">
           <textarea
             v-model="sourceText[index]"
-            class="w-full text-xs text-gray-600 bg-gray-50 p-2 font-mono resize-none"
+            class="w-full text-xs text-[var(--text-secondary,var(--color-gray-600))] bg-[var(--bg-subtle,var(--color-gray-50))] p-2 font-mono resize-none"
             :class="isValidBeat(index) ? 'outline-none' : 'outline outline-2 outline-red-400'"
             rows="8"
             spellcheck="false"
@@ -338,8 +343,8 @@
               class="px-2 py-1 text-xs rounded border"
               :class="
                 isValidBeat(index) && !beatSaving[index]
-                  ? 'border-blue-400 text-blue-600 hover:bg-blue-50 cursor-pointer'
-                  : 'border-gray-200 text-gray-300 cursor-not-allowed'
+                  ? 'border-blue-400 text-[var(--accent,var(--color-blue-600))] hover:bg-blue-50 cursor-pointer'
+                  : 'border-[var(--border,var(--color-gray-200))] text-gray-300 cursor-not-allowed'
               "
               :disabled="!isValidBeat(index) || !!beatSaving[index]"
               :data-testid="`mulmo-script-beat-update-button-${index}`"
@@ -351,7 +356,7 @@
         </div>
       </div>
 
-      <div v-if="beats.length === 0" class="flex items-center justify-center h-32 text-gray-400 text-sm">{{ m.noBeats }}</div>
+      <div v-if="beats.length === 0" class="flex items-center justify-center h-32 text-[var(--text-dim,var(--color-gray-400))] text-sm">{{ m.noBeats }}</div>
     </div>
 
     <!-- Bottom bar: Edit Script Source + Copy -->
@@ -807,7 +812,12 @@ const beatPane = ref<"edit" | "media">("media");
 const showBeatEditor = computed(() => canEditBeats.value && beatPane.value === "edit");
 
 const BEAT_TAB_BASE = "rounded px-2 py-0.5 font-sans";
-const beatPaneTabClass = (active: boolean) => [BEAT_TAB_BASE, active ? "bg-gray-700 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"];
+const beatPaneTabClass = (active: boolean) => [
+  BEAT_TAB_BASE,
+  active
+    ? "bg-gray-700 text-white"
+    : "bg-[var(--bg-elevated,var(--color-gray-100))] text-[var(--text-secondary,var(--color-gray-600))] hover:bg-[var(--bg-hover,var(--color-gray-200))]",
+];
 
 // An agent (or another window) wrote this script — pull it back off disk so the preview shows
 // what is actually there. Registered here rather than in the composable because reloading is
@@ -1408,8 +1418,8 @@ async function reflectGenerationFinish(entry: MulmoScriptGenerationEvent): Promi
 
 .script-source {
   padding: 0.5rem;
-  background: #f5f5f5;
-  border-top: 1px solid #e0e0e0;
+  background: var(--bg-subtle, #f5f5f5);
+  border-top: 1px solid var(--border, #e0e0e0);
   font-family: Consolas, "MS Gothic", "BIZ UDGothic", monospace;
   font-size: 0.85rem;
 }
@@ -1418,10 +1428,10 @@ async function reflectGenerationFinish(entry: MulmoScriptGenerationEvent): Promi
   cursor: pointer;
   user-select: none;
   padding: 0.5rem;
-  background: #e8e8e8;
+  background: var(--bg-elevated, #e8e8e8);
   border-radius: 4px;
   font-weight: 500;
-  color: #333;
+  color: var(--text-secondary, #333);
 }
 
 .script-source[open] summary {
@@ -1429,17 +1439,17 @@ async function reflectGenerationFinish(entry: MulmoScriptGenerationEvent): Promi
 }
 
 .script-source summary:hover {
-  background: #d8d8d8;
+  background: var(--bg-hover, #d8d8d8);
 }
 
 .script-editor {
   width: 100%;
   height: 40vh;
   padding: 1rem;
-  background: #ffffff;
-  border: 1px solid #ccc;
+  background: var(--bg-input, #ffffff);
+  border: 1px solid var(--border, #ccc);
   border-radius: 4px;
-  color: #333;
+  color: var(--text, #333);
   font-family: "Courier New", "MS Gothic", "BIZ UDGothic", monospace;
   font-size: 0.9rem;
   resize: vertical;
@@ -1449,8 +1459,8 @@ async function reflectGenerationFinish(entry: MulmoScriptGenerationEvent): Promi
 
 .script-editor:focus {
   outline: none;
-  border-color: #4caf50;
-  box-shadow: 0 0 0 2px rgba(76, 175, 80, 0.1);
+  border-color: var(--accent, #4caf50);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #4caf50) 10%, transparent);
 }
 
 .script-editor-invalid {
@@ -1469,8 +1479,8 @@ async function reflectGenerationFinish(entry: MulmoScriptGenerationEvent): Promi
 
 .apply-btn {
   padding: 0.5rem 1rem;
-  background: #4caf50;
-  color: white;
+  background: var(--accent-bg, #4caf50);
+  color: var(--on-accent, white);
   border: none;
   border-radius: 4px;
   cursor: pointer;
@@ -1480,20 +1490,20 @@ async function reflectGenerationFinish(entry: MulmoScriptGenerationEvent): Promi
 }
 
 .apply-btn:hover {
-  background: #45a049;
+  background: var(--accent-bg-hover, #45a049);
 }
 
 .apply-btn:disabled {
-  background: #cccccc;
-  color: #666666;
+  background: var(--bg-elevated, #cccccc);
+  color: var(--text-muted, #666666);
   cursor: not-allowed;
   opacity: 0.6;
 }
 
 .cancel-btn {
   padding: 0.5rem 1rem;
-  background: #e0e0e0;
-  color: #333;
+  background: var(--bg-elevated, #e0e0e0);
+  color: var(--text-secondary, #333);
   border: none;
   border-radius: 4px;
   cursor: pointer;
@@ -1503,7 +1513,7 @@ async function reflectGenerationFinish(entry: MulmoScriptGenerationEvent): Promi
 }
 
 .cancel-btn:hover {
-  background: #d0d0d0;
+  background: var(--bg-hover, #d0d0d0);
 }
 
 .copy-btn {
@@ -1513,13 +1523,13 @@ async function reflectGenerationFinish(entry: MulmoScriptGenerationEvent): Promi
   padding: 0.4rem;
   background: none;
   border: none;
-  color: #333;
+  color: var(--text-secondary, #333);
   cursor: pointer;
   z-index: 1;
 }
 
 .copy-btn:hover {
-  color: #000;
+  color: var(--text, #000);
 }
 
 .copy-btn .material-icons {
