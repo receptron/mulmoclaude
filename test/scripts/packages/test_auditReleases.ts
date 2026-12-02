@@ -8,7 +8,10 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { diffPathspec, externalSourceRoots, isReleasePath, shippedRoots } from "../../../scripts/packages/audit-releases.mjs";
+import { relativeReferences } from "../../../scripts/mulmoclaude/importGraph.mjs";
 
 const launcher = {
   dir: "packages/mulmoclaude",
@@ -30,6 +33,9 @@ describe("externalSourceRoots", () => {
       "scripts/mulmoclaude/compileServer.mjs",
       "scripts/build-hooks.mjs",
       "scripts/build-mcp-broker.mjs",
+      "index.html",
+      "vite.config.ts",
+      "scripts/lib",
     ]);
   });
 
@@ -108,5 +114,38 @@ describe("shippedRoots", () => {
 
   it("returns none when the package declares no files", () => {
     assert.deepEqual(shippedRoots({}), []);
+  });
+});
+
+// Every repo-local file vite.config.ts loads shapes dist/client, which only the launcher ships (#3716).
+// Walked rather than listed, so a helper the config starts importing later cannot slip past the audit.
+describe("launcher release roots — the client build's inputs", () => {
+  const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..", "..");
+  const CANDIDATE_SUFFIXES = ["", ".ts", ".mts", ".mjs"];
+  const resolveLocal = (importer: string, specifier: string): string | null => {
+    const base = path.resolve(path.dirname(importer), specifier);
+    const candidates = [...CANDIDATE_SUFFIXES.map((suffix) => base + suffix), base.replace(/\.js$/, ".ts")];
+    return candidates.find((candidate) => existsSync(candidate) && !candidate.endsWith(path.sep)) ?? null;
+  };
+  const importClosure = (entry: string): string[] => {
+    const seen = new Set<string>();
+    const queue = [entry];
+    while (queue.length > 0) {
+      const file = queue.pop() ?? "";
+      if (seen.has(file)) continue;
+      seen.add(file);
+      for (const { specifier } of relativeReferences(file, readFileSync(file, "utf8"))) {
+        const resolved = resolveLocal(file, specifier);
+        if (resolved !== null) queue.push(resolved);
+      }
+    }
+    return [...seen].map((file) => path.relative(REPO_ROOT, file).split(path.sep).join("/"));
+  };
+
+  it("counts index.html and every file vite.config.ts loads as a launcher release path", () => {
+    const inputs = ["index.html", ...importClosure(path.join(REPO_ROOT, "vite.config.ts"))];
+    assert.ok(inputs.includes("vite.config.ts"));
+    const missed = inputs.filter((file) => !isReleasePath(launcher, file));
+    assert.deepEqual(missed, [], "a client-build input the launcher audit would not see");
   });
 });

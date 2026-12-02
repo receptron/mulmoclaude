@@ -74,6 +74,10 @@ export const EXTERNAL_SOURCE_ROOTS = {
     "scripts/mulmoclaude/compileServer.mjs",
     "scripts/build-hooks.mjs",
     "scripts/build-mcp-broker.mjs",
+    // The client bundle in dist/client: Vite builds it from these.
+    "index.html",
+    "vite.config.ts",
+    "scripts/lib",
   ],
 };
 
