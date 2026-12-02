@@ -25,19 +25,27 @@ const VIEW_ENTRY = path.join("dist", "vue.js");
 
 const IMPORTMAP = /<script\s+type="importmap"\s*>([\s\S]*?)<\/script>/;
 
-/** The keys of the host's import map that resolve to something (a `null` entry blocks its key).
- *  Throws when there is no import map. */
-export function importmapKeys(html) {
+/** The host's import map as [key, target] pairs; a target of null blocks its key. Throws when there is
+ *  no import map. */
+export function importmapEntries(html) {
   const match = IMPORTMAP.exec(html);
   if (!match) throw new Error('index.html has no <script type="importmap">');
   const parsed = JSON.parse(match[1]);
-  return Object.entries(parsed.imports ?? {})
-    .filter(([, target]) => typeof target === "string")
-    .map(([key]) => key);
+  return Object.entries(parsed.imports ?? {}).map(([key, target]) => [key, typeof target === "string" ? target : null]);
 }
 
-/** Whether the import map resolves `specifier`: an exact key, or a key ending in "/" that prefixes it. */
-export const importmapResolves = (specifier, keys) => keys.some((key) => key === specifier || (key.endsWith("/") && specifier.startsWith(key)));
+/** Whether the import map resolves `specifier`, as the browser decides: an exact key wins, otherwise
+ *  the longest key ending in "/" that prefixes it; a match whose target is null blocks it. */
+export function importmapResolves(specifier, entries) {
+  const exact = entries.find(([key]) => key === specifier);
+  if (exact) return exact[1] !== null;
+  const prefixes = entries.filter(([key]) => key.endsWith("/") && specifier.startsWith(key)).sort(([left], [right]) => right.length - left.length);
+  const [longest] = prefixes;
+  return longest !== undefined && longest[1] !== null;
+}
+
+/** The keys that resolve to something, for the report line. */
+export const providedKeys = (entries) => entries.filter(([, target]) => target !== null).map(([key]) => key);
 
 // es-module-lexer reads the module the way the browser will: comments and strings are not imports,
 // and a dynamic import whose specifier is computed comes back without a name.
@@ -93,7 +101,7 @@ export function bareImportsFrom(entry, read) {
 }
 
 /** The bare imports a View may not have: everything the import map does not provide. */
-export const disallowedImports = (imports, provided) => imports.filter((specifier) => !importmapResolves(specifier, provided));
+export const disallowedImports = (imports, entries) => imports.filter((specifier) => !importmapResolves(specifier, entries));
 
 const readOrNull = (file) => (existsSync(file) ? readFileSync(file, "utf8") : null);
 
@@ -105,11 +113,11 @@ function markedPlugins() {
     .filter(({ pkg }) => pkg.mulmoclaude?.loader === true);
 }
 
-function problemsOf({ dir, pkg }, provided) {
+function problemsOf({ dir, pkg }, entries) {
   const entry = path.join(dir, VIEW_ENTRY);
   if (!existsSync(entry)) return [];
   const { bare, computedDynamicImports } = bareImportsFrom(entry, readOrNull);
-  const outside = disallowedImports(bare, provided).map((specifier) => `${pkg.name}: ${VIEW_ENTRY} imports "${specifier}"`);
+  const outside = disallowedImports(bare, entries).map((specifier) => `${pkg.name}: ${VIEW_ENTRY} imports "${specifier}"`);
   const computed =
     computedDynamicImports > 0
       ? [`${pkg.name}: ${VIEW_ENTRY} has ${computedDynamicImports} dynamic import(s) with a computed specifier, which this check cannot verify`]
@@ -119,8 +127,9 @@ function problemsOf({ dir, pkg }, provided) {
 
 async function main() {
   await init;
-  const provided = importmapKeys(readFileSync(path.join(REPO_ROOT, "index.html"), "utf8"));
-  const problems = markedPlugins().flatMap((plugin) => problemsOf(plugin, provided));
+  const entries = importmapEntries(readFileSync(path.join(REPO_ROOT, "index.html"), "utf8"));
+  const provided = providedKeys(entries);
+  const problems = markedPlugins().flatMap((plugin) => problemsOf(plugin, entries));
   if (problems.length === 0) {
     console.log(`[loader-imports] OK — every loader plugin's View imports only ${provided.join(", ")}`);
     return 0;

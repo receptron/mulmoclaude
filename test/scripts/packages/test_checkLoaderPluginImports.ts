@@ -8,30 +8,29 @@ import { init } from "es-module-lexer";
 import {
   bareImportsFrom,
   disallowedImports,
-  importmapKeys,
+  importmapEntries,
   importmapResolves,
   isBare,
   isComputed,
   moduleSpecifiers,
+  providedKeys,
 } from "../../../scripts/packages/check-loader-plugin-imports.mjs";
 
 before(async () => {
   await init;
 });
 
-describe("importmapKeys", () => {
-  it("reads the bare specifiers the host's import map provides", () => {
-    const html = `<head><script type="importmap">\n{ "imports": { "vue": "/a.ts", "gui-chat-protocol/vue": "/b.ts" } }\n</script></head>`;
-    assert.deepEqual(importmapKeys(html), ["vue", "gui-chat-protocol/vue"]);
-  });
-
-  it("leaves out a key mapped to null, which blocks rather than provides it", () => {
-    const html = `<script type="importmap">{ "imports": { "vue": "/a.ts", "blocked": null, "@scope/": "/scope/" } }</script>`;
-    assert.deepEqual(importmapKeys(html), ["vue", "@scope/"]);
+describe("importmapEntries", () => {
+  it("reads the import map as key/target pairs, null kept as null", () => {
+    const html = `<head><script type="importmap">\n{ "imports": { "vue": "/a.ts", "blocked": null } }\n</script></head>`;
+    assert.deepEqual(importmapEntries(html), [
+      ["vue", "/a.ts"],
+      ["blocked", null],
+    ]);
   });
 
   it("throws when there is no import map, rather than allowing nothing silently", () => {
-    assert.throws(() => importmapKeys("<head></head>"), /no <script type="importmap">/);
+    assert.throws(() => importmapEntries("<head></head>"), /no <script type="importmap">/);
   });
 });
 
@@ -84,13 +83,27 @@ describe("isBare", () => {
 });
 
 describe("importmapResolves", () => {
-  it("matches an exact key, or a key ending in / as a prefix", () => {
-    const keys = ["vue", "@scope/"];
-    assert.equal(importmapResolves("vue", keys), true);
-    assert.equal(importmapResolves("@scope/pkg/sub", keys), true);
-    assert.equal(importmapResolves("vue/dist/x", keys), false, "an exact key is not a prefix");
-    assert.equal(importmapResolves("@scopeX/pkg", keys), false);
-    assert.deepEqual(disallowedImports(["@scope/pkg", "blocked", "vue"], keys), ["blocked"]);
+  const entries: [string, string | null][] = [
+    ["vue", "/vue.ts"],
+    ["@scope/", "/scope/"],
+    ["@scope/private/", null],
+    ["@scope/private/ok", "/ok.ts"],
+    ["blocked", null],
+  ];
+
+  it("resolves an exact key, or the longest prefix key, and honours null", () => {
+    assert.equal(importmapResolves("vue", entries), true);
+    assert.equal(importmapResolves("@scope/pkg", entries), true);
+    assert.equal(importmapResolves("@scope/private/x", entries), false, "the longer null prefix blocks");
+    assert.equal(importmapResolves("@scope/private/ok", entries), true, "an exact key beats the prefix");
+    assert.equal(importmapResolves("blocked", entries), false);
+    assert.equal(importmapResolves("vue/dist/x", entries), false, "an exact key is not a prefix");
+    assert.equal(importmapResolves("@scopeX/pkg", entries), false);
+  });
+
+  it("names the imports the map does not resolve, and lists what it provides", () => {
+    assert.deepEqual(disallowedImports(["@scope/pkg", "blocked", "vue", "marked"], entries), ["blocked", "marked"]);
+    assert.deepEqual(providedKeys(entries), ["vue", "@scope/", "@scope/private/ok"]);
   });
 });
 
@@ -108,7 +121,13 @@ describe("bareImportsFrom", () => {
 
   it("names what the import map does not provide", () => {
     const { bare } = bareImportsFrom(path.resolve("/d/dist/vue.js"), read);
-    assert.deepEqual(disallowedImports(bare, ["vue", "gui-chat-protocol/vue"]), ["marked"]);
+    assert.deepEqual(
+      disallowedImports(bare, [
+        ["vue", "/v"],
+        ["gui-chat-protocol/vue", "/g"],
+      ]),
+      ["marked"],
+    );
   });
 
   it("answers nothing for an entry that does not exist", () => {
