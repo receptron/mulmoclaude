@@ -13,6 +13,7 @@ import {
   isSafeVersionArg,
   parseSandboxImageInfo,
   sandboxImageWarnings,
+  shouldRefreshSandboxImage,
 } from "../../server/system/sandboxImageInfo.ts";
 import { ONE_DAY_MS } from "../../server/utils/time.ts";
 
@@ -127,5 +128,40 @@ describe("sandboxImageWarnings", () => {
   it("reports both problems when an old image also carries an old CLI", () => {
     const warnings = sandboxImageWarnings({ dockerfileSha: "s", claudeCodeVersion: "2.0.1", ageDays: 400 });
     assert.equal(warnings.length, 2);
+  });
+});
+
+describe("shouldRefreshSandboxImage", () => {
+  const stale = SANDBOX_IMAGE_STALE_DAYS;
+  const image = (claudeCodeVersion: string | null, ageDays: number | null) => ({ dockerfileSha: "sha", claudeCodeVersion, ageDays });
+
+  it("rebuilds a stale image when npm has a newer CLI", () => {
+    assert.equal(shouldRefreshSandboxImage(image("2.1.232", stale), "2.1.300"), true);
+    assert.equal(shouldRefreshSandboxImage(image("2.1.232", stale + 80), "3.0.0"), true);
+  });
+
+  it("keeps an image that is not stale yet, or already has npm's CLI or a newer one", () => {
+    assert.equal(shouldRefreshSandboxImage(image("2.1.232", stale - 1), "2.1.300"), false);
+    assert.equal(shouldRefreshSandboxImage(image("2.1.300", stale + 5), "2.1.300"), false);
+    assert.equal(shouldRefreshSandboxImage(image("2.2.0", stale + 5), "2.1.300"), false);
+  });
+
+  it("does nothing when npm could not be asked, the image is missing, or its age is unknown", () => {
+    assert.equal(shouldRefreshSandboxImage(image("2.1.232", stale + 5), null), false);
+    assert.equal(shouldRefreshSandboxImage(null, "2.1.300"), false);
+    assert.equal(shouldRefreshSandboxImage(image("2.1.232", null), "2.1.300"), false);
+  });
+
+  it("rebuilds a stale image whose CLI version was never recorded", () => {
+    assert.equal(shouldRefreshSandboxImage(image(null, stale), "2.1.300"), true);
+  });
+
+  it("replaces a prerelease CLI unless it is exactly npm's latest", () => {
+    assert.equal(shouldRefreshSandboxImage(image("2.1.334-beta.1", stale), "2.1.334"), true);
+    assert.equal(shouldRefreshSandboxImage(image("2.1.334-beta.1", stale), "2.1.334-beta.1"), false);
+  });
+
+  it("keeps an image whose recorded version cannot be compared", () => {
+    assert.equal(shouldRefreshSandboxImage(image("not-a-version", stale + 5), "2.1.300"), false);
   });
 });

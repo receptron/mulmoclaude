@@ -17,6 +17,7 @@ import {
   sandboxImageWarnings,
   type SandboxImageInfo,
 } from "./sandboxImageInfo.js";
+import { refreshSandboxImage, type SandboxRefreshDeps } from "./sandboxRefresh.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -91,27 +92,32 @@ function getDockerfileSha256(): string {
   return createHash("sha256").update(content).digest("hex");
 }
 
-/** npm's current `latest` for the CLI, or `"latest"` when the registry can't be
- *  reached. Resolving it here rather than letting the Dockerfile say `@latest`
- *  is what makes the version knowable afterwards — and what invalidates the
- *  install layer when the CLI moves, instead of reusing a cached one (#2842). */
-async function resolveClaudeCodeVersion(): Promise<string> {
+/** npm's current `latest` for the CLI, or why it could not be read. Resolving it
+ *  here rather than letting the Dockerfile say `@latest` is what makes the
+ *  version knowable afterwards — and what invalidates the install layer when
+ *  the CLI moves, instead of reusing a cached one (#2842). */
+async function npmClaudeCodeVersion(): Promise<{ version: string } | { error: string }> {
   try {
     const { stdout } = await execFileAsync("npm", ["view", CLAUDE_CODE_PACKAGE, "version"], { timeout: SUBPROCESS_PROBE_TIMEOUT_MS });
     const version = stdout.trim();
-    // Falling back to `latest` on anything unexpected keeps the build working
-    // while refusing to interpolate an unvetted string into a shell command
-    // that runs inside the image.
-    if (!isSafeVersionArg(version)) return UNRESOLVED_CLAUDE_CODE_VERSION;
-    return version;
+    // An unexpected answer is refused rather than interpolated into a shell command that runs inside
+    // the image.
+    return isSafeVersionArg(version) ? { version } : { error: `unexpected version string ${JSON.stringify(version)}` };
   } catch (err) {
-    log.warn("sandbox", `could not resolve the latest ${CLAUDE_CODE_PACKAGE} version; building with @latest and leaving it unrecorded: ${String(err)}`);
-    return UNRESOLVED_CLAUDE_CODE_VERSION;
+    return { error: String(err) };
   }
 }
 
-async function buildImage(sha: string): Promise<void> {
-  const claudeCodeVersion = await resolveClaudeCodeVersion();
+async function resolveClaudeCodeVersion(): Promise<string> {
+  const answer = await npmClaudeCodeVersion();
+  if ("version" in answer) return answer.version;
+  // Falling back to `latest` keeps the build working, at the cost of an unrecorded version.
+  log.warn("sandbox", `could not resolve the latest ${CLAUDE_CODE_PACKAGE} version; building with @latest and leaving it unrecorded: ${answer.error}`);
+  return UNRESOLVED_CLAUDE_CODE_VERSION;
+}
+
+async function buildImage(sha: string, resolvedVersion?: string): Promise<void> {
+  const claudeCodeVersion = resolvedVersion ?? (await resolveClaudeCodeVersion());
   log.info("sandbox", "building with Claude CLI", { claudeCodeVersion });
   const args = [
     "build",
@@ -177,11 +183,39 @@ function needsRebuild(info: SandboxImageInfo | null, expectedSha: string): boole
   return true;
 }
 
+/** The image's id, so the one a refresh replaced can be removed; null when docker cannot say. */
+async function sandboxImageId(): Promise<string | null> {
+  try {
+    const { stdout } = await execFileAsync("docker", ["image", "inspect", IMAGE_NAME, "--format", "{{.Id}}"]);
+    return stdout.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+const sandboxRefreshDeps: SandboxRefreshDeps = {
+  latestVersion: async () => {
+    const answer = await npmClaudeCodeVersion();
+    if ("version" in answer) return answer.version;
+    log.info("sandbox", "could not ask npm for a newer Claude CLI; the sandbox image is not refreshed this time", { reason: answer.error });
+    return null;
+  },
+  inspect: inspectSandboxImage,
+  imageId: sandboxImageId,
+  build: buildImage,
+  remove: async (imageId) => {
+    await execFileAsync("docker", ["image", "rm", imageId]);
+  },
+  info: (message, data) => log.info("sandbox", message, data),
+  warn: (message, data) => log.warn("sandbox", message, data),
+};
+
 export async function ensureSandboxImage(): Promise<void> {
   const expectedSha = getDockerfileSha256();
   const existing = await inspectSandboxImage();
   if (!needsRebuild(existing, expectedSha)) {
     reportSandboxImage(existing);
+    void refreshSandboxImage(expectedSha, sandboxRefreshDeps);
     return;
   }
   await buildImage(expectedSha);

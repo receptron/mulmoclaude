@@ -8,6 +8,7 @@ Newest first. Each entry corresponds to a tagged release. Written in English.
 
 - New exports from `./runtime-plugins`: `withLedgerLock`, `LedgerBusyError`, `ledgerLockPath`, `processIsRunning`, `LEDGER_LOCK_WAIT_MS`, `LedgerLockDeps`.
 - `assets/helps/error-recovery.md`: a section for the busy, dead-writer and changed-in-the-ledger install errors.
+- `assets/helps/error-recovery.md`: "Sandbox CLI frozen at an old version" now describes MulmoClaude's background refresh of a stale sandbox image (#3728, PR #3745) and when it does not run.
 
 Every workspace consumer's core range moves to `^7.8.0` with this release.
 
