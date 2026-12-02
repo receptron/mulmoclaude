@@ -62,7 +62,7 @@ All env vars are **optional unless flagged "required"**. The server reads them a
 
 | Variable                    | Used by                       | Notes                                                                                                                                                    |
 | --------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GEMINI_API_KEY`            | `packages/mulmoclaude/server/utils/gemini.ts`      | Enables Gemini image generation / editing. Without it, image plugins surface a UI warning. The `geminiAvailable` flag in `GET /api/health` mirrors this, and `geminiEnvFilePath` beside it names the `.env` this launch would read it from. Also settable from Settings → Gemini, which stores it in `~/.mulmoclaude/secrets/` and OVERRIDES this variable — see `packages/mulmoclaude/server/system/secrets.ts` (#871). |
+| `GEMINI_API_KEY`            | `packages/mulmoclaude/server/utils/gemini.ts`      | Enables Gemini image generation / editing. Without it, image Mulmo Apps surface a UI warning. The `geminiAvailable` flag in `GET /api/health` mirrors this, and `geminiEnvFilePath` beside it names the `.env` this launch would read it from. Also settable from Settings → Gemini, which stores it in `~/.mulmoclaude/secrets/` and OVERRIDES this variable — see `packages/mulmoclaude/server/system/secrets.ts` (#871). |
 | `X_BEARER_TOKEN`            | `server/agent/mcp-tools/x.ts` | **Required** to enable `readXPost` / `searchX` MCP tools. Tools are silently disabled if absent.                                                         |
 | `TYPESAFE_API_KEY`          | `kenteiscript` (`packages/mulmoclaude/server/plugins/kentei-builtin.ts`) | **Required** by `manageKenteiScript` (Tutor role): TypeSafe JEV grades each quiz answer on the server. Without it the tool is not offered at all (`STATIC_PLUGIN_REQUIRED_ENV` in `packages/mulmoclaude/server/agent/activeTools.ts`), so the Tutor quizzes with `putQuestions` instead; a View left from before still refuses to grade. Optional `JEV_MODEL` / `JEV_URL` override the model / endpoint (`JEV_URL` is for tests, e.g. kenteiscript's `scripts/mock-jev.mjs`). Key: https://typesafe.ai |
 | `TELEGRAM_BOT_TOKEN`        | `@mulmobridge/telegram`       | **Required** for the Telegram bridge. BotFather token. Treat like a password. See [`message_apps/telegram/`](message_apps/telegram/).                    |
@@ -75,7 +75,7 @@ All env vars are **optional unless flagged "required"**. The server reads them a
 | -------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PORT`                                 | `3001`                         | Express listen port (`packages/mulmoclaude/server/system/env.ts` — `env.port`) **and the port `yarn dev`'s Vite proxy targets** (#2650), so setting it moves both halves together and a second instance stays separate. Resolved the same way the server resolves it — shell first, then `.env` (`scripts/lib/devServerPort.ts`). Left unset, a busy port walks forward so a stale `yarn dev` doesn't crash the launch, and the proxy follows: it reads `<workspace>/.server-port` at startup and re-aims itself from the next request when that file changes (#2995). The server reports the walk at info level for exactly that reason. That walk only happens when no MulmoClaude is already serving this workspace — one that is stops the launch outright (#3079, see `MULMOCLAUDE_ALLOW_MULTIPLE_INSTANCES`). Set **explicitly** and a busy port exits instead, matching `npx mulmoclaude --port`. See [Running two instances](#running-two-instances). |
 | `MULMOCLAUDE_WORKSPACE_PATH`           | `<homedir>/mulmoclaude`        | Absolute path to the workspace (`packages/mulmoclaude/server/workspace/paths.ts` — `workspacePath`). **Evaluated once at module load**, so it is a start-time choice: there is no API, UI, or CLI flag that switches workspaces on a running server. A path that does not exist yet is created on boot, `git init` included. Under a test runner with an un-overridden `HOME` the default becomes `<tmpdir>/mulmoclaude-test` instead. Point it elsewhere to run a second, fully isolated instance — see [Running two instances](#running-two-instances). |
-| `MULMOCLAUDE_ALLOW_MULTIPLE_INSTANCES` | unset                          | Set to `1` to start even when another server is already running against this workspace (`--allow-multiple-instances` is the equivalent flag) (`packages/mulmoclaude/server/utils/instance-guard.mjs`). Off by default because the two overwrite each other's `.session-token` and plugin views then stop rendering on one of them, with nothing erroring (#3079). A second instance pointed at its own `MULMOCLAUDE_WORKSPACE_PATH` needs no flag — the check is per workspace, not per port. |
+| `MULMOCLAUDE_ALLOW_MULTIPLE_INSTANCES` | unset                          | Set to `1` to start even when another server is already running against this workspace (`--allow-multiple-instances` is the equivalent flag) (`packages/mulmoclaude/server/utils/instance-guard.mjs`). Off by default because the two overwrite each other's `.session-token` and Mulmo App views then stop rendering on one of them, with nothing erroring (#3079). A second instance pointed at its own `MULMOCLAUDE_WORKSPACE_PATH` needs no flag — the check is per workspace, not per port. |
 | `MULMOCLAUDE_CLIENT_DIR`               | `<serverDir>/../client`        | Absolute path to the built client Express serves when `NODE_ENV=production` (`packages/mulmoclaude/server/index.ts`, `packages/mulmoclaude/server/utils/clientDir.ts`). The default is the layout `packages/mulmoclaude/bin/prepare-dist.js` produces when packaging the tarball; set it when the bundle lives elsewhere — e.g. running from a source clone, where it points at `<repo-root>/dist/client`. Empty string falls back to the default. |
 | `NODE_ENV`                             | unset / `production`           | When `production`, Express serves the built client from `dist/client` and falls back to `index.html` for SPA history-mode routing. Auto-set by tooling — you rarely set this manually.                                                                                                            |
 | `DISABLE_SANDBOX`                      | unset                          | Set to `1` to bypass the Docker sandbox even when Docker is available. The agent runs `claude` directly on the host. Useful for debugging without container rebuild overhead (`packages/mulmoclaude/server/system/docker.ts:49`, `packages/mulmoclaude/server/index.ts:147`).                                                               |
@@ -150,7 +150,7 @@ You never set these by hand; the server constructs them when spawning Claude ins
 | -------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `SESSION_ID`                     | per agent run  | Session id passed to the MCP stdio bridge.                                                                                                                                                                                                                                    |
 | `PORT`                           | per agent run  | Host server port the bridge connects back to.                                                                                                                                                                                                                                 |
-| `PLUGIN_NAMES`                   | per agent run  | Comma-separated list of plugins active for this session's role.                                                                                                                                                                                                               |
+| `PLUGIN_NAMES`                   | per agent run  | Comma-separated list of Mulmo Apps active for this session's role.                                                                                                                                                                                                               |
 | `ROLE_IDS`                       | per agent run  | Comma-separated list of all role ids.                                                                                                                                                                                                                                         |
 | `MULMOCLAUDE_CHAT_SESSION_ID`    | per agent run  | Chat session id forwarded to Claude CLI's process env so the wiki-history `PostToolUse` hook can publish a `page-edit` toolResult to the right session. Claude CLI's own hook payload `session_id` is the _CLI_ session, which doesn't match our session store (#963 / #989). |
 | `MULMOCLAUDE_HOST`               | container only | `host.docker.internal` (Docker) so the wiki-history hook can POST back to the parent server from inside the container. Falls back to `127.0.0.1` outside Docker.                                                                                                              |
@@ -172,7 +172,7 @@ You never set these by hand; the server constructs them when spawning Claude ins
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `yarn dev`                        | Server (`:3001` by default, see `PORT`) + Vite client (`:5173`) concurrently. The default.                                                                                                                                     |
 | `yarn dev:debug`                  | Same as `dev` but spawns the server with `--debug` (Node inspector ready).                                                                                                                              |
-| `yarn dev:full-build`             | Same as `dev` but rebuilds every workspace package unconditionally first. Use when a plugin's `dist/` is stale or half-written — `dev`'s mtime gate treats a partial `dist/` as fresh and skips it.      |
+| `yarn dev:full-build`             | Same as `dev` but rebuilds every workspace package unconditionally first. Use when a Mulmo App's `dist/` is stale or half-written — `dev`'s mtime gate treats a partial `dist/` as fresh and skips it.      |
 | `yarn dev:client`                 | Vite client only — useful when you've already started the server elsewhere.                                                                                                                             |
 | `yarn dev:server` / `yarn server` | Express server only.                                                                                                                                                                                    |
 | `yarn server:debug`               | Server with `--debug` flag.                                                                                                                                                                             |
@@ -237,7 +237,7 @@ Vite's own port needs no flag: `strictPort` is off, so the second client takes 5
 MulmoClaude is already running against this workspace at http://localhost:3001
 ```
 
-That covers `yarn dev` twice AND `PORT=3100 yarn dev` alone, which this section used to offer as the way out. It was never a good one: the two instances overwrite each other's `.session-token`, after which a stateless plugin dispatch authenticates against the wrong server while the session-scoped `/api/internal/tool-result` push is dropped — so plugin views silently stop rendering on one of them. Give the second instance its own `MULMOCLAUDE_WORKSPACE_PATH`, as above, and no flag is needed.
+That covers `yarn dev` twice AND `PORT=3100 yarn dev` alone, which this section used to offer as the way out. It was never a good one: the two instances overwrite each other's `.session-token`, after which a stateless Mulmo App dispatch authenticates against the wrong server while the session-scoped `/api/internal/tool-result` push is dropped — so Mulmo App views silently stop rendering on one of them. Give the second instance its own `MULMOCLAUDE_WORKSPACE_PATH`, as above, and no flag is needed.
 
 To share one workspace between two servers anyway, `yarn dev --allow-multiple-instances` (or `MULMOCLAUDE_ALLOW_MULTIPLE_INSTANCES=1`) restores the old walk-forward behaviour, with the token-stomping it implies.
 
@@ -308,7 +308,7 @@ Every HTTP call to `/api/*` requires `Authorization: Bearer <token>`. Layered on
 
 **A server restart under an open page (#3438)**: the token is regenerated, so the page's next `/api/*` call answers 401 and its socket handshake is refused. index.html is served without a token and carries the current one on every request, so the page fetches `/` again (`packages/mulmoclaude/src/utils/auth/authTokenRecovery.ts`), installs the token it carries, and goes on: `apiCall` and `apiFetchRaw` re-issue the refused request once, and `usePubSub` calls `socket.connect()`. Both happen only when index.html carried a token DIFFERENT from the refused one — a 401 the server sends for its own reasons (`/api/remote-host/reconnect` on an expired blob) reaches the caller unchanged, and a token refused twice is not retried. When index.html carries no usable token, `authTokenStale` raises `AuthTokenStaleBanner` with a Reload button, the last resort.
 
-**Exceptions** (`packages/mulmoclaude/server/api/auth/bearerExemption.ts`, `isBearerExempt`): requests the browser makes itself and cannot attach a header to. `GET` / `HEAD` under `/api/files/` is the main one — rendered markdown (`presentDocument`, wiki pages) embeds `<img src="/api/files/raw?path=...">`. The file routes that write or start an OS handler (`create`, `upload`, `PUT content`, `open`, `reveal`) are not GET and need the token (#3628). The others are custom-view data paths (scoped view token instead), runtime-plugin asset GET/HEAD, and the runtime-plugin OAuth callback. The loopback-only binding applies to all of them, and the CSRF origin check to all but the custom-view data paths, which skip it and rely on their scoped view token.
+**Exceptions** (`packages/mulmoclaude/server/api/auth/bearerExemption.ts`, `isBearerExempt`): requests the browser makes itself and cannot attach a header to. `GET` / `HEAD` under `/api/files/` is the main one — rendered markdown (`presentDocument`, wiki pages) embeds `<img src="/api/files/raw?path=...">`. The file routes that write or start an OS handler (`create`, `upload`, `PUT content`, `open`, `reveal`) are not GET and need the token (#3628). The others are custom-view data paths (scoped view token instead), runtime Mulmo App asset GET/HEAD, and the runtime Mulmo App OAuth callback. The loopback-only binding applies to all of them, and the CSRF origin check to all but the custom-view data paths, which skip it and rely on their scoped view token.
 
 **Token lifecycle**
 
@@ -348,7 +348,7 @@ Every HTTP call to `/api/*` requires `Authorization: Bearer <token>`. Layered on
 
 ## Notifications (the notifier)
 
-One engine, one bell. A plugin or a host module publishes an entry; it is persisted, fanned out
+One engine, one bell. A Mulmo App or a host module publishes an entry; it is persisted, fanned out
 over pub-sub, and rendered in the bell popup until something clears it.
 
 Engine: `packages/core/src/notifier/` — `engine.ts` (the API), `store.ts` (file I/O),
@@ -366,7 +366,7 @@ optional `navigateTarget`, and opaque `pluginData` the engine never inspects.
 | `lifecycle` | Who clears it | `navigateTarget` |
 | ----------- | ------------- | ---------------- |
 | `fyi` (default) | the user, by dismissing the row | optional — and the legacy wrapper always sets one when the old typed action had a destination |
-| `action` | the plugin, when the underlying state changes (the tax got paid, the digest got read) | required |
+| `action` | the Mulmo App, when the underlying state changes (the tax got paid, the digest got read) | required |
 
 The engine enforces exactly two rules at publish time, and they both follow from that: an
 `action` entry MUST have a non-empty `navigateTarget` (without one the row's click does nothing,
@@ -383,11 +383,11 @@ scheme-relative `//host/…` is rejected, because the bell renders it as a link.
 
 **There is no generic publish endpoint, deliberately.** `packages/mulmoclaude/server/api/routes/notifier.ts` states
 the reason: bearer auth proves "the caller is on this machine and knows the token", not "the
-caller is plugin X", so an HTTP publish would let any token holder publish under any plugin's
+caller is Mulmo App X", so an HTTP publish would let any token holder publish under any Mulmo App's
 namespace. Publishers are in-process:
 
-- **A plugin** calls `runtime.notifier.publish`, which `makeScopedNotifier`
-  (`packages/mulmoclaude/server/plugins/runtime.ts`) binds to the calling plugin's own `pluginPkg` — a plugin
+- **A Mulmo App** calls `runtime.notifier.publish`, which `makeScopedNotifier`
+  (`packages/mulmoclaude/server/plugins/runtime.ts`) binds to the calling app's own `pluginPkg` — a Mulmo App
   literally cannot publish under another's namespace.
 - **Most host code** calls `publishNotification()` in `packages/mulmoclaude/server/events/notifications.ts`, the
   legacy wrapper below — `packages/mulmoclaude/server/agent/mcp-tools/notify.ts`, `packages/mulmoclaude/server/plugins/diagnostics.ts`,
@@ -415,10 +415,10 @@ and `scheduleTestNotification`, both deleted with it.
 
 `POST /api/notifier` (`API_ROUTES.notifier.dispatch`) takes `{ action }` — `list`, `listHistory`,
 `clear`, `cancel`. `clear` and `cancel` are host-scoped on purpose: the bell belongs to the host,
-sees every plugin's entries, and must be able to dismiss any of them. The per-plugin variants
+sees every Mulmo App's entries, and must be able to dismiss any of them. The per-app variants
 (`updateForPlugin`, `getForPlugin`, `clearForPlugin`) exist only on the in-process API, and
 `pluginPkg` is what they enforce with: each compares it against the entry and no-ops on a
-mismatch, so one plugin cannot reach another's entries.
+mismatch, so one Mulmo App cannot reach another's entries.
 
 `packages/mulmoclaude/src/composables/useNotifications.ts` seeds both lists from that endpoint and then follows
 `PUBSUB_CHANNELS.notifier`. Events are a discriminated union — `published`, `updated`, `cleared`,
@@ -428,7 +428,7 @@ History section — five entries at first, the rest behind "Show more", so a cap
 repetitive terminations cannot swamp the panel.
 
 Activating an active row does what its lifecycle implies: a `fyi` row navigates if it has a
-target and then clears itself, an `action` row navigates only (the plugin owns the clear), and
+target and then clears itself, an `action` row navigates only (the Mulmo App owns the clear), and
 an `action` row with no target does neither — so it is not rendered as a button at all, rather
 than advertising an activation that does nothing. Mouse handling is two-tier (body click versus
 row padding) and history rows expand before they offer their own navigate control; the component
@@ -494,13 +494,13 @@ Cross-module string literals (endpoint paths, tool names, role IDs, etc.) are de
 | `API_ROUTES`                           | `packages/mulmoclaude/src/config/apiRoutes.ts`      | Server route files (`router.post(API_ROUTES.scheduler.tasks, ...)`), frontend fetch calls (`fetch(API_ROUTES.scheduler.tasks)`), MCP bridge `postJson` calls |
 | `EVENT_TYPES` / `EventType`            | `packages/mulmoclaude/src/types/events.ts`          | SSE stream emitters, pub-sub session events, chat jsonl parsers, `AgentEvent` union discriminators                                                   |
 | `WORKSPACE_PATHS` / `WORKSPACE_DIRS`   | `packages/mulmoclaude/server/workspace/paths.ts`    | Every server module that reads or writes workspace files                                                                                             |
-| `TOOL_NAMES` / `ToolName`              | `packages/mulmoclaude/src/config/toolNames.ts`      | Role definitions (`availablePlugins`), plugin registry, session-store tool matching                                                                  |
+| `TOOL_NAMES` / `ToolName`              | `packages/mulmoclaude/src/config/toolNames.ts`      | Role definitions (`availablePlugins`), Mulmo App registry, session-store tool matching                                                                  |
 | `BUILTIN_ROLE_IDS` / `BuiltInRoleId`   | `packages/mulmoclaude/src/config/roles.ts`          | Anywhere a built-in role ID appears outside the role definition itself                                                                               |
 | `PUBSUB_CHANNELS` / `sessionChannel()` | `packages/mulmoclaude/src/config/pubsubChannels.ts` | Pub-sub publish/subscribe sites in session-store and task-manager                                                                                    |
 
 **Convention**: add new entries to the appropriate module before writing the first consumer. Keep the `as const` assertion so TypeScript infers literal types, not `string`.
 
-**Plugin-aware aggregators** — `API_ROUTES`, `TOOL_NAMES`, `WORKSPACE_DIRS`, and `PUBSUB_CHANNELS` are not pure host records. Each is built via `defineHostAggregate(BUILT_IN_PLUGIN_METAS, { hostRecord, extract, … })` (see `packages/mulmoclaude/src/plugins/metas.ts`) which merges per-plugin contributions from each plugin's `meta.ts` into the host record at module load. First-write-wins semantics: a plugin claiming a key the host already owns is dropped and reported on the bell; two plugins claiming the same key keep the first registration and drop the second. To add a plugin's tool name, route, dir, or channel, edit the plugin's `meta.ts` rather than the host module — the aggregator does the rest.
+**Mulmo App-aware aggregators** — `API_ROUTES`, `TOOL_NAMES`, `WORKSPACE_DIRS`, and `PUBSUB_CHANNELS` are not pure host records. Each is built via `defineHostAggregate(BUILT_IN_PLUGIN_METAS, { hostRecord, extract, … })` (see `packages/mulmoclaude/src/plugins/metas.ts`) which merges per-app contributions from each Mulmo App's `meta.ts` into the host record at module load. First-write-wins semantics: a Mulmo App claiming a key the host already owns is dropped and reported on the bell; two Mulmo Apps claiming the same key keep the first registration and drop the second. To add a Mulmo App's tool name, route, dir, or channel, edit its `meta.ts` rather than the host module — the aggregator does the rest.
 
 ---
 
@@ -701,17 +701,19 @@ See [`packages/README.md`](../packages/README.md) for the MulmoBridge architectu
 
 ---
 
-## Plugin development
+## Mulmo App development
 
-Built-in plugins live under `packages/mulmoclaude/src/plugins/<name>/` and own their entire identity — `toolName`, dispatch URL(s), workspace dirs, pubsub channels — in their own `meta.ts`. Host aggregator records (`API_ROUTES`, `TOOL_NAMES`, `WORKSPACE_DIRS`, `PUBSUB_CHANNELS`) auto-merge those contributions at module load via `defineHostAggregate` (`packages/mulmoclaude/src/plugins/metas.ts`). Host code holds zero plugin-specific literals — adding a plugin doesn't touch `packages/mulmoclaude/src/config/apiRoutes.ts`, `packages/mulmoclaude/src/config/toolNames.ts`, `packages/mulmoclaude/src/config/pubsubChannels.ts`, or `packages/mulmoclaude/server/workspace/paths.ts`.
+Mulmo Apps (formerly called plugins — the code and package names still say `plugin`; see [Terminology](plugin-development.md#terminology)) are built with MulmoKit: the `gui-chat-protocol` contract, the `create-mulmoclaude-plugin` scaffold and `@mulmoclaude/core`.
 
-Runtime-loaded plugins (npm packages installed into a workspace at runtime) have a separate contract — see [`docs/plugin-runtime.md`](./plugin-runtime.md). The `meta.ts` pattern below is for built-in plugins only.
+Built-in Mulmo Apps live under `packages/mulmoclaude/src/plugins/<name>/` and own their entire identity — `toolName`, dispatch URL(s), workspace dirs, pubsub channels — in their own `meta.ts`. Host aggregator records (`API_ROUTES`, `TOOL_NAMES`, `WORKSPACE_DIRS`, `PUBSUB_CHANNELS`) auto-merge those contributions at module load via `defineHostAggregate` (`packages/mulmoclaude/src/plugins/metas.ts`). Host code holds zero app-specific literals — adding a Mulmo App doesn't touch `packages/mulmoclaude/src/config/apiRoutes.ts`, `packages/mulmoclaude/src/config/toolNames.ts`, `packages/mulmoclaude/src/config/pubsubChannels.ts`, or `packages/mulmoclaude/server/workspace/paths.ts`.
 
-### Files per plugin
+Runtime-loaded Mulmo Apps (npm packages installed into a workspace at runtime) have a separate contract — see [`docs/plugin-runtime.md`](./plugin-runtime.md). The `meta.ts` pattern below is for built-in Mulmo Apps only.
 
-Plugin-local (lives entirely under `packages/mulmoclaude/src/plugins/<name>/`):
+### Files per Mulmo App
 
-- **`meta.ts`** — `definePluginMeta({ toolName, apiNamespace?, apiRoutes?, mcpDispatch?, workspaceDirs?, staticChannels? })`. Browser- and server-safe (no Vue / no Node-only imports). Single source of truth for the plugin's identity. Each route in `apiRoutes` is `{ method, path }`; the host composes `/api/<apiNamespace><path>` and exposes `{ method, url }` to consumers (#1141). `mcpDispatch` names the route key the MCP bridge POSTs to — host derives the binding URL from META, no duplication.
+App-local (lives entirely under `packages/mulmoclaude/src/plugins/<name>/`):
+
+- **`meta.ts`** — `definePluginMeta({ toolName, apiNamespace?, apiRoutes?, mcpDispatch?, workspaceDirs?, staticChannels? })`. Browser- and server-safe (no Vue / no Node-only imports). Single source of truth for the Mulmo App's identity. Each route in `apiRoutes` is `{ method, path }`; the host composes `/api/<apiNamespace><path>` and exposes `{ method, url }` to consumers (#1141). `mcpDispatch` names the route key the MCP bridge POSTs to — host derives the binding URL from META, no duplication.
 
   ```ts
   // packages/mulmoclaude/src/plugins/markdown/meta.ts
@@ -741,9 +743,9 @@ Plugin-local (lives entirely under `packages/mulmoclaude/src/plugins/<name>/`):
   export default toolDefinition;
   ```
 
-- **`index.ts`** — `PluginRegistration` exporting `REGISTRATION` (single-entry plugins) or `REGISTRATIONS` (multi-entry, e.g. scheduler's calendar+automations). The executor calls `pluginEndpoints<E>(scope)` from `../api` rather than importing `API_ROUTES` directly — the ESLint rule (#1144) enforces this for every file under `packages/mulmoclaude/src/plugins/<name>/`. Vue components are wrapped via `wrapWithScope(scope, Component)` so descendants get the plugin runtime via `useRuntime()`.
+- **`index.ts`** — `PluginRegistration` exporting `REGISTRATION` (single-entry Mulmo Apps) or `REGISTRATIONS` (multi-entry, e.g. scheduler's calendar+automations). The executor calls `pluginEndpoints<E>(scope)` from `../api` rather than importing `API_ROUTES` directly — the ESLint rule (#1144) enforces this for every file under `packages/mulmoclaude/src/plugins/<name>/`. Vue components are wrapped via `wrapWithScope(scope, Component)` so descendants get the Mulmo App runtime via `useRuntime()`.
 
-- **`View.vue` / `Preview.vue`** — Vue surfaces. `useRuntime()` from `gui-chat-protocol/vue` returns a `BrowserPluginRuntime` (see "Plugin runtime API" below). Plain HTTP calls go through `apiCall(url, { method, body })` — pull both fields off the resolved route. The two `markdown` routes above have no path parameters, so the View just reads `endpoints.<key>.url`:
+- **`View.vue` / `Preview.vue`** — Vue surfaces. `useRuntime()` from `gui-chat-protocol/vue` returns a `BrowserPluginRuntime` (see "Mulmo App runtime API" below). Plain HTTP calls go through `apiCall(url, { method, body })` — pull both fields off the resolved route. The two `markdown` routes above have no path parameters, so the View just reads `endpoints.<key>.url`:
 
   ```ts
   import { apiCall } from "../../utils/api";
@@ -764,7 +766,7 @@ Plugin-local (lives entirely under `packages/mulmoclaude/src/plugins/<name>/`):
   await apiCall(url, { method: endpoints.delete.method });
   ```
 
-Server-side, only when the plugin owns endpoints:
+Server-side, only when the Mulmo App owns endpoints:
 
 - **`packages/mulmoclaude/server/api/routes/<name>.ts`** — Express handlers. Use `bindRoute(router, route, ...handlers)` from `packages/mulmoclaude/server/utils/router.ts` to wire each METHOD+URL pair from META in one line:
 
@@ -779,54 +781,54 @@ Server-side, only when the plugin owns endpoints:
   });
   ```
 
-Host wiring, exactly once per plugin:
+Host wiring, exactly once per Mulmo App:
 
-- **`packages/mulmoclaude/src/main.ts`** — entry in the host endpoint registry passed to `installHostContext({ endpoints })`. The DI registry is the only place that maps a plugin's scope name to its `API_ROUTES.<apiNamespace>` object; plugin code reads via `pluginEndpoints<E>(scope)` and never sees the host config tree.
+- **`packages/mulmoclaude/src/main.ts`** — entry in the host endpoint registry passed to `installHostContext({ endpoints })`. The DI registry is the only place that maps a Mulmo App's scope name to its `API_ROUTES.<apiNamespace>` object; app code reads via `pluginEndpoints<E>(scope)` and never sees the host config tree.
 
-Role wiring is independent — to expose a plugin to a Role's chat, add its `toolName` to that role's `availablePlugins` in `packages/mulmoclaude/src/config/roles.ts`.
+Role wiring is independent — to expose a Mulmo App to a Role's chat, add its `toolName` to that role's `availablePlugins` in `packages/mulmoclaude/src/config/roles.ts`.
 
 ### Auto-discovery (no host barrel edits)
 
-The 3 host barrels (`packages/mulmoclaude/src/plugins/metas.ts`, `packages/mulmoclaude/src/plugins/index.ts`, `packages/mulmoclaude/src/plugins/server.ts`) used to need a manual append per plugin — easy to forget, the `presentForm` scope mismatch in #1141 was caught the same way. The barrels now re-export from `packages/mulmoclaude/src/plugins/_generated/{metas,registrations,server-bindings}.ts`, regenerated by `scripts/codegen-plugin-barrels.ts` on every `yarn dev` / `yarn build` (and verifiable in CI via `yarn plugins:codegen:check`). Adding a built-in plugin is the 5 plugin-local files plus `packages/mulmoclaude/src/main.ts` registry — barrels untouched.
+The 3 host barrels (`packages/mulmoclaude/src/plugins/metas.ts`, `packages/mulmoclaude/src/plugins/index.ts`, `packages/mulmoclaude/src/plugins/server.ts`) used to need a manual append per Mulmo App — easy to forget, the `presentForm` scope mismatch in #1141 was caught the same way. The barrels now re-export from `packages/mulmoclaude/src/plugins/_generated/{metas,registrations,server-bindings}.ts`, regenerated by `scripts/codegen-plugin-barrels.ts` on every `yarn dev` / `yarn build` (and verifiable in CI via `yarn plugins:codegen:check`). Adding a built-in Mulmo App is the 5 app-local files plus `packages/mulmoclaude/src/main.ts` registry — barrels untouched.
 
-Plugins that don't fit the standard convention (image plugins sharing the host's `/api/image/*`, external npm plugins like `@gui-chat-plugin/mindmap`) live in `packages/mulmoclaude/src/plugins/_extras.ts` instead. The list there is small and stable.
+Mulmo Apps that don't fit the standard convention (image apps sharing the host's `/api/image/*`, external npm packages like `@gui-chat-plugin/mindmap`) live in `packages/mulmoclaude/src/plugins/_extras.ts` instead. The list there is small and stable.
 
-### When the plugin needs significant server-side state
+### When the Mulmo App needs significant server-side state
 
-The standard pattern above keeps the entire plugin under `packages/mulmoclaude/src/plugins/<name>/` because most plugins push their work to thin Express handlers in `packages/mulmoclaude/server/api/routes/<name>.ts`. Plugins with non-trivial server-side state (scheduled background work, on-disk DSLs, mutex-serialised dispatch, custom file I/O) split their code:
+The standard pattern above keeps the entire Mulmo App under `packages/mulmoclaude/src/plugins/<name>/` because most Mulmo Apps push their work to thin Express handlers in `packages/mulmoclaude/server/api/routes/<name>.ts`. Mulmo Apps with non-trivial server-side state (scheduled background work, on-disk DSLs, mutex-serialised dispatch, custom file I/O) split their code:
 
 - `packages/mulmoclaude/src/plugins/<name>/` — only the browser-safe surface: `meta.ts`, `definition.ts`, `index.ts` (with `execute` posting to the apiNamespace), and the View component. ESLint forbids importing from `packages/mulmoclaude/server/` here.
 - `packages/mulmoclaude/server/<name>/` — every other piece (handlers, tick body, lock, notifier wrapper, on-disk format helpers, …). Imported only by `packages/mulmoclaude/server/api/routes/<name>.ts` and by `packages/mulmoclaude/server/index.ts` for boot wiring.
 
-### Plugin runtime API
+### Mulmo App runtime API
 
-`useRuntime()` from `gui-chat-protocol/vue` returns a `BrowserPluginRuntime` scoped to the plugin's package name. Built-in plugins get this surface via `wrapWithScope(scope, …)` (chat canvas) or an `<PluginScopedRoot>` wrapper at the standalone-route call site (see next section). The API:
+`useRuntime()` from `gui-chat-protocol/vue` returns a `BrowserPluginRuntime` scoped to the Mulmo App's package name. Built-in Mulmo Apps get this surface via `wrapWithScope(scope, …)` (chat canvas) or an `<PluginScopedRoot>` wrapper at the standalone-route call site (see next section). The API:
 
 | field                                     | purpose                                                                                                                                                                                                     | example                                               |
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `endpoints`                               | resolved route map. Cast to your plugin's `*Endpoints` type.                                                                                                                                                | `(useRuntime().endpoints as SchedulerEndpoints).list.url`  |
-| `dispatch(args)`                          | MCP-style single-call dispatch (`POST /api/plugins/runtime/:pkg/dispatch`). Built-in plugins typically prefer their own typed routes via `endpoints`; runtime-loaded plugins commonly only have `dispatch`. | `await runtime.dispatch({ action: "create", title })` |
-| `pubsub.subscribe(eventName, handler)`    | Subscribe to a plugin-scoped channel. Returns an unsubscribe function. The host fans events as `unknown`; validate the shape at the call site.                                                              | `runtime.pubsub.subscribe("changed", (data) => …)`    |
+| `endpoints`                               | resolved route map. Cast to your Mulmo App's `*Endpoints` type.                                                                                                                                                | `(useRuntime().endpoints as SchedulerEndpoints).list.url`  |
+| `dispatch(args)`                          | MCP-style single-call dispatch (`POST /api/plugins/runtime/:pkg/dispatch`). Built-in Mulmo Apps typically prefer their own typed routes via `endpoints`; runtime-loaded ones commonly only have `dispatch`. | `await runtime.dispatch({ action: "create", title })` |
+| `pubsub.subscribe(eventName, handler)`    | Subscribe to an app-scoped channel. Returns an unsubscribe function. The host fans events as `unknown`; validate the shape at the call site.                                                              | `runtime.pubsub.subscribe("changed", (data) => …)`    |
 | `log.{debug,info,warn,error}(msg, data?)` | Frontend logger that prefixes `[plugin/<pkg>]` so console output is owner-tagged.                                                                                                                           | `runtime.log.warn("retrying", { attempt })`           |
 | `openUrl(url)`                            | Open an external link in a new tab with `noopener,noreferrer`. Allowlists `http:` / `https:` only — `javascript:` / `data:` are rejected.                                                                   | `runtime.openUrl("https://example.com")`              |
 | `locale`                                  | `Ref<string>` with the active vue-i18n locale (`en`, `ja`, `zh`, `ko`, `es`, `pt-BR`, `fr`, `de`). Reactive — re-render on locale change.                                                                   | `<span>{{ runtime.locale }}</span>`                   |
 
-Plugin code is also bound by ESLint's plugin import rule (#1144): under `packages/mulmoclaude/src/plugins/<name>/` you cannot import from `packages/mulmoclaude/src/config/*`, `packages/mulmoclaude/src/tools/*` (value imports), or `packages/mulmoclaude/server/*`. Use the runtime API or the DI helpers (`pluginEndpoints<E>(scope)`, `pluginBuiltinRoleIds()`, `pluginPageRoute(name)` from `../api`) instead.
+Mulmo App code is also bound by ESLint's plugin import rule (#1144): under `packages/mulmoclaude/src/plugins/<name>/` you cannot import from `packages/mulmoclaude/src/config/*`, `packages/mulmoclaude/src/tools/*` (value imports), or `packages/mulmoclaude/server/*`. Use the runtime API or the DI helpers (`pluginEndpoints<E>(scope)`, `pluginBuiltinRoleIds()`, `pluginPageRoute(name)` from `../api`) instead.
 
 ### Two mounting paths, both must work
 
-A plugin's `View` / `Preview` components mount in two distinct trees, and both must provide the plugin runtime so descendant `useRuntime()` calls resolve:
+A Mulmo App's `View` / `Preview` components mount in two distinct trees, and both must provide the Mulmo App runtime so descendant `useRuntime()` calls resolve:
 
 1. **Chat canvas** (tool-result rendering). The `wrapWithScope(scope, View)` helper in `packages/mulmoclaude/src/plugins/scope.ts` produces a component that mounts `<PluginScopedRoot pkg-name :endpoints>` around the inner View. Used by `BUILT_IN_PLUGINS` entries.
-2. **Standalone routes** (`/automations`, `/wiki`, etc.). These mount the View directly, outside the plugin registry, so the host wraps them at the call site:
+2. **Standalone routes** (`/automations`, `/wiki`, etc.). These mount the View directly, outside the Mulmo App registry, so the host wraps them at the call site:
    ```vue
    <PluginScopedRoot pkg-name="scheduler" :endpoints="API_ROUTES.scheduler">
      <AutomationsView />
    </PluginScopedRoot>
    ```
-   `App.vue` carries these wrappers for the routed page surfaces. A new standalone route for a plugin needs the same wrapping pattern, or `useRuntime()` will throw at first render.
+   `App.vue` carries these wrappers for the routed page surfaces. A new standalone route for a Mulmo App needs the same wrapping pattern, or `useRuntime()` will throw at first render.
 
-`PluginScopedRoot` doubles as a per-plugin **error boundary** (#1147): a Vue `errorCaptured` hook catches uncaught throws from the plugin subtree's render / setup / lifecycle and renders an in-place fallback panel ("Plugin X crashed", optional stack via Show details, Retry). The retry remounts the slotted subtree with a fresh setup so transient bugs (stale ref, momentary endpoint outage) clear without a full page reload. Errors are logged to the console with a `[plugin/<pkg>]` prefix; the boundary does NOT forward to the bell to keep its coupling minimal.
+`PluginScopedRoot` doubles as a per-app **error boundary** (#1147): a Vue `errorCaptured` hook catches uncaught throws from the Mulmo App subtree's render / setup / lifecycle and renders an in-place fallback panel ("Plugin X crashed", optional stack via Show details, Retry). The retry remounts the slotted subtree with a fresh setup so transient bugs (stale ref, momentary endpoint outage) clear without a full page reload. Errors are logged to the console with a `[plugin/<pkg>]` prefix; the boundary does NOT forward to the bell to keep its coupling minimal.
 
 ### Diagnostics
 
@@ -836,11 +838,11 @@ Aggregator collisions don't throw — they're filtered and reported. `packages/m
 
 `packages/mulmoclaude/test/plugins/test_meta_aggregation.ts` enforces:
 
-- `defineHostAggregate` first-write-wins semantics (the second plugin claiming a key is dropped, not silently overwritten).
+- `defineHostAggregate` first-write-wins semantics (the second Mulmo App claiming a key is dropped, not silently overwritten).
 - `apiNamespace ?? toolName` default when META omits the explicit namespace.
-- `BUILT_IN_SERVER_BINDINGS` → META — every server-bound built-in plugin has a matching META. The reverse direction is intentionally not asserted: GUI-only / deprecated plugins (e.g. wiki) legitimately have META without a binding. External-package plugins (`@gui-chat-plugin/mindmap` and friends) are exempt via an allowlist.
+- `BUILT_IN_SERVER_BINDINGS` → META — every server-bound built-in Mulmo App has a matching META. The reverse direction is intentionally not asserted: GUI-only / deprecated Mulmo Apps (e.g. wiki) legitimately have META without a binding. External-package Mulmo Apps (`@gui-chat-plugin/mindmap` and friends) are exempt via an allowlist.
 
-`packages/mulmoclaude/test/composables/test_usePluginErrorBoundary.ts` covers the error-boundary state machine (capture / details / retry / mountKey bump). The CI step `yarn plugins:codegen:check` fails the build if a developer added a plugin directory without re-running the codegen.
+`packages/mulmoclaude/test/composables/test_usePluginErrorBoundary.ts` covers the error-boundary state machine (capture / details / retry / mountKey bump). The CI step `yarn plugins:codegen:check` fails the build if a developer added a Mulmo App directory without re-running the codegen.
 
 ---
 
@@ -852,7 +854,7 @@ Aggregator collisions don't throw — they're filtered and reported. `packages/m
 - **CSRF guard is strict.** `requireSameOrigin` (`packages/mulmoclaude/server/api/csrfGuard.ts`) rejects state-changing requests from non-localhost origins. Requests with no `Origin` header (CLI tools, server-to-server) are allowed because the listener is bound to `127.0.0.1`. If you ever expose the listener publicly, tighten this middleware first.
 - **Workspace is git-init'd.** The first server start creates `~/mulmoclaude/.git`. Don't be surprised when journal / wiki edits show up in `git log`.
 - **`.vue` cognitive-complexity is warn-only.** A few legacy components exceed 15. The override demotes the rule to warn so CI isn't blocked. Each fix should re-raise to error in `eslint.config.mjs`.
-- **MCP plugin registration touches several places.** See the [Plugin development](#plugin-development) section below. Forgetting one location silently drops the plugin (no error, just missing tool); a sync-invariant test (`packages/mulmoclaude/test/plugins/test_meta_aggregation.ts`) catches the most common mismatch — a `BUILT_IN_SERVER_BINDINGS` row without a matching META in `BUILT_IN_PLUGIN_METAS`.
+- **Mulmo App registration touches several places.** See the [Mulmo App development](#mulmo-app-development) section below. Forgetting one location silently drops the Mulmo App (no error, just missing tool); a sync-invariant test (`packages/mulmoclaude/test/plugins/test_meta_aggregation.ts`) catches the most common mismatch — a `BUILT_IN_SERVER_BINDINGS` row without a matching META in `BUILT_IN_PLUGIN_METAS`.
 - **Settings reload is per-agent-call, not per-process.** `loadSettings()` runs every time `runAgent` spawns Claude, so the Settings UI takes effect on the next message — but a long-running script that holds an agent reference won't pick up changes mid-stream.
 
 ---
@@ -864,6 +866,6 @@ Aggregator collisions don't throw — they're filtered and reported. `packages/m
 | Adding a new `/api/*` route   | `packages/mulmoclaude/server/api/routes/<name>.ts`, wire in `packages/mulmoclaude/server/index.ts`                                                                                                                                                            |
 | Adding a shared server helper | `packages/mulmoclaude/server/utils/<concept>.ts` (one concept per file)                                                                                                                                                                  |
 | Adding a Vue composable       | `src/composables/use<Name>.ts`                                                                                                                                                                                      |
-| Adding a plugin               | `packages/mulmoclaude/src/plugins/<name>/{meta,definition,index,View,Preview}.{ts,vue}` (host barrels regenerate via codegen) — see [Plugin development](#plugin-development) and [Auto-discovery](#auto-discovery-no-host-barrel-edits) |
+| Adding a Mulmo App            | `packages/mulmoclaude/src/plugins/<name>/{meta,definition,index,View,Preview}.{ts,vue}` (host barrels regenerate via codegen) — see [Mulmo App development](#mulmo-app-development) and [Auto-discovery](#auto-discovery-no-host-barrel-edits) |
 | Adding a test                 | `test/<mirrored-source-path>/test_<module>.ts`                                                                                                                                                                      |
 | New developer-facing doc      | `docs/<name>.md` and link from the table at the top of the README                                                                                                                                                   |
