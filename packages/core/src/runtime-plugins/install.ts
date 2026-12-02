@@ -12,6 +12,7 @@ import { fetchPackage, type FetchDeps } from "./fetchPackage.js";
 import { inspectPackage } from "./inspect.js";
 import { installedFileName, isExactVersion, isNpmPackageName, parseInstallSource, sourceLabel, type InstallSource } from "./installSource.js";
 import { parseLedger, type LedgerEntry } from "./ledger.js";
+import { LedgerBusyError, withLedgerLock } from "./ledgerLock.js";
 import { readLedgerForWrite, withLedgerEntry, withoutLedgerEntry, writeLedger } from "./ledgerWrite.js";
 
 export interface RuntimePluginInstallPaths {
@@ -52,7 +53,7 @@ function checkIdentity(source: InstallSource, resolved: string, name: string, ve
   if (version !== resolved) throw new InstallError(`asked for ${source.name}@${resolved}, but the package is version ${version}`);
 }
 
-async function preparePlan(source: InstallSource, deps: InstallDeps): Promise<{ plan: InstallPlan; bytes: Buffer; raw: unknown[] }> {
+async function preparePlan(source: InstallSource, deps: InstallDeps): Promise<{ plan: InstallPlan; bytes: Buffer }> {
   await mkdir(deps.paths.pluginsDir, { recursive: true });
   const ledger = await readLedgerForWrite(deps.paths.ledgerPath);
   if (!ledger.ok) throw new InstallError(ledger.error);
@@ -64,7 +65,7 @@ async function preparePlan(source: InstallSource, deps: InstallDeps): Promise<{ 
   const replaces = parseLedger(ledger.raw).find((entry) => entry.name === inspected.name) ?? null;
   const tgz = installedFileName(inspected.name, inspected.version, createHash("sha256").update(fetched.bytes).digest("hex"));
   const plan = { name: inspected.name, version: inspected.version, source: sourceLabel(source, fetched.resolved), tgz, replaces };
-  return { plan, bytes: fetched.bytes, raw: ledger.raw };
+  return { plan, bytes: fetched.bytes };
 }
 
 async function writePackageFile(plan: InstallPlan, bytes: Buffer, pluginsDir: string): Promise<{ tgzPath: string; fileWasThere: boolean }> {
@@ -77,7 +78,27 @@ async function writePackageFile(plan: InstallPlan, bytes: Buffer, pluginsDir: st
   return { tgzPath, fileWasThere };
 }
 
-async function commit(plan: InstallPlan, bytes: Buffer, raw: unknown[], deps: InstallDeps): Promise<LedgerEntry> {
+const sameEntry = (left: LedgerEntry | null, right: LedgerEntry | null): boolean =>
+  left === null || right === null ? left === right : left.version === right.version && left.tgz === right.tgz && left.installedAt === right.installedAt;
+
+/** The ledger as it is now, under the lock, refused when the entry this install replaces is no longer
+ *  the one the plan showed: another writer installed or removed it while this one downloaded. */
+async function currentLedger(plan: InstallPlan, deps: InstallDeps): Promise<unknown[]> {
+  const ledger = await readLedgerForWrite(deps.paths.ledgerPath);
+  if (!ledger.ok) throw new InstallError(ledger.error);
+  const current = parseLedger(ledger.raw).find((entry) => entry.name === plan.name) ?? null;
+  if (!sameEntry(current, plan.replaces)) throw new InstallError(`${plan.name} changed in the ledger while this install ran; check it again`);
+  return ledger.raw;
+}
+
+// Under the ledger lock, from a fresh read: the ledger read for the plan is minutes old after a
+// download, and writing it back would undo whatever another writer did in between.
+async function commit(plan: InstallPlan, bytes: Buffer, deps: InstallDeps): Promise<LedgerEntry> {
+  return withLedgerLock(deps.paths.ledgerPath, () => commitLocked(plan, bytes, deps));
+}
+
+async function commitLocked(plan: InstallPlan, bytes: Buffer, deps: InstallDeps): Promise<LedgerEntry> {
+  const raw = await currentLedger(plan, deps);
   const { tgzPath, fileWasThere } = await writePackageFile(plan, bytes, deps.paths.pluginsDir);
   const installedAt = (deps.now ?? (() => new Date()))().toISOString();
   const entry: LedgerEntry = { name: plan.name, version: plan.version, tgz: plan.tgz, installedAt, source: plan.source };
@@ -93,7 +114,7 @@ async function commit(plan: InstallPlan, bytes: Buffer, raw: unknown[], deps: In
 }
 
 const failure = (err: unknown, action: string): { status: "failed"; error: string } => {
-  if (err instanceof InstallError || err instanceof DownloadError) return { status: "failed", error: err.message };
+  if (err instanceof InstallError || err instanceof DownloadError || err instanceof LedgerBusyError) return { status: "failed", error: err.message };
   return { status: "failed", error: `${action} failed: ${err instanceof Error ? err.message : String(err)}` };
 };
 
@@ -102,9 +123,9 @@ export async function installRuntimePlugin(input: unknown, deps: InstallDeps): P
   const parsed = parseInstallSource(input);
   if (!parsed.ok) return { status: "failed", error: parsed.error };
   try {
-    const { plan, bytes, raw } = await preparePlan(parsed.source, deps);
+    const { plan, bytes } = await preparePlan(parsed.source, deps);
     if (!(await deps.confirm(plan))) return { status: "cancelled", plan };
-    const entry = await commit(plan, bytes, raw, deps);
+    const entry = await commit(plan, bytes, deps);
     return { status: "installed", entry, replaced: plan.replaces };
   } catch (err) {
     return failure(err, "install");
@@ -116,6 +137,14 @@ export type UninstallResult = { status: "removed"; entry: LedgerEntry | null } |
 
 /** Take `name` out of the ledger. Its package file, unpacked copy and data folders are left in place. */
 export async function uninstallRuntimePlugin(name: string, paths: RuntimePluginInstallPaths): Promise<UninstallResult> {
+  try {
+    return await withLedgerLock(paths.ledgerPath, () => removeFromLedger(name, paths));
+  } catch (err) {
+    return failure(err, "uninstall");
+  }
+}
+
+async function removeFromLedger(name: string, paths: RuntimePluginInstallPaths): Promise<UninstallResult> {
   const ledger = await readLedgerForWrite(paths.ledgerPath);
   if (!ledger.ok) return { status: "failed", error: ledger.error };
   const entry = parseLedger(ledger.raw).find((candidate) => candidate.name === name) ?? null;
