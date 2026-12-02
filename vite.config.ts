@@ -5,12 +5,12 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createDevWatchIgnore } from './scripts/lib/devWatchIgnore'
-import { resolveDevWorkspacePath } from './scripts/lib/devWorkspace'
-import { createProxyTargetFollower } from './scripts/lib/proxyTargetFollower'
-import { assertProxyablePort, describeRejection, parsePublishedPort, resolveProxyTarget, resolveServerPort, serverOrigins } from './scripts/lib/devServerPort'
+import { createDevWatchIgnore } from './scripts/lib/devWatchIgnore.ts'
+import { resolveDevWorkspacePath } from './scripts/lib/devWorkspace.ts'
+import { createProxyTargetFollower } from './scripts/lib/proxyTargetFollower.ts'
+import { assertProxyablePort, describeRejection, parsePublishedPort, resolveProxyTarget, resolveServerPort, serverOrigins } from './scripts/lib/devServerPort.ts'
 import { parseEnvFile } from './packages/mulmoclaude/server/utils/launch-env.mjs'
-import { decideOwnerTokenHandoff, isLoopbackAddress } from './packages/mulmoclaude/server/api/auth/ownerTokenHandoff'
+import { decideOwnerTokenHandoff, isLoopbackAddress } from './packages/mulmoclaude/server/api/auth/ownerTokenHandoff.ts'
 
 // `.env` as the launcher's parser sees it — the same `dotenv.parse` the server's
 // own loader uses. Read once, here, because BOTH things the dev client takes out

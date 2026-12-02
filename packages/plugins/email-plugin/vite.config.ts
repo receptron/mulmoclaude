@@ -1,5 +1,5 @@
 import dts from "vite-plugin-dts";
-import { createServerPluginConfig, SERVER_DTS_OPTIONS } from "../../../scripts/lib/pluginViteConfig";
+import { createServerPluginConfig, SERVER_DTS_OPTIONS } from "../../../scripts/lib/pluginViteConfig.ts";
 
 // Server-only plugin (v1): one entry, no Vue View yet. Mirrors
 // the externals strategy from edgar-plugin / bookmarks-plugin —
