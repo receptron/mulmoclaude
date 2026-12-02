@@ -275,6 +275,7 @@ const jaMessages = {
       map: "地図",
       photos: "写真",
       google: "Google",
+      installedPlugins: "インストール済みプラグイン",
       model: "モデル",
       voice: "音声",
       chatIndex: "チャットインデックス",
@@ -336,6 +337,26 @@ const jaMessages = {
       clear: "クリア",
       loadError: "設定の読み込みに失敗しました",
       saveError: "保存に失敗しました",
+    },
+    installedPluginsTab: {
+      intro:
+        "このワークスペースの plugins/plugins.json に入っているプラグインです。MulmoTerminal も同じ一覧を読みます。インストール中にプラグインのコードは実行されません。MulmoClaude は次の起動時に読み込みます。",
+      noSource: "入手元の記録なし",
+      offers: "ツール {tool} を提供",
+      notLoaded: "読み込まれていません — MulmoClaude を再起動してください。それでも読み込まれない場合はサーバのログを確認してください",
+      none: "インストールされたプラグインはありません。",
+      add: "プラグインを追加",
+      addHint: () =>
+        "npm の名前（@scope/name、name@1.2.0）か GitHub のリリース（github:owner/repo#tag）。手元のパッケージファイルは npx mulmoclaude plugin add ./x.tgz で入れてください。",
+      check: "確認",
+      replaces: "インストール済みの {version} を置き換えます",
+      notRunNow: "今はコードを実行しません。MulmoClaude が次の起動時にプラグインを読み込むときに実行します。",
+      install: "インストール",
+      cancel: "キャンセル",
+      remove: "削除",
+      working: "処理中…",
+      restart: "変更を反映するには MulmoClaude を再起動してください。",
+      confirmRemove: "{name} を一覧から外しますか？パッケージファイルとデータはそのまま残ります。",
     },
     photosTab: {
       description:

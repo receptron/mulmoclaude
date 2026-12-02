@@ -193,7 +193,7 @@ npx mulmoclaude plugin list
 npx mulmoclaude plugin remove @gui-chat-plugin/weather
 ```
 
-It shows what it is about to install and asks first (`--yes` skips the question). MulmoTerminal on the same workspace reads the same list.
+It shows what it is about to install and asks first (`--yes` skips the question). **Settings → Installed plugins** does the same from the browser (npm and GitHub sources). MulmoTerminal on the same workspace reads the same list.
 
 ## Plugin authoring (`--dev-plugin`)
 

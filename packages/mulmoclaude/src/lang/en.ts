@@ -291,6 +291,7 @@ const enMessages = {
       map: "Map",
       photos: "Photos",
       google: "Google",
+      installedPlugins: "Installed plugins",
       model: "Model",
       voice: "Voice",
       chatIndex: "Chat index",
@@ -355,6 +356,26 @@ const enMessages = {
       clear: "Clear",
       loadError: "Failed to load settings",
       saveError: "Failed to save",
+    },
+    installedPluginsTab: {
+      intro:
+        "Plugins installed into this workspace's plugins/plugins.json. MulmoTerminal reads the same list. A plugin's code is not run while installing; MulmoClaude loads it at its next start.",
+      noSource: "source not recorded",
+      offers: "Offers the tool {tool}",
+      notLoaded: "Not loaded — restart MulmoClaude, or check the server log if it still is not",
+      none: "No plugins installed.",
+      add: "Add a plugin",
+      addHint: () =>
+        "an npm name (@scope/name, name@1.2.0) or a GitHub release (github:owner/repo#tag). For a package file on disk use npx mulmoclaude plugin add ./x.tgz.",
+      check: "Check",
+      replaces: "Replaces the installed {version}",
+      notRunNow: "Its code is not run now; MulmoClaude runs it when it loads the plugin at its next start.",
+      install: "Install",
+      cancel: "Cancel",
+      remove: "Remove",
+      working: "Working…",
+      restart: "Restart MulmoClaude to load the change.",
+      confirmRemove: "Remove {name} from the ledger? Its package file and data are left in place.",
     },
     photosTab: {
       description:

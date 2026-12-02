@@ -286,6 +286,13 @@ const HOST_API_ROUTES = {
     // registry server-side; the registry's plugin.execute() handles
     // the call.
     runtimeList: "/api/plugins/runtime/list",
+    /** Settings → Installed plugins (#3703): the workspace ledger, a two-step install (plan shows
+     *  what would be installed; install accepts only that same plan) and removal. The same paths
+     *  MulmoTerminal serves, so one workspace gets one description. */
+    runtimeLedger: "/api/plugins/runtime/ledger",
+    runtimeInstallPlan: "/api/plugins/runtime/install/plan",
+    runtimeInstall: "/api/plugins/runtime/install",
+    runtimeUninstall: "/api/plugins/runtime/uninstall",
     runtimeDispatch: "/api/plugins/runtime/:pkg/dispatch",
     /** Generic OAuth callback receiver for runtime plugins (#1162).
      *  The plugin declares a short alias (e.g. `OAUTH_CALLBACK_ALIAS
