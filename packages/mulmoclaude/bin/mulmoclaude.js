@@ -71,17 +71,29 @@ function printReadyBanner(url) {
 // ── Parse args ──────────────────────────────────────────────
 
 const args = process.argv.slice(2);
+
+// Edits the workspace's plugin ledger and exits — it never starts a server.
+// Before the launcher's own --help, so `plugin --help` reaches the plugin usage.
+// Imported lazily so the launch path does not load core's installer.
+if (args[0] === "plugin") {
+  const { runPluginCommand } = await import("../dist/server/utils/launcher/plugin.mjs");
+  process.exit(await runPluginCommand(args.slice(1)));
+}
+
 if (args.includes("--help") || args.includes("-h")) {
   console.log(`
 Usage: npx mulmoclaude [options]
        npx mulmoclaude create-shortcut [--dir <path>] [--yes]
        npx mulmoclaude token add <name> [--scope <scope>]... | list | revoke <name>
+       npx mulmoclaude plugin add <source> [--yes] | remove <name> | list
 
 Commands:
   create-shortcut      Create a clickable MulmoClaude.app (macOS) so the
                        app can be started without a terminal
   token                Issue, list or revoke a named token for a bridge or
                        script; each can be revoked without touching the others
+  plugin               Install, remove or list the workspace's plugins
+                       (\`mulmoclaude plugin --help\` for the sources it takes)
 
 Options:
   --port <number>      Server port (default: ${DEFAULT_PORT})
