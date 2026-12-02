@@ -45,7 +45,7 @@ Editing `plugins/plugins.json` by hand still works and is a supported recovery p
 [plugins/runtime] reloaded the installed plugins before=[] after=["@gui-chat-plugin/weather"]
 ```
 
-- **From the next message.** The MCP server is started per turn and reads the ledger itself, so the next message sees the new tool; a turn already running keeps the tools it started with.
+- **From the next message.** The MCP server is started per turn and reads the ledger itself, so the next message sees the new tool; a turn already running keeps the tool list it started with. Calls are routed by package name, so a plugin upgraded in place answers a running turn's calls with its new version.
 - **Every role.** A plugin installed into the ledger is offered to every role, without listing it in the role's `availablePlugins`. Presets and dev plugins still need that, even one sharing a package name with a ledger entry: what counts is where the plugin was loaded from.
 - **The card.** Reload an open page to load a newly installed plugin's View.
 - **Removing.** A removed plugin is no longer offered from the next message; a turn already running still lists it and can still call it. Its server-side setup is not undone until a restart — a task or subscription it registered keeps running — because a loaded module cannot be unloaded.

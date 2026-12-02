@@ -1162,7 +1162,8 @@ function registerWithInstalled(presets: LoadedPlugins, devPlugins: LoadedPlugins
 
 /** Reads the ledger again whenever it changes while the server runs (#3703), re-registers, and tells
  *  open pages. The MCP server is spawned per turn and reads the ledger itself, so the next turn sees
- *  the change; a turn already running keeps the tools it started with. */
+ *  the change; a turn already running keeps its tool list, and its calls reach the plugin now
+ *  registered under that package name (or a dropped one, see getDispatchableRuntimePlugin). */
 function startInstalledPluginReload(
   pubsub: IPubSub,
   runtimeFactory: (pkgName: string) => ReturnType<typeof makePluginRuntime>,
