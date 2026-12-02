@@ -1,6 +1,6 @@
 <template>
   <div class="p-2 text-sm">
-    <div class="font-medium text-gray-700 truncate">
+    <div class="font-medium text-[var(--text-secondary,var(--color-gray-700))] truncate">
       {{ title }}
     </div>
   </div>
