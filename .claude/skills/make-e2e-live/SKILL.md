@@ -131,7 +131,7 @@ git checkout -b feat/e2e-live-<topic>
 1. spec で触る予定の UI 要素を箇条書きで洗い出す（input / button / iframe / preview / thumbnail / 等）
 2. それぞれが既に `data-testid` を持っているかを確認（ui-cheatsheet → grep の順）:
    ```bash
-   grep -rn "data-testid" src/ | grep -i "<keyword>"
+   grep -rn "data-testid" packages/mulmoclaude/src/ | grep -i "<keyword>"
    ```
 3. 不足分は **spec を書き始める前に** 同 PR 内で先に追加:
    - source に `data-testid="<plugin>-<role>"` を追加（kebab-case、 例: `audio-play-button` / `image-thumbnail`）
@@ -181,7 +181,7 @@ yarn test:e2e:live:<category>   # 該当カテゴリだけ
 
 `yarn test:e2e:live:<category>` は実 Claude API を叩くので、 ユーザーに `yarn dev` 起動済みか / 認証 OK か確認してから走らせる。
 
-**注意 — dev server の stale**: `yarn dev` の server プロセスは `tsx server/index.ts`（`--watch` なし）で起動するため、 server/*.ts や server に取り込まれる `src/utils/**` の変更は再起動するまで反映されない。 `git pull` で main を更新した直後・branch を切り替えた直後に走らせると、 ソース上は修正済の bug が再発したように見える（実例: PR #991 後の webkit L-01 fail → 誤った issue #1015 起票、 dev 再起動だけで解消）。 走らせる前にユーザーに 「dev 再起動済か？」 を 1 回確認する。
+**注意 — dev server の stale**: `yarn dev` の server プロセスは `tsx packages/mulmoclaude/server/index.ts`（`--watch` なし）で起動するため、 packages/mulmoclaude/server/*.ts や server に取り込まれる `packages/mulmoclaude/src/utils/**` の変更は再起動するまで反映されない。 `git pull` で main を更新した直後・branch を切り替えた直後に走らせると、 ソース上は修正済の bug が再発したように見える（実例: PR #991 後の webkit L-01 fail → 誤った issue #1015 起票、 dev 再起動だけで解消）。 走らせる前にユーザーに 「dev 再起動済か？」 を 1 回確認する。
 
 #### test fail を見たときの鉄則
 

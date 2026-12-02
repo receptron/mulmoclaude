@@ -95,7 +95,7 @@ browser-safe boundary — mirroring `@mulmoclaude/core/remote-view`:
 | `@mulmoclaude/core/remote-host` | **browser-safe** | Protocol wire types (`Command`, `CommandStatus`, `Channel`, `CommandHandlers`) + the capability advertisement (`HostPresence`, `REMOTE_HOST_PROTOCOL_VERSION`, `buildHostPresence`) + channel health (`RunnerHealth`, `RUNNER_HEALTH_STATES`, `isRunnerHealth`) for a host that renders it. Shared by host **and** the mobile client. Loads without `firebase`. |
 | `@mulmoclaude/core/remote-host/server` | **server-only** | `startHostRunner(firestore, channel, handlers, opts)` — the command loop; `startResilientHostRunner(deps)` — the outer recovery ring around it; `createPresenceProbe(deps)` — the liveness sensor it reads; `createRemoteHost(deps)` — the connect/disconnect/status lifecycle factory; `createRemoteHostAuth(auth)` + `createRemoteHostFirebase(config)` — the Firebase init/auth primitives; `commandsCollection(firestore, channel)` / `hostDoc(firestore, channel)` — the Firestore path helpers. `firebase` is an optional peer dep of core. |
 
-Each host supplies only its own specifics under `server/remoteHost/`:
+Each host supplies only its own specifics under `packages/mulmoclaude/server/remoteHost/`:
 
 | File | Responsibility |
 |---|---|
@@ -298,7 +298,7 @@ bootstrap exposes a small API the LLM-authored view just awaits.
   projection, and the parent-side message handler. It is the **single source of
   truth** for both the desktop preview and the mulmoserver client, so parity is
   structural rather than disciplined.
-- The **host** wraps the srcdoc server-side (`server/workspace/collections/remoteView.ts`
+- The **host** wraps the srcdoc server-side (`packages/mulmoclaude/server/workspace/collections/remoteView.ts`
   → `buildRemoteView`); the phone and the desktop preview both receive the same
   finished artifact.
 - CSP is **stricter than desktop**: `connect-src 'none'` — data arrives via
@@ -372,7 +372,7 @@ today's exact behaviour):
   excludes pre-offline-queue docs that have no `createdAt`.
 - **Expiry ⇒ delete, not error.** A command past `expiresAt` is removed entirely:
   the runner calls the host's `onExpire(command)` — which deletes the staged
-  attachment uploads (`server/remoteHost/onExpire.ts`) — then `deleteDoc`s it. It
+  attachment uploads (`packages/mulmoclaude/server/remoteHost/onExpire.ts`) — then `deleteDoc`s it. It
   never reaches a handler and leaves no `error` doc. Both steps are
   best-effort/idempotent, so a snapshot replay of the same expired doc is
   harmless. (Contrast a command that *ran* and failed validation — e.g. a stale
@@ -404,7 +404,7 @@ delivers a push to your registered devices — so it works even with the browser
 closed, as long as the host machine is up.
 
 - **Sender only.** MulmoClaude hands `{ title, body }` to the shared
-  [`@mulmobridge/web-push`](../packages/web-push) package (`server/agent/webPush.ts`),
+  [`@mulmobridge/web-push`](../packages/web-push) package (`packages/mulmoclaude/server/agent/webPush.ts`),
   which POSTs it to `sendPush` in the onCall envelope `{ "data": { title, body } }`.
   Device registration, the PWA, VAPID keys, delivery, and dead-token pruning all live
   in `mulmoserver` (`docs/web-push-sending.md`, mulmoserver#46).
@@ -423,10 +423,10 @@ mulmoserver `docs/web-push.md`.
 
 ---
 
-## API surface (`server/api/routes/remoteHost.ts`)
+## API surface (`packages/mulmoclaude/server/api/routes/remoteHost.ts`)
 
 Bearer-guarded loopback routes (paths under `API_ROUTES.remoteHost` in
-`src/config/apiRoutes.ts`). These start/stop the Firestore host loop — they are
+`packages/mulmoclaude/src/config/apiRoutes.ts`). These start/stop the Firestore host loop — they are
 **not** the command channel itself:
 
 | Route | Body | Returns |
@@ -439,31 +439,31 @@ Bearer-guarded loopback routes (paths under `API_ROUTES.remoteHost` in
 
 ## Frontend
 
-- **`src/composables/useRemoteHost.ts`** — shared module-scoped store for the
+- **`packages/mulmoclaude/src/composables/useRemoteHost.ts`** — shared module-scoped store for the
   connection state (one singleton for both the toolbar control and the offline
   banner). It **polls** `/status` every 15 s and, when a session blob is parked
   (the user intended to be connected) but the host is disconnected, **silently
   auto-reconnects** from the parked blob — so a server restart or a server-side
   listener death recovers within one interval instead of only when the popover is
   opened. Pure decision rules (`shouldAutoReconnect`, `shouldShowRemoteHostBanner`)
-  live in **`src/composables/remoteHostDecisions.ts`** (unit-tested without Firebase).
-- **`src/components/RemoteHostControl.vue`** — the toolbar `phonelink` button
+  live in **`packages/mulmoclaude/src/composables/remoteHostDecisions.ts`** (unit-tested without Firebase).
+- **`packages/mulmoclaude/src/components/RemoteHostControl.vue`** — the toolbar `phonelink` button
   (green when connected) with a popover showing online/offline, uid, and
   Connect/Disconnect. Connect runs the browser Google sign-in, extracts the
   `idToken`, and `apiPost`s to `/connect`. Consumes `useRemoteHost`; starts/stops
   the poll loop on mount/unmount. Popover help text links the mobile URL
   `https://mulmoserver.web.app` and hints at custom remote views.
-- **`src/components/RemoteHostOfflineBanner.vue`** (#2535) — a persistent banner
+- **`packages/mulmoclaude/src/components/RemoteHostOfflineBanner.vue`** (#2535) — a persistent banner
   (mounted in `App.vue` next to `BackendOfflineBanner`) shown only when the host
   was meant to be connected but dropped and a silent auto-reconnect couldn't
   restore it (e.g. the parked blob expired → needs a Google popup). Its Reconnect
   button re-runs sign-in. Gated on `shouldShowRemoteHostBanner` so it doesn't flap
   during a normal quick restart.
-- **`src/components/SidebarHeader.vue`** — mounts `<RemoteHostControl />` in the
+- **`packages/mulmoclaude/src/components/SidebarHeader.vue`** — mounts `<RemoteHostControl />` in the
   toolbar chrome row.
-- **`src/config/firebaseConfig.ts`** (pure public web config, source of truth) +
-  **`src/config/firebase.ts`** (browser SDK init) — project `mulmoserver`.
-- i18n keys `remoteHost.*` and `remoteHostOffline.*` across all `src/lang/*` locales.
+- **`packages/mulmoclaude/src/config/firebaseConfig.ts`** (pure public web config, source of truth) +
+  **`packages/mulmoclaude/src/config/firebase.ts`** (browser SDK init) — project `mulmoserver`.
+- i18n keys `remoteHost.*` and `remoteHostOffline.*` across all `packages/mulmoclaude/src/lang/*` locales.
 
 There is **no in-app remote-view renderer** in this repo — mobile views render on
 the external mulmoserver client. The desktop side only builds a *preview* of a

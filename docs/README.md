@@ -68,12 +68,12 @@ Before adding a new feature, pick the right extension path. The document below c
 
 Two distinct plugin paths — pick by distribution model.
 
-**In-tree (built-in) plugins** ship inside the mulmoclaude bundle. Co-located under `src/plugins/<name>/`; the META owns its identity (toolName, API namespace + routes) and the host barrels regenerate from a `yarn dev` codegen pass.
+**In-tree (built-in) plugins** ship inside the mulmoclaude bundle. Co-located under `packages/mulmoclaude/src/plugins/<name>/`; the META owns its identity (toolName, API namespace + routes) and the host barrels regenerate from a `yarn dev` codegen pass.
 
 | Document                                                                           | Description                                                                                                                                                                            |
 | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [Plugin development](developer.md#plugin-development)                              | META shape (`definePluginMeta` + `(method, path)` route tuples), the `useRuntime<E>()` API, two mounting paths, error boundary, sync invariants, ESLint coupling rules                 |
-| [Auto-discovery (no host barrel edits)](developer.md#auto-discovery-no-host-barrel-edits) | How `scripts/codegen-plugin-barrels.ts` rewrites `src/plugins/_generated/*.ts` from each plugin directory — adding a plugin = `mkdir` + write the 5 files + `yarn dev`                |
+| [Auto-discovery (no host barrel edits)](developer.md#auto-discovery-no-host-barrel-edits) | How `scripts/codegen-plugin-barrels.ts` rewrites `packages/mulmoclaude/src/plugins/_generated/*.ts` from each plugin directory — adding a plugin = `mkdir` + write the 5 files + `yarn dev`                |
 
 **Runtime-loaded plugins** are standalone npm packages installed into a workspace at runtime (#1043). Different contract from built-ins — single-dispatch endpoint, factory shape via `definePlugin`, runtime registry.
 

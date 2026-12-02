@@ -30,17 +30,17 @@ Before writing a new helper, scan [`docs/shared-utils.md`](docs/shared-utils.md)
 
 ### Constants — no magic literals
 
-- **Time**: NEVER use raw numbers (`1000`, `60000`, `3600000`). Import from `server/utils/time.ts`
+- **Time**: NEVER use raw numbers (`1000`, `60000`, `3600000`). Import from `packages/mulmoclaude/server/utils/time.ts`
 - **Strings**: scheduler types, event types, API routes, tool names — use existing `as const` objects
 - **Paths**: use `WORKSPACE_PATHS` / `WORKSPACE_DIRS` / `WORKSPACE_FILES` — never hardcode
 
 ### File I/O — domain modules only
 
-NEVER use raw `fs.readFile` / `fs.writeFile` in route handlers. Use `server/utils/files/<domain>-io.ts`. All writes go through `writeFileAtomic`.
+NEVER use raw `fs.readFile` / `fs.writeFile` in route handlers. Use `packages/mulmoclaude/server/utils/files/<domain>-io.ts`. All writes go through `writeFileAtomic`.
 
 ### Network I/O — centralized helpers
 
-- **Frontend → Server**: use `src/utils/api.ts` (`apiGet`, `apiPost`, etc.) — auto-attaches bearer token
+- **Frontend → Server**: use `packages/mulmoclaude/src/utils/api.ts` (`apiGet`, `apiPost`, etc.) — auto-attaches bearer token
 - **MCP → Server**: use `postJson()` with `AUTH_HEADER`
 - **Server → External**: use `AbortController` for timeouts, check `response.ok`
 
@@ -64,7 +64,7 @@ NEVER escape backticks with `\`` in `gh` commands. Use single-quoted heredoc (`<
 
 ### Error-recovery know-how — keep `error-recovery.md` in sync
 
-When you (or a PR you're reviewing) adds a new diagnostic / fix for a recurring failure mode — sandbox auth, build ordering, plugin install, anything the agent might hit at runtime — also add a section (or extend an existing one) in [`packages/core/assets/helps/error-recovery.md`](packages/core/assets/helps/error-recovery.md). The agent reads that file BEFORE asking the user a clarifying question on a tool failure (see the "When a tool call fails" section in `server/prompts/system/system.md`), so know-how that lives only in a PR description / commit message / `docs/` is invisible to it. Bump `@mulmoclaude/core` whenever `assets/helps/*` changes (it ships to npm via `files: ["dist", "assets"]`).
+When you (or a PR you're reviewing) adds a new diagnostic / fix for a recurring failure mode — sandbox auth, build ordering, plugin install, anything the agent might hit at runtime — also add a section (or extend an existing one) in [`packages/core/assets/helps/error-recovery.md`](packages/core/assets/helps/error-recovery.md). The agent reads that file BEFORE asking the user a clarifying question on a tool failure (see the "When a tool call fails" section in `packages/mulmoclaude/server/prompts/system/system.md`), so know-how that lives only in a PR description / commit message / `docs/` is invisible to it. Bump `@mulmoclaude/core` whenever `assets/helps/*` changes (it ships to npm via `files: ["dist", "assets"]`).
 
 ### A ticket's diagnosis is a claim — locate the defect before writing the fix
 
@@ -102,7 +102,7 @@ The monorepo has three package families. **Dependencies flow in ONE direction on
 ```
                        ▲ depends on
                        │
-        host           │   (server/, src/, packages/mulmoclaude)
+        host           │   (packages/mulmoclaude: server/, src/)
         ──────         │
         plugins        │   (packages/plugins/*-plugin)
         ──────         │
@@ -117,7 +117,7 @@ The monorepo has three package families. **Dependencies flow in ONE direction on
 - A **plugin** (`packages/plugins/<name>-plugin`) MAY import `@mulmoclaude/core/<subpath>` (or any leaf lib). It MUST NOT import another `*-plugin`. Cross-plugin sharing goes through core.
 - **Shared core** (`@mulmoclaude/core` — provides `./collection`, `./collection/server`, `./collection-watchers`, `./skill-bridge`, `./notifier`, `./scheduler`, `./whisper`, `./whisper/client`, `./workspace-setup`, `./workspace-setup/slug`, `./file-change-publisher`, `./runtime-plugins`) MUST NOT import any `*-plugin`. If a plugin owns code that core / another plugin needs, **pull it OUT of the plugin into core** (the `isSafeActionTemplatePath` / `discoverCollections` extraction in #1795 is the canonical pattern), don't import uphill.
 - **Browser-safe surfaces of core** stay on dedicated subpaths (`@mulmoclaude/core/whisper/client`, `@mulmoclaude/core/workspace-setup/slug`). Everything else under `@mulmoclaude/core/*` is server-only.
-- **Host** (`server/`, `src/`, `packages/mulmoclaude`) MAY import anything below it. Host code stays generic — provider-specific code belongs in the relevant plugin, not in `server/`.
+- **Host** (`packages/mulmoclaude` — its `server/` and `src/`) MAY import anything below it. Host code stays generic — provider-specific code belongs in the relevant plugin, not in `packages/mulmoclaude/server/`.
 
 When the build complains "Cannot find module `@mulmoclaude/foo`" cold, the cause is almost always an uphill or peer import. **Don't patch with a new tier or a `--first=foo` flag** — surface the import and move the code instead. Plan record: [`plans/done/refactor-shared-core.md`](plans/done/refactor-shared-core.md).
 
@@ -129,14 +129,14 @@ Use `log.{error,warn,info,debug}(prefix, msg, data?)`. Never call `console.*` di
 
 | File | Purpose |
 |---|---|
-| `server/agent/index.ts` | Agent loop, MCP server creation |
-| `server/agent/mcp-server.ts` | stdio JSON-RPC MCP bridge |
-| `server/api/routes/agent.ts` | `POST /api/agent` → SSE stream |
-| `server/workspace/paths.ts` | Workspace path constants |
-| `server/utils/time.ts` | Time constants + timeout presets |
-| `src/config/apiRoutes.ts` | API endpoint path constants |
-| `src/config/roles.ts` | Role definitions |
-| `src/App.vue` | Main UI |
+| `packages/mulmoclaude/server/agent/index.ts` | Agent loop, MCP server creation |
+| `packages/mulmoclaude/server/agent/mcp-server.ts` | stdio JSON-RPC MCP bridge |
+| `packages/mulmoclaude/server/api/routes/agent.ts` | `POST /api/agent` → SSE stream |
+| `packages/mulmoclaude/server/workspace/paths.ts` | Workspace path constants |
+| `packages/mulmoclaude/server/utils/time.ts` | Time constants + timeout presets |
+| `packages/mulmoclaude/src/config/apiRoutes.ts` | API endpoint path constants |
+| `packages/mulmoclaude/src/config/roles.ts` | Role definitions |
+| `packages/mulmoclaude/src/App.vue` | Main UI |
 
 Full layout + workspace tree + process map: [`docs/developer.md`](docs/developer.md).
 
@@ -178,13 +178,14 @@ package whose code calls an export that does not exist on npm yet.
                                                                               mulmoclaude (launcher)
 ```
 
-**The launcher is always last**, and it is not optional when app code moved: its `files`
-include `server/` and `src/`, so a change under those directories reaches npm users ONLY
-through `/publish-mulmoclaude` — no amount of package publishing delivers it.
+**The launcher is always last**, and it is not optional when app code moved: it compiles
+its own `server/` and `src/` (in `packages/mulmoclaude`) into the `dist/` it ships, so a change under
+those directories reaches npm users ONLY through `/publish-mulmoclaude` — no amount of package
+publishing delivers it.
 
 A dependent usually does NOT need republishing (a `1.x` caret floats across minors, so
 `^1.9.0` picks up `1.10.0` on its own). It DOES when it imports something the published
-dependency lacks. That case is load-bearing, not tidiness: in #2643, `server/remoteHost/`
+dependency lacks. That case is load-bearing, not tidiness: in #2643, `packages/mulmoclaude/server/remoteHost/`
 started importing `startResilientHostRunner`, which `@mulmoclaude/core@1.9.0` does not
 have — so core 1.10.0 had to ship, with every declared range swept, before the launcher
 could be published at all.
@@ -202,7 +203,7 @@ and `core` depends on that package at RUNTIME rather than bundling it — so eve
 consumer kept resolving the unfixed copy.
 
 Full graph, the "does a dependent need republishing too?" rules, and the launcher's
-special role (app code under `server/` / `src/` ships ONLY through a `mulmoclaude`
+special role (app code under `packages/mulmoclaude/server/` / `packages/mulmoclaude/src/` ships ONLY through a `mulmoclaude`
 publish) → [`docs/package-releases.md`](docs/package-releases.md).
 
 ### Internal dep ranges — always track the latest published version

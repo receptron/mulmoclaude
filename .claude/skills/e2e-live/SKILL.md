@@ -6,7 +6,7 @@ description: 実 Claude API を叩く総合テスト（全カテゴリ）を実�
 ## 前提
 
 - `yarn dev` を別ターミナルで起動済み（`http://localhost:5173` が応答する）
-- **`yarn dev` は server を `tsx server/index.ts`（`--watch` なし）で起動するため、 server/*.ts や `src/utils/html/previewCsp.ts` 等 server に取り込まれるコードを変更した／ `git pull` で更新した直後は dev を必ず再起動してから走らせる**。 stale dev のまま走らせると、 ソース上は修正済の bug が再発したように見えて誤った issue 起票につながる（実例: PR #991 後の webkit L-01 fail → issue #1015、 dev 再起動だけで解消）
+- **`yarn dev` は server を `tsx packages/mulmoclaude/server/index.ts`（`--watch` なし）で起動するため、 packages/mulmoclaude/server/*.ts や `packages/mulmoclaude/src/utils/html/previewCsp.ts` 等 server に取り込まれるコードを変更した／ `git pull` で更新した直後は dev を必ず再起動してから走らせる**。 stale dev のまま走らせると、 ソース上は修正済の bug が再発したように見えて誤った issue 起票につながる（実例: PR #991 後の webkit L-01 fail → issue #1015、 dev 再起動だけで解消）
 - Claude 認証済み（`claude login` 済み or `ANTHROPIC_API_KEY` 設定済み）
 - `e2e-live` ディレクトリのテストは実 LLM を呼ぶため、API 利用枠を消費する
 

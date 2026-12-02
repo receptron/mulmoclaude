@@ -30,7 +30,7 @@ rather than imported, which is what lets the same code run under either.
 `./collection/firestore` and `./remote-host/server`. Every
 other entry must LOAD with the package absent — a host that uses no Firestore
 installs nothing — under `import` and `require` alike.
-`test/workspace/collections/test_optionalFirebasePeer.ts` in the MulmoClaude
+`packages/mulmoclaude/test/workspace/collections/test_optionalFirebasePeer.ts` in the MulmoClaude
 repository holds that line: it loads every entry in the exports map, under both
 conditions, with `firebase` made unresolvable. It is a sweep, not a static
 guarantee — an import added to a module an entry reaches is caught by running

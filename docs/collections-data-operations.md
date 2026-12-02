@@ -79,7 +79,7 @@ Writers call `io.ts` free functions with a `dataDir` **string**:
 
 | Writer | Call site |
 | --- | --- |
-| HTTP POST/PUT/DELETE | `server/api/routes/collections.ts:265,310,341` |
+| HTTP POST/PUT/DELETE | `packages/mulmoclaude/server/api/routes/collections.ts:265,310,341` |
 | Agent `putItems` | `manageTool.ts:244,280` |
 | `mutate` actions | `mutate.ts:69,91` |
 | `spawn` successors | `spawn.ts:235` |
@@ -148,8 +148,8 @@ publishCollectionChange({ slug, ids, op })   // op: "upsert" | "delete"
 ```
 
 Fired from `io.ts:192` (upsert) and `io.ts:210` (delete). Bridged onto WebSocket pub/sub by
-`server/events/collection-change.ts:45-64`, on channel `` `collection:${slug}` ``
-(`src/config/pubsubChannels.ts:74-86`). `CollectionView.vue` / `CollectionCustomView.vue`
+`packages/mulmoclaude/server/events/collection-change.ts:45-64`, on channel `` `collection:${slug}` ``
+(`packages/mulmoclaude/src/config/pubsubChannels.ts:74-86`). `CollectionView.vue` / `CollectionCustomView.vue`
 subscribe via `composables/collections/uiHost.ts:188` and **refetch** — the payload carries no
 record bodies, so it is a refresh ping, safe to relay.
 
@@ -172,7 +172,7 @@ rediscovery (`watcher.ts:32`) and a 60s clock tick (`watcher.ts:40`). Its `onEve
 
 | Layer | Reads via | Writes via |
 | --- | --- | --- |
-| Frontend (`src/`) | HTTP `/api/collections` → `storeFor` | HTTP POST/PUT/DELETE → `io.ts` |
+| Frontend (`packages/mulmoclaude/src/`) | HTTP `/api/collections` → `storeFor` | HTTP POST/PUT/DELETE → `io.ts` |
 | Agent | `manageCollection` **or** raw Read | `manageCollection.putItems` / `deleteItems` **or** raw Write / unlink |
 | Server internals | `storeFor` | `io.ts` free functions, path-keyed |
 | Feeds / spawn / mutate | `storeFor` | `io.ts` free functions |

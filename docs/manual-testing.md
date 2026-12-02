@@ -103,7 +103,7 @@ the Claude CLI + MCP + real file system side effects needs an actual
   cleanly on the new id. E2E is skipped here because faking the
   Claude CLI's stderr across a real subprocess is brittle; the stale
   detection + preamble construction are unit-tested in
-  `test/agent/test_resumeFailover.ts`.
+  `packages/mulmoclaude/test/agent/test_resumeFailover.ts`.
 
 ## 5. Log output (not asserted by E2E)
 
@@ -249,7 +249,7 @@ PR's checklist.
 **Why manual**: Chrome's built-in translation is a browser feature, not page
 JavaScript — Playwright cannot switch it on, and there is no DOM signal to
 assert against. The attribute placement is unit-guarded
-(`test/components/test_translate_guard.ts`), but whether the *browser* honours
+(`packages/mulmoclaude/test/components/test_translate_guard.ts`), but whether the *browser* honours
 it can only be seen by hand.
 
 Background: Material Icons draw glyphs from **ligatures**, so an icon element's
@@ -310,7 +310,7 @@ such task" instead of finding it.
 ## 11. Icon launcher — the parts of a double-click no harness reaches (#2613)
 
 **Why manual**: `create-shortcut` and every decision the launcher makes are
-unit-tested, and `test/utils/launcher/test_resolvePath.ts` runs the PATH
+unit-tested, and `packages/mulmoclaude/test/utils/launcher/test_resolvePath.ts` runs the PATH
 recovery under the stripped environment a GUI launch really gets. What no test
 can do is *be a person double-clicking an icon in the Finder* — LaunchServices,
 icon rendering, and a modal `osascript` alert are outside any runner.
@@ -351,7 +351,7 @@ The launcher's own log is `~/Library/Logs/MulmoClaude/launcher.log`.
 
 Most of this section used to be here. It is now in CI, because the *cause*
 of each failure turned out to be checkable even where the appearance is not
-— see `test/utils/launcher/test_windowsShortcutIntegration.ts`:
+— see `packages/mulmoclaude/test/utils/launcher/test_windowsShortcutIntegration.ts`:
 
 | Was manual | Now asserted on `windows-latest` |
 |---|---|

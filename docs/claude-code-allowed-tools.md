@@ -5,9 +5,9 @@
 
 ## 概要 / Overview
 
-**JA**: Claude Code CLI（Anthropic 公式バイナリ）の `--allowed-tools` / 設定ファイルの `permissions.allow` には**3 種類の値**が書けます。CLI 側にツール一覧を吐き出すコマンドはなく、設定ファイルと公式ドキュメントが唯一の信頼できる出所です。MulmoClaude は `server/agent/backend/claude-code.ts` で `extraAllowedTools` をこの CLI に直接渡します。
+**JA**: Claude Code CLI（Anthropic 公式バイナリ）の `--allowed-tools` / 設定ファイルの `permissions.allow` には**3 種類の値**が書けます。CLI 側にツール一覧を吐き出すコマンドはなく、設定ファイルと公式ドキュメントが唯一の信頼できる出所です。MulmoClaude は `packages/mulmoclaude/server/agent/backend/claude-code.ts` で `extraAllowedTools` をこの CLI に直接渡します。
 
-**EN**: Claude Code CLI's `--allowed-tools` flag and the `permissions.allow` setting accept values from **three categories**. The CLI does not expose a "list available tools" command; the settings file and the official docs are the only authoritative sources. MulmoClaude forwards `extraAllowedTools` straight into this CLI via `server/agent/backend/claude-code.ts`.
+**EN**: Claude Code CLI's `--allowed-tools` flag and the `permissions.allow` setting accept values from **three categories**. The CLI does not expose a "list available tools" command; the settings file and the official docs are the only authoritative sources. MulmoClaude forwards `extraAllowedTools` straight into this CLI via `packages/mulmoclaude/server/agent/backend/claude-code.ts`.
 
 ## 1. 値の3カテゴリ / Three categories
 
@@ -45,9 +45,9 @@ mcp__<server-name>__*             # サーバ配下の全ツール / all tools u
 mcp__<server-name>                # サーバ全体 (短縮形) / shorthand for entire server
 ```
 
-**JA**: `<server-name>` は MCP 設定 (`~/.claude.json` の `mcpServers` キー、または `.claude/` ディレクトリの設定) のキー名と一致します。MulmoClaude では `server/agent/mcp-server.ts` が stdio JSON-RPC bridge を立てており、サーバ名はそこで決まります。
+**JA**: `<server-name>` は MCP 設定 (`~/.claude.json` の `mcpServers` キー、または `.claude/` ディレクトリの設定) のキー名と一致します。MulmoClaude では `packages/mulmoclaude/server/agent/mcp-server.ts` が stdio JSON-RPC bridge を立てており、サーバ名はそこで決まります。
 
-**EN**: `<server-name>` matches the key under `mcpServers` in `~/.claude.json` (or the `.claude/` directory's config). In MulmoClaude, `server/agent/mcp-server.ts` runs the stdio JSON-RPC bridge; the server name is decided there.
+**EN**: `<server-name>` matches the key under `mcpServers` in `~/.claude.json` (or the `.claude/` directory's config). In MulmoClaude, `packages/mulmoclaude/server/agent/mcp-server.ts` runs the stdio JSON-RPC bridge; the server name is decided there.
 
 ## 4. サブエージェント / Subagents
 

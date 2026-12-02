@@ -15,7 +15,7 @@ silent な失敗を 2 段階で踏んだのが時間を食った主因。順に�
 
 ### 問題
 
-`server/agent/config.ts` の `buildDockerSpawnArgs` / `buildMulmoclaudeServer` が `process.cwd()` を project root として使い、Docker サンドボックスへ `${cwd}/node_modules:/app/node_modules:ro` をマウントしていた。
+`packages/mulmoclaude/server/agent/config.ts` の `buildDockerSpawnArgs` / `buildMulmoclaudeServer` が `process.cwd()` を project root として使い、Docker サンドボックスへ `${cwd}/node_modules:/app/node_modules:ro` をマウントしていた。
 
 `packages/mulmoclaude/bin/mulmoclaude.js` は launcher 起動時に `cwd` をパッケージディレクトリ（`packages/mulmoclaude/`）へ切り替える。yarn workspace の dev チェックアウトではここの `node_modules/` は **空**（依存はリポジトリルートに hoist されている）。結果、サンドボックス内 `/app/node_modules` が空ディレクトリになり、MCP child は
 
@@ -141,7 +141,7 @@ const result = await plugin.execute(context, args);
 
 テストは 2 レイヤー:
 
-1. **ユニット** — `test/agent/test_agent_config.ts` に「cwd を package dir に切り替えてもマウントが populated `node_modules/` を指す」regression。dev 側で 1 ms で回る。
+1. **ユニット** — `packages/mulmoclaude/test/agent/test_agent_config.ts` に「cwd を package dir に切り替えてもマウントが populated `node_modules/` を指す」regression。dev 側で 1 ms で回る。
 2. **tarball smoke** — `scripts/mulmoclaude/tarball.mjs` が `npm pack` → install → 起動 → `/api/plugins/runtime/list` を叩いて `plugins.length > 0` を確認。preset loader が prod で 0 件登録になる回帰を CI で捕まえる。
 
 `/` への 200 だけだと「サーバは起きたが MCP child が死んでいる」を見逃す。**プラグインリストまで見る**ことで初めて end-to-end で守れる。
@@ -163,7 +163,7 @@ const result = await plugin.execute(context, args);
 
 ### `prepare-dist.js` の存在を忘れるとサーバはずっと古いコードを動かす
 
-`packages/mulmoclaude/server/`, `src/` は dev 時は **リポジトリ root からコピーされたスナップショット**。`prepare-dist.js` がコピーする。bin script は `packages/mulmoclaude/server/index.js`（コピー後に JS へ変換したもの）を起動するので、リポジトリ root のソースを編集しただけではサーバ再起動しても反映されない。
+`packages/mulmoclaude/server/`, `packages/mulmoclaude/src/` は dev 時は **リポジトリ root からコピーされたスナップショット**。`prepare-dist.js` がコピーする。bin script は `packages/mulmoclaude/server/index.js`（コピー後に JS へ変換したもの）を起動するので、リポジトリ root のソースを編集しただけではサーバ再起動しても反映されない。
 
 ```
 node packages/mulmoclaude/bin/prepare-dist.js  # 必須
@@ -172,7 +172,7 @@ node packages/mulmoclaude/bin/mulmoclaude.js --no-open --port 3099  # 再起動
 
 ### Vite `preserveEntrySignatures: 'strict'` がないと runtime-vue chunk が 46 byte になる
 
-`src/_runtime/vue.ts` の `export * from "vue"` は production build では **どこからも参照されない**（runtime importmap 経由でブラウザが import する）。Rolldown はこれを tree-shake して 46 byte の side-effect stub にする。runtime plugin の `import { createCommentVNode } from "vue"` が "does not provide an export named 'createCommentVNode'" で死ぬ。
+`packages/mulmoclaude/src/_runtime/vue.ts` の `export * from "vue"` は production build では **どこからも参照されない**（runtime importmap 経由でブラウザが import する）。Rolldown はこれを tree-shake して 46 byte の side-effect stub にする。runtime plugin の `import { createCommentVNode } from "vue"` が "does not provide an export named 'createCommentVNode'" で死ぬ。
 
 ```ts
 build: {

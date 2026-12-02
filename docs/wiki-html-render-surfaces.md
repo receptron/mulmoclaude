@@ -57,9 +57,9 @@ PR #969 / #972 / #974 でほぼ統一された 4 段の戦略になっていま�
 
 | 段 | 何が起きるか | 主な実装 |
 |---|---|---|
-| 1. **LLM 出力規約**(prompt)| LLM は次のいずれかを emit。(a) ソースファイルからの相対 `../../../artifacts/images/foo.png`、(b) 絶対 `/artifacts/images/foo.png`。`/api/files/raw?path=...` や workspace-rooted `artifacts/...`(先頭スラッシュなし)は使わない | `server/agent/prompt.ts` § "Image references…"(PR #972) |
-| 2. **SPA 側 rewriter / mount**| markdown は `marked` の walker で(`rewriteMarkdownImageRefs`、basePath 付き) URL を正規化。HTML は `artifacts/html/` 配下を `<iframe src>` で開いてブラウザの base URL 解決に任せる。`srcdoc` 経路は相対パスを解決しない | `src/utils/image/rewriteMarkdownImageRefs.ts` + `src/composables/useContentDisplay.ts` + `src/components/FileContentRenderer.vue` |
-| 3. **URL に応じた配信**| `resolveImageSrc()` の振り分け: `data:` URI はそのまま / `artifacts/images/` 配下は `/artifacts/images/...`(static mount、PR #969)/ それ以外は `/api/files/raw?path=...`(legacy ファイルサーバ) | `src/utils/image/resolve.ts` + `server/index.ts` の `/artifacts/images` mount |
+| 1. **LLM 出力規約**(prompt)| LLM は次のいずれかを emit。(a) ソースファイルからの相対 `../../../artifacts/images/foo.png`、(b) 絶対 `/artifacts/images/foo.png`。`/api/files/raw?path=...` や workspace-rooted `artifacts/...`(先頭スラッシュなし)は使わない | `packages/mulmoclaude/server/agent/prompt.ts` § "Image references…"(PR #972) |
+| 2. **SPA 側 rewriter / mount**| markdown は `marked` の walker で(`rewriteMarkdownImageRefs`、basePath 付き) URL を正規化。HTML は `artifacts/html/` 配下を `<iframe src>` で開いてブラウザの base URL 解決に任せる。`srcdoc` 経路は相対パスを解決しない | `src/utils/image/rewriteMarkdownImageRefs.ts` + `packages/mulmoclaude/src/composables/useContentDisplay.ts` + `packages/mulmoclaude/src/components/FileContentRenderer.vue` |
+| 3. **URL に応じた配信**| `resolveImageSrc()` の振り分け: `data:` URI はそのまま / `artifacts/images/` 配下は `/artifacts/images/...`(static mount、PR #969)/ それ以外は `/api/files/raw?path=...`(legacy ファイルサーバ) | `src/utils/image/resolve.ts` + `packages/mulmoclaude/server/index.ts` の `/artifacts/images` mount |
 | 4. **ブラウザ self-repair**| `<img>` が 404 を返したとき、`src` に `artifacts/images/<rest>` が含まれていれば、その手前を切り落として `/artifacts/images/<rest>` で再試行(1度だけ、`data-image-repair-tried` で再帰防止) | `useImageErrorRepair()` composable の document-level capture listener |
 
 つまり、たとえ LLM が壊れたパス(古い `/api/files/raw?path=...`、無関係な prefix 付き、相対の resolve 失敗)を出しても、4 段のいずれかで吸収する設計。
@@ -72,13 +72,13 @@ PR #969 / #972 / #974 でほぼ統一された 4 段の戦略になっていま�
 
 | サーフェス | コード | ルート | 方式 | 画像パス処理 | 外部変更の反映 | 主な機能 |
 |---|---|---|---|---|---|---|
-| Wiki ページビュー(standalone) | `src/plugins/wiki/View.vue` → 共有 `WikiPageBody.vue`(`renderWikiPageHtml(body, baseDir)`) | `/wiki/pages/<slug>` | `marked` + `v-html` | pre-parse rewriter(basePath = `data/wiki/pages/`) | `data/wiki/pages/<slug>.md` の file-change pub/sub を購読して自動 refresh | 閲覧・スクロール / タスクチェックボックス編集(自動保存)/ 印刷 / **PDF ダウンロード** / Wiki 内部リンクの内部 routing / frontmatter 表示 / Content↔History タブ |
+| Wiki ページビュー(standalone) | `packages/mulmoclaude/src/plugins/wiki/View.vue` → 共有 `WikiPageBody.vue`(`renderWikiPageHtml(body, baseDir)`) | `/wiki/pages/<slug>` | `marked` + `v-html` | pre-parse rewriter(basePath = `data/wiki/pages/`) | `data/wiki/pages/<slug>.md` の file-change pub/sub を購読して自動 refresh | 閲覧・スクロール / タスクチェックボックス編集(自動保存)/ 印刷 / **PDF ダウンロード** / Wiki 内部リンクの内部 routing / frontmatter 表示 / Content↔History タブ |
 | Wiki ページ inline render(page-edit) | 同上 + `pageEditLoader.ts` | `/chat` の `page-edit` tool result(LLM が Claude Code 標準 Write/Edit で `data/wiki/pages/*.md` を編集すると hook 経由で auto fire、PR #955 / #963 / #989) | 同上(`WikiPageBody` を共有) | 同上 | tool result そのものが「編集発火 → snapshot push」イベント。canvas は snapshot を直接表示 | 閲覧・スクロール / Wiki 内部リンク。**snapshot → 404 → live page (+banner) → 404 → "deleted" placeholder** の fallback chain |
-| Wiki インデックス | `src/plugins/wiki/View.vue` | `/wiki`, `/wiki/index` | カードリスト(markdown 未 parse) | 不要(画像なし) | `data/wiki/index.md` の file-change pub/sub を購読して自動 refresh | 閲覧・スクロール / タグフィルタ(URL 未永続)/ lint chat ボタン |
+| Wiki インデックス | `packages/mulmoclaude/src/plugins/wiki/View.vue` | `/wiki`, `/wiki/index` | カードリスト(markdown 未 parse) | 不要(画像なし) | `data/wiki/index.md` の file-change pub/sub を購読して自動 refresh | 閲覧・スクロール / タグフィルタ(URL 未永続)/ lint chat ボタン |
 | Wiki ログビュー | 同上 | `/wiki/log` | `marked` + `v-html`(`renderWikiPageHtml`) | pre-parse rewriter | `data/wiki/log.md` の file-change pub/sub を購読して自動 refresh | 閲覧のみ |
 | Wiki Lint レポート | 同上 | `/wiki/lint-report` | `marked` + `v-html`(`renderWikiPageHtml`) | pre-parse rewriter | 現状は部分的。index 更新は拾うが、page 群全体の再計算を一括で拾う broad channel は未実装 | 閲覧のみ |
 
-> **Note (#989)**: `manageWiki` MCP ツールは廃止され、LLM が `data/wiki/pages/*.md` を直接 Write/Edit することで auto-render が走る形になっています。`src/plugins/wiki/index.ts` のプラグイン登録は historical 録画再生用に view-only で残存。新規セッションでは MCP からの呼び出し経路は使われません。
+> **Note (#989)**: `manageWiki` MCP ツールは廃止され、LLM が `data/wiki/pages/*.md` を直接 Write/Edit することで auto-render が走る形になっています。`packages/mulmoclaude/src/plugins/wiki/index.ts` のプラグイン登録は historical 録画再生用に view-only で残存。新規セッションでは MCP からの呼び出し経路は使われません。
 
 ---
 
@@ -86,13 +86,13 @@ PR #969 / #972 / #974 でほぼ統一された 4 段の戦略になっていま�
 
 | サーフェス | コード | ルート | 方式 | 画像パス処理 | 主な機能 |
 |---|---|---|---|---|---|
-| Files: `artifacts/html/` 配下 | `src/components/FileContentRenderer.vue` | `/files/artifacts/html/...` | `<iframe :src>` で path-based mount | **ブラウザネイティブ解決**(PR #980) | 閲覧・スクロール / 印刷 / 元ファイル表示 |
+| Files: `artifacts/html/` 配下 | `packages/mulmoclaude/src/components/FileContentRenderer.vue` | `/files/artifacts/html/...` | `<iframe :src>` で path-based mount | **ブラウザネイティブ解決**(PR #980) | 閲覧・スクロール / 印刷 / 元ファイル表示 |
 | Files: それ以外の HTML | 同上 | 任意の `/files/*.html` | `<iframe :srcdoc>` + meta CSP | base が `about:srcdoc` なので **相対 img は解決不可**(残す) | 閲覧・スクロール / 印刷 |
 | presentHtml plugin(チャット) | `src/plugins/presentHtml/View.vue` | `/chat` の tool result | `<iframe :src>` で path-based mount(`/artifacts/html/`、Files HTML と共通ルート、PR #982 で `srcdoc → src` 移行済)+ sandbox は `allow-scripts` のみ | browser native 解決(相対パスは URL base に従う) | 閲覧 / **ソース切替** / **印刷 PDF** |
 | Markdown plugin(チャット) | `src/plugins/markdown/View.vue` | `/chat` の tool result | `marked` + `v-html` | pre-parse rewriter | 閲覧 / **編集** / 保存 / **PDF ダウンロード** / **rendered↔raw 切替** / **コピー** / タスクチェックボックス |
-| TextResponse plugin | `src/plugins/textResponse/View.vue` | `/chat` の assistant バブル / Files の `.md` プレビュー | `marked` + `v-html` | rewriter なし(外部 URL 前提) | 閲覧 / **PDF ダウンロード** / **コピー** / 外部リンクは別タブ |
-| ManageSkills plugin | `src/plugins/manageSkills/View.vue` | `/chat` の tool result | `marked` + **DOMPurify** + `v-html` | 不要 | 閲覧 / 編集(プロジェクト skill のみ)/ 削除 / 実行 |
-| Spreadsheet plugin | `@gui-chat-plugin/spreadsheet` の View（`src/plugins/spreadsheet/index.ts` で登録） | `/chat` の tool result | `XLSX.utils.sheet_to_html()` + `v-html` | 不要 | 閲覧 / **XLSX ダウンロード** / セル編集 |
+| TextResponse plugin | `packages/mulmoclaude/src/plugins/textResponse/View.vue` | `/chat` の assistant バブル / Files の `.md` プレビュー | `marked` + `v-html` | rewriter なし(外部 URL 前提) | 閲覧 / **PDF ダウンロード** / **コピー** / 外部リンクは別タブ |
+| ManageSkills plugin | `packages/mulmoclaude/src/plugins/manageSkills/View.vue` | `/chat` の tool result | `marked` + **DOMPurify** + `v-html` | 不要 | 閲覧 / 編集(プロジェクト skill のみ)/ 削除 / 実行 |
+| Spreadsheet plugin | `@gui-chat-plugin/spreadsheet` の View（`packages/mulmoclaude/src/plugins/spreadsheet/index.ts` で登録） | `/chat` の tool result | `XLSX.utils.sheet_to_html()` + `v-html` | 不要 | 閲覧 / **XLSX ダウンロード** / セル編集 |
 | News body | `src/components/NewsView.vue` | `/news` または `/chat` | `marked` + `v-html`(RSS body 素通し) | 外部 URL 前提、書き換えなし | 閲覧 / 元記事リンク / 記事スコープのチャット composer |
 | SourcesManager brief | `src/components/SourcesManager.vue` | `/sources` または `/chat` | `marked` + **DOMPurify** + `v-html` | 画像書き換えなし(外部 RSS / brief 前提) | 閲覧のみ |
 
@@ -174,10 +174,10 @@ mulmoclaude は **ネイティブ実行**(developer machine)と **Docker サン�
 
 | 項目 | ネイティブ | Docker サンドボックス(エージェントから見た値) |
 |---|---|---|
-| Workspace の場所 | `~/mulmoclaude/` | コンテナ内 `/home/node/mulmoclaude/`(host の `~/mulmoclaude/` を bind mount。`server/agent/config.ts` — `CONTAINER_WORKSPACE_PATH`) |
+| Workspace の場所 | `~/mulmoclaude/` | コンテナ内 `/home/node/mulmoclaude/`(host の `~/mulmoclaude/` を bind mount。`packages/mulmoclaude/server/agent/config.ts` — `CONTAINER_WORKSPACE_PATH`) |
 | `/artifacts/images/` の実体 | `~/mulmoclaude/artifacts/images/` | `/home/node/mulmoclaude/artifacts/images/` |
 | `/artifacts/html/` の実体 | `~/mulmoclaude/artifacts/html/` | `/home/node/mulmoclaude/artifacts/html/` |
-| エージェントに渡す workspace パス | OS native パス | `CONTAINER_WORKSPACE_PATH`(`server/agent/index.ts` が切り替える) |
+| エージェントに渡す workspace パス | OS native パス | `CONTAINER_WORKSPACE_PATH`(`packages/mulmoclaude/server/agent/index.ts` が切り替える) |
 | 書き込み(画像保存・HTML 保存) | アプリプロセスが直接 write | コンテナ内のアプリが write、host にも反映 |
 | 副作用 | ホスト全体に届きうる | bind mount された範囲のみ |
 
@@ -191,7 +191,7 @@ mulmoclaude は **ネイティブ実行**(developer machine)と **Docker サン�
 |---|---|
 | URL 形式 | `@ref/<label>/<remainder>` |
 | 配信ルート | `/api/files/raw?path=@ref/<label>/<remainder>`(static mount は使わない) |
-| Docker での扱い | ホストの絶対パスを read-only で bind mount(コンテナ内 `/mnt/readonly/<basename>-<hash8>`。`server/workspace/reference-dirs.ts` — `containerPath`)。書き込みは弾かれる |
+| Docker での扱い | ホストの絶対パスを read-only で bind mount(コンテナ内 `/mnt/readonly/<basename>-<hash8>`。`packages/mulmoclaude/server/workspace/reference-dirs.ts` — `containerPath`)。書き込みは弾かれる |
 | センシティブ・パス遮断 | `.git` / `.ssh` / `.env` / `.aws` などサーバー側で `isSensitivePath` 検査 |
 | 画像表示 | `/api/files/raw?path=@ref/...` 経由で `<img>` が表示可。**`/artifacts/images/` mount からは届かない**(別ファイルシステム・別 prefix) |
 

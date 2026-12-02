@@ -27,8 +27,8 @@ took to close that gap.
 
 ### `runs-on: ubuntu-latest` + simulated symlink
 
-`test/agent/test_workspace_module_fallback.ts` and
-`test/plugins/test_preset_loader_node_path.ts` do this: `symlinkSync(<absent>,
+`packages/mulmoclaude/test/agent/test_workspace_module_fallback.ts` and
+`packages/mulmoclaude/test/plugins/test_preset_loader_node_path.ts` do this: `symlinkSync(<absent>,
 <primary>)` on POSIX simulates a dangling entry. It catches the resolver
 logic, but it doesn't prove that a real NTFS junction bind-mounted into a
 Linux container behaves the same way. In practice it does — but "in
@@ -134,8 +134,8 @@ Full timing on the first-ever run (cold caches):
 
 ## Anatomy of the probe
 
-The probe (`test/sandbox-repro/probe.ts`) imports the shipped
-`resolvePresetRoot()` from `server/plugins/resolvePresetRoot.ts` — the
+The probe (`packages/mulmoclaude/test/sandbox-repro/probe.ts`) imports the shipped
+`resolvePresetRoot()` from `packages/mulmoclaude/server/plugins/resolvePresetRoot.ts` — the
 same file the production `preset-loader.ts` uses. Breaking the fix in
 production breaks the probe; that's the point. `resolvePresetRoot.ts`
 was pulled out of `preset-loader.ts` specifically to give the probe a
@@ -161,7 +161,7 @@ Assertions:
 4. **Legacy resolver reproduces the bug** — the inline parent-walk-only
    implementation MUST return `null` for `@mulmoclaude/spotify-plugin`.
 5. **Shipped resolver works** — `resolvePresetRoot()` imported from
-   `server/plugins/resolvePresetRoot.ts` MUST resolve every preset package to the
+   `packages/mulmoclaude/server/plugins/resolvePresetRoot.ts` MUST resolve every preset package to the
    `/app/pkg_modules/` fallback.
 6. **Negative case** — the shipped resolver returns `null` for a made-up preset name
    (no false positives).
@@ -178,15 +178,15 @@ main entries.
 The probe above proves the _preset resolver_ survives dangling junctions. It says nothing about
 whether the MCP child actually **starts**. #2052 slipped through exactly there: the fallback mount
 list covered `@mulmoclaude/*` but not `@mulmobridge/protocol`, which `mcp-server.ts` reaches through
-`src/types/events.ts`. Every unit test passed; the child died at load on Windows and the agent lost
+`packages/mulmoclaude/src/types/events.ts`. Every unit test passed; the child died at load on Windows and the agent lost
 all its tools.
 
-So the workflow also runs the real `server/agent/mcp-server.ts` in the container and speaks the MCP
-handshake to it (`test/sandbox-repro/mcp-handshake.jsonl`), asserting `handlePermission` comes back
+So the workflow also runs the real `packages/mulmoclaude/server/agent/mcp-server.ts` in the container and speaks the MCP
+handshake to it (`packages/mulmoclaude/test/sandbox-repro/mcp-handshake.jsonl`), asserting `handlePermission` comes back
 in `tools/list`.
 
 Crucially, the mounts, env and argv are **not written in the workflow**. They come from
-`test/sandbox-repro/print-mcp-container-spec.ts`, which calls the shipped `buildMulmoclaudeServer()`
+`packages/mulmoclaude/test/sandbox-repro/print-mcp-container-spec.ts`, which calls the shipped `buildMulmoclaudeServer()`
 and `workspaceModuleMounts()`. Hand-copied container args are how #2052 hid for two releases: the
 Docker smoke test duplicated them and silently kept reproducing the pre-fix layout, so two shipped
 fixes were invisible to it. Derive; never duplicate.
@@ -227,7 +227,7 @@ successfully start with the Linux engine. Check
 ### `Cannot find package 'tsx' imported from …`
 
 For the sibling POSIX unit test
-(`test/plugins/test_preset_loader_node_path.ts`), the child Node process
+(`packages/mulmoclaude/test/plugins/test_preset_loader_node_path.ts`), the child Node process
 runs from an isolated tmp cwd with no `node_modules`. Passing `--import
 tsx` fails because tsx isn't resolvable from that cwd. Resolve tsx's
 absolute path in the parent (`require.resolve("tsx")`) and pass the
@@ -237,7 +237,7 @@ absolute path with `pathToFileURL()` instead.
 
 Every PR to `resolvePresetRoot` or the sandbox mount config is already
 covered on `ubuntu-latest` and `macos-latest` by
-`test/plugins/test_preset_loader_node_path.ts` — it exercises the shipped
+`packages/mulmoclaude/test/plugins/test_preset_loader_node_path.ts` — it exercises the shipped
 resolver against a POSIX-symlink stand-in for the dangling junction.
 Windows CI adds value ONLY for detecting **upstream environment drift**
 (yarn switching from junctions to hardlinks, WSL2 changing how junctions
@@ -258,6 +258,6 @@ depends on:
   a code path that misses the WSL2-mounted FS's quirks
 
 For sandbox bugs that reproduce on POSIX (most of them), a plain
-`ubuntu-latest` job with `symlinkSync` (`test/agent/
+`ubuntu-latest` job with `symlinkSync` (`packages/mulmoclaude/test/agent/
 test_workspace_module_fallback.ts`) is faster, more portable, and equally
 diagnostic.

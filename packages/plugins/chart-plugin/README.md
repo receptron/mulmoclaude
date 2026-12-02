@@ -37,7 +37,7 @@ The `option` parameter's description carries recipes (`src/core/recipes.ts`): th
 for a boxplot, a Pareto chart, two value axes, a scatter drawn from a range, and so on. They sit
 there rather than in the top-level description because Claude Code cuts that one at 2048
 characters and passes parameter descriptions whole. Every recipe is drawn by ECharts in
-`test/plugins/chart/test_chartRecipes.ts`, so an option that stops rendering fails the suite.
+`packages/mulmoclaude/test/plugins/chart/test_chartRecipes.ts`, so an option that stops rendering fails the suite.
 
 ## Statistical transforms
 

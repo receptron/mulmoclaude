@@ -154,7 +154,7 @@ The MulmoClaude server can pin a different default role per relay platform. Set 
 | `RELAY_GOOGLE_CHAT_DEFAULT_ROLE`  | Google Chat-only override (note `_GOOGLE_CHAT_`, not `_GOOGLE-CHAT_`)   |
 | `RELAY_TEAMS_DEFAULT_ROLE`        | Microsoft Teams-only override                                           |
 
-Per-platform overrides win over the blanket form on conflict. A new chat session opened via a relay-forwarded message starts in the resolved role; existing sessions keep whatever role they were created with. See [#739](https://github.com/receptron/mulmoclaude/issues/739) for the design and `server/events/resolveRelayBridgeOptions.ts` for the implementation.
+Per-platform overrides win over the blanket form on conflict. A new chat session opened via a relay-forwarded message starts in the resolved role; existing sessions keep whatever role they were created with. See [#739](https://github.com/receptron/mulmoclaude/issues/739) for the design and `packages/mulmoclaude/server/events/resolveRelayBridgeOptions.ts` for the implementation.
 
 The reply timeout — how long the host waits for the agent before replying with whatever text has streamed so far (default 5 minutes) — resolves the same way: `RELAY_REPLY_TIMEOUT_MS` for every platform, `RELAY_<PLATFORM>_REPLY_TIMEOUT_MS` for one, in milliseconds.
 

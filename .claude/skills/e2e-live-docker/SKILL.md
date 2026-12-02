@@ -6,7 +6,7 @@ description: 実 Claude API + Docker サンドボックスを叩く docker カ�
 ## 前提
 
 - `yarn dev` を別ターミナルで起動済み（`http://localhost:5173` が応答する）
-- **`DISABLE_SANDBOX` を unset** で起動していること。`/api/sandbox` の payload は enabled 時 `{ sshAgent, mounts }`、 disabled 時 空オブジェクト `{}` を返す（`server/api/sandboxStatus.ts` 参照）。spec 側の `getSandboxStatus(page)` helper はこの `{}` を `null` に正規化するので、 sandbox off だと spec の gate が `null === null` で hit して全 test が `test.skip` で抜ける
+- **`DISABLE_SANDBOX` を unset** で起動していること。`/api/sandbox` の payload は enabled 時 `{ sshAgent, mounts }`、 disabled 時 空オブジェクト `{}` を返す（`packages/mulmoclaude/server/api/sandboxStatus.ts` 参照）。spec 側の `getSandboxStatus(page)` helper はこの `{}` を `null` に正規化するので、 sandbox off だと spec の gate が `null === null` で hit して全 test が `test.skip` で抜ける
 - Docker daemon が起動しており、 `mulmoclaude-sandbox` image が build 済（`yarn dev` 初回起動時に自動 build）
 - Claude 認証済み（`claude login` 済み or `ANTHROPIC_API_KEY` 設定済み）
 - 各シナリオ固有の前提（unmet なら spec が `test.skip` で抜ける、 ログにスキップ理由が出る）:

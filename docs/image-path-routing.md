@@ -5,7 +5,7 @@ Scope: wiki, presentHtml, markdown, news, and the workspace file server. Snapsho
 `038995ea` (2026-04-29).
 
 > **TL;DR.** Every image reference funnels through one URL shape: `/api/files/raw?path=<workspace-relative>`,
-> served by `server/api/routes/files.ts` and gated by `resolveWithinRoot()` (realpath against
+> served by `packages/mulmoclaude/server/api/routes/files.ts` and gated by `resolveWithinRoot()` (realpath against
 > `~/mulmoclaude`). The frontend has *two* parallel rewriters — `rewriteMarkdownImageRefs` (uses
 > marked's lexer, accepts a `basePath`) and `rewriteHtmlImageRefs` (regex over `<img src="…">`,
 > no `basePath`) — that share a `shouldSkip` rule and `resolveImageSrc()`. The Docker sandbox is
@@ -42,12 +42,12 @@ Bytes streamed back with `Content-Type` per extension and the CSP `sandbox` head
 2. **Rewriters** are pure browser-side string transforms (`src/utils/image/rewriteMarkdownImageRefs.ts`,
    `src/utils/image/rewriteHtmlImageRefs.ts`) that produce URLs of the shape
    `/api/files/raw?path=<workspace-relative>`.
-3. **Express file route** (`server/api/routes/files.ts`) accepts that shape, runs path-traversal
+3. **Express file route** (`packages/mulmoclaude/server/api/routes/files.ts`) accepts that shape, runs path-traversal
    guards, classifies by extension, applies size caps, sets `Content-Security-Policy: sandbox`
    (except for PDF, audio and video, which a browser cannot show under the sandbox — #1299,
    #3437; `X-Content-Type-Options: nosniff` on every response), and pipes bytes from
    `~/mulmoclaude` back to the browser. Range requests are honoured for audio/video.
-4. **Docker sandbox** (`server/system/docker.ts`, `server/agent/sandboxMounts.ts`) is the
+4. **Docker sandbox** (`packages/mulmoclaude/server/system/docker.ts`, `packages/mulmoclaude/server/agent/sandboxMounts.ts`) is the
    agent's container only — the Express server runs on the host. The mount mapping affects what
    the LLM sees inside the container, not what the file server reads.
 
@@ -55,15 +55,15 @@ Bytes streamed back with `Content-Type` per extension and the CSP `sandbox` head
 
 | Route | Method | Handler | Guard | Workspace base |
 |---|---|---|---|---|
-| `/api/files/raw` | GET | `server/api/routes/files.ts:801` | `resolveAndStatFile` → `resolveSafe` (line 205) | `~/mulmoclaude` (`workspaceReal`, line 199) |
-| `/api/files/content` | GET | `server/api/routes/files.ts:643` | `resolveAndStatFile` → `resolveSafe` | same |
-| `/api/files/content` | PUT | `server/api/routes/files.ts:713` | `path.relative` syntactic check + `resolveSafe` | same |
-| `/api/files/dir` | GET | `server/api/routes/files.ts:506` | `resolveSafe` | same |
-| `/api/files/tree` | GET | `server/api/routes/files.ts:486` | walks from `workspaceReal` only | same |
-| `/api/files/ref-roots` | GET | `server/api/routes/files.ts:862` | per-entry `realpathSync(entry.hostPath)` | reference dirs (out of scope) |
-| `/api/images` (POST) | POST | `server/api/routes/image.ts:188` | `saveImage` writes under `WORKSPACE_PATHS.images` | `~/mulmoclaude/artifacts/images` |
-| `/api/images/update` (PUT) | PUT | `server/api/routes/image.ts:207` | `isImagePath` prefix check + `safeResolve` | same |
-| `/api/pdf/markdown` | POST | `server/api/routes/pdf.ts:152` | `inlineImages` → `resolveWithinRoot` (line 96) | host workspace + `WORKSPACE_DIRS.markdowns` base |
+| `/api/files/raw` | GET | `packages/mulmoclaude/server/api/routes/files.ts:801` | `resolveAndStatFile` → `resolveSafe` (line 205) | `~/mulmoclaude` (`workspaceReal`, line 199) |
+| `/api/files/content` | GET | `packages/mulmoclaude/server/api/routes/files.ts:643` | `resolveAndStatFile` → `resolveSafe` | same |
+| `/api/files/content` | PUT | `packages/mulmoclaude/server/api/routes/files.ts:713` | `path.relative` syntactic check + `resolveSafe` | same |
+| `/api/files/dir` | GET | `packages/mulmoclaude/server/api/routes/files.ts:506` | `resolveSafe` | same |
+| `/api/files/tree` | GET | `packages/mulmoclaude/server/api/routes/files.ts:486` | walks from `workspaceReal` only | same |
+| `/api/files/ref-roots` | GET | `packages/mulmoclaude/server/api/routes/files.ts:862` | per-entry `realpathSync(entry.hostPath)` | reference dirs (out of scope) |
+| `/api/images` (POST) | POST | `packages/mulmoclaude/server/api/routes/image.ts:188` | `saveImage` writes under `WORKSPACE_PATHS.images` | `~/mulmoclaude/artifacts/images` |
+| `/api/images/update` (PUT) | PUT | `packages/mulmoclaude/server/api/routes/image.ts:207` | `isImagePath` prefix check + `safeResolve` | same |
+| `/api/pdf/markdown` | POST | `packages/mulmoclaude/server/api/routes/pdf.ts:152` | `inlineImages` → `resolveWithinRoot` (line 96) | host workspace + `WORKSPACE_DIRS.markdowns` base |
 
 The image-display path used by every wiki / HTML / markdown rewriter is **only**
 `/api/files/raw`. There is no per-kind image route — `image.ts` is for *generation /
@@ -76,7 +76,7 @@ as `application/octet-stream`.
 
 ## 3. Path-traversal defense
 
-The canonical guard is `resolveWithinRoot` in `server/utils/files/safe.ts:77`:
+The canonical guard is `resolveWithinRoot` in `packages/mulmoclaude/server/utils/files/safe.ts:77`:
 
 ```ts
 // `rootReal` MUST already be a realpath. Returns null on traversal or if either path doesn't exist on disk.
@@ -111,13 +111,13 @@ Call sites:
 
 | File | Line | Caller | Wraps it as |
 |---|---|---|---|
-| `server/api/routes/files.ts` | 199 | module-load `realpathSync(workspacePath)` | `workspaceReal` (cached) |
-| `server/api/routes/files.ts` | 205-219 | `resolveSafe(relPath)` | adds hidden-dir + `isSensitivePath` filter, used by every `/api/files/*` route |
-| `server/api/routes/files.ts` | 235-268 | `resolveRefPath(prefixedPath)` | reference-dir variant |
-| `server/api/routes/pdf.ts` | 59, 96 | `defaultWorkspaceRoot`, `inlineImages` | rejects `<img>` srcs that escape workspace |
-| `server/api/routes/mulmo-script.ts` | 384 | mulmo-script story dir | story-scoped wrapper |
-| `server/api/routes/sessions.ts` | 4 | session-id lookup | session-scoped wrapper |
-| `server/utils/files/image-store.ts` | 22-30 | `safeResolve` (image overwrite + base64 read) | strips `images/` prefix before checking |
+| `packages/mulmoclaude/server/api/routes/files.ts` | 199 | module-load `realpathSync(workspacePath)` | `workspaceReal` (cached) |
+| `packages/mulmoclaude/server/api/routes/files.ts` | 205-219 | `resolveSafe(relPath)` | adds hidden-dir + `isSensitivePath` filter, used by every `/api/files/*` route |
+| `packages/mulmoclaude/server/api/routes/files.ts` | 235-268 | `resolveRefPath(prefixedPath)` | reference-dir variant |
+| `packages/mulmoclaude/server/api/routes/pdf.ts` | 59, 96 | `defaultWorkspaceRoot`, `inlineImages` | rejects `<img>` srcs that escape workspace |
+| `packages/mulmoclaude/server/api/routes/mulmo-script.ts` | 384 | mulmo-script story dir | story-scoped wrapper |
+| `packages/mulmoclaude/server/api/routes/sessions.ts` | 4 | session-id lookup | session-scoped wrapper |
+| `packages/mulmoclaude/server/utils/files/image-store.ts` | 22-30 | `safeResolve` (image overwrite + base64 read) | strips `images/` prefix before checking |
 
 Every workspace endpoint goes through one of these wrappers — there is no route
 that accepts a `path` query and reads bytes without one. The only route that
@@ -141,7 +141,7 @@ host-absolute by `path.resolve`).
 ## 4. Wiki rewrite logic
 
 Source: `src/utils/image/rewriteMarkdownImageRefs.ts`, called from
-`src/plugins/wiki/View.vue:666`:
+`packages/mulmoclaude/src/plugins/wiki/View.vue:666`:
 
 ```ts
 const withImages = rewriteMarkdownImageRefs(body, WIKI_BASE_DIR.value);
@@ -199,7 +199,7 @@ Inside the wiki view template the resulting URL is rendered into `v-html`
 to-markdown text manipulation, then `marked.parse(...)` (line 672).
 
 The same rewriter drives `src/plugins/markdown/View.vue:173` (basePath = directory
-of the file) and `src/components/FileContentRenderer.vue:183` (basePath = directory
+of the file) and `packages/mulmoclaude/src/components/FileContentRenderer.vue:183` (basePath = directory
 of `selectedPath`). `textResponse/View.vue` does **not** call this rewriter (see
 "Open questions" §8).
 
@@ -265,17 +265,17 @@ when redesigning (see §8).
 Docker is the **agent** sandbox, not the **server** sandbox. The Express server
 *always* runs on the host, reading from `~/mulmoclaude` directly:
 
-- `server/workspace/paths.ts:38` hardcodes `workspacePath = path.join(homedir(), "mulmoclaude")` —
+- `packages/mulmoclaude/server/workspace/paths.ts:38` hardcodes `workspacePath = path.join(homedir(), "mulmoclaude")` —
   no env override, no Docker branch.
-- `server/api/routes/files.ts:199` caches `realpathSync(workspacePath)` at module load.
-- `server/system/docker.ts` only manages the *agent* container image:
+- `packages/mulmoclaude/server/api/routes/files.ts:199` caches `realpathSync(workspacePath)` at module load.
+- `packages/mulmoclaude/server/system/docker.ts` only manages the *agent* container image:
   build / detect at startup, no mount of `~/mulmoclaude` for the file server's purposes.
 
 The two places where Docker container paths matter are:
 
-- `server/agent/sandboxMounts.ts` — host SSH agent / gh CLI / gitconfig mounts for
+- `packages/mulmoclaude/server/agent/sandboxMounts.ts` — host SSH agent / gh CLI / gitconfig mounts for
   the agent container, exposed as `containerPath` per spec (line 32).
-- `server/workspace/reference-dirs.ts:197-237` — reference-dir mounts for the agent.
+- `packages/mulmoclaude/server/workspace/reference-dirs.ts:197-237` — reference-dir mounts for the agent.
   `useDocker ? containerPath(entry) : entry.hostPath` chooses the path the agent's
   prompt sees in its `Read`/`Write` tool calls, not the server's view.
 
@@ -356,7 +356,7 @@ These are observations, not bugs to fix in this audit.
    invokes the HTML rewriter. The image won't render unless the LLM uses
    markdown image syntax.
 
-7. **PDF inliner duplicates the path-resolution logic.** `server/api/routes/pdf.ts:70-110`
+7. **PDF inliner duplicates the path-resolution logic.** `packages/mulmoclaude/server/api/routes/pdf.ts:70-110`
    re-implements "leading-slash means workspace-rooted, otherwise relative to
    markdowns/" in inlineImages. This is parallel to (but not shared with) the
    frontend rewriters. The two encode the same convention but diverge: the
@@ -368,7 +368,7 @@ These are observations, not bugs to fix in this audit.
 8. **Image fetches don't carry the bearer token.** `<img src="/api/files/raw?path=…">`
    is a regular browser image request; it does not include the `Authorization`
    header. `GET /api/files/*` is exempt from auth in
-   `server/api/auth/bearerExemption.ts` for this reason (writes are not) (and because file viewing is a core UX
+   `packages/mulmoclaude/server/api/auth/bearerExemption.ts` for this reason (writes are not) (and because file viewing is a core UX
    need). Worth re-confirming during a redesign that the exemption is still
    acceptable, especially if the app ever runs in a multi-user context.
 
@@ -397,9 +397,9 @@ These are observations, not bugs to fix in this audit.
    — the two paths that produce every `/api/files/raw?path=...` URL the browser
    ever fetches. Any redesign of the URL shape, the base-path convention, or the
    tag coverage starts here.
-2. `server/api/routes/files.ts` (especially `resolveAndStatFile` at 585 and `resolveSafe`
+2. `packages/mulmoclaude/server/api/routes/files.ts` (especially `resolveAndStatFile` at 585 and `resolveSafe`
    at 205) — the single mouth of the file server. A new URL shape needs a parallel
    handler here, and any auth or CSP changes are localised to this file.
-3. `server/utils/files/safe.ts:77` — the `resolveWithinRoot` guard. If the
+3. `packages/mulmoclaude/server/utils/files/safe.ts:77` — the `resolveWithinRoot` guard. If the
    redesign introduces a new root (e.g. agent-side `/workspace/` URLs), this is
    the helper to extend rather than reimplement.

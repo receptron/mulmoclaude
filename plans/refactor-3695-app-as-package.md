@@ -143,8 +143,14 @@ can be reverted alone.
 
 ### Stage 3: cleanup
 
-- Docs, skills, `CLAUDE.md`, READMEs.
-- Remove `EXTERNAL_SOURCE_ROOTS`: the launcher's directory is now everything it ships.
+- Docs, skills, `CLAUDE.md` and READMEs name the app's paths under `packages/mulmoclaude/`. The rewrite is
+  mechanical for concrete path references (a token that is no longer a tracked root path but is one under the
+  app), and by hand for the prose that described copying the app in at pack time. Left alone: `plans/` (records of
+  their own time), changelogs, and `@mulmoclaude/core`'s `assets/helps`, which ship to users and change with core's
+  next release.
+- `EXTERNAL_SOURCE_ROOTS` stays. The app's code is now inside the launcher's directory, but the tarball is still
+  built from repo-root files too: the sandbox build context, the scripts that compile and bundle the server, and
+  the client build's inputs (#3716).
 
 ## Not changed
 

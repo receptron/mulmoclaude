@@ -37,11 +37,11 @@ Claude thinks it's calling a local MCP tool. In practice the tool's
 implementation** lives on the host. The container-side piece is a
 thin proxy.
 
-### mulmoclaude built-in MCP (`server/agent/mcp-server.ts`)
+### mulmoclaude built-in MCP (`packages/mulmoclaude/server/agent/mcp-server.ts`)
 
 1. Claude reads `--mcp-config` and starts `tsx /app/server/agent/mcp-server.ts`
    as a subprocess **in the container**
-   (`buildMulmoclaudeServer` in `server/agent/config.ts:276`).
+   (`buildMulmoclaudeServer` in `packages/mulmoclaude/server/agent/config.ts:276`).
 2. The bridge subprocess talks JSON-RPC over stdio with Claude.
 3. For every tool call, the bridge issues an **HTTP request to
    `MCP_HOST=host.docker.internal:PORT/api/…`** — i.e. back to the
@@ -83,10 +83,10 @@ for the marketplace and the plugin goes with it — **every surface at once**:
 skills, slash commands, MCP servers and hooks, with no error and no warning
 ([#3186](https://github.com/receptron/mulmoclaude/issues/3186)).
 
-`pluginLedgerMountArgs` (`server/agent/pluginLedgerMount.ts`) stages
+`pluginLedgerMountArgs` (`packages/mulmoclaude/server/agent/pluginLedgerMount.ts`) stages
 container-shaped copies of both files and overlays them read-only, the same idea
 as `localhost` → `host.docker.internal` for HTTP MCP. The translation itself is
-pure and lives in `server/agent/pluginLedgerPaths.ts`.
+pure and lives in `packages/mulmoclaude/server/agent/pluginLedgerPaths.ts`.
 
 Two things to know when debugging this:
 
@@ -102,7 +102,7 @@ Two things to know when debugging this:
   that: Docker follows a symlinked source and exposes its target, so checking
   the ledger's spelling and binding the ledger's spelling would let
   `~/dev/mp -> ~/.ssh` walk straight in. The rule is the one reference
-  directories use (`server/utils/sensitiveMountPaths.ts`) — `$HOME` itself,
+  directories use (`packages/mulmoclaude/server/utils/sensitiveMountPaths.ts`) — `$HOME` itself,
   `.ssh`, `.aws`, `.gnupg`, `.config/gh`, `.kube`, `.docker`, the system
   directories and the filesystem root — and a refused entry is left untranslated
   rather than mounted. That helper is LEXICAL by contract; a caller that mounts
@@ -118,7 +118,7 @@ Two things to know when debugging this:
 
 ## How a host path becomes a mount argument
 
-Every bind mount the sandbox builds goes through `server/agent/dockerMount.ts`,
+Every bind mount the sandbox builds goes through `packages/mulmoclaude/server/agent/dockerMount.ts`,
 which exists because two things about host paths are easy to get wrong (#3191):
 
 - **The separator conversion is a Windows rule.** Docker wants `/` and a Windows
@@ -155,7 +155,7 @@ acts on it, rather than a human who can go and look.
 what it resolves to** (#3200). The same rule as a plugin tree, and for the same
 measured reason: Docker binds a symlink's target, so a directory named
 `~/notes` pointing at `~/.ssh` passed a check on its spelling and mounted the
-target. `resolveReferenceDir` in `server/workspace/reference-dirs.ts` is the one
+target. `resolveReferenceDir` in `packages/mulmoclaude/server/workspace/reference-dirs.ts` is the one
 place that decides this, and every consumer routes through it — the mount args,
 the prompt, `@ref/<label>/…` in the file API and the `ref-roots` listing. The
 entry keeps the user's own spelling, so the container path stays put when a

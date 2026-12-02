@@ -143,7 +143,7 @@ MCP サーバーは本来の環境（フルのファイルシステム、フル�
 }
 ```
 
-このとき何が起きるか（`server/agent/config.ts` の `prepareUserServers` → `server/agent/stdioHttpShim.ts`）:
+このとき何が起きるか（`packages/mulmoclaude/server/agent/config.ts` の `prepareUserServers` → `packages/mulmoclaude/server/agent/stdioHttpShim.ts`）:
 
 1. MulmoClaude は stdio サーバーを **ホスト側で** spawn します — `stdio ↔ HTTP` ゲートウェイ（`supergateway`）で包みます。ホストで動くため、`npx` は Node + ネットワーク + 本物のホームディレクトリを使え、上記のランタイム/ファイルシステム/認証の問題は当てはまりません。
 2. Claude に渡すセッションごとの MCP 設定は `type: "http"` に書き換えられ、そのゲートウェイを指します（コンテナ向けに `localhost` → `host.docker.internal`）。サンドボックス内エージェントは、通常の HTTP MCP とまったく同じように HTTP で到達します。
@@ -168,7 +168,7 @@ stdio エントリは `env` マップを取ります — これがサーバー�
 
 Docker サンドボックスが ON のとき、`~/mulmoclaude/config/mcp.json` の各 MCP エントリに 2 つのことが起きます:
 
-1. `prepareUserServers`（`server/agent/config.ts`）が、書き出すセッションごとの MCP 設定から `type: "stdio"` のエントリを drop します。Claude CLI はそれらを一切見ません — spawn の試行も、静かな終了もありません。
+1. `prepareUserServers`（`packages/mulmoclaude/server/agent/config.ts`）が、書き出すセッションごとの MCP 設定から `type: "stdio"` のエントリを drop します。Claude CLI はそれらを一切見ません — spawn の試行も、静かな終了もありません。
 2. `userServerAllowedToolNames`（同ファイル）が、`--allowedTools` の許可リストから同じエントリを drop します。したがって、以前キャッシュされた `mcp__<server>` のツール名が何らかの形で漏れても、CLI はそれを呼ぶことを許可されません。
 
 例外は `"hostExecInDocker": true` です: `prepareUserServers` は、それらのサーバーをホスト側で起動し、drop の *前* に `type: "http"` に書き換えるため、サンドボックス内エージェントが到達できる HTTP エントリとして残ります。
@@ -185,9 +185,9 @@ drop ごとに `log.info("mcp", "skipping stdio server in Docker mode", { server
 
 ## 関連コード
 
-- `server/agent/config.ts` — `prepareUserServers`、`userServerAllowedToolNames`（drop する箇所）
-- `server/agent/index.ts` — `useDocker` を決めて下位に渡す
-- `src/components/SettingsMcpTab.vue` — ここにリンクする設定 UI の警告
+- `packages/mulmoclaude/server/agent/config.ts` — `prepareUserServers`、`userServerAllowedToolNames`（drop する箇所）
+- `packages/mulmoclaude/server/agent/index.ts` — `useDocker` を決めて下位に渡す
+- `packages/mulmoclaude/src/components/SettingsMcpTab.vue` — ここにリンクする設定 UI の警告
 - `docs/sandbox-credentials.md` — 直交する話題: そもそもシークレットをサンドボックスに入れる方法
 
 ## 経緯

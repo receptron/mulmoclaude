@@ -85,7 +85,7 @@ You are in the **workspace**, not the source clone. Two different directories sh
 | Directory                                                | Contents                                                     | `package.json` |
 | -------------------------------------------------------- | ------------------------------------------------------------ | -------------- |
 | `~/mulmoclaude` (override: `MULMOCLAUDE_WORKSPACE_PATH`) | Data MulmoClaude creates — `config/`, `data/`, `artifacts/`, … | no             |
-| wherever you cloned the repo                              | `src/`, `server/`, `packages/`                                | yes            |
+| wherever you cloned the repo                              | `packages/mulmoclaude/src/`, `packages/mulmoclaude/server/`, `packages/`                                | yes            |
 
 Run every `yarn` command in the clone. Workspace layout: [`developer.md`](developer.md#workspace-layout-mulmoclaude).
 
@@ -117,4 +117,4 @@ finishes booting, and the proxy recovers on its own.
 | `Docker not found — claude will run unrestricted`                | Sandbox disabled                     | Install Docker Desktop to enable it                   |
 | `optional dependency 'whisper-server' unavailable — voiceInput degraded` | Local voice input disabled   | Only announced when voice input is enabled in Settings |
 
-Registry: `server/system/optionalDeps.ts`.
+Registry: `packages/mulmoclaude/server/system/optionalDeps.ts`.

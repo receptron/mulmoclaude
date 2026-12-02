@@ -21,7 +21,7 @@ LLM が markdown / HTML を生成 → ファイル保存 → Vue でレンダリ
 
 ### 1.3 画像保存パスは1箇所
 
-`server/utils/files/image-store.ts:33-40` の `saveImage()` がすべての生成画像(Gemini / canvas / edit)を:
+`packages/mulmoclaude/server/utils/files/image-store.ts:33-40` の `saveImage()` がすべての生成画像(Gemini / canvas / edit)を:
 
 ```
 artifacts/images/YYYY/MM/<shortId>.png
@@ -39,13 +39,13 @@ artifacts/images/YYYY/MM/<shortId>.png
 
 ### 1.5 Docker は agent 側だけ
 
-Express サーバはホスト側で動作。`~/mulmoclaude` を直接読む。Docker サンドボックスは agent subprocess の隔離用で、画像 serve には関係しない(`server/workspace/paths.ts:38`)。
+Express サーバはホスト側で動作。`~/mulmoclaude` を直接読む。Docker サンドボックスは agent subprocess の隔離用で、画像 serve には関係しない(`packages/mulmoclaude/server/workspace/paths.ts:38`)。
 
 ### 1.6 直近の修正履歴
 
 - `71a7af9b` (#961) wiki rewriter の `basePath` を旧 `wiki/pages` から `data/wiki/pages` に修正 → `../sources/foo.png` の解決が直る
 - `b11c3256` (#961) presentHtml の `<img>` rewriter を新規作成、leading-`/` を workspace-rooted として解釈
-- `inlineImages` (`server/api/routes/pdf.ts`) も同根の修正(同 PR)
+- `inlineImages` (`packages/mulmoclaude/server/api/routes/pdf.ts`) も同根の修正(同 PR)
 
 ## 2. 目的(再設計の Goals)
 
@@ -130,8 +130,8 @@ Express サーバはホスト側で動作。`~/mulmoclaude` を直接読む。Do
 
 ### 派生で確認した事実
 
-- **Docker は agent 側だけ** — Express サーバはホスト側プロセスで動く(`server/workspace/paths.ts:38`)。`~/mulmoclaude` を直接読むので、Docker サンドボックスは画像配信に関係しない。
-- **画像保存先は1箇所** — `saveImage()` (`server/utils/files/image-store.ts:33`) が Gemini / canvas / image edit すべての終点で、出力は `artifacts/images/YYYY/MM/<shortId>.png` 一本(#764で UTC YYYY/MM shard 化)。
+- **Docker は agent 側だけ** — Express サーバはホスト側プロセスで動く(`packages/mulmoclaude/server/workspace/paths.ts:38`)。`~/mulmoclaude` を直接読むので、Docker サンドボックスは画像配信に関係しない。
+- **画像保存先は1箇所** — `saveImage()` (`packages/mulmoclaude/server/utils/files/image-store.ts:33`) が Gemini / canvas / image edit すべての終点で、出力は `artifacts/images/YYYY/MM/<shortId>.png` 一本(#764で UTC YYYY/MM shard 化)。
 - **`isImagePath()`** (`image-store.ts:59`) も `artifacts/images/` で始まることを必須にしている → 画像は他の場所には置かれない。
 
 → 上記から `/artifacts/images` 限定 mount で十分という結論。
@@ -156,7 +156,7 @@ Express サーバはホスト側で動作。`~/mulmoclaude` を直接読む。Do
 
 `/artifacts/images` のみ mount で全画像をカバーできる根拠:
 
-- `saveImage()`(`server/utils/files/image-store.ts:33`)が **すべての画像生成パス**(Gemini / canvas / image edit)の終点
+- `saveImage()`(`packages/mulmoclaude/server/utils/files/image-store.ts:33`)が **すべての画像生成パス**(Gemini / canvas / image edit)の終点
 - 保存先は `artifacts/images/YYYY/MM/<shortId>.png` 一本
 - `isImagePath()` (line 59) も `artifacts/images/` で始まることを validation 条件にしている
 - 画像が他の場所(`data/wiki/sources/` 等)に置かれる経路は無い
@@ -233,7 +233,7 @@ function repair(img) {
 
 **変更内容**
 
-- `server/index.ts`(または route 登録箇所)に `app.use('/artifacts/images', express.static(WORKSPACE_PATHS.images, { dotfiles: 'deny' }))` を追加(拡張子 allowlist 付き)
+- `packages/mulmoclaude/server/index.ts`(または route 登録箇所)に `app.use('/artifacts/images', express.static(WORKSPACE_PATHS.images, { dotfiles: 'deny' }))` を追加(拡張子 allowlist 付き)
 - `src/utils/image/resolve.ts:resolveImageSrc()` を改修
   - 入力 path が `artifacts/images/` 配下に解決されるなら `/artifacts/images/<rest>` を返す
   - それ以外は現状の `/api/files/raw?path=<encoded>` を返す(後方互換)
@@ -259,7 +259,7 @@ function repair(img) {
 
 **変更内容**
 
-- 画像参照規約のセクションを `server/agent/prompt.ts` または該当する system prompt 構成に追加
+- 画像参照規約のセクションを `packages/mulmoclaude/server/agent/prompt.ts` または該当する system prompt 構成に追加
 - 推奨形(相対パス)・許容形(絶対パス)・禁止形(query string、host-absolute)を例示
 - 既存の wiki / HTML 生成系プロンプトの画像言及箇所を整合
 
@@ -301,5 +301,5 @@ prompt 変更のみ、コード挙動は変わらない。LLM 出力が改善さ
 
 - 現状調査: `docs/image-path-routing.md`
 - 直近の関連修正: PR #961 (`ab0518a6`, `b11c3256`)
-- 画像生成パスの実装: `server/utils/files/image-store.ts`(`saveImage`)
-- workspace dir 定数: `server/workspace/paths.ts:43-94`(`WORKSPACE_DIRS.images = "artifacts/images"`)
+- 画像生成パスの実装: `packages/mulmoclaude/server/utils/files/image-store.ts`(`saveImage`)
+- workspace dir 定数: `packages/mulmoclaude/server/workspace/paths.ts:43-94`(`WORKSPACE_DIRS.images = "artifacts/images"`)
