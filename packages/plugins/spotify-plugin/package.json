@@ -2,6 +2,9 @@
   "name": "@mulmoclaude/spotify-plugin",
   "version": "2.0.4",
   "description": "Read-only Spotify integration for MulmoClaude — Liked Songs / playlists / recently played, OAuth via PKCE. Built as a runtime plugin (issue #1162).",
+  "mulmoclaude": {
+    "loader": true
+  },
   "type": "module",
   "main": "./dist/index.js",
   "exports": {

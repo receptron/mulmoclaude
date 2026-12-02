@@ -23,6 +23,7 @@
     "check:changelog-ships": "node scripts/packages/check-changelog-ships.mjs",
     "check:doc-links": "node scripts/docs/check-doc-links.mjs",
     "check:plugin-css": "node scripts/packages/check-plugin-tailwind-source.mjs",
+    "check:loader-imports": "node scripts/packages/check-loader-plugin-imports.mjs",
     "knip": "knip",
     "wait:backend": "tsx scripts/wait-for-backend.ts",
     "predev": "yarn plugins:codegen",

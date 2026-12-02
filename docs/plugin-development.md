@@ -177,8 +177,9 @@ The canonical example is [`plans/done/refactor-shared-core.md`](../plans/done/re
 2. Implement the Mulmo App's MCP tool + Vue View / Preview inside `packages/plugins/<name>-plugin/`.
 3. If you need shared infra: import from `@mulmoclaude/core/<subpath>` — DO NOT import from another `*-plugin`.
 4. Add to a role's `availablePlugins` in `packages/mulmoclaude/src/config/roles.ts` if you want it gated to a specific role.
-5. `yarn build:packages` confirms tier 4 auto-discovers your new workspace.
-6. Smoke-test: `yarn dev`, switch to the role, dispatch the tool from the chat.
+5. Mark it `"mulmoclaude": { "loader": true }` in its `package.json`. `yarn check:loader-imports` (CI, after the build) then fails if its built View imports anything the host's import map in `index.html` does not provide (#3275). The browser loads a runtime plugin's View by itself, so any other bare import works in `yarn dev` and breaks only for someone who installed the plugin. Bundle such a module into the plugin instead of leaving it external.
+6. `yarn build:packages` confirms tier 4 auto-discovers your new workspace.
+7. Smoke-test: `yarn dev`, switch to the role, dispatch the tool from the chat.
 
 ## Quick checklist when creating a built-in Mulmo App
 
