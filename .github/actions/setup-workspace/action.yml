@@ -1,0 +1,51 @@
+name: Set up workspace
+description: setup-node with the yarn cache, yarn install, and the cached build:packages output.
+
+inputs:
+  node-version:
+    description: Node.js version to install.
+    required: true
+  puppeteer-cache:
+    description: Restore ~/.cache/puppeteer before install (the PDF-route tests launch it).
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: yarn
+    # Puppeteer's postinstall downloads chrome + chrome-headless-shell into
+    # ~/.cache/puppeteer, outside node_modules and the yarn cache. Restored
+    # BEFORE install so the postinstall finds the browser and skips the
+    # download; restore-keys keeps an unrelated lockfile change on a warm browser.
+    - name: Cache puppeteer browsers
+      if: inputs.puppeteer-cache == 'true'
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/puppeteer
+        key: puppeteer-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+        restore-keys: |
+          puppeteer-${{ runner.os }}-
+    - shell: bash
+      run: yarn install --frozen-lockfile --network-timeout 120000
+    # One key for every job: whichever job builds first warms the cache for the
+    # rest, and a single definition keeps the hash inputs from drifting apart
+    # between jobs (#2888). Keyed on OS + Node because emitted JS can differ.
+    - name: Cache packages/dist
+      id: pkg-dist-cache
+      uses: actions/cache@v6
+      with:
+        path: |
+          packages/*/dist
+          !packages/mulmoclaude/dist
+          packages/bridges/*/dist
+          packages/plugins/*/dist
+          packages/services/*/dist
+        key: pkg-dist-${{ runner.os }}-${{ inputs.node-version }}-${{ hashFiles('packages/*/src/**', '!packages/mulmoclaude/src/**', 'packages/*/tsconfig.json', 'packages/*/package.json', 'packages/bridges/*/src/**', 'packages/bridges/*/tsconfig.json', 'packages/bridges/*/package.json', 'packages/plugins/*/src/**', 'packages/plugins/*/tsconfig.json', 'packages/plugins/*/package.json', 'packages/services/*/src/**', 'packages/services/*/tsconfig.json', 'packages/services/*/package.json', 'build-config/tsconfig.packages.json', 'yarn.lock', 'package.json') }}
+    - name: Build internal packages
+      if: steps.pkg-dist-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: yarn build:packages
