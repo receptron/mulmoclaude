@@ -9,6 +9,7 @@ import {
   bareImportsFrom,
   disallowedImports,
   importmapKeys,
+  importmapResolves,
   isBare,
   isComputed,
   moduleSpecifiers,
@@ -22,6 +23,11 @@ describe("importmapKeys", () => {
   it("reads the bare specifiers the host's import map provides", () => {
     const html = `<head><script type="importmap">\n{ "imports": { "vue": "/a.ts", "gui-chat-protocol/vue": "/b.ts" } }\n</script></head>`;
     assert.deepEqual(importmapKeys(html), ["vue", "gui-chat-protocol/vue"]);
+  });
+
+  it("leaves out a key mapped to null, which blocks rather than provides it", () => {
+    const html = `<script type="importmap">{ "imports": { "vue": "/a.ts", "blocked": null, "@scope/": "/scope/" } }</script>`;
+    assert.deepEqual(importmapKeys(html), ["vue", "@scope/"]);
   });
 
   it("throws when there is no import map, rather than allowing nothing silently", () => {
@@ -74,6 +80,17 @@ describe("isBare", () => {
     for (const specifier of ["vue", "@scope/pkg/sub", "node:fs"]) assert.equal(isBare(specifier), true, specifier);
     for (const specifier of ["./a.js", "../b.js", "/assets/c.js", "https://cdn.example/d.js", "data:text/javascript,export{}"])
       assert.equal(isBare(specifier), false, specifier);
+  });
+});
+
+describe("importmapResolves", () => {
+  it("matches an exact key, or a key ending in / as a prefix", () => {
+    const keys = ["vue", "@scope/"];
+    assert.equal(importmapResolves("vue", keys), true);
+    assert.equal(importmapResolves("@scope/pkg/sub", keys), true);
+    assert.equal(importmapResolves("vue/dist/x", keys), false, "an exact key is not a prefix");
+    assert.equal(importmapResolves("@scopeX/pkg", keys), false);
+    assert.deepEqual(disallowedImports(["@scope/pkg", "blocked", "vue"], keys), ["blocked"]);
   });
 });
 

@@ -25,13 +25,19 @@ const VIEW_ENTRY = path.join("dist", "vue.js");
 
 const IMPORTMAP = /<script\s+type="importmap"\s*>([\s\S]*?)<\/script>/;
 
-/** The bare specifiers the host's import map provides. Throws when there is no import map. */
+/** The keys of the host's import map that resolve to something (a `null` entry blocks its key).
+ *  Throws when there is no import map. */
 export function importmapKeys(html) {
   const match = IMPORTMAP.exec(html);
   if (!match) throw new Error('index.html has no <script type="importmap">');
   const parsed = JSON.parse(match[1]);
-  return Object.keys(parsed.imports ?? {});
+  return Object.entries(parsed.imports ?? {})
+    .filter(([, target]) => typeof target === "string")
+    .map(([key]) => key);
 }
+
+/** Whether the import map resolves `specifier`: an exact key, or a key ending in "/" that prefixes it. */
+export const importmapResolves = (specifier, keys) => keys.some((key) => key === specifier || (key.endsWith("/") && specifier.startsWith(key)));
 
 // es-module-lexer reads the module the way the browser will: comments and strings are not imports,
 // and a dynamic import whose specifier is computed comes back without a name.
@@ -87,7 +93,7 @@ export function bareImportsFrom(entry, read) {
 }
 
 /** The bare imports a View may not have: everything the import map does not provide. */
-export const disallowedImports = (imports, provided) => imports.filter((specifier) => !provided.includes(specifier));
+export const disallowedImports = (imports, provided) => imports.filter((specifier) => !importmapResolves(specifier, provided));
 
 const readOrNull = (file) => (existsSync(file) ? readFileSync(file, "utf8") : null);
 
