@@ -2,6 +2,12 @@
 
 Newest first. Each entry corresponds to a tagged release. Written in English.
 
+## Unreleased
+
+Not in 7.8.0 (published before these landed); needs the next core release.
+
+- `assets/helps/error-recovery.md`: "Sandbox CLI frozen at an old version" now describes MulmoClaude's background refresh of a stale sandbox image (#3728, PR #3745) and when it does not run.
+
 ## @mulmoclaude/core@7.8.0 — 2026-12-03
 
 **Plugin-ledger edits survive a concurrent writer** (#3703, PR #3741). `installRuntimePlugin` used to write back the ledger it read before downloading, so a plugin another writer installed or removed meanwhile was undone. Every ledger edit now holds a cross-process lock file (`plugins.json.lock`), and the install's write reads the ledger again under it; an install whose replaced entry changed since the plan fails without writing. Nothing removes another writer's lock; a writer that waits past `LEDGER_LOCK_WAIT_MS` fails, and names the lock file when its recorded pid is not running.

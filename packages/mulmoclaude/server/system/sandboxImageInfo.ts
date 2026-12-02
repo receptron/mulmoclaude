@@ -52,6 +52,7 @@ const ABSENT_LABEL_VALUES: ReadonlySet<string> = new Set(["", "<no value>"]);
 export const UNRESOLVED_CLAUDE_CODE_VERSION = "latest";
 
 const SEMVER_PATTERN = /^(\d+)\.(\d+)\.(\d+)/;
+const PRERELEASE_PATTERN = /^\d+\.\d+\.\d+-/;
 
 function parseSemver(raw: string): [number, number, number] | null {
   const match = SEMVER_PATTERN.exec(raw.trim());
@@ -119,7 +120,22 @@ export interface SandboxImageWarning {
   data: Record<string, unknown>;
 }
 
-const REFRESH_HINT = "force a refresh with `docker rmi mulmoclaude-sandbox` and restart — the next boot rebuilds with npm's current CLI";
+const REFRESH_HINT =
+  "MulmoClaude rebuilds a stale image in the background when npm has a newer CLI (#3728); offline, or to force it, run `docker rmi mulmoclaude-sandbox` and restart";
+
+/** Whether a background rebuild should replace the image now (#3728): only an image old enough to
+ *  be stale, and only when npm has a CLI newer than the one inside it. `latestVersion` is null when
+ *  npm could not be asked; then nothing is rebuilt, since a rebuild could not name its version. An
+ *  image whose CLI version was never recorded is rebuilt once it is stale. */
+export function shouldRefreshSandboxImage(info: SandboxImageInfo | null, latestVersion: string | null): boolean {
+  if (info === null || latestVersion === null || info.ageDays === null) return false;
+  if (info.ageDays < SANDBOX_IMAGE_STALE_DAYS) return false;
+  if (info.claudeCodeVersion === null) return true;
+  // A prerelease compares equal to its release by the numeric triplet, so it is replaced whenever
+  // it is not exactly npm's latest.
+  if (PRERELEASE_PATTERN.test(info.claudeCodeVersion)) return info.claudeCodeVersion !== latestVersion;
+  return isAtLeastVersion(info.claudeCodeVersion, latestVersion) === false;
+}
 
 /** Every reason to nudge the user about this image, as data the caller logs.
  *  Returned rather than logged so the rules stay testable without a log spy. */

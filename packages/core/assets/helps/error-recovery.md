@@ -1060,9 +1060,12 @@ shipped builders produce, and asserts `handlePermission` comes back over the MCP
 
 ### Cause
 
-The image freezes whichever CLI was current when it was built, and
-`ensureSandboxImage()` (`packages/mulmoclaude/server/system/docker.ts`) rebuilds only when the **Dockerfile's SHA**
-changes. A new CLI release upstream doesn't change that SHA, so nothing retriggers the build.
+The image freezes whichever CLI was current when it was built. `ensureSandboxImage()`
+(`packages/mulmoclaude/server/system/docker.ts`) rebuilds at start, blocking, only when the
+**Dockerfile's SHA** changes. Since #3728 it also rebuilds a **stale** image (past 30 days) in the
+background when npm has a newer CLI: the server starts on the old image, and the next turn after the
+rebuild uses the new one. That refresh needs npm reachable, so an offline machine, or one whose image
+is younger than the stale limit, keeps the old CLI.
 
 ### Fix
 
@@ -1082,7 +1085,15 @@ about what is inside:
 docker run --rm --entrypoint claude mulmoclaude-sandbox --version
 ```
 
-If it's behind, drop the image and let the next run rebuild:
+Look for the background refresh in the boot log:
+
+```
+INFO [sandbox] rebuilding the stale sandbox image in the background from=2.1.232 to=2.1.334
+INFO [sandbox] sandbox image refreshed; the next agent turn uses it claudeCodeVersion=2.1.334
+```
+
+`background refresh of the sandbox image failed` keeps the old image; the warn carries the reason.
+If it's behind and no refresh ran (young image, npm unreachable), drop the image and let the next run rebuild:
 
 ```bash
 yarn sandbox:remove          # docker rmi mulmoclaude-sandbox
