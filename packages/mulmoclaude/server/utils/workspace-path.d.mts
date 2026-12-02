@@ -8,3 +8,5 @@ export interface WorkspacePathSources {
 }
 
 export function resolveWorkspacePath(sources?: WorkspacePathSources): string;
+
+export function resolveAbsoluteWorkspacePath(sources: WorkspacePathSources, baseDir: string): string;

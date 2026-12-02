@@ -21,24 +21,21 @@ On tool-name collision the preset wins (loaded first). Static built-in MCP tools
 
 [`@gui-chat-plugin/weather`](https://www.npmjs.com/package/@gui-chat-plugin/weather) is a good first Mulmo App to install — it exports `fetchWeather` (Japan Meteorological Agency, free public API, no key required) and ships both the server-side handler and a Vue View, so it exercises the whole runtime pipeline (MCP dispatch + canvas render).
 
-MulmoClaude has no install command yet. The install logic itself is in core — `installRuntimePlugin` from `@mulmoclaude/core/runtime-plugins` (see [Installing from code](#installing-from-code)), which MulmoTerminal's install command uses — so until MulmoClaude grows an entry point, the install path here is manual:
+Install it with the launcher's `plugin` command. The install itself is core's `installRuntimePlugin` (see [Installing from code](#installing-from-code)) — the same call MulmoTerminal's `plugin` command makes, so both apps write the shared ledger the same way:
 
 ```bash
-mkdir -p ~/mulmoclaude/plugins
-cd "$(mktemp -d)" && npm pack @gui-chat-plugin/weather
-mv gui-chat-plugin-weather-*.tgz ~/mulmoclaude/plugins/
-
-# Append an entry to ~/mulmoclaude/plugins/plugins.json
-# (create the file with `[]` first if it doesn't exist):
-#   [
-#     {
-#       "name": "@gui-chat-plugin/weather",
-#       "version": "0.1.0",
-#       "tgz": "gui-chat-plugin-weather-0.1.0.tgz",
-#       "installedAt": "2026-05-02T00:00:00.000Z"
-#     }
-#   ]
+npx mulmoclaude plugin add @gui-chat-plugin/weather
 ```
+
+It prints the ledger it edits, fetches the package, checks it, shows what it is about to install, and asks. An npm package is checked against the registry's integrity hash, and a GitHub release asset against the sha256 digest GitHub recorded for it (an older asset with none is accepted); a package file on disk has no hash to check against. Nothing from the package runs at install time.
+
+- **Sources**: an npm name (`@scope/name`, `name@1.2.0`, `name@next`), a GitHub release (`github:<owner>/<repo>[#<tag>]`, the release's one `.tgz` asset), or a package file on disk (`./name-1.2.0.tgz`, `npm pack`'s output, read relative to where you run the command). Anything that starts like a path (`./`, `../`, `/`, a drive letter) or with `file:` is read from disk, and a folder given that way is refused: run `npm pack` in it and add the `.tgz`. A bare name such as `my-plugin` is always an npm name, even when a folder of that name is here.
+- **Workspace**: `MULMOCLAUDE_WORKSPACE_PATH` (from the shell, then `.env` in the folder you run it from), else `~/mulmoclaude` — the rule MulmoClaude itself starts with. A relative value is read against the folder you run it from, and the launcher hands the server that same absolute path. A variable set in the shell wins over `.env` even when it is empty, and an empty value means `~/mulmoclaude`; the first line the command prints is the ledger it edits.
+- **`--yes`** skips the question; without a terminal and without `--yes` the command refuses before downloading anything.
+- **Private GitHub repository**: set `GITHUB_TOKEN` to a token that can read it. Only GitHub's API receives it.
+- `npx mulmoclaude plugin list` shows the ledger; `npx mulmoclaude plugin remove @gui-chat-plugin/weather` takes the entry out and leaves the files and the plugin's data in place.
+
+Editing `plugins/plugins.json` by hand still works and is a supported recovery path, but it skips every check above.
 
 Restart the server. Boot log:
 
