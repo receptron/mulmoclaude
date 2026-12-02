@@ -99,19 +99,26 @@ describe("runtime plugin install routes", () => {
 
   it("answers 409 while another change holds the lock", { skip: POSIX_ONLY }, async (context) => {
     const bytes = packageBytes(context, "x-plugin", "1.0.0");
-    const gate: { open?: () => void } = {};
+    const gate: { open?: () => void; reached?: () => void } = {};
     const opened = new Promise<void>((resolve) => (gate.open = resolve));
+    // Resolved once the first request is inside the lock: the download it waits on starts there.
+    const reached = new Promise<void>((resolve) => (gate.reached = resolve));
     const slow = registry("1.0.0", bytes);
     const gatedRegistry: FetchFn = async (input, init) => {
+      gate.reached?.();
       await opened;
       return slow(input, init);
     };
     const served = await serve(context, { fetch: gatedRegistry });
     const first = post(served.url(routes.runtimeInstallPlan), { source: "x-plugin" });
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    const second = await post(served.url(routes.runtimeUninstall), { name: "x-plugin" });
-    assert.equal(second.status, 409);
-    gate.open?.();
+    try {
+      await reached;
+      const second = await post(served.url(routes.runtimeUninstall), { name: "x-plugin" });
+      assert.equal(second.status, 409);
+    } finally {
+      // Opened on every path, so a failed assertion cannot leave the first request hanging the server close.
+      gate.open?.();
+    }
     assert.equal((await first).status, 200);
   });
 
