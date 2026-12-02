@@ -8,10 +8,10 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { diffPathspec, externalSourceRoots, isReleasePath, shippedRoots } from "../../../scripts/packages/audit-releases.mjs";
-import { relativeReferences } from "../../../scripts/mulmoclaude/importGraph.mjs";
+import { candidateTargets, relativeReferences, trackedFiles } from "../../../scripts/mulmoclaude/importGraph.mjs";
 
 const launcher = {
   dir: "packages/mulmoclaude",
@@ -121,29 +121,27 @@ describe("shippedRoots", () => {
 // Walked rather than listed, so a helper the config starts importing later cannot slip past the audit.
 describe("launcher release roots — the client build's inputs", () => {
   const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..", "..");
-  const CANDIDATE_SUFFIXES = ["", ".ts", ".mts", ".mjs"];
-  const resolveLocal = (importer: string, specifier: string): string | null => {
-    const base = path.resolve(path.dirname(importer), specifier);
-    const candidates = [...CANDIDATE_SUFFIXES.map((suffix) => base + suffix), base.replace(/\.js$/, ".ts")];
-    return candidates.find((candidate) => existsSync(candidate) && !candidate.endsWith(path.sep)) ?? null;
-  };
+  const PARSED_EXTENSIONS = new Set([".ts", ".mts", ".cts", ".tsx", ".js", ".mjs", ".cjs", ".jsx", ".vue"]);
+  // Resolved with the import-graph tool's own rules (extensions, `.js` → TS source, directory entries, queries),
+  // against the tracked files, so the walk sees what Vite could load rather than a hand-picked subset.
   const importClosure = (entry: string): string[] => {
+    const tracked = new Set(trackedFiles(REPO_ROOT));
     const seen = new Set<string>();
     const queue = [entry];
     while (queue.length > 0) {
       const file = queue.pop() ?? "";
       if (seen.has(file)) continue;
       seen.add(file);
-      for (const { specifier } of relativeReferences(file, readFileSync(file, "utf8"))) {
-        const resolved = resolveLocal(file, specifier);
-        if (resolved !== null) queue.push(resolved);
+      if (!PARSED_EXTENSIONS.has(path.posix.extname(file))) continue;
+      for (const { specifier } of relativeReferences(file, readFileSync(path.join(REPO_ROOT, file), "utf8"))) {
+        queue.push(...candidateTargets(tracked, file, specifier));
       }
     }
-    return [...seen].map((file) => path.relative(REPO_ROOT, file).split(path.sep).join("/"));
+    return [...seen];
   };
 
   it("counts index.html and every file vite.config.ts loads as a launcher release path", () => {
-    const inputs = ["index.html", ...importClosure(path.join(REPO_ROOT, "vite.config.ts"))];
+    const inputs = ["index.html", ...importClosure("vite.config.ts")];
     assert.ok(inputs.includes("vite.config.ts"));
     const missed = inputs.filter((file) => !isReleasePath(launcher, file));
     assert.deepEqual(missed, [], "a client-build input the launcher audit would not see");
