@@ -125,11 +125,21 @@ can be reverted alone.
 
 ### Stage 2: one dependency list
 
-- Move the server's runtime dependencies from the root into `packages/mulmoclaude` with `yarn add`. Client-only
-  dependencies become the app's devDependencies, since Vite bundles them.
-- Drop what existed only to keep the two lists in step: `deps.mjs`'s cross-check, the root ↔ launcher version lockstep
-  in `check:launcher-sync`, and the root bump in `/publish-mulmoclaude`.
-- `/release-app` reads the version from `packages/mulmoclaude`.
+- The app's `packages/mulmoclaude/package.json` is the one list. Its `dependencies` are what npm users install; the
+  client-only packages Vite bundles move there as `devDependencies`. The root's `dependencies` empty out: it keeps only
+  tooling, plus the few packages root tooling imports directly (`dotenv` for e2e-live, `vue` for the Vite config and
+  the import-graph tool).
+- `@google/genai` stays in the root's `devDependencies` too, as a hoisting pin. The app wants 3.x while `mulmocast`
+  wants 2.x; without a root entry Yarn hoists 2.x and nests the app's copy under `packages/mulmoclaude/node_modules`,
+  which the dev Docker sandbox does not mount. `check:launcher-sync`'s root ↔ app range check keeps the pin in step.
+- Removed because nothing uses them: `@gui-chat-plugin/browse`, `@gui-chat-plugin/camera`,
+  `@mulmochat-plugin/ui-image`, `cors` (from the app's runtime list too), `codemirror`, and the `@types` packages for
+  libraries that ship their own types. `@codemirror/commands`, which the JSON editor imported but nobody declared,
+  becomes a declared dependency.
+- The root has no `version`: the app's version is the launcher's, which `/publish-mulmoclaude` bumps and
+  `/release-app` reads.
+- **Proof:** the lockfile only loses the removed packages' entries (no entry added, no version changed), and the
+  installed tree is the same set of packages at the same paths and versions, minus those.
 
 ### Stage 3: cleanup
 

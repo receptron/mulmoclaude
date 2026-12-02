@@ -42,7 +42,7 @@ node scripts/mulmoclaude/deps.mjs
 
 The script walks `server/**/*.ts`, extracts every bare `import`/`export`-from specifier AND every literal `import("pkg")` dynamic import, and compares against the union of `dependencies` + `optionalDependencies` + `peerDependencies` in `packages/mulmoclaude/package.json`. Exit 0 when clean; exit 1 + one-line-per-missing-package on failure. Built-ins are pulled from `node:module`'s `builtinModules` so they track whatever Node version you're running.
 
-For each missing package, read the root `package.json` for the version and add it to `packages/mulmoclaude/package.json`. Use `optionalDependencies` when the import has a `try/catch` fallback (e.g. native modules that may fail to build) — `node-pty` in `server/system/credentials.ts` is the canonical example.
+For each missing package, add it to the app with `yarn workspace mulmoclaude add <pkg>@<range>`. The app's `package.json` is the one dependency list; the root holds only tooling. Use `optionalDependencies` when the import has a `try/catch` fallback (e.g. native modules that may fail to build) — `node-pty` in `server/system/credentials.ts` is the canonical example.
 
 ### 2. Workspace drift check (catches "X does not provide an export named Y")
 
@@ -145,18 +145,9 @@ Expected: **`✓ MulmoClaude is ready` banner + `HTTP 200`**. Any ERR_MODULE_NOT
 
 When iterating (known-broken 0.1.0 → fixed 0.1.1), keep the published version on a throwaway `0.1.x` line and **don't commit the bumps** until a real test-passed version is confirmed. The `console.log("mulmoclaude X.Y.Z")` string inside `bin/mulmoclaude.js` must match the `package.json` version — update both together (both uncommitted while iterating). Recent versions read `version` dynamically from `package.json`, so only `package.json` needs the bump — confirm with `grep "mulmoclaude \${version}" packages/mulmoclaude/bin/mulmoclaude.js` before touching bin.
 
-### 5.5. Sync the ROOT `package.json` version
+### 5.5. The launcher version is the app version
 
-The launcher's `packages/mulmoclaude/package.json` version is the identity that ships to npm. But the ROOT `package.json` is the identity `/release-app` tags — and they MUST stay in lockstep so a v0.9.5 GitHub Release always corresponds to `mulmoclaude@0.9.5` on npm (no "which one am I running?" ambiguity).
-
-`/publish-mulmoclaude` bumps ROOT to the same version as the launcher, in the same commit. `/release-app` then just reads root, tags it, and writes CHANGELOG — it does NOT bump root again.
-
-```bash
-# Same X.Y.Z as the launcher bump in §5.
-node -e "const fs=require('fs');const p='package.json';const d=JSON.parse(fs.readFileSync(p,'utf8'));d.version='<X.Y.Z>';fs.writeFileSync(p, JSON.stringify(d,null,2)+'\n');"
-jq -r .version package.json   # → <X.Y.Z>
-jq -r .version packages/mulmoclaude/package.json   # must match
-```
+`packages/mulmoclaude/package.json`'s `version` is the app's only version: npm ships it and `/release-app` tags it as `vX.Y.Z`. The root `package.json` is the private workspace orchestrator and has no version, so there is nothing to keep in lockstep.
 
 ### 6. Publish
 
