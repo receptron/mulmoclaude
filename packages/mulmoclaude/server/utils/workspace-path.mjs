@@ -31,3 +31,16 @@ export function resolveWorkspacePath(sources = {}) {
   if (nonEmpty(fromFile)) return fromFile;
   return path.join(homedir(), "mulmoclaude");
 }
+
+/**
+ * The same workspace as an absolute path, a relative value read against `baseDir` — the folder
+ * the launcher runs in. The launcher hands this to the server, which runs from the package
+ * folder and would otherwise read a relative value against that.
+ *
+ * @param {{ processEnv?: Record<string, string | undefined>, envFileValues?: Record<string, string> | null }} sources
+ * @param {string} baseDir
+ * @returns {string}
+ */
+export function resolveAbsoluteWorkspacePath(sources, baseDir) {
+  return path.resolve(baseDir, resolveWorkspacePath(sources));
+}

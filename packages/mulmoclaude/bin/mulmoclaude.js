@@ -21,7 +21,7 @@ import { cliFlagHelpLines, flagEnvOverrides } from "../dist/server/utils/cli-fla
 import { parseEnvFile, mergeLaunchEnv, describeLaunchEnvLoad } from "../dist/server/utils/launch-env.mjs";
 import { LAUNCH_ENV_PATH_VAR } from "../dist/server/utils/launch-vars.mjs";
 import { findLiveInstancePort, instanceGuardMessage, serverPortPathIn, shouldStopForRunningInstance } from "../dist/server/utils/instance-guard.mjs";
-import { resolveWorkspacePath } from "../dist/server/utils/workspace-path.mjs";
+import { resolveAbsoluteWorkspacePath } from "../dist/server/utils/workspace-path.mjs";
 import { slowStartMessage, waitUntilReady } from "../dist/server/utils/wait-ready.mjs";
 import { exitCodeOf } from "../dist/server/utils/exit-codes.mjs";
 
@@ -207,7 +207,7 @@ if (launchEnvSummary) log(launchEnvSummary);
 // rather than left to the server so the stop arrives before
 // "Starting MulmoClaude on port …" claims otherwise.
 const allowMultipleInstances = args.includes("--allow-multiple-instances") || baseEnv.MULMOCLAUDE_ALLOW_MULTIPLE_INSTANCES === "1";
-const workspacePath = resolveWorkspacePath({ processEnv: baseEnv });
+const workspacePath = resolveAbsoluteWorkspacePath({ processEnv: baseEnv }, process.cwd());
 const livePort = allowMultipleInstances ? null : await findLiveInstancePort(serverPortPathIn(workspacePath));
 if (livePort !== null && shouldStopForRunningInstance({ livePort, allowMultiple: allowMultipleInstances })) {
   error(instanceGuardMessage(livePort));
@@ -246,6 +246,11 @@ const serverEnv = {
   NODE_ENV: "production",
   PORT: String(port),
 };
+// The server runs from the package folder, so a relative workspace would be read against that and
+// not the folder the launcher (and `mulmoclaude plugin`) read it against.
+if (baseEnv.MULMOCLAUDE_WORKSPACE_PATH) {
+  serverEnv.MULMOCLAUDE_WORKSPACE_PATH = workspacePath;
+}
 if (devPluginPaths.length > 0) {
   serverEnv.MULMOCLAUDE_DEV_PLUGINS = devPluginPaths.join(PATH_DELIMITER);
 }

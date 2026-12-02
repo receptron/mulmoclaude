@@ -5,7 +5,7 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { installRuntimePlugin, parseLedger, readLedgerForWrite, uninstallRuntimePlugin } from "@mulmoclaude/core/runtime-plugins";
 import { mergeLaunchEnv, parseEnvFile } from "../launch-env.mjs";
-import { resolveWorkspacePath } from "../workspace-path.mjs";
+import { resolveAbsoluteWorkspacePath } from "../workspace-path.mjs";
 import {
   exitCodeFor,
   githubTokenFrom,
@@ -58,7 +58,7 @@ export function askYesNo(question, { input = process.stdin, output = process.std
 export function workspaceFor(env, cwd, readEnvFile = parseEnvFile) {
   const { parsed } = readEnvFile(path.join(cwd, ".env"));
   const { env: merged } = mergeLaunchEnv(env, parsed);
-  return path.resolve(cwd, resolveWorkspacePath({ processEnv: merged }));
+  return resolveAbsoluteWorkspacePath({ processEnv: merged }, cwd);
 }
 
 const defaultEffects = () => ({
