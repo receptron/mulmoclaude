@@ -35,6 +35,8 @@ It prints the ledger it edits, fetches the package, checks it, shows what it is 
 - **Private GitHub repository**: set `GITHUB_TOKEN` to a token that can read it. Only GitHub's API receives it.
 - `npx mulmoclaude plugin list` shows the ledger; `npx mulmoclaude plugin remove @gui-chat-plugin/weather` takes the entry out and leaves the files and the plugin's data in place.
 
+The same install is in **Settings → Installed plugins**: type a source, **Check** shows what would be installed (nothing is written yet), and **Install** installs exactly that — if the package or the ledger changed since Check, it is refused and you check again. It lists the ledger with the tool each entry offers, and removes entries. A package file on disk is installed only from the terminal (`npx mulmoclaude plugin add ./x.tgz`), since a page must not be able to read arbitrary paths. The server reads `GITHUB_TOKEN` when it starts. Either way, restart MulmoClaude to load the change.
+
 Editing `plugins/plugins.json` by hand still works and is a supported recovery path, but it skips every check above.
 
 Restart the server. Boot log:

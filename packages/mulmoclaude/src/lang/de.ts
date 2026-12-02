@@ -274,6 +274,7 @@ const deMessages = {
       map: "Karte",
       photos: "Fotos",
       google: "Google",
+      installedPlugins: "Installierte Plugins",
       model: "Modell",
       voice: "Sprache",
       chatIndex: "Chat-Index",
@@ -336,6 +337,26 @@ const deMessages = {
       clear: "Löschen",
       loadError: "Einstellungen konnten nicht geladen werden",
       saveError: "Speichern fehlgeschlagen",
+    },
+    installedPluginsTab: {
+      intro:
+        "In plugins/plugins.json dieses Arbeitsbereichs installierte Plugins. MulmoTerminal liest dieselbe Liste. Der Code eines Plugins läuft bei der Installation nicht; MulmoClaude lädt es beim nächsten Start.",
+      noSource: "Quelle nicht erfasst",
+      offers: "Stellt das Werkzeug {tool} bereit",
+      notLoaded: "Nicht geladen — MulmoClaude neu starten oder, falls es so bleibt, das Server-Log prüfen",
+      none: "Keine Plugins installiert.",
+      add: "Plugin hinzufügen",
+      addHint: () =>
+        "ein npm-Name (@scope/name, name@1.2.0) oder ein GitHub-Release (github:owner/repo#tag). Für eine lokale Paketdatei npx mulmoclaude plugin add ./x.tgz verwenden.",
+      check: "Prüfen",
+      replaces: "Ersetzt die installierte Version {version}",
+      notRunNow: "Sein Code läuft jetzt nicht; MulmoClaude führt ihn aus, wenn es das Plugin beim nächsten Start lädt.",
+      install: "Installieren",
+      cancel: "Abbrechen",
+      remove: "Entfernen",
+      working: "Wird ausgeführt…",
+      restart: "MulmoClaude neu starten, um die Änderung zu laden.",
+      confirmRemove: "{name} aus der Liste entfernen? Paketdatei und Daten bleiben erhalten.",
     },
     photosTab: {
       description:
