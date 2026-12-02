@@ -52,6 +52,7 @@ const ABSENT_LABEL_VALUES: ReadonlySet<string> = new Set(["", "<no value>"]);
 export const UNRESOLVED_CLAUDE_CODE_VERSION = "latest";
 
 const SEMVER_PATTERN = /^(\d+)\.(\d+)\.(\d+)/;
+const PRERELEASE_PATTERN = /^\d+\.\d+\.\d+-/;
 
 function parseSemver(raw: string): [number, number, number] | null {
   const match = SEMVER_PATTERN.exec(raw.trim());
@@ -130,6 +131,9 @@ export function shouldRefreshSandboxImage(info: SandboxImageInfo | null, latestV
   if (info === null || latestVersion === null || info.ageDays === null) return false;
   if (info.ageDays < SANDBOX_IMAGE_STALE_DAYS) return false;
   if (info.claudeCodeVersion === null) return true;
+  // A prerelease compares equal to its release by the numeric triplet, so it is replaced whenever
+  // it is not exactly npm's latest.
+  if (PRERELEASE_PATTERN.test(info.claudeCodeVersion)) return info.claudeCodeVersion !== latestVersion;
   return isAtLeastVersion(info.claudeCodeVersion, latestVersion) === false;
 }
 

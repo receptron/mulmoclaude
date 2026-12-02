@@ -156,6 +156,11 @@ describe("shouldRefreshSandboxImage", () => {
     assert.equal(shouldRefreshSandboxImage(image(null, stale), "2.1.300"), true);
   });
 
+  it("replaces a prerelease CLI unless it is exactly npm's latest", () => {
+    assert.equal(shouldRefreshSandboxImage(image("2.1.334-beta.1", stale), "2.1.334"), true);
+    assert.equal(shouldRefreshSandboxImage(image("2.1.334-beta.1", stale), "2.1.334-beta.1"), false);
+  });
+
   it("keeps an image whose recorded version cannot be compared", () => {
     assert.equal(shouldRefreshSandboxImage(image("not-a-version", stale + 5), "2.1.300"), false);
   });
