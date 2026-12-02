@@ -11,7 +11,7 @@ name: lint_test (Windows)
 #   - workflow_dispatch: manual rerun
 #   - every PR: the tests only, on Node 24, in test_windows_pr.yaml (#3733)
 #
-# Steps mirror the lint_test job in pull_request.yaml (ubuntu/macos
+# Steps mirror the lint, checks and test jobs in pull_request.yaml (ubuntu/macos
 # variant). Keep them in sync when adding new gates.
 
 on:

@@ -60,90 +60,42 @@ jobs:
             echo "run_e2e=false" >> "$GITHUB_OUTPUT"
           fi
 
-  # ubuntu + macos lint matrix. Windows runs in a separate scheduled
-  # workflow (`.github/workflows/lint_test_windows.yaml`, #1585) so PR
-  # CI doesn't pay the Windows wall-clock cost on every push — Windows
-  # is covered daily and on every main push instead.
-  lint_test:
-    runs-on: ${{ matrix.os }}
-    # 30, not 20: the macOS cells sit far closer to the cap than ubuntu.
-    # Over 60 runs the macOS p90 was 18.0-19.3 min against a 20 min cap
-    # (ubuntu p90 13.9-15.5), and 5 of those runs had a macOS cell killed
-    # at exactly 20 min while every ubuntu sibling passed. Runner speed
-    # also drifts day to day - on 2026-08-28 the macOS median was 17.7.
-    # A lockfile-touching PR is the worst case: setup-node's yarn cache
-    # and the packages/dist cache below both key on the lockfile with no
-    # restore-key, so a dep bump pays a cold install AND a cold
-    # build:packages (#3005: 42s -> 2m26s and 1m11s -> 2m25s). The
-    # puppeteer cache has a restore-key and stays warm, so it is not part
-    # of this. 30 matches the Windows sibling job. A cap is a runaway
-    # guard, not a perf budget - raising it costs nothing on a healthy
-    # run. (#3007)
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        node-version: [24.x, 26.x]
-        os: [ubuntu-latest, macos-latest]
+  # lint / typecheck / build give the same answer on every OS and Node, so they
+  # run once on ubuntu; only the tests carry the OS x Node matrix. Running them
+  # in every matrix cell spent most of each macOS cell on work with no extra
+  # signal, and macOS runners are the scarce ones PRs queue behind (#3730).
+  # Windows runs in a separate workflow (`lint_test_windows.yaml`, #1585).
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
     - uses: actions/checkout@v7
       with:
         persist-credentials: false  # no git push; zizmor artipacked
-    - name: Use Node.js ${{ matrix.node-version }}
-      uses: actions/setup-node@v7
+    # build:packages runs inside: type-aware rules read the packages' .d.ts.
+    - uses: ./.github/actions/setup-workspace
       with:
-        node-version: ${{ matrix.node-version }}
-        cache: yarn
-    # Puppeteer's postinstall downloads chrome + chrome-headless-shell
-    # (~120 MB) into ~/.cache/puppeteer during `yarn install` — the PDF-route
-    # tests in test:coverage launch it. That dir lives OUTSIDE node_modules and
-    # the yarn cache, so without this it re-downloads on every cell of the
-    # matrix. Restored BEFORE install so the postinstall finds the browser and
-    # skips the download. Keyed on yarn.lock (busts on a puppeteer bump);
-    # restore-keys lets an unrelated lockfile change still land on a warm
-    # browser (postinstall re-downloads only if the pinned revision differs).
-    - name: Cache puppeteer browsers
-      uses: actions/cache@v6
-      with:
-        path: ~/.cache/puppeteer
-        key: puppeteer-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
-        restore-keys: |
-          puppeteer-${{ runner.os }}-
-    - run: yarn install --frozen-lockfile --network-timeout 120000
-    # Cache the output of `yarn build:packages` keyed on the source
-    # files it consumes. The 25 @mulmobridge/* workspaces all run tsc
-    # serially / pairwise — the slowest non-install step. When no
-    # package source / tsconfig / package.json changed, skip the
-    # build step entirely. Cache key includes runner.os and node
-    # version because emitted JS can differ across them.
-    - name: Cache packages/dist
-      id: pkg-dist-cache
-      uses: actions/cache@v6
-      with:
-        path: |
-          packages/*/dist
-          !packages/mulmoclaude/dist
-          packages/bridges/*/dist
-          packages/plugins/*/dist
-          packages/services/*/dist
-        key: pkg-dist-${{ runner.os }}-${{ matrix.node-version }}-${{ hashFiles('packages/*/src/**', '!packages/mulmoclaude/src/**', 'packages/*/tsconfig.json', 'packages/*/package.json', 'packages/bridges/*/src/**', 'packages/bridges/*/tsconfig.json', 'packages/bridges/*/package.json', 'packages/plugins/*/src/**', 'packages/plugins/*/tsconfig.json', 'packages/plugins/*/package.json', 'packages/services/*/src/**', 'packages/services/*/tsconfig.json', 'packages/services/*/package.json', 'build-config/tsconfig.packages.json', 'yarn.lock', 'package.json') }}
-    - name: Build internal packages (required before typecheck)
-      if: steps.pkg-dist-cache.outputs.cache-hit != 'true'
-      run: yarn build:packages
-    - run: yarn run typecheck
+        node-version: 24.x
     # One eslint process covers the whole repo with type-aware rules, which hold
     # the TypeScript program in memory: measured peak RSS 3.86 GB. Node picks its
-    # default heap from machine RAM, so the ubuntu runners (16 GB → ~4 GB heap)
-    # cleared it by a hair while the macOS arm64 runners (7 GB → ~2 GB) did not —
-    # same command, half the budget, `exit 134` on macOS only (#3093).
-    #
-    # Reproduced locally by capping the heap to the macOS value: 2048 aborts with
-    # the identical FATAL, 4096 and 6144 complete. 4096 is what ubuntu already
-    # had and it was only just enough, so this is 6144 — headroom rather than the
-    # next tipping point. The lint scope only grows.
+    # default heap from machine RAM, so a smaller runner aborts with `exit 134`
+    # (#3093). 6144 is headroom over the 4096 that only just cleared.
     - run: yarn run lint
       env:
         NODE_OPTIONS: --max-old-space-size=6144
+
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false  # no git push; zizmor artipacked
+    # typecheck reads the workspace packages' generated .d.ts.
+    - uses: ./.github/actions/setup-workspace
+      with:
+        node-version: 24.x
+    - run: yarn run typecheck
     # Plugin barrel codegen must be in sync — fail the build if a
     # developer added a plugin dir without re-running the codegen.
     # `yarn run build` regenerates them via prebuild, but we want a
@@ -168,6 +120,30 @@ jobs:
     # what makes the next shared palette fail loudly instead of silently.
     - run: yarn run check:plugin-css
     - run: yarn run build
+
+  test:
+    runs-on: ${{ matrix.os }}
+    # A cap is a runaway guard, not a perf budget; macOS runner speed drifts
+    # day to day and a lockfile-touching PR pays a cold install (#3007).
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      # macOS x Node 26 runs on push to main only: macOS runners are the
+      # scarce resource PRs queue behind, so a PR takes one macOS cell (#3730).
+      matrix:
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-latest","node-version":"24.x"},{"os":"ubuntu-latest","node-version":"26.x"},{"os":"macos-latest","node-version":"24.x"}]' || '[{"os":"ubuntu-latest","node-version":"24.x"},{"os":"ubuntu-latest","node-version":"26.x"},{"os":"macos-latest","node-version":"24.x"},{"os":"macos-latest","node-version":"26.x"}]') }}
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false  # no git push; zizmor artipacked
+    - uses: ./.github/actions/setup-workspace
+      with:
+        node-version: ${{ matrix.node-version }}
+        puppeteer-cache: "true"
+    # The bundles `yarn build` used to leave behind for the tests when both ran
+    # in one job. Both are gitignored; test_provision asserts the dispatcher exists.
+    - run: yarn run build:hooks
+    - run: yarn run build:mcp-broker
     - run: yarn run test:coverage
     # Subprocess-mode env-bound smoke for `requireSameOrigin` (#1463).
     # The main `test:coverage` glob exercises the env-UNSET path; this
@@ -244,29 +220,9 @@ jobs:
     - uses: actions/checkout@v7
       with:
         persist-credentials: false  # no git push; zizmor artipacked
-    - name: Use Node.js 24.x
-      uses: actions/setup-node@v7
+    - uses: ./.github/actions/setup-workspace
       with:
         node-version: 24.x
-        cache: 'yarn'
-    - run: yarn install --frozen-lockfile --network-timeout 120000
-    # Same packages/dist cache as lint_test — shares the cache key
-    # across both jobs on ubuntu-latest + node 24.x, so whichever
-    # finishes building first warms the cache for the other.
-    - name: Cache packages/dist
-      id: pkg-dist-cache
-      uses: actions/cache@v6
-      with:
-        path: |
-          packages/*/dist
-          !packages/mulmoclaude/dist
-          packages/bridges/*/dist
-          packages/plugins/*/dist
-          packages/services/*/dist
-        key: pkg-dist-${{ runner.os }}-24.x-${{ hashFiles('packages/*/src/**', '!packages/mulmoclaude/src/**', 'packages/*/tsconfig.json', 'packages/*/package.json', 'packages/bridges/*/src/**', 'packages/bridges/*/tsconfig.json', 'packages/bridges/*/package.json', 'packages/plugins/*/src/**', 'packages/plugins/*/tsconfig.json', 'packages/plugins/*/package.json', 'packages/services/*/src/**', 'packages/services/*/tsconfig.json', 'packages/services/*/package.json', 'build-config/tsconfig.packages.json', 'yarn.lock', 'package.json') }}
-    - name: Build internal packages
-      if: steps.pkg-dist-cache.outputs.cache-hit != 'true'
-      run: yarn build:packages
     # Cache the ~392 MB of Playwright browser binaries (chromium + webkit +
     # headless shell + ffmpeg) so a normal run restores them in seconds instead
     # of re-downloading from the CDN every time. A slow CDN day was stretching
