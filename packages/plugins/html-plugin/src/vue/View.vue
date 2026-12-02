@@ -37,13 +37,17 @@
     <div v-if="downloadError" class="download-error" role="alert">{{ t.downloadError(downloadError) }}</div>
     <div
       v-if="sentNotice"
-      class="px-4 py-1.5 border-b border-green-200 bg-green-50 shrink-0 text-sm text-green-800"
+      class="px-4 py-1.5 border-b border-[var(--border,var(--color-green-200))] bg-[var(--bg-subtle,var(--color-green-50))] shrink-0 text-sm text-[var(--text-secondary,var(--color-green-800))]"
       role="status"
       data-testid="present-html-submit-sent"
     >
       {{ t.submitSent }}
     </div>
-    <div v-if="submission" class="px-4 py-3 border-b border-blue-200 bg-blue-50 shrink-0 flex flex-col gap-2" data-testid="present-html-submit">
+    <div
+      v-if="submission"
+      class="px-4 py-3 border-b border-[var(--border,var(--color-blue-200))] bg-[var(--bg-subtle,var(--color-blue-50))] shrink-0 flex flex-col gap-2"
+      data-testid="present-html-submit"
+    >
       <div class="text-sm font-medium text-[var(--text,var(--color-gray-800))]">{{ t.submitTitle }}</div>
       <div class="text-xs text-[var(--text-secondary,var(--color-gray-600))]">{{ t.submitHint }}</div>
       <div v-if="sendFailed" class="text-xs text-red-700" role="alert" data-testid="present-html-submit-failed">{{ t.submitFailed }}</div>
@@ -51,7 +55,7 @@
         v-model="submission.text"
         :maxlength="MAX_SUBMIT_TEXT_CHARS"
         spellcheck="false"
-        class="w-full h-32 p-2 text-sm font-mono bg-[var(--bg-panel,var(--color-white))] border border-[var(--border,var(--color-gray-300))] rounded resize-y focus:outline-none focus:border-blue-500"
+        class="w-full h-32 p-2 text-sm font-mono bg-[var(--bg-input,var(--color-white))] border border-[var(--border,var(--color-gray-300))] rounded resize-y focus:outline-none focus:border-[var(--accent,var(--color-blue-500))]"
         data-testid="present-html-submit-text"
       ></textarea>
       <div class="flex justify-end gap-2">
@@ -440,7 +444,7 @@ async function printToPdf() {
 /* The page itself: a browser draws a document with no background of its own on white, and the
    page's own text colours assume it, whatever the theme around the card. */
 .iframe-wrapper {
-  background: var(--bg-panel, white);
+  background: rgb(255 255 255);
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -526,7 +530,7 @@ async function printToPdf() {
 }
 
 .apply-btn:disabled {
-  background: #cccccc;
+  background: var(--bg-elevated, #cccccc);
   color: var(--text-muted, #666666);
   cursor: not-allowed;
   opacity: 0.6;
