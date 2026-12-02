@@ -209,15 +209,14 @@ EOF
 
 ### 8. Commit + PR (version bumps + CHANGELOG)
 
-Commit the real (non-test) version bumps + dep additions **and the §9 CHANGELOG entry**, push to a feature branch, open a PR. Never push directly to main. **The root `package.json` bump from §5.5 MUST be part of this commit** so the app release reads the correct version straight away.
+Commit the real (non-test) version bumps + dep additions **and the §9 CHANGELOG entry**, push to a feature branch, open a PR. Never push directly to main. The launcher's `version` bump is the app version, so `/release-app` reads it straight from this commit.
 
 ```bash
-git add package.json \
-        packages/protocol/package.json packages/chat-service/package.json \
+git add packages/protocol/package.json packages/chat-service/package.json \
         packages/mulmoclaude/package.json packages/mulmoclaude/bin/mulmoclaude.js \
         docs/CHANGELOG.md \
         yarn.lock
-git commit -m "chore(mulmoclaude): bump launcher + root to X.Y.Z"
+git commit -m "chore(mulmoclaude): bump launcher to X.Y.Z"
 git push -u origin <branch>
 gh pr create --title "..." --body "..."
 ```
@@ -251,7 +250,7 @@ git log --merges --oneline "$BRANCH_POINT"..origin/main
 
 Read every PR it lists and fold the user-visible ones into the `## [X.Y.Z]` section with a follow-up docs PR. Release-plumbing and dependency-bump PRs need no entry; a behaviour change does. This is not hypothetical — 1.5.0 was one merge away from shipping without the fix for its most-reported symptom (#2563, browser translation breaking every icon glyph), because that PR landed in exactly this window.
 
-**9b. Tag + release at the merged bump commit.** After the §8 PR merges, tag `main` (the tag MUST point at the commit whose root `package.json` is `X.Y.Z`):
+**9b. Tag + release at the merged bump commit.** After the §8 PR merges, tag `main` (the tag MUST point at the commit whose `packages/mulmoclaude/package.json` is `X.Y.Z`):
 
 **Tag before you publish when you can.** `docs/package-releases.md` states the contract
 as *commit + tag → publish*, because publish is irreversible and the tarball must
@@ -312,4 +311,4 @@ EOF
   launcher as `untagged` right after a clean release — the audit keys on `<name>@<version>`
   for every workspace, and the `v` prefix is an app-release convention it does not know.
   §9b now tags both.
-- v0.9.3 release-app tagged root=0.9.3 while `mulmoclaude@0.9.4` was already on npm — one patch of drift that made "which one am I running?" ambiguous. §5.5 (root bump in this flow) exists so the launcher npm version and the `/release-app` tag always match.
+- v0.9.3 release-app tagged root=0.9.3 while `mulmoclaude@0.9.4` was already on npm — one patch of drift that made "which one am I running?" ambiguous. The root and launcher versions were then kept in lockstep by hand; since #3695 stage 2 the root has no version and both npm and the `/release-app` tag read the launcher's (§5.5), so they cannot drift.
