@@ -30,7 +30,7 @@ npx mulmoclaude plugin add @gui-chat-plugin/weather
 It prints the ledger it edits, downloads the package, checks it against the registry's integrity hash, shows what it is about to install, and asks. Nothing from the package runs at install time.
 
 - **Sources**: an npm name (`@scope/name`, `name@1.2.0`, `name@next`), a GitHub release (`github:<owner>/<repo>[#<tag>]`, the release's one `.tgz` asset), or a package file on disk (`./name-1.2.0.tgz`, `npm pack`'s output, read relative to where you run the command). A plugin folder is refused: run `npm pack` in it and add the `.tgz`.
-- **Workspace**: `MULMOCLAUDE_WORKSPACE_PATH` (from the shell, then `.env` in the folder you run it from), else `~/mulmoclaude` — the rule MulmoClaude itself starts with.
+- **Workspace**: `MULMOCLAUDE_WORKSPACE_PATH` (from the shell, then `.env` in the folder you run it from), else `~/mulmoclaude` — the rule MulmoClaude itself starts with. A variable set in the shell wins over `.env` even when it is empty, and an empty value means `~/mulmoclaude`; the first line the command prints is the ledger it edits.
 - **`--yes`** skips the question; without a terminal and without `--yes` the command refuses before downloading anything.
 - **Private GitHub repository**: set `GITHUB_TOKEN` to a token that can read it. Only GitHub's API receives it.
 - `npx mulmoclaude plugin list` shows the ledger; `npx mulmoclaude plugin remove @gui-chat-plugin/weather` takes the entry out and leaves the files and the plugin's data in place.

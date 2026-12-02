@@ -38,19 +38,29 @@ interface Recorded {
   out: string[];
   err: string[];
   fetched: string[];
+  authorizations: (string | undefined)[];
+  asked: string[];
 }
+
+const authorizationOf = (init: Parameters<FetchFn>[1]): string | undefined => new Headers(init?.headers).get("authorization") ?? undefined;
 
 function effectsFor(workspace: string, cwd: string, overrides: Partial<PluginEffects> = {}): Recorded {
   const out: string[] = [];
   const err: string[] = [];
   const fetched: string[] = [];
-  const fetch: FetchFn = (input) => {
+  const authorizations: (string | undefined)[] = [];
+  const asked: string[] = [];
+  const fetch: FetchFn = (input, init) => {
     fetched.push(String(input));
+    authorizations.push(authorizationOf(init));
     return Promise.resolve(new Response("not found", { status: 404 }));
   };
   const effects: PluginEffects = {
     fetch,
-    ask: () => Promise.resolve(true),
+    ask: (question) => {
+      asked.push(question);
+      return Promise.resolve(true);
+    },
     isTTY: false,
     env: { MULMOCLAUDE_WORKSPACE_PATH: workspace },
     cwd,
@@ -59,7 +69,7 @@ function effectsFor(workspace: string, cwd: string, overrides: Partial<PluginEff
     err: (line) => err.push(line),
     ...overrides,
   };
-  return { effects, out, err, fetched };
+  return { effects, out, err, fetched, authorizations, asked };
 }
 
 const ledgerOf = (workspace: string): unknown => JSON.parse(readFileSync(path.join(workspace, "plugins", "plugins.json"), "utf8"));
@@ -73,6 +83,7 @@ describe("runPluginCommand", () => {
     assert.equal(added.out[0], `Ledger: ${path.join(workspace, "plugins", "plugins.json")}`);
     assert.ok(added.out.includes("Installed x-plugin@1.0.0."), added.out.join("\n"));
     assert.equal(added.fetched.length, 0);
+    assert.deepEqual(added.asked, [], "--yes installs without asking");
 
     const listed = effectsFor(workspace, workspace);
     assert.equal(await runPluginCommand(["list"], listed.effects), 0);
@@ -123,9 +134,12 @@ describe("runPluginCommand", () => {
       without.err.some((line) => line.includes("GITHUB_TOKEN")),
       without.err.join("\n"),
     );
+    assert.ok(without.authorizations.length > 0 && without.authorizations.every((value) => value === undefined), "no token, no header");
     const withToken = effectsFor(workspace, workspace, { env: { MULMOCLAUDE_WORKSPACE_PATH: workspace, GITHUB_TOKEN: "t" } });
     await runPluginCommand(["add", "github:o/private", "--yes"], withToken.effects);
     assert.ok(!withToken.err.some((line) => line.includes("GITHUB_TOKEN")));
+    assert.deepEqual(withToken.authorizations, ["Bearer t"], "the token reaches GitHub's API");
+    assert.ok(![...withToken.out, ...withToken.err].some((line) => line.includes("Bearer t")), "the token is never printed");
   });
 });
 
