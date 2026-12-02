@@ -58,6 +58,10 @@ describe("moduleSpecifiers", () => {
     assert.deepEqual(moduleSpecifiers(source), []);
   });
 
+  it("skips import.meta, which names no module", () => {
+    assert.deepEqual(moduleSpecifiers('console.log(import.meta.url);\nimport { a } from "vue";'), ["vue"]);
+  });
+
   it("marks a dynamic import whose specifier is computed", () => {
     const specifiers = moduleSpecifiers("const name = 'a'; import(`./chunks/${name}.js`);");
     assert.equal(specifiers.length, 1);
