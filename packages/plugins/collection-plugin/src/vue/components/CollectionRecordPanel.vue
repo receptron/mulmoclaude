@@ -218,7 +218,7 @@
                       <th class="w-9"></th>
                     </tr>
                   </thead>
-                  <tbody class="divide-y divide-slate-100">
+                  <tbody class="divide-y divide-[var(--border,var(--color-slate-100))]">
                     <tr v-for="(row, rowIdx) in editing.table[key]" :key="rowIdx" class="hover:bg-[var(--bg-hover,var(--color-slate-50))]/50">
                       <td v-for="(subField, subKey) in field.of" :key="subKey" class="px-2 py-1.5 align-middle">
                         <input
@@ -487,7 +487,7 @@
                     <th v-for="(subField, subKey) in field.of" :key="subKey" class="text-left px-4 py-2 font-bold">{{ subField.label }}</th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100">
+                <tbody class="divide-y divide-[var(--border,var(--color-slate-100))]">
                   <tr v-for="(row, rowIdx) in render.tableRows(detailRecord[key])" :key="rowIdx" class="hover:bg-[var(--bg-hover,var(--color-slate-50))]/50">
                     <td v-for="(subField, subKey) in field.of" :key="subKey" class="px-4 py-2 align-middle font-medium">
                       <template v-if="subField.type === 'boolean'">

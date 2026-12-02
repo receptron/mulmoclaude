@@ -27,7 +27,7 @@
         </th>
       </tr>
     </thead>
-    <tbody class="divide-y divide-slate-100 bg-[var(--bg-panel,var(--color-white))]">
+    <tbody class="divide-y divide-[var(--border,var(--color-slate-100))] bg-[var(--bg-panel,var(--color-white))]">
       <template v-for="item in sortedItems" :key="String(item[collection.schema.primaryKey] ?? '')">
         <tr
           class="hover:bg-[var(--bg-hover,var(--color-slate-50))]/70 cursor-pointer transition-colors focus:outline-none focus:bg-[var(--bg-selected,var(--color-indigo-50))]/30"

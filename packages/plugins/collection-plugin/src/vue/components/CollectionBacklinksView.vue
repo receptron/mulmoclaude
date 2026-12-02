@@ -17,7 +17,7 @@
           <th v-for="column in view.columns" :key="column.key" class="text-left px-4 py-2 font-bold">{{ column.label }}</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-slate-100">
+      <tbody class="divide-y divide-[var(--border,var(--color-slate-100))]">
         <tr
           v-for="row in view.rows"
           :key="row.id"

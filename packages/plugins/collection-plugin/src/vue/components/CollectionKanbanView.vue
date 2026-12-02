@@ -34,7 +34,7 @@
               tabindex="0"
               role="button"
               :aria-label="t('collectionsView.kanbanOpenCard', { label: itemLabel(element) })"
-              class="bg-[var(--bg-panel,var(--color-white))] border border-[var(--border,var(--color-slate-200))] rounded shadow-sm p-2 cursor-grab hover:shadow active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+              class="bg-[var(--bg-panel,var(--color-white))] border border-[var(--border,var(--color-slate-200))] rounded shadow-sm p-2 cursor-grab hover:shadow active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent,var(--color-indigo-400))]"
               :class="[
                 itemId(element) === selected ? 'ring-2 ring-[var(--accent,var(--color-indigo-500))] border-[var(--accent,var(--color-indigo-300))]' : '',
                 notifyAccentClass(element),

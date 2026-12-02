@@ -1,6 +1,6 @@
 <template>
   <div
-    class="w-full h-full flex flex-col items-center justify-center p-4 bg-gradient-to-br from-indigo-50 to-slate-50 rounded-lg border-2 border-[var(--border,var(--color-gray-200))]"
+    class="w-full h-full flex flex-col items-center justify-center p-4 bg-gradient-to-br from-[var(--bg-panel,var(--color-indigo-50))] to-[var(--bg-panel,var(--color-slate-50))] rounded-lg border-2 border-[var(--border,var(--color-gray-200))]"
   >
     <div class="text-center">
       <span class="material-icons text-4xl text-[var(--accent,var(--color-indigo-600))] mb-2">collections_bookmark</span>

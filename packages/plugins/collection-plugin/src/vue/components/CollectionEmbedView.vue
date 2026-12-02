@@ -14,7 +14,7 @@
   >
     <!-- Left Accent Stripe -->
     <div
-      class="absolute left-0 top-0 bottom-0 w-1 bg-[var(--accent-bg,var(--color-indigo-500))] rounded-l-xl transition-all duration-300 group-hover:w-1.5 group-hover:bg-indigo-600"
+      class="absolute left-0 top-0 bottom-0 w-1 bg-[var(--accent-bg,var(--color-indigo-500))] rounded-l-xl transition-all duration-300 group-hover:w-1.5 group-hover:bg-[var(--accent-bg-hover,var(--color-indigo-600))]"
     ></div>
 
     <!-- Header Reference Badge -->
@@ -23,9 +23,10 @@
         <span class="material-icons text-sm">link</span>
         <span>{{ view.targetSlug }}</span>
       </div>
-      <span class="bg-indigo-100/60 text-[var(--accent,var(--color-indigo-700))] px-1.5 py-0.5 rounded font-mono font-medium lowercase">{{
-        view.recordId
-      }}</span>
+      <span
+        class="bg-[var(--bg-selected,var(--color-indigo-100))]/60 text-[var(--accent,var(--color-indigo-700))] px-1.5 py-0.5 rounded font-mono font-medium lowercase"
+        >{{ view.recordId }}</span
+      >
     </div>
 
     <!-- Grid-based detail fields -->

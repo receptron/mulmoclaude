@@ -191,7 +191,7 @@
                 class="h-12 w-12 flex items-center justify-center rounded-xl transition-all duration-300 group-hover:scale-105 shadow-sm"
                 :class="
                   collection.source === 'project'
-                    ? 'bg-[var(--bg-selected,var(--color-indigo-50))] text-[var(--accent,var(--color-indigo-600))] group-hover:bg-indigo-100/80 border border-[var(--border,var(--color-indigo-100))]/50'
+                    ? 'bg-[var(--bg-selected,var(--color-indigo-50))] text-[var(--accent,var(--color-indigo-600))] group-hover:bg-[var(--bg-selected,var(--color-indigo-100))]/80 border border-[var(--border,var(--color-indigo-100))]/50'
                     : 'bg-violet-50 text-violet-600 group-hover:bg-violet-100/80 border border-violet-100/50'
                 "
               >
