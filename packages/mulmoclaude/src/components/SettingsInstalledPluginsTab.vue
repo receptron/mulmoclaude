@@ -122,23 +122,32 @@ watch(source, (typed) => {
 // read that follows an install, and must not put the older list back.
 const listReads = ref(0);
 
-/** Reads the list again; answers why it could not, for the alert line. */
-async function refresh(): Promise<string | null> {
+type ReadOutcome = { kind: "superseded" } | { kind: "read" } | { kind: "failed"; error: string };
+
+/** Reads the list again. A read a newer one overtook changes nothing and says so. */
+async function refresh(): Promise<ReadOutcome> {
   const read = ++listReads.value;
   const listed = await listInstalledPlugins();
-  if (read !== listReads.value) return null;
-  if (!listed.ok) return listed.error;
+  if (read !== listReads.value) return { kind: "superseded" };
+  if (!listed.ok) return { kind: "failed", error: listed.error };
   plugins.value = listed.value.plugins;
   ledgerPath.value = listed.value.ledgerPath;
   loaded.value = true;
-  return null;
+  return { kind: "read" };
 }
+
+const failureOf = (outcome: ReadOutcome): string | null => (outcome.kind === "failed" ? outcome.error : null);
+
+// Whether the alert line holds a list read's error, so a later read clears only that and never an
+// error from Check, Install or Remove — by where it came from, not by its text.
+const errorFromRead = ref(false);
 
 /** Runs one server change with the controls held, keeping its error for the alert line. */
 async function run(work: () => Promise<string | null>): Promise<void> {
   if (busy.value) return;
   busy.value = true;
   error.value = null;
+  errorFromRead.value = false;
   error.value = await work();
   busy.value = false;
 }
@@ -163,7 +172,7 @@ const install = (checked: InstallPlanView) =>
     if (!answer.ok) return answer.error;
     source.value = "";
     changed.value = true;
-    return refresh();
+    return failureOf(await refresh());
   });
 
 const remove = (row: InstalledPluginRow) =>
@@ -172,27 +181,25 @@ const remove = (row: InstalledPluginRow) =>
     const answer = await removePlugin(row.name);
     if (!answer.ok) return answer.error;
     changed.value = true;
-    return refresh();
+    return failureOf(await refresh());
   });
 
-onMounted(async () => {
-  error.value = await refresh();
-});
-
-// The error a background read left on the alert line, so a later successful read clears just that
-// one and never an error from Check, Install or Remove.
-const listError = ref<string | null>(null);
-
 async function refreshInBackground(): Promise<void> {
-  const failure = await refresh();
-  if (failure !== null) {
-    if (error.value === null || error.value === listError.value) error.value = failure;
-    listError.value = failure;
+  const outcome = await refresh();
+  if (outcome.kind === "superseded") return;
+  if (outcome.kind === "failed") {
+    if (error.value !== null && !errorFromRead.value) return;
+    error.value = outcome.error;
+    errorFromRead.value = true;
     return;
   }
-  if (listError.value !== null && error.value === listError.value) error.value = null;
-  listError.value = null;
+  if (errorFromRead.value) {
+    error.value = null;
+    errorFromRead.value = false;
+  }
 }
+
+onMounted(() => refreshInBackground());
 
 // Read again when the server says the ledger changed, and on every reconnect: a change made while
 // the socket was down sends no event.
