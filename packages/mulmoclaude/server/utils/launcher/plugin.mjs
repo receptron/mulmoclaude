@@ -6,9 +6,9 @@ import { createInterface } from "node:readline";
 import { installRuntimePlugin, parseLedger, readLedgerForWrite, uninstallRuntimePlugin } from "@mulmoclaude/core/runtime-plugins";
 import { mergeLaunchEnv, parseEnvFile } from "../launch-env.mjs";
 import { resolveAbsoluteWorkspacePath } from "../workspace-path.mjs";
+import { githubTokenFrom, privateRepositoryHint } from "../github-token.mjs";
 import {
   exitCodeFor,
-  githubTokenFrom,
   installResultLines,
   installSourceFor,
   listLines,
@@ -16,7 +16,6 @@ import {
   planLines,
   PLUGIN_USAGE,
   pluginPathsFor,
-  privateRepositoryHint,
   removeResultLines,
 } from "./plugin-command.mjs";
 
@@ -93,7 +92,7 @@ async function addPlugin(target, yes, paths, effects) {
   const githubToken = githubTokenFrom(effects.env);
   const result = await installRuntimePlugin(chosen.source, { paths, fetch: effects.fetch, githubToken, confirm: confirmWith(effects, yes) });
   installResultLines(result).forEach(result.status === "failed" ? effects.err : effects.out);
-  const hint = result.status === "failed" ? privateRepositoryHint(chosen.source, result.error, githubToken !== undefined) : null;
+  const hint = result.status === "failed" ? privateRepositoryHint(chosen.source, result.error, githubToken !== undefined, "in this shell") : null;
   if (hint !== null) effects.err(hint);
   return exitCodeFor(result.status);
 }

@@ -161,6 +161,8 @@
 
             <SettingsGoogleTab v-else-if="activeTab === 'google'" :reload-token="googleReloadToken" />
 
+            <SettingsInstalledPluginsTab v-else-if="activeTab === 'installedPlugins'" />
+
             <SettingsModelTab v-else-if="activeTab === 'model'" :reload-token="modelReloadToken" @saved="emit('saved')" />
 
             <SettingsVoiceTab v-else-if="activeTab === 'voice'" :reload-token="voiceReloadToken" />
@@ -206,6 +208,7 @@ import SettingsGeminiTab from "./SettingsGeminiTab.vue";
 import SettingsMapTab from "./SettingsMapTab.vue";
 import SettingsPhotosTab from "./SettingsPhotosTab.vue";
 import SettingsGoogleTab from "./SettingsGoogleTab.vue";
+import SettingsInstalledPluginsTab from "./SettingsInstalledPluginsTab.vue";
 import SettingsModelTab from "./SettingsModelTab.vue";
 import SettingsVoiceTab from "./SettingsVoiceTab.vue";
 import SettingsChatIndexTab from "./SettingsChatIndexTab.vue";
@@ -278,6 +281,7 @@ type TabId =
   | "map"
   | "photos"
   | "google"
+  | "installedPlugins"
   | "model"
   | "voice"
   | "chatIndex"
@@ -307,7 +311,7 @@ const GROUPS: readonly { key: string; items: readonly TabId[] }[] = [
   { key: "servers", items: ["mcp"] },
   { key: "workspace", items: ["dirs", "refs"] },
   { key: "notifications", items: ["notifications"] },
-  { key: "plugins", items: ["map", "photos", "google"] },
+  { key: "plugins", items: ["installedPlugins", "map", "photos", "google"] },
   // Management surfaces relocated from the top-bar launcher (#skills /
   // #roles). Both are static configuration, not dynamic workspace data.
   { key: "management", items: ["skills", "roles"] },

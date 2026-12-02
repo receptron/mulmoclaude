@@ -277,6 +277,7 @@ const esMessages = {
       map: "Mapa",
       photos: "Fotos",
       google: "Google",
+      installedPlugins: "Plugins instalados",
       model: "Modelo",
       voice: "Voz",
       chatIndex: "Índice de chat",
@@ -338,6 +339,26 @@ const esMessages = {
       clear: "Borrar",
       loadError: "Error al cargar los ajustes",
       saveError: "Error al guardar",
+    },
+    installedPluginsTab: {
+      intro:
+        "Plugins instalados en plugins/plugins.json de este espacio de trabajo. MulmoTerminal lee la misma lista. El código de un plugin no se ejecuta al instalarlo; MulmoClaude lo carga en su próximo inicio.",
+      noSource: "origen no registrado",
+      offers: "Ofrece la herramienta {tool}",
+      notLoaded: "No cargado — reinicia MulmoClaude o revisa el registro del servidor si sigue sin cargarse",
+      none: "No hay plugins instalados.",
+      add: "Añadir un plugin",
+      addHint: () =>
+        "un nombre de npm (@scope/name, name@1.2.0) o una release de GitHub (github:owner/repo#tag). Para un archivo de paquete local usa npx mulmoclaude plugin add ./x.tgz.",
+      check: "Comprobar",
+      replaces: "Reemplaza la versión instalada {version}",
+      notRunNow: "Su código no se ejecuta ahora; MulmoClaude lo ejecuta al cargar el plugin en su próximo inicio.",
+      install: "Instalar",
+      cancel: "Cancelar",
+      remove: "Quitar",
+      working: "Procesando…",
+      restart: "Reinicia MulmoClaude para cargar el cambio.",
+      confirmRemove: "¿Quitar {name} de la lista? Su archivo de paquete y sus datos se conservan.",
     },
     photosTab: {
       description:

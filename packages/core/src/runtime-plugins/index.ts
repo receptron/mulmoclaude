@@ -26,6 +26,7 @@ export {
   type ParsedInstallSource,
 } from "./installSource.js";
 export { readLedgerForWrite, withLedgerEntry, withoutLedgerEntry, writeLedger, type ReadLedgerResult } from "./ledgerWrite.js";
+export { LEDGER_LOCK_WAIT_MS, LedgerBusyError, ledgerLockPath, processIsRunning, withLedgerLock, type LedgerLockDeps } from "./ledgerLock.js";
 export { DownloadError, downloadBytes, downloadJson, matchesIntegrity, type DownloadLimits, type FetchFn } from "./download.js";
 export {
   GITHUB_API,

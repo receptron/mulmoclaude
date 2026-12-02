@@ -6,18 +6,17 @@ import path from "node:path";
 
 import {
   exitCodeFor,
-  githubTokenFrom,
   installResultLines,
   installSourceFor,
   listLines,
   parsePluginArgs,
   planLines,
   pluginPathsFor,
-  privateRepositoryHint,
   removeResultLines,
   RESTART_LINE,
   type PathKind,
 } from "../../../server/utils/launcher/plugin-command.mjs";
+import { githubTokenFrom, privateRepositoryHint } from "../../../server/utils/github-token.mjs";
 import { WORKSPACE_DIRS, WORKSPACE_FILES } from "../../../server/workspace/paths.js";
 import type { InstallPlan, LedgerEntry } from "@mulmoclaude/core/runtime-plugins";
 
@@ -132,9 +131,9 @@ describe("the GitHub token", () => {
   });
 
   it("adds a hint only to a GitHub 404 sent without a token", () => {
-    assert.match(privateRepositoryHint("github:o/r", "HTTP 404 from api", false) ?? "", /GITHUB_TOKEN/);
-    assert.equal(privateRepositoryHint("github:o/r", "HTTP 404 from api", true), null);
-    assert.equal(privateRepositoryHint("x-plugin", "HTTP 404 from registry", false), null);
-    assert.equal(privateRepositoryHint("github:o/r", "HTTP 500", false), null);
+    assert.match(privateRepositoryHint("github:o/r", "HTTP 404 from api", false, "in this shell") ?? "", /GITHUB_TOKEN/);
+    assert.equal(privateRepositoryHint("github:o/r", "HTTP 404 from api", true, "in this shell"), null);
+    assert.equal(privateRepositoryHint("x-plugin", "HTTP 404 from registry", false, "in this shell"), null);
+    assert.equal(privateRepositoryHint("github:o/r", "HTTP 500", false, "in this shell"), null);
   });
 });

@@ -186,3 +186,12 @@ export function runTarballSmoke(options?: RunTarballSmokeOptions): Promise<Tarba
 
 /** CLI entry point — exits 0 on 200 response, 1 on any failure. */
 export function main(): Promise<number>;
+
+export interface SpawnPlan {
+  file: string;
+  args: string[];
+  shell: boolean;
+}
+export function spawnPlan(cmd: string, args: string[], platform?: NodeJS.Platform): SpawnPlan;
+export function launcherCommand(workDir: string, platform?: NodeJS.Platform, nodePath?: string): { file: string; prefixArgs: string[] };
+export function treeKillCommand(pid: number | undefined, platform?: NodeJS.Platform): { file: string; args: string[] } | null;

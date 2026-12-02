@@ -481,3 +481,66 @@ describe("reading a local package file", () => {
     assert.ok(Date.now() - started < 5000);
   });
 });
+
+describe("installRuntimePlugin beside another writer of the same ledger", { skip: POSIX_ONLY }, () => {
+  const handWritten = (name: string, version: string) => ({ name, version, tgz: `${name}-${version}.tgz`, installedAt: "2026-11-01T00:00:00.000Z" });
+
+  it("keeps what another writer removed while this install downloaded", async (context) => {
+    const paths = workspace(context);
+    mkdirSync(paths.pluginsDir, { recursive: true });
+    writeFileSync(paths.ledgerPath, JSON.stringify([handWritten("other", "1.0.0")]));
+    const bytes = packageBytes(context, "p", "1.0.0");
+    const result = await installRuntimePlugin("p", {
+      paths,
+      ...registry("p", "1.0.0", bytes),
+      npmRegistry: "https://registry.example",
+      now: NOW,
+      // The other writer removes `other` between the plan and the write.
+      confirm: async () => (await uninstallRuntimePlugin("other", paths)).status === "removed",
+    });
+    assert.equal(result.status, "installed");
+    assert.deepEqual(
+      JSON.parse(readFileSync(paths.ledgerPath, "utf-8")).map((entry: { name: string }) => entry.name),
+      ["p"],
+    );
+  });
+
+  it("refuses when only the replaced entry's source changed after the plan was shown", async (context) => {
+    const paths = workspace(context);
+    mkdirSync(paths.pluginsDir, { recursive: true });
+    const before = { ...handWritten("p", "0.9.0"), source: "npm:p@0.9.0" };
+    writeFileSync(paths.ledgerPath, JSON.stringify([before]));
+    const bytes = packageBytes(context, "p", "1.0.0");
+    const result = await installRuntimePlugin("p", {
+      paths,
+      ...registry("p", "1.0.0", bytes),
+      npmRegistry: "https://registry.example",
+      confirm: () => {
+        writeFileSync(paths.ledgerPath, JSON.stringify([{ ...before, source: "github:o/p#v0.9.0" }]));
+        return Promise.resolve(true);
+      },
+    });
+    assert.equal(result.status, "failed");
+  });
+
+  it("refuses when the entry it replaces changed after the plan was shown", async (context) => {
+    const paths = workspace(context);
+    mkdirSync(paths.pluginsDir, { recursive: true });
+    const before = handWritten("p", "0.9.0");
+    writeFileSync(paths.ledgerPath, JSON.stringify([before]));
+    const bytes = packageBytes(context, "p", "1.0.0");
+    const result = await installRuntimePlugin("p", {
+      paths,
+      ...registry("p", "1.0.0", bytes),
+      npmRegistry: "https://registry.example",
+      confirm: () => {
+        writeFileSync(paths.ledgerPath, JSON.stringify([handWritten("p", "0.9.5")]));
+        return Promise.resolve(true);
+      },
+    });
+    assert.equal(result.status, "failed");
+    assert.match(result.status === "failed" ? result.error : "", /changed in the ledger while this install ran/);
+    assert.deepEqual(JSON.parse(readFileSync(paths.ledgerPath, "utf-8")), [handWritten("p", "0.9.5")]);
+    assert.deepEqual(readdirSync(paths.pluginsDir).sort(), ["plugins.json"], "no package file is written for a refused install");
+  });
+});

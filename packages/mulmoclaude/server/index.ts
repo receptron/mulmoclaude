@@ -49,6 +49,8 @@ import collectionsRoutes, { makeViewActionRateLimiter } from "./api/routes/colle
 import collectionsRegistryRoutes from "./api/routes/collectionsRegistry.js";
 import { startCollectionWatchers } from "./workspace/collections/watcher.js";
 import runtimePluginRoutes from "./api/routes/runtime-plugin.js";
+import { createRuntimePluginInstallRouter } from "./api/routes/runtime-plugin-install.js";
+import { githubTokenFrom } from "./utils/github-token.mjs";
 // Side-effect: registers the built-in "markdown" dispatch handler so the
 // markdown View's useRuntime().dispatch({ kind }) resolves (task #6).
 import "./plugins/markdown-builtin.js";
@@ -70,7 +72,7 @@ import { loadRuntimePlugins } from "./plugins/runtime-loader.js";
 import { evaluateDevPluginGate, loadDevPlugins, parseDevPluginsEnv } from "./plugins/dev-loader.js";
 import { watchDevPlugins } from "./plugins/dev-watcher.js";
 import { loadPresetPlugins } from "./plugins/preset-loader.js";
-import { registerRuntimePlugins } from "./plugins/runtime-registry.js";
+import { getRuntimePlugins, registerRuntimePlugins } from "./plugins/runtime-registry.js";
 import { makePluginRuntime } from "./plugins/runtime.js";
 import { BUILT_IN_PROMPT_FILE_SOURCES, MCP_PLUGIN_NAMES } from "./agent/plugin-names.js";
 import { syncHostPromptFiles } from "./agent/promptFiles.js";
@@ -661,6 +663,14 @@ app.use(skillsRoutes);
 app.use(collectionsRoutes);
 app.use(collectionsRegistryRoutes);
 app.use(runtimePluginRoutes);
+app.use(
+  createRuntimePluginInstallRouter({
+    paths: { pluginsDir: WORKSPACE_PATHS.plugins, ledgerPath: WORKSPACE_PATHS.pluginsLedger, cacheDir: WORKSPACE_PATHS.pluginCache },
+    loaded: () => getRuntimePlugins().map((plugin) => ({ name: plugin.name, version: plugin.version, toolName: plugin.definition.name })),
+    fetch: globalThis.fetch,
+    githubToken: githubTokenFrom(process.env),
+  }),
+);
 async function listSessionsForBridge(opts: { limit: number; offset: number }) {
   const rows = await loadAllSessions();
   const sorted = rows.sort((leftSession, rightSession) => rightSession.changeMs - leftSession.changeMs);
