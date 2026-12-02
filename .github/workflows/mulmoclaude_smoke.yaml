@@ -10,10 +10,11 @@
 #   3. §4 tarball boot      — `npm pack` + clean install + launcher
 #      start + HTTP 200 on "/".
 #
-# Kept in a separate workflow from pull_request.yaml so a single
-# Ubuntu cell isn't multiplied across the six-cell (OS × Node)
-# matrix the main lint/test job uses. Nothing here needs Windows or
-# macOS — the tarball path is pure Node.
+# Kept in a separate workflow from pull_request.yaml so it is not
+# multiplied across the main lint/test job's OS × Node matrix. It runs
+# once per OS: the package ships the server compiled to JS and finds its
+# own files by walking up from where it is installed (#3694, #3695), and
+# Windows paths and `.cmd` shims are where that breaks (#3727).
 
 name: MulmoClaude publish smoke
 
@@ -59,11 +60,20 @@ permissions:
 
 jobs:
   smoke:
-    runs-on: ubuntu-latest
+    name: smoke (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     # Generous cap: `yarn install` + `yarn build` + `npm pack` +
     # `npm install` + launcher boot is ~6-8 min on a warm cache,
     # ~12 min cold. 20 min leaves headroom for transient slowness.
-    timeout-minutes: 20
+    # Windows installs and builds noticeably slower than Linux.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -95,6 +105,9 @@ jobs:
       # (index.html, no agent query involved). A tiny stub on PATH
       # passes the pre-flight without pulling the real CLI +
       # credentials into CI.
+      # On Windows the launcher's `claude --version` goes through cmd.exe,
+      # which finds `claude.cmd`, not a bash script; and GITHUB_PATH
+      # wants a Windows path there.
       - name: Stub Claude Code CLI for pre-flight
         run: |
           mkdir -p "$HOME/.local/bin"
@@ -108,7 +121,12 @@ jobs:
           exit 1
           STUB
           chmod +x "$HOME/.local/bin/claude"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            printf '@echo off\r\nif "%%1"=="--version" (echo claude 0.0.0 ^(smoke-stub^) & exit /b 0)\r\necho smoke-stub claude: no real backend available 1>&2\r\nexit /b 1\r\n' > "$HOME/.local/bin/claude.cmd"
+            cygpath -w "$HOME/.local/bin" >> "$GITHUB_PATH"
+          else
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          fi
 
       # DISABLE_SANDBOX=1 short-circuits the Docker sandbox probe
       # before it stats ~/.claude/.* — those files only exist on a
@@ -129,6 +147,10 @@ jobs:
       - name: Run publish smoke
         env:
           DISABLE_SANDBOX: "1"
+          # One temp dir on every OS, so the launcher-log upload below finds the work dir.
+          TMPDIR: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         run: node scripts/mulmoclaude/smoke.mjs
 
       # Preserve the smoke-verified tarball as a downloadable
@@ -149,7 +171,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: mulmoclaude-tarball
+          name: mulmoclaude-tarball-${{ matrix.os }}
           path: packages/mulmoclaude/mulmoclaude-*.tgz
           if-no-files-found: ignore
           # Slightly longer than the launcher log — tarballs are
@@ -165,9 +187,9 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: mulmoclaude-launcher-log
+          name: mulmoclaude-launcher-log-${{ matrix.os }}
           # mktemp-generated path — match by glob because the suffix
           # is random per run.
-          path: /tmp/mc-smoke-*/launcher.log
+          path: ${{ runner.temp }}/mc-smoke-*/launcher.log
           if-no-files-found: ignore
           retention-days: 7
