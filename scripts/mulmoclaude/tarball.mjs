@@ -294,6 +294,12 @@ async function runCommand(cmd, args, { cwd, timeoutMs, env } = {}) {
     let sigkillTimer = null;
     const killTimer = setTimeout(() => {
       timedOut = true;
+      // On Windows the child is cmd.exe; signalling it would leave npm running underneath.
+      const treeKill = treeKillCommand(child.pid);
+      if (treeKill !== null) {
+        spawn(treeKill.file, treeKill.args, { stdio: "ignore" }).once("error", () => undefined);
+        return;
+      }
       child.kill("SIGTERM");
       sigkillTimer = setTimeout(() => {
         if (child.exitCode === null && child.signalCode === null) {
