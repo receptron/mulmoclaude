@@ -147,8 +147,11 @@ test.describe("Settings → Installed plugins", () => {
     await page.getByTestId("installed-plugins-check").click();
     await page.getByTestId("installed-plugins-install").click();
     await expect(page.getByTestId("installed-plugins-list")).toContainText("@gui-chat-plugin/weather@2.1.0");
+    const lateRead = page.waitForResponse((response) => response.url().endsWith("/api/plugins/runtime/ledger"));
     gate.release();
-    await page.waitForTimeout(300);
+    await lateRead;
+    // Two frames: the page has applied whatever that answer carried before the list is read again.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await expect(page.getByTestId("installed-plugins-list")).toContainText("@gui-chat-plugin/weather@2.1.0");
   });
 });
