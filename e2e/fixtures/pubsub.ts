@@ -5,7 +5,7 @@
 // streaming auto-scroll regression and the stack map-grouping scroll
 // regression — both exercise StackView's real watcher/DOM wiring.
 
-import type { Page, Route } from "@playwright/test";
+import { expect, type Page, type Route } from "@playwright/test";
 import { hasStringProp, isUnknownArray } from "../../packages/mulmoclaude/src/utils/types";
 
 export function urlEndsWith(suffix: string): (url: URL) => boolean {
@@ -184,21 +184,30 @@ export async function mockAgentWithPubSub(page: Page, events: readonly unknown[]
 export async function waitForScrollHeightStable(page: Page, testId: string, opts: { sampleGapMs?: number; maxWaitMs?: number } = {}): Promise<void> {
   const gap = opts.sampleGapMs ?? 300;
   const maxWait = opts.maxWaitMs ?? 10_000;
-  const deadline = Date.now() + maxWait;
+  const isStableAfter = createScrollHeightStabilityTracker();
+  await expect
+    .poll(async () => isStableAfter(await page.getByTestId(testId).evaluate((elem) => elem.scrollHeight)), {
+      intervals: [gap],
+      timeout: maxWait,
+      message: `waitForScrollHeightStable: "${testId}" scrollHeight never stabilised within ${maxWait}ms`,
+    })
+    .toBe(true);
+}
+
+/** Returns a sampler that reports true once three consecutive samples agree on the same non-zero height. */
+function createScrollHeightStabilityTracker(): (scrollHeight: number) => boolean {
+  const REQUIRED_REPEATS = 2;
   let last = -1;
-  let stable = 0;
-  while (Date.now() < deadline) {
-    const current = await page.getByTestId(testId).evaluate((elem) => elem.scrollHeight);
-    if (current === last && current > 0) {
-      stable++;
-      if (stable >= 2) return;
-    } else {
-      stable = 0;
-      last = current;
+  let repeats = 0;
+  return (scrollHeight) => {
+    if (scrollHeight === last && scrollHeight > 0) {
+      repeats++;
+      return repeats >= REQUIRED_REPEATS;
     }
-    await page.waitForTimeout(gap);
-  }
-  throw new Error(`waitForScrollHeightStable: "${testId}" scrollHeight never stabilised within ${maxWait}ms`);
+    repeats = 0;
+    last = scrollHeight;
+    return false;
+  };
 }
 
 /** Read scrollTop + scrollHeight + clientHeight from a scroll container. */

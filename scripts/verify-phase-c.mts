@@ -112,7 +112,7 @@ async function main(): Promise<void> {
   console.log(`navigating to ${URL}`);
   const resp = await page.goto(URL, { waitUntil: "load", timeout: 20000 });
   console.log(`status: ${resp?.status()}`);
-  await page.waitForTimeout(2000);
+  await page.waitForLoadState("networkidle");
 
   const token = await readAuthToken(page);
   const listPayload = await fetchRuntimeList(page, token);

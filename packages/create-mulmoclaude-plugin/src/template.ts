@@ -62,7 +62,7 @@ const PACKAGE_JSON = `{
     "zod": "^4.3.6"
   },
   "devDependencies": {
-    "@vitejs/plugin-vue": "^6.0.11",
+    "@vitejs/plugin-vue": "^6.1.1",
     "eslint": "^9.0.0",
     "gui-chat-protocol": "^1.2.0",
     "typescript": "^6.0.3",
