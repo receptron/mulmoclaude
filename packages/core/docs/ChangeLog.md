@@ -2,6 +2,15 @@
 
 Newest first. Each entry corresponds to a tagged release. Written in English.
 
+## @mulmoclaude/core@7.8.0 — unreleased
+
+**Plugin-ledger edits survive a concurrent writer** (#3703, PR #3741). `installRuntimePlugin` used to write back the ledger it read before downloading, so a plugin another writer installed or removed meanwhile was undone. Every ledger edit now holds a cross-process lock file (`plugins.json.lock`), and the install's write reads the ledger again under it; an install whose replaced entry changed since the plan fails without writing. Nothing removes another writer's lock; a writer that waits past `LEDGER_LOCK_WAIT_MS` fails, and names the lock file when its recorded pid is not running.
+
+- New exports from `./runtime-plugins`: `withLedgerLock`, `LedgerBusyError`, `ledgerLockPath`, `processIsRunning`, `LEDGER_LOCK_WAIT_MS`, `LedgerLockDeps`.
+- `assets/helps/error-recovery.md`: a section for the busy, dead-writer and changed-in-the-ledger install errors.
+
+Every workspace consumer's core range moves to `^7.8.0` with this release.
+
 ## @mulmoclaude/core@7.7.2 — 2026-12-02
 
 **The sandbox and error-recovery helps name the app's new source paths** (#3695, PR #3724). The sandbox mount table now says where the app's `server/` and `src/` live — `packages/mulmoclaude/` in a source checkout, `dist/` inside the installed `mulmoclaude` package — and two source pointers in `assets/helps/error-recovery.md` now name `packages/mulmoclaude/server/...`. No code changes.
