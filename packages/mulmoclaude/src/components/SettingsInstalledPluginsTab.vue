@@ -179,12 +179,32 @@ onMounted(async () => {
   error.value = await refresh();
 });
 
-// A background read keeps the alert line for the user's own actions; a failure here shows only when
-// nothing else is shown.
-const { subscribe } = usePubSub();
-const stopListening = subscribe(PUBSUB_CHANNELS.installedPluginsChanged, async () => {
+// The error a background read left on the alert line, so a later successful read clears just that
+// one and never an error from Check, Install or Remove.
+const listError = ref<string | null>(null);
+
+async function refreshInBackground(): Promise<void> {
   const failure = await refresh();
-  if (failure !== null && error.value === null) error.value = failure;
+  if (failure !== null) {
+    if (error.value === null || error.value === listError.value) error.value = failure;
+    listError.value = failure;
+    return;
+  }
+  if (listError.value !== null && error.value === listError.value) error.value = null;
+  listError.value = null;
+}
+
+// Read again when the server says the ledger changed, and on every reconnect: a change made while
+// the socket was down sends no event.
+const { subscribe, onReconnect } = usePubSub();
+const stopListening = subscribe(PUBSUB_CHANNELS.installedPluginsChanged, () => {
+  void refreshInBackground();
 });
-onUnmounted(stopListening);
+const stopReconnect = onReconnect(() => {
+  void refreshInBackground();
+});
+onUnmounted(() => {
+  stopListening();
+  stopReconnect();
+});
 </script>
