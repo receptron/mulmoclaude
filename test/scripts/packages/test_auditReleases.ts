@@ -8,7 +8,10 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { diffPathspec, externalSourceRoots, isReleasePath, shippedRoots } from "../../../scripts/packages/audit-releases.mjs";
+import { candidateTargets, relativeReferences, trackedFiles } from "../../../scripts/mulmoclaude/importGraph.mjs";
 
 const launcher = {
   dir: "packages/mulmoclaude",
@@ -30,6 +33,9 @@ describe("externalSourceRoots", () => {
       "scripts/mulmoclaude/compileServer.mjs",
       "scripts/build-hooks.mjs",
       "scripts/build-mcp-broker.mjs",
+      "index.html",
+      "vite.config.ts",
+      "scripts/lib",
     ]);
   });
 
@@ -108,5 +114,36 @@ describe("shippedRoots", () => {
 
   it("returns none when the package declares no files", () => {
     assert.deepEqual(shippedRoots({}), []);
+  });
+});
+
+// Every repo-local file vite.config.ts loads shapes dist/client, which only the launcher ships (#3716).
+// Walked rather than listed, so a helper the config starts importing later cannot slip past the audit.
+describe("launcher release roots — the client build's inputs", () => {
+  const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..", "..");
+  const PARSED_EXTENSIONS = new Set([".ts", ".mts", ".cts", ".tsx", ".js", ".mjs", ".cjs", ".jsx", ".vue"]);
+  // Resolved with the import-graph tool's own rules (extensions, `.js` → TS source, directory entries, queries),
+  // against the tracked files, so the walk sees what Vite could load rather than a hand-picked subset.
+  const importClosure = (entry: string): string[] => {
+    const tracked = new Set(trackedFiles(REPO_ROOT));
+    const seen = new Set<string>();
+    const queue = [entry];
+    while (queue.length > 0) {
+      const file = queue.pop() ?? "";
+      if (seen.has(file)) continue;
+      seen.add(file);
+      if (!PARSED_EXTENSIONS.has(path.posix.extname(file))) continue;
+      for (const { specifier } of relativeReferences(file, readFileSync(path.join(REPO_ROOT, file), "utf8"))) {
+        queue.push(...candidateTargets(tracked, file, specifier));
+      }
+    }
+    return [...seen];
+  };
+
+  it("counts index.html and every file vite.config.ts loads as a launcher release path", () => {
+    const inputs = ["index.html", ...importClosure("vite.config.ts")];
+    assert.ok(inputs.includes("vite.config.ts"));
+    const missed = inputs.filter((file) => !isReleasePath(launcher, file));
+    assert.deepEqual(missed, [], "a client-build input the launcher audit would not see");
   });
 });

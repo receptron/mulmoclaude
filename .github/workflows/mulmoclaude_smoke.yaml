@@ -38,6 +38,10 @@ on:
       - "package.json"
       - "yarn.lock"
       - "tsconfig*.json"
+      # The client bundle the tarball ships is built from these (#3716).
+      - "index.html"
+      - "vite.config.ts"
+      - "scripts/lib/**"
   push:
     branches: [main]
   workflow_dispatch: {}
