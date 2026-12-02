@@ -26,10 +26,10 @@
     "@mulmobridge/protocol": "^1.1.0",
     "@mulmoclaude/common": "^1.6.0",
     "dotenv": "^18.0.10",
-    "matrix-js-sdk": "^45.0.0"
+    "matrix-js-sdk": "^45.2.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.5",
+    "@types/node": "^26.6.11",
     "typescript": "^6.0.3"
   },
   "homepage": "https://github.com/receptron/mulmoclaude/tree/main/packages/bridges/matrix#readme",

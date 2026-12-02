@@ -38,9 +38,9 @@
     "@marp-team/marp-core": "^4.4.0",
     "@mulmoclaude/markdown-utils": "^3.0.4",
     "js-yaml": "^5.5.0",
-    "marked": "^18.3.0",
+    "marked": "^18.4.0",
     "mathjax-full": "^3.2.2",
-    "mermaid": "^12.3.0"
+    "mermaid": "^12.4.1"
   },
   "peerDependencies": {
     "@mulmoclaude/common": "^1.6.0",
