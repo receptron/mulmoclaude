@@ -92,10 +92,10 @@ function getDockerfileSha256(): string {
   return createHash("sha256").update(content).digest("hex");
 }
 
-/** npm's current `latest` for the CLI, or `"latest"` when the registry can't be
- *  reached. Resolving it here rather than letting the Dockerfile say `@latest`
- *  is what makes the version knowable afterwards — and what invalidates the
- *  install layer when the CLI moves, instead of reusing a cached one (#2842). */
+/** npm's current `latest` for the CLI, or why it could not be read. Resolving it
+ *  here rather than letting the Dockerfile say `@latest` is what makes the
+ *  version knowable afterwards — and what invalidates the install layer when
+ *  the CLI moves, instead of reusing a cached one (#2842). */
 async function npmClaudeCodeVersion(): Promise<{ version: string } | { error: string }> {
   try {
     const { stdout } = await execFileAsync("npm", ["view", CLAUDE_CODE_PACKAGE, "version"], { timeout: SUBPROCESS_PROBE_TIMEOUT_MS });
