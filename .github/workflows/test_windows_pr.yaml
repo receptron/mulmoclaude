@@ -1,0 +1,79 @@
+name: test (Windows, PR)
+
+# Windows-only bugs (path separators, drive letters, POSIX file modes, HOME vs
+# USERPROFILE) used to surface only after merge, because lint_test_windows.yaml
+# runs on PRs for a few paths only. This gate runs the TESTS on every PR, on one
+# Node version; lint / typecheck / build answer the same on every OS and stay on
+# ubuntu. The full Windows run (both Node versions, every gate) stays on push to
+# main and daily in lint_test_windows.yaml (#3733).
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths-ignore:
+      - 'docs/**'
+      - 'plans/**'
+      - '**/*.md'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}-${{ github.run_attempt }}
+  cancel-in-progress: ${{ github.run_attempt == '1' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test_windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false  # no git push; zizmor artipacked
+      # No `cache: yarn`: restoring the 2.2 GB entry on NTFS costs what it
+      # saves (measured in #2859). node_modules is cached directly below.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+      # Defender realtime monitoring stays ON here, unlike the push/daily job:
+      # switching it off and then running code the PR supplies removes the
+      # protection exactly where the code is least trusted.
+      - name: Cache node_modules
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: win-node-modules-24.x-${{ hashFiles('yarn.lock') }}
+          restore-keys: |
+            win-node-modules-24.x-
+      # Restored BEFORE install so puppeteer's postinstall skips the browser
+      # download; the PDF-route tests in test:coverage launch it.
+      - name: Cache puppeteer browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/puppeteer
+          key: puppeteer-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+          restore-keys: |
+            puppeteer-${{ runner.os }}-
+      - run: yarn install --frozen-lockfile --network-timeout 120000
+      # Same key as lint_test_windows.yaml so the two share a warm cache.
+      - name: Cache packages/dist
+        id: pkg-dist-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            packages/*/dist
+            !packages/mulmoclaude/dist
+            packages/bridges/*/dist
+            packages/plugins/*/dist
+            packages/services/*/dist
+          key: pkg-dist-${{ runner.os }}-24.x-${{ hashFiles('packages/*/src/**', '!packages/mulmoclaude/src/**', 'packages/*/tsconfig.json', 'packages/*/package.json', 'packages/bridges/*/src/**', 'packages/bridges/*/tsconfig.json', 'packages/bridges/*/package.json', 'packages/plugins/*/src/**', 'packages/plugins/*/tsconfig.json', 'packages/plugins/*/package.json', 'packages/services/*/src/**', 'packages/services/*/tsconfig.json', 'packages/services/*/package.json', 'build-config/tsconfig.packages.json', 'yarn.lock', 'package.json') }}
+      - name: Build internal packages
+        if: steps.pkg-dist-cache.outputs.cache-hit != 'true'
+        run: yarn build:packages
+      # The gitignored bundles the tests need; test_provision asserts the dispatcher exists.
+      - run: yarn run build:hooks
+      - run: yarn run build:mcp-broker
+      - run: yarn run test:coverage
+      # Subprocess-mode env-bound smoke for `requireSameOrigin` (#1463).
+      - run: yarn run test:csrf-wiring
