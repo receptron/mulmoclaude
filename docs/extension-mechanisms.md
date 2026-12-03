@@ -17,15 +17,15 @@ MulmoClaude が LLM (Claude Agent SDK) に対して提供する **拡張・連�
 
 ## 1. 7つの機構 — クイック紹介
 
-| # | 機構 | 配布形態 | 例 |
-|---|---|---|---|
-| 1 | **Built-in 静的 GUI plugin** | アプリ本体にバンドル | `accounting`, `presentHtml`, `chart`, `wiki` |
-| 2 | **Built-in 静的 MCP-only tool** | アプリ本体にバンドル | `notify`, `readXPost`, `searchX` |
-| 3 | **Runtime plugin (preset / user-installed)** | npm package | `@mulmoclaude/spotify-plugin`, `@mulmoclaude/bookmarks-plugin` |
-| 4 | **External MCP server** | 別プロセス (stdio / HTTP) | GitHub, Linear, Spotify-MCP, YouTube transcript |
-| 5 | **Skill** | markdown ファイル | `~/.claude/skills/<name>/SKILL.md` |
-| 6 | **Role** | TypeScript / markdown | `general`, `accounting`, `cookingCoach` |
-| 7 | **Bridge (messenger)** | 別プロセス (npm package) | Telegram, Slack, Discord, LINE |
+| #   | 機構                                         | 配布形態                  | 例                                                             |
+| --- | -------------------------------------------- | ------------------------- | -------------------------------------------------------------- |
+| 1   | **Built-in 静的 GUI plugin**                 | アプリ本体にバンドル      | `accounting`, `presentHtml`, `chart`, `wiki`                   |
+| 2   | **Built-in 静的 MCP-only tool**              | アプリ本体にバンドル      | `notify`, `readXPost`, `searchX`                               |
+| 3   | **Runtime plugin (preset / user-installed)** | npm package               | `@mulmoclaude/spotify-plugin`, `@mulmoclaude/bookmarks-plugin` |
+| 4   | **External MCP server**                      | 別プロセス (stdio / HTTP) | GitHub, Linear, Spotify-MCP, YouTube transcript                |
+| 5   | **Skill**                                    | markdown ファイル         | `~/.claude/skills/<name>/SKILL.md`                             |
+| 6   | **Role**                                     | TypeScript / markdown     | `general`, `accounting`, `cookingCoach`                        |
+| 7   | **Bridge (messenger)**                       | 別プロセス (npm package)  | Telegram, Slack, Discord, LINE                                 |
 
 ---
 
@@ -33,17 +33,18 @@ MulmoClaude が LLM (Claude Agent SDK) に対して提供する **拡張・連�
 
 各機構が「LLM 呼び出し系」「設定・配布系」「スコープ系」のどの軸を持つか。
 
-| 機構 | 標準提供 | 設定で追加可 | system prompt 注入 | LLM が tool 呼出 | MCP 経由公開 | Role でゲート | 永続スコープ |
-|---|---|---|---|---|---|---|---|
-| **1. Built-in GUI plugin** | ✅ アプリにバンドル | ❌ コード変更要 | ✅ `### <name>` ブロック | ✅ | ✅ in-process | ✅ `availablePlugins` | アプリ |
-| **2. Built-in MCP-only tool** | ✅ アプリにバンドル | ❌ コード変更要 | ✅ | ✅ | ✅ in-process | ✅ `availablePlugins` | アプリ |
-| **3. Runtime plugin** | △ preset 数本 | ✅ npm install | ✅ 自動 | ✅ | ✅ in-process | ❌ **常時 ON** | アプリ + workspace files |
-| **4. External MCP server** | ❌ | ✅ catalog or `mcp.json` | △ tool 説明のみ | ✅ | ✅ **別 server-id** | ❌ | サーバ側 + tool ENV |
-| **5. Skill** | ❌ | ✅ 会話 / `manageSkills` で作成 | ✅ frontmatter 経由 | ❌ **tool ではない** | ❌ | ❌ | `~/.claude/skills/` + workspace |
-| **6. Role** | ✅ 10種 | ✅ `manageRoles` で追加 | ✅ persona 全体 | ❌ | ❌ | — *(role 自体)* | コード + `<workspace>/config/roles/` |
-| **7. Bridge** | ❌ | ✅ 別プロセス起動 | ❌ | ❌ | ❌ | ❌ | bridge プロセス側 |
+| 機構                          | 標準提供            | 設定で追加可                    | system prompt 注入       | LLM が tool 呼出     | MCP 経由公開        | Role でゲート         | 永続スコープ                         |
+| ----------------------------- | ------------------- | ------------------------------- | ------------------------ | -------------------- | ------------------- | --------------------- | ------------------------------------ |
+| **1. Built-in GUI plugin**    | ✅ アプリにバンドル | ❌ コード変更要                 | ✅ `### <name>` ブロック | ✅                   | ✅ in-process       | ✅ `availablePlugins` | アプリ                               |
+| **2. Built-in MCP-only tool** | ✅ アプリにバンドル | ❌ コード変更要                 | ✅                       | ✅                   | ✅ in-process       | ✅ `availablePlugins` | アプリ                               |
+| **3. Runtime plugin**         | △ preset 数本       | ✅ npm install                  | ✅ 自動                  | ✅                   | ✅ in-process       | ❌ **常時 ON**        | アプリ + workspace files             |
+| **4. External MCP server**    | ❌                  | ✅ catalog or `mcp.json`        | △ tool 説明のみ          | ✅                   | ✅ **別 server-id** | ❌                    | サーバ側 + tool ENV                  |
+| **5. Skill**                  | ❌                  | ✅ 会話 / `manageSkills` で作成 | ✅ frontmatter 経由      | ❌ **tool ではない** | ❌                  | ❌                    | `~/.claude/skills/` + workspace      |
+| **6. Role**                   | ✅ 10種             | ✅ `manageRoles` で追加         | ✅ persona 全体          | ❌                   | ❌                  | — _(role 自体)_       | コード + `<workspace>/config/roles/` |
+| **7. Bridge**                 | ❌                  | ✅ 別プロセス起動               | ❌                       | ❌                   | ❌                  | ❌                    | bridge プロセス側                    |
 
 凡例:
+
 - **標準提供**: `yarn install` 直後、追加設定なしで使えるか
 - **system prompt 注入**: `buildSystemPrompt` (packages/mulmoclaude/server/agent/prompt.ts) が実行時に prompt に書き込むか
 - **LLM が tool 呼出**: LLM が `tools/call` で起動できるか (= プログラム連携可能か)
@@ -60,6 +61,7 @@ MulmoClaude が LLM (Claude Agent SDK) に対して提供する **拡張・連�
 canvas 上で結果を可視化したい場合の第一選択。
 
 **例**:
+
 - `packages/mulmoclaude/src/plugins/accounting/` — 仕訳入力、損益、貸借
 - `packages/mulmoclaude/src/plugins/presentHtml/` — その場 HTML プレビュー
 - `packages/mulmoclaude/src/plugins/chart/`, `packages/mulmoclaude/src/plugins/spreadsheet/`, `packages/mulmoclaude/src/plugins/markdown/`
@@ -92,10 +94,10 @@ for (const def of PLUGIN_DEFS) {
   if (!allowed.has(def.name) || seen.has(def.name)) continue;
   out.push({
     name: def.name,
-    fullName: fullNameFor(def.name),     // mcp__mulmoclaude__<name>
+    fullName: fullNameFor(def.name), // mcp__mulmoclaude__<name>
     description: def.description,
     prompt: promptFor(def),
-    endpoint: TOOL_ENDPOINTS[def.name],  // /api/<route>
+    endpoint: TOOL_ENDPOINTS[def.name], // /api/<route>
     source: "static-gui",
   });
 }
@@ -142,11 +144,13 @@ boot 時に `node_modules/<pkg>/` から `import()` して登録される。
 **全 role で常時 ON** — `availablePlugins` に書く必要なし。
 
 **例 (preset)**:
+
 - `@mulmoclaude/spotify-plugin` — `manageSpotify` (OAuth + listening data + player + search)
 - `@mulmoclaude/recipe-book-plugin` — `manageRecipes`
 - `@mulmoclaude/debug-plugin` — `/debug` ページ
 
 **Preset と user-installed の違い**:
+
 - preset: `packages/mulmoclaude/server/plugins/preset-list.ts` の `PRESET_PLUGINS` に列挙、`yarn install` で自動入る
 - user-installed: `<workspace>/plugins/` の workspace ledger 経由 (`/api/plugins/runtime/install`)
 
@@ -192,6 +196,7 @@ export const PRESET_PLUGINS: readonly PresetPlugin[] = [
 mulmoclaude のコードは中継しない (= プラグイン契約は走らない)。
 
 **例**:
+
 - catalog 経由: GitHub, Linear, Spotify-MCP, YouTube transcript, Google Drive / Calendar / Gmail
 - 手動 `mcp.json`: 任意の stdio / HTTP MCP
 
@@ -264,11 +269,11 @@ schedule: "interval 168h"
 
 現在の preset (`mc-` prefix 持ち):
 
-| Preset | 用途 |
-|---|---|
-| `mc-settings` | 設定 (roles / mcp.json / sources / skills / automations) の編集手順 |
-| `mc-library` | 読書記録 — 読みたい本 / 読了の登録、感想を本人の言葉で記録、後から想起できるジャーナル |
-| `mc-cooking-coach` | レシピの保存・更新・削除と `data/cooking/recipes/README.md` 索引維持 |
+| Preset             | 用途                                                                                   |
+| ------------------ | -------------------------------------------------------------------------------------- |
+| `mc-settings`      | 設定 (roles / mcp.json / sources / skills / automations) の編集手順                    |
+| `mc-library`       | 読書記録 — 読みたい本 / 読了の登録、感想を本人の言葉で記録、後から想起できるジャーナル |
+| `mc-cooking-coach` | レシピの保存・更新・削除と `data/cooking/recipes/README.md` 索引維持                   |
 
 同期の実装は `packages/mulmoclaude/server/workspace/skills-preset.ts` (`syncPresetSkills`)。起動時に `packages/mulmoclaude/server/workspace/workspace.ts` から呼ばれる。
 
@@ -305,6 +310,7 @@ const skills = await discoverSkills({ workspaceRoot: workspacePath });
 これにより、LLM 視点は「ファイルを書くだけ」のシンプルな世界のまま、サーバ側でドキュメント整合性を担保できる。endpoint を切らないので plugin 用テスト・ドキュメント・MCP 露出も不要。
 
 **重要**:
+
 - skill は **tool ではない**ので、プログラム連携 (`tools/call` で他 plugin から呼ぶ) には使えない
 - 「次の朝」もファイルとして残るので、人間とAI で共同編集可能
 - `manageSkills` は単なる CRUD UI、skill 自体は Claude Code SDK 内蔵レイヤーが扱う
@@ -314,7 +320,7 @@ const skills = await discoverSkills({ workspaceRoot: workspacePath });
 ### 3.6 Role
 
 **何**: agent ペルソナ。`prompt` (system prompt 断片) + `availablePlugins` (静的 plugin gate) + `queries` (おすすめクエリ) のパッケージ。
-`alwaysActive` の道具（`manageCollection` / `spawnBackgroundChat`）は `availablePlugins` に関係なく全 role に入る。要らない role は `excludedAlwaysActiveTools` に名前を書いて外せる（例: `simple` は `spawnBackgroundChat` を外す）。
+`alwaysActive` の道具（`manageCollection` / `spawnBackgroundChat` / `installWorkspacePlugin`）は `availablePlugins` に関係なく全 role に入る。要らない role は `excludedAlwaysActiveTools` に名前を書いて外せる（例: `simple` は `spawnBackgroundChat` を外す）。
 
 **例 (built-in)**: `general`, `simple`, `office`, `guide`, `artist`, `tutor`, `storyteller`, `settings`, `accounting`, `cookingCoach`, `debug`
 
@@ -345,6 +351,7 @@ export const RoleSchema = z.object({
 ```
 
 **重要**:
+
 - role は **tool ではない** — chat 開始時に user が選び、その session 中は固定
 - runtime plugin は `availablePlugins` を **無視して常時 ON** (#3 で前述)
 - `isDebugRole: true` の role は production build で hide される (`debug` role)
@@ -357,6 +364,7 @@ export const RoleSchema = z.object({
 LLM の tool ではなく、ユーザのアクセス経路。
 
 **例 (14個)**:
+
 - 公式: `cli`, `telegram`, `discord`, `slack`, `line`, `whatsapp`, `matrix`, `irc`, `mastodon`, `bluesky`, `mattermost`, `zulip`, `messenger`, `google-chat`
 - 追加 (`packages/bridges/`): chatwork, email, line-works, nostr, rocketchat, signal, teams, twilio-sms, viber, webhook, xmpp
 
@@ -420,15 +428,15 @@ session 開始時の処理 (`packages/mulmoclaude/server/agent/index.ts:39-99`):
 
 ## 5. どれを選ぶか — 判断ガイド
 
-| やりたいこと | 選ぶ機構 | 理由 |
-|---|---|---|
-| canvas で結果を見せたい / アプリ本体に組み込みたい | **#1 Built-in GUI plugin** | View/Preview ペアが用意されている |
-| GUI なしのサーバ専用 tool | **#2 Built-in MCP-only** | 軽量、ENV gating が効く |
-| 第三者配布 / コミュニティ拡張 | **#3 Runtime plugin** | npm install で増やせる |
-| 既存の SaaS / OS 側ツール | **#4 External MCP** | mulmoclaude を改修せずに済む、catalog 整備済み |
-| 業務手順 / プロンプトの再利用 | **#5 Skill** | 自然言語で書ける、`schedule:` で自動化可 |
-| persona + tool セットの切替 | **#6 Role** | session 開始時に固定、`isDebugRole` で隠せる |
-| 別アプリから AI に話しかけたい | **#7 Bridge** | 別プロセスで socket.io 接続 |
+| やりたいこと                                       | 選ぶ機構                   | 理由                                           |
+| -------------------------------------------------- | -------------------------- | ---------------------------------------------- |
+| canvas で結果を見せたい / アプリ本体に組み込みたい | **#1 Built-in GUI plugin** | View/Preview ペアが用意されている              |
+| GUI なしのサーバ専用 tool                          | **#2 Built-in MCP-only**   | 軽量、ENV gating が効く                        |
+| 第三者配布 / コミュニティ拡張                      | **#3 Runtime plugin**      | npm install で増やせる                         |
+| 既存の SaaS / OS 側ツール                          | **#4 External MCP**        | mulmoclaude を改修せずに済む、catalog 整備済み |
+| 業務手順 / プロンプトの再利用                      | **#5 Skill**               | 自然言語で書ける、`schedule:` で自動化可       |
+| persona + tool セットの切替                        | **#6 Role**                | session 開始時に固定、`isDebugRole` で隠せる   |
+| 別アプリから AI に話しかけたい                     | **#7 Bridge**              | 別プロセスで socket.io 接続                    |
 
 ---
 
