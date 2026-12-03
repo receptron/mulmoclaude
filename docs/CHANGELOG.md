@@ -8,7 +8,42 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
+## [2.17.0] - 2026-12-03
+
+**Install and remove runtime plugins from the launcher or Settings, without a restart; plugin views follow a host's theme.**
+
 Ships `@mulmoclaude/accounting-plugin@6.1.0`, `@mulmoclaude/chart-plugin@6.0.2`, `@mulmoclaude/collection-plugin@7.3.0`, `@mulmoclaude/common@1.6.0`, `@mulmoclaude/core@7.8.1`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.2`, `@mulmoclaude/html-plugin@7.1.0`, `@mulmoclaude/markdown-plugin@7.1.0`, `@mulmoclaude/markdown-utils@3.0.4`, `@mulmoclaude/mulmoscript-plugin@7.1.0`, `@mulmoclaude/spotify-plugin@2.0.4`, `@mulmoclaude/x-plugin@1.0.5`.
+
+### Added
+
+#### `mulmoclaude plugin add / remove / list` (#3703, #3736)
+
+`npx mulmoclaude plugin add <npm name[@version|@tag]> | github:<owner>/<repo>[#tag] | <path>.tgz` installs a
+runtime plugin into the workspace's `plugins/plugins.json` after showing what it will install and asking first
+(`--yes` skips the question); `remove` takes one out and `list` shows them. The install is
+`@mulmoclaude/core/runtime-plugins`' own, so MulmoTerminal's `plugin` command prints the same lines for the same
+workspace. Hand-editing `plugins.json` stays documented as the recovery path in
+[`docs/plugin-runtime.md`](plugin-runtime.md).
+
+#### Settings → Installed plugins (#3703, #3739)
+
+The browser counterpart of `mulmoclaude plugin`: lists the ledger with the tool each entry offers, installs from an
+npm name or a GitHub release in two steps (**Check** downloads and checks without writing; **Install** proceeds only
+if the plan is still the one shown), and removes an entry (its files and data stay). The API paths, shapes and status
+codes are the ones MulmoTerminal uses.
+
+#### An installed or removed plugin is offered from the next message (#3703, #3749)
+
+The server watches `plugins/` and reloads the ledger after a change, so a plugin installed by the command, by
+Settings or by MulmoTerminal is offered from the next message, in every role, without restarting MulmoClaude. A turn
+already running keeps the tools it started with. A plugin loaded once is not set up again on reload unless its
+package file changed.
+
+#### A stale sandbox image is rebuilt in the background (#3728, #3745)
+
+When the sandbox image is older than 30 days and npm's latest Claude Code is newer than the one inside it, the
+server starts on the current image and rebuilds it under the same tag in the background; the next turn uses the new
+image. Offline, nothing is rebuilt and the stale warning still fires.
 
 ### Changed
 
@@ -18,6 +53,14 @@ Each colour these views draw reads a host theme variable (`--bg-panel`, `--text`
 the colour it had, so MulmoClaude, which defines none of them, looks exactly as before. A host that does define
 them (MulmoTerminal's light and dark themes) gets the views in its own colours. Pages, slides and custom views keep
 their own backgrounds. The role table is [`plans/feat-plugin-views-follow-host-theme.md`](../plans/feat-plugin-views-follow-host-theme.md).
+
+### Fixed
+
+#### Two writers no longer undo each other's plugin installs (#3703, #3741)
+
+Every edit of `plugins/plugins.json` — by the launcher command, Settings or MulmoTerminal — now holds a lock file and
+re-reads the ledger under it, so a plugin installed or removed by another writer in between is no longer silently
+reverted (`@mulmoclaude/core@7.8.0`).
 
 ## [2.16.0] - 2026-12-01
 
