@@ -10,6 +10,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 Ships `@mulmoclaude/accounting-plugin@6.1.0`, `@mulmoclaude/chart-plugin@6.0.2`, `@mulmoclaude/collection-plugin@7.3.0`, `@mulmoclaude/common@1.6.0`, `@mulmoclaude/core@7.9.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.2`, `@mulmoclaude/html-plugin@7.1.0`, `@mulmoclaude/markdown-plugin@7.1.0`, `@mulmoclaude/markdown-utils@3.0.4`, `@mulmoclaude/mulmoscript-plugin@7.1.0`, `@mulmoclaude/spotify-plugin@2.0.4`, `@mulmoclaude/x-plugin@1.0.5`.
 
+### Added
+
+#### `plugin add` takes a GitHub URL (#3769)
+
+The URL a browser shows for a repository or one of its releases now installs that release:
+`https://github.com/<owner>/<repo>` (the latest release) and `…/releases/tag/<tag>` mean the same as
+`github:<owner>/<repo>` and `github:<owner>/<repo>#<tag>`, in `mulmoclaude plugin add`, Settings and every other
+host of `@mulmoclaude/core/runtime-plugins` (`parseInstallSource`). Any other URL is refused with the shapes that are
+accepted, instead of "not an npm package name". The ledger still records the `github:` form.
+
 ## [2.17.0] - 2026-12-03
 
 **Install and remove runtime plugins from the launcher or Settings, without a restart; plugin views follow a host's theme.**

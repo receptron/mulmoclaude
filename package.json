@@ -26,7 +26,6 @@
     "check:loader-imports": "node scripts/packages/check-loader-plugin-imports.mjs",
     "knip": "knip",
     "wait:backend": "tsx scripts/wait-for-backend.ts",
-    "predev": "yarn plugins:codegen",
     "dev": "node scripts/dev.mjs",
     "dev:debug": "node scripts/dev.mjs debug",
     "dev:full-build": "node scripts/dev.mjs full-build",

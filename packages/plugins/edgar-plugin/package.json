@@ -25,12 +25,12 @@
     "lint": "eslint src test"
   },
   "peerDependencies": {
-    "gui-chat-protocol": "^2.1.0",
+    "gui-chat-protocol": "^2.3.0",
     "zod": "^4.3.6"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "gui-chat-protocol": "^2.1.0",
+    "gui-chat-protocol": "^2.3.0",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "vite": "^8.4.1",

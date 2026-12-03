@@ -20,7 +20,7 @@
 // the boot path can decide when to exit and tests can drive each
 // step independently.
 
-import { existsSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -99,13 +99,42 @@ export async function validateDevPluginPath(absPath: string): Promise<DevPluginV
   return { ok: true, name };
 }
 
+const realOrSelf = (file: string): string => {
+  try {
+    return realpathSync(file);
+  } catch {
+    return path.resolve(file);
+  }
+};
+
+/** Why a dev plugin at `absPath` may not run while the agent is sandboxed, or null when it may. The
+ *  sandbox can write anywhere in the workspace but `plugins/`, and the server runs a dev plugin's
+ *  code outside the sandbox: one inside the workspace would be a way out of it. Links are followed. */
+export function sandboxWritableDevPlugin(absPath: string, workspace: string): string | null {
+  const relative = path.relative(realOrSelf(workspace), realOrSelf(absPath));
+  const inside = relative === "" || (!relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative));
+  if (!inside) return null;
+  return `${absPath} is inside the workspace, which the Docker sandbox can write — move it outside the workspace, or start with --disable-sandbox`;
+}
+
 /** Load every dev-plugin input. Never throws — returns errors as
  *  strings so the boot path can collect all of them and exit with a
  *  clear list, rather than failing on the first one. */
-export async function loadDevPlugins(inputs: readonly DevPluginInput[], deps: LoaderDeps = {}): Promise<LoadDevPluginsResult> {
+export async function loadDevPlugins(
+  inputs: readonly DevPluginInput[],
+  deps: LoaderDeps = {},
+  /** Set when the agent runs in the Docker sandbox: dev plugins inside this workspace are refused. */
+  sandboxedWorkspace: string | null = null,
+): Promise<LoadDevPluginsResult> {
   const plugins: RuntimePlugin[] = [];
   const errors: string[] = [];
   for (const input of inputs) {
+    const refusal = sandboxedWorkspace === null ? null : sandboxWritableDevPlugin(input.absPath, sandboxedWorkspace);
+    if (refusal !== null) {
+      errors.push(`${input.rawInput}: ${refusal}`);
+      log.error(LOG_PREFIX, "dev plugin refused", { input: input.rawInput, abs: input.absPath, reason: refusal });
+      continue;
+    }
     const validation = await validateDevPluginPath(input.absPath);
     if (!validation.ok) {
       errors.push(`${input.rawInput}: ${validation.reason}`);

@@ -57,14 +57,14 @@ const PACKAGE_JSON = `{
     "dev": "vite build --watch"
   },
   "peerDependencies": {
-    "gui-chat-protocol": "^1.2.0",
+    "gui-chat-protocol": "^2.3.0",
     "vue": "^3.5.0",
     "zod": "^4.3.6"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.1.1",
     "eslint": "^9.0.0",
-    "gui-chat-protocol": "^1.2.0",
+    "gui-chat-protocol": "^2.3.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.0.0",
     "vite": "^8.4.1",
@@ -396,17 +396,17 @@ export const plugin = {
 const VIEW_VUE = `<script setup lang="ts">
 import { onMounted, onUnmounted, ref } from "vue";
 import { useRuntime } from "gui-chat-protocol/vue";
+import { z } from "zod";
 import { useT } from "./lang";
 
-interface Counter {
-  value: number;
-}
+const Counter = z.object({ value: z.number() });
+type Counter = z.infer<typeof Counter>;
 
 // The tool's answer: the host hands it to the View as \`selectedResult\`, and \`dispatch\`
-// returns it too.
-interface CounterResult {
-  data?: { counter?: Counter };
-}
+// returns it too. \`dispatch\` hands back \`unknown\`, so the reader parses it.
+const CounterResult = z.object({ data: z.object({ counter: Counter.optional() }).optional() });
+type CounterResult = z.infer<typeof CounterResult>;
+const readCounterResult = (raw: unknown): CounterResult => CounterResult.parse(raw);
 
 export interface Props {
   selectedResult: CounterResult;
@@ -423,7 +423,7 @@ const busy = ref(false);
 
 async function refetch(): Promise<void> {
   try {
-    const result = await dispatch<CounterResult>({ kind: "get" });
+    const result = await dispatch({ kind: "get" }, readCounterResult);
     if (result?.data?.counter) counter.value = result.data.counter;
   } catch (err) {
     log.warn("refetch failed", { error: String(err) });
@@ -434,7 +434,7 @@ async function increment(): Promise<void> {
   if (busy.value) return;
   busy.value = true;
   try {
-    const result = await dispatch<CounterResult>({ kind: "increment", by: 1 });
+    const result = await dispatch({ kind: "increment", by: 1 }, readCounterResult);
     if (result?.data?.counter) counter.value = result.data.counter;
   } catch (err) {
     log.warn("increment failed", { error: String(err) });
@@ -447,7 +447,7 @@ async function reset(): Promise<void> {
   if (busy.value) return;
   busy.value = true;
   try {
-    const result = await dispatch<CounterResult>({ kind: "reset" });
+    const result = await dispatch({ kind: "reset" }, readCounterResult);
     if (result?.data?.counter) counter.value = result.data.counter;
   } catch (err) {
     log.warn("reset failed", { error: String(err) });
@@ -625,7 +625,7 @@ Either app loads the plugin at its next start.
 
 ## Plugin runtime API
 
-This plugin uses the \`gui-chat-protocol\` v1.2 runtime API:
+This plugin uses the \`gui-chat-protocol\` v2 runtime API:
 
 - \`definePlugin(({ pubsub, files, log }) => ({ TOOL_DEFINITION, [toolName]: handler }))\` —
   factory that receives the runtime itself, so handlers close over the
@@ -643,7 +643,8 @@ This plugin uses the \`gui-chat-protocol\` v1.2 runtime API:
   file.
 - Browser side: \`useRuntime()\` (from \`gui-chat-protocol/vue\`)
   exposes \`pubsub\`, \`dispatch\` (calls back into the server
-  handler), \`locale\`, \`openUrl\`, and \`log\`.
+  handler; pass a reader such as \`(raw) => Schema.parse(raw)\` to get a
+  typed result), \`locale\`, \`openUrl\`, and \`log\`.
 
 The eslint preset (\`gui-chat-protocol/eslint-preset\`) bans direct
 \`node:fs\` / \`node:path\` / \`console\` / \`fetch\` calls — every

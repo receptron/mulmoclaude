@@ -1301,6 +1301,16 @@ describe("dockerBindMountArgs", () => {
     assert.ok(args.some((arg) => arg.endsWith(":/home/node/.claude.json")));
   });
 
+  // The server runs what plugins/ holds outside the sandbox; only plugins/src (where the
+  // plugin-create skill builds) may be written from inside.
+  it("mounts plugins/ read-only over the workspace, and plugins/src writable over that", () => {
+    const args = dockerBindMountArgs(opts);
+    const workspaceAt = args.indexOf(`/ws:${CONTAINER_WORKSPACE_PATH}`);
+    const pluginsAt = args.indexOf(`/ws/plugins:${CONTAINER_WORKSPACE_PATH}/plugins:ro`);
+    const srcAt = args.indexOf(`/ws/plugins/src:${CONTAINER_WORKSPACE_PATH}/plugins/src`);
+    assert.ok(workspaceAt >= 0 && pluginsAt > workspaceAt && srcAt > pluginsAt, JSON.stringify(args));
+  });
+
   it("converts Windows backslash host paths to forward slashes for -v", () => {
     const args = dockerBindMountArgs({ ...opts, platform: "win32" as Platform, projectRoot: "C:\\Users\\me\\proj" });
     assert.ok(args.includes("C:/Users/me/proj/node_modules:/app/node_modules:ro"));
