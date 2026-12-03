@@ -2,7 +2,7 @@
 // orderings the page must not get wrong — a Check still running, and a list read that answers late.
 
 import { test, expect, type Page, type Route } from "@playwright/test";
-import { mockAllApis, waitForConfigLoad } from "../fixtures/api";
+import { mockAllApis } from "../fixtures/api";
 
 interface Row {
   name: string;
@@ -205,6 +205,13 @@ test.describe("Settings → Installed plugins", () => {
   test("Make a plugin starts no chat when the user keeps an unsaved edit open", async ({ page }) => {
     await mockInstalledPlugins(page, { rows: [], installs: [] });
     await page.route(
+      (url) => url.pathname === "/api/config",
+      (route: Route) =>
+        route.request().method() === "GET"
+          ? route.fulfill({ json: { settings: { extraAllowedTools: ["mcp__saved_tool"] }, mcp: { servers: [] } } })
+          : route.fallback(),
+    );
+    await page.route(
       (url) => url.pathname === "/api/skills/catalog/star",
       (route: Route) => route.fulfill({ json: { starred: true, slug: "mc-mulmoclaude-plugin-create" } }),
     );
@@ -214,10 +221,11 @@ test.describe("Settings → Installed plugins", () => {
     });
     await page.goto("/chat");
     await expect(page.getByTestId("app-title")).toBeVisible();
-    const configLoaded = waitForConfigLoad(page);
     await page.getByTestId("settings-btn").click();
-    await configLoaded;
-    await page.getByTestId("settings-tools-textarea").fill("mcp__unsaved_edit");
+    // The saved value appearing means Settings applied its config, so the edit below is not overwritten.
+    const tools = page.getByTestId("settings-tools-textarea");
+    await expect(tools).toHaveValue("mcp__saved_tool");
+    await tools.fill("mcp__unsaved_edit");
     await page.getByTestId("settings-tab-installedPlugins").click();
 
     page.removeAllListeners("dialog");
