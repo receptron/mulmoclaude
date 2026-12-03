@@ -123,6 +123,9 @@ const URL_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//;
 const GIT_SUFFIX = /\.git$/;
 const GITHUB_URL_SHAPES = "https://github.com/<owner>/<repo>, …/releases/latest or …/releases/tag/<tag>";
 
+// URL reports `https://@github.com/…` with an empty username, so a userinfo part is found in the text as written.
+const AUTHORITY_WITH_USERINFO = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^/?#\\]*@/;
+
 const refuseUrl = (input: string): ParsedInstallSource => refuse(`not a GitHub repository or release URL (${GITHUB_URL_SHAPES}): ${JSON.stringify(input)}`);
 
 /** The tag a release path names: none for the repository itself or `releases/latest`, else `releases/tag/<tag>`.
@@ -154,7 +157,7 @@ function decodedSegments(pathname: string): string[] | null {
 function parseGithubUrl(input: string): ParsedInstallSource {
   const url = URL.canParse(input) ? new URL(input) : null;
   if (url === null || url.protocol !== "https:" || !GITHUB_HOSTS.has(url.hostname)) return refuseUrl(input);
-  if (url.port !== "" || url.username !== "" || url.password !== "") return refuseUrl(input);
+  if (url.port !== "" || AUTHORITY_WITH_USERINFO.test(input)) return refuseUrl(input);
   const segments = decodedSegments(url.pathname);
   if (segments === null) return refuseUrl(input);
   const [owner = "", repo = "", ...rest] = segments;

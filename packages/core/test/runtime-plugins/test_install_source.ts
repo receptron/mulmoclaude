@@ -136,6 +136,8 @@ describe("parseInstallSource — a GitHub URL", () => {
       "https://gitlab.com/a/b",
       "https://user@github.com/a/b",
       "https://user:secret@github.com/a/b",
+      "https://@github.com/a/b",
+      "https://:@github.com/a/b",
       "https://github.com/a/b/releases/tag/v1%2",
       "ssh://git@github.com/a/b",
       "https://registry.npmjs.org/weather",
