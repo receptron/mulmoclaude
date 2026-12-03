@@ -193,6 +193,7 @@ const enMessages = {
     newMessages: "New messages",
     home: "Go to latest chat",
     toolCallHistory: "Tool call history",
+    help: "Help",
     settings: "Settings",
     settingsGeminiMissing: "Settings — Gemini API key missing",
     todayJournal: "Today's journal",

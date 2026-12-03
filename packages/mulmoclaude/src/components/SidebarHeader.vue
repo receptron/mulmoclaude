@@ -34,6 +34,15 @@
         <span class="material-icons">today</span>
       </button>
       <button
+        class="h-8 w-8 flex items-center justify-center rounded text-gray-400 hover:text-gray-700"
+        data-testid="help-btn"
+        :title="t('sidebarHeader.help')"
+        :aria-label="t('sidebarHeader.help')"
+        @click="openHelp"
+      >
+        <span class="material-icons">help_outline</span>
+      </button>
+      <button
         class="relative h-8 w-8 flex items-center justify-center rounded text-gray-400 hover:text-gray-700"
         data-testid="settings-btn"
         :title="settingsLabel"
@@ -60,6 +69,8 @@ import NotificationBell from "./NotificationBell.vue";
 import RemoteHostControl from "./RemoteHostControl.vue";
 import { useClickOutside } from "../composables/useClickOutside";
 import { useLatestDaily } from "../composables/useLatestDaily";
+import { useRouter } from "vue-router";
+import { HELP_INDEX_PATH } from "../config/workspaceHelp";
 import logoUrl from "../assets/mulmo_bw.png";
 
 const { t } = useI18n();
@@ -87,6 +98,11 @@ const emit = defineEmits<{
 const settingsLabel = computed(() => (props.geminiAvailable ? t("sidebarHeader.settings") : t("sidebarHeader.settingsGeminiMissing")));
 
 const { openLatestDaily, loading: todayJournalLoading } = useLatestDaily();
+
+const router = useRouter();
+function openHelp(): void {
+  router.push(`/files/${HELP_INDEX_PATH}`).catch((err: unknown) => console.warn("[help] navigation failed", err));
+}
 
 const lockPopupOpen = ref(false);
 const lockPopup = ref<{

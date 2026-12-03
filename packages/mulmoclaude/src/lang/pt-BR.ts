@@ -173,6 +173,7 @@ const ptBRMessages = {
     newMessages: "Novas mensagens",
     home: "Ir para o chat mais recente",
     toolCallHistory: "Histórico de chamadas de ferramentas",
+    help: "Ajuda",
     settings: "Configurações",
     settingsGeminiMissing: "Configurações — Chave da API Gemini ausente",
     todayJournal: "Resumo de hoje",

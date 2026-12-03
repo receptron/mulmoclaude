@@ -16,6 +16,7 @@ A quick visual reference so chat instructions about UI ("the bell at the top rig
 ┌─[App.vue root]────────────────────────────────────────────────────────┐
 │ ┌─[#header]────────────────────────────────────────────────────────┐  │
 │ │  ⌂[Go to latest chat / brand]  🔓lock_open  🔔[notification-bell]│  │
+│ │      ?[help-btn] (→ /files/config/helps/index.md)                │  │
 │ │                          ⚙ settings (→ Skills / Roles tabs)      │  │
 │ └──────────────────────────────────────────────────────────────────┘  │
 │ ┌─<PluginLauncher> [plugin-launcher]──────────────────────────────────┐│

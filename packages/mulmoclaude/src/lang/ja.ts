@@ -178,6 +178,7 @@ const jaMessages = {
     newMessages: "新着",
     home: "最新のチャットに移動",
     toolCallHistory: "ツール呼び出し履歴",
+    help: "ヘルプ",
     settings: "設定",
     settingsGeminiMissing: "設定 — Gemini API キー未設定",
     todayJournal: "今日のまとめ",

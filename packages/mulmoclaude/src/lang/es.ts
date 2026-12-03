@@ -178,6 +178,7 @@ const esMessages = {
     newMessages: "Mensajes nuevos",
     home: "Ir al chat más reciente",
     toolCallHistory: "Historial de llamadas a herramientas",
+    help: "Ayuda",
     settings: "Ajustes",
     settingsGeminiMissing: "Ajustes — Falta la clave API de Gemini",
     todayJournal: "Resumen de hoy",
