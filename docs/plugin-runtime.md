@@ -66,6 +66,15 @@ Then in the browser:
 
 Substitute any other `gui-chat-protocol`-shaped package the same way — the steps above are not weather-specific.
 
+### Scenario 1b: user makes their own Mulmo App with the agent
+
+**Settings → Installed plugins → Make a plugin** activates the bundled skill `mc-mulmoclaude-plugin-create` and starts a chat with it. The source goes in the workspace under `plugins/src/<name>`. The ledger watcher reacts only to `plugins.json` and to `.tgz` files directly under `plugins/`, so building there does not trigger a reload. Each build is packed and installed like Scenario 1:
+
+- an agent running on this machine calls the MCP tool `installWorkspacePlugin({ path })` with the `.tgz`. The path is relative to the workspace or absolute, and must be inside it; the install is the same core call as the command;
+- an agent in the Docker sandbox is not offered that tool, and the server refuses it there. The plugin runs in the server, so installing it from the sandbox would be a way out. The skill gives the user `npx mulmoclaude plugin add <file>` to run instead.
+
+See [plugin-development.md](plugin-development.md#make-one-with-the-agent-outside-this-repo).
+
 ### Scenario 2: mix preset + user-installed
 
 Both sources merge into the same registry. The user-installed Mulmo App sees presets and vice versa; on collision the preset wins. (Currently no presets ship — see the table above — so the practical layout is "user-installed only".)

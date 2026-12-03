@@ -359,6 +359,11 @@ const esMessages = {
       working: "Procesando…",
       restart: "Disponible desde tu próximo mensaje. Las páginas abiertas cargan su tarjeta por sí solas.",
       confirmRemove: "¿Quitar {name} de la lista? Su archivo de paquete y sus datos se conservan.",
+      create: "Crea el tuyo",
+      createHint:
+        "Crea un plugin nuevo con el agente: te pregunta para qué sirve la herramienta, la escribe en este espacio de trabajo, la instala y la prueba contigo.",
+      createButton: "Crear un plugin",
+      createMessage: "Quiero crear un plugin. Usa la skill mc-mulmoclaude-plugin-create y créalo conmigo.",
     },
     photosTab: {
       description:

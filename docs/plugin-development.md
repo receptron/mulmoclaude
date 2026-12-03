@@ -87,6 +87,12 @@ npx create-mulmoclaude-plugin <name>
 
 That stamps `packages/plugins/<name>-plugin/` with a working `package.json` + Vite + TypeScript config + ESLint config. From there, see [`docs/plugin-runtime.md`](plugin-runtime.md) for the dispatch / runtime protocol details.
 
+### Make one with the agent (outside this repo)
+
+A MulmoClaude user does not need this repository: the bundled skill `mc-mulmoclaude-plugin-create` (`packages/core/assets/skills-preset/`) builds a Mulmo App with them in their workspace. **Settings → Installed plugins → Make a plugin** activates the skill and starts a chat with it. The agent asks what the tool is for one question at a time, shows the spec for approval, scaffolds it with `npx create-mulmoclaude-plugin@latest` under `plugins/src/<name>`, builds it, packs it and installs it, then tries it from the next message — and again after every change. It publishes only when asked, and the user runs `npm publish`.
+
+Installing: an agent running on this machine calls the MCP tool `installWorkspacePlugin` with the `.tgz`. An agent in the Docker sandbox does not have that tool, because the plugin's code runs in the server, outside the sandbox. It gives the user the `npx mulmoclaude plugin add <file>` command instead. MulmoTerminal has the same flow (`mulmoterminal-plugin-create`).
+
 ### Scaffold sync (`packages/create-mulmoclaude-plugin`)
 
 The scaffold CLI embeds `package.json` + `vite.config.ts` + `tsconfig.json` + ESLint config as **string literals** in `packages/create-mulmoclaude-plugin/src/template.ts`. Newly-generated Mulmo Apps inherit those literals verbatim, so they DO NOT pick up version bumps you make to the in-tree ones.

@@ -354,6 +354,10 @@ const ptBRMessages = {
       working: "Processando…",
       restart: "Disponível a partir da sua próxima mensagem. As páginas abertas carregam o cartão sozinhas.",
       confirmRemove: "Remover {name} da lista? O arquivo de pacote e os dados são mantidos.",
+      create: "Crie o seu",
+      createHint: "Crie um novo plugin com o agente: ele pergunta para que serve a ferramenta, escreve-a neste espaço de trabalho, instala e testa com você.",
+      createButton: "Criar um plugin",
+      createMessage: "Quero criar um plugin. Use a skill mc-mulmoclaude-plugin-create e crie-o comigo.",
     },
     photosTab: {
       description:

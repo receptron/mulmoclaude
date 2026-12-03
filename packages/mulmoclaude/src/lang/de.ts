@@ -357,6 +357,11 @@ const deMessages = {
       working: "Wird ausgeführt…",
       restart: "Ab deiner nächsten Nachricht verfügbar. Geöffnete Seiten laden seine Karte von selbst.",
       confirmRemove: "{name} aus der Liste entfernen? Paketdatei und Daten bleiben erhalten.",
+      create: "Selbst bauen",
+      createHint:
+        "Baue mit dem Agenten ein neues Plugin: Er fragt, wofür das Werkzeug da ist, schreibt es in diesem Arbeitsbereich, installiert es und probiert es mit dir aus.",
+      createButton: "Plugin bauen",
+      createMessage: "Ich möchte ein Plugin bauen. Nutze den Skill mc-mulmoclaude-plugin-create und baue es mit mir.",
     },
     photosTab: {
       description:

@@ -3,7 +3,7 @@
 import { apiGet, apiPost } from "./api";
 import { API_ROUTES } from "../config/apiRoutes";
 import { isRecord } from "./types";
-import { isInstalledPluginRow, isInstallPlanView, type InstalledPluginList, type InstallPlanView } from "../config/installedPlugins";
+import { isInstalledPluginRow, isInstallPlanView, PLUGIN_CREATE_SKILL, type InstalledPluginList, type InstallPlanView } from "../config/installedPlugins";
 
 export type Answer<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -41,4 +41,14 @@ export async function installPlugin(source: string, plan: InstallPlanView): Prom
 export async function removePlugin(name: string): Promise<Answer<true>> {
   const answer = await apiPost<unknown>(routes.runtimeUninstall, { name });
   return answer.ok ? { ok: true, value: true } : { ok: false, error: answer.error };
+}
+
+// The skills catalog answers 409 when the skill is already active, which is what this asks for.
+const ALREADY_ACTIVE = 409;
+
+/** Makes the plugin-create skill active in this workspace (the skills catalog's Star), so a new chat has it. */
+export async function activatePluginCreateSkill(): Promise<Answer<true>> {
+  const answer = await apiPost<unknown>(API_ROUTES.skills.catalogStar.url, { source: "preset", slug: PLUGIN_CREATE_SKILL });
+  if (answer.ok || answer.status === ALREADY_ACTIVE) return { ok: true, value: true };
+  return { ok: false, error: answer.error };
 }

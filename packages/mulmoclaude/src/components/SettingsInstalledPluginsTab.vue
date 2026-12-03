@@ -50,6 +50,21 @@
       </div>
     </div>
 
+    <div class="space-y-1.5 pt-2">
+      <p class="text-xs text-gray-700">
+        <strong class="block text-gray-900">{{ t("settingsModal.installedPluginsTab.create") }}</strong>
+        {{ t("settingsModal.installedPluginsTab.createHint") }}
+      </p>
+      <button
+        class="h-8 px-2.5 rounded border border-gray-300 text-sm text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+        data-testid="installed-plugins-create"
+        :disabled="busy"
+        @click="startCreating"
+      >
+        {{ t("settingsModal.installedPluginsTab.createButton") }}
+      </button>
+    </div>
+
     <div v-if="plan" class="rounded border border-gray-200 bg-gray-50 p-3 space-y-1" data-testid="installed-plugins-plan">
       <p class="text-xs text-gray-900">
         <span class="font-mono">{{ `${plan.name}@${plan.version}` }}</span>
@@ -93,11 +108,12 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { InstalledPluginRow, InstallPlanView } from "../config/installedPlugins";
-import { checkPlugin, installPlugin, listInstalledPlugins, removePlugin } from "../utils/installedPluginsApi";
+import { activatePluginCreateSkill, checkPlugin, installPlugin, listInstalledPlugins, removePlugin } from "../utils/installedPluginsApi";
 import { usePubSub } from "../composables/usePubSub";
 import { PUBSUB_CHANNELS } from "../config/pubsubChannels";
 
 const { t } = useI18n();
+const emit = defineEmits<{ "create-plugin": [] }>();
 
 const plugins = ref<InstalledPluginRow[]>([]);
 const ledgerPath = ref("");
@@ -181,6 +197,15 @@ const remove = (row: InstalledPluginRow) =>
     if (!answer.ok) return answer.error;
     changed.value = true;
     await refresh();
+    return null;
+  });
+
+// Activates the plugin-create skill, then asks the page to start a chat with it.
+const startCreating = () =>
+  run(async () => {
+    const answer = await activatePluginCreateSkill();
+    if (!answer.ok) return answer.error;
+    emit("create-plugin");
     return null;
   });
 
