@@ -68,6 +68,19 @@ describe("resolveWorkspaceLink", () => {
     );
   });
 
+  it("reads a link that spells out its own folder from the workspace root (the help index's links)", () => {
+    assert.equal(resolveWorkspaceLink("config/helps/index.md", "config/helps/wiki.md"), "config/helps/wiki.md");
+    assert.equal(resolveWorkspaceLink("config/helps/index.md", "config/helps/wiki.md#format"), "config/helps/wiki.md");
+    assert.equal(resolveWorkspaceLink("data/wiki/pages/a.md", "data/wiki/pages/b.md"), "data/wiki/pages/b.md");
+  });
+
+  it("still nests a link that only shares the folder's first part, or names another folder", () => {
+    assert.equal(resolveWorkspaceLink("config/helps/index.md", "config/other.md"), "config/helps/config/other.md");
+    assert.equal(resolveWorkspaceLink("config/helps/index.md", "config/helpsX/a.md"), "config/helps/config/helpsX/a.md");
+    assert.equal(resolveWorkspaceLink("config/helps/index.md", "helps/wiki.md"), "config/helps/helps/wiki.md");
+    assert.equal(resolveWorkspaceLink("index.md", "index2.md"), "index2.md");
+  });
+
   it("resolves ./sibling.md correctly", () => {
     assert.equal(resolveWorkspaceLink("summaries/topics/foo.md", "./bar.md"), "summaries/topics/bar.md");
   });
