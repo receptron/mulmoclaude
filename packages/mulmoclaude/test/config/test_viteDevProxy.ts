@@ -103,6 +103,14 @@ describe("published-port following is opt-in per dev script", () => {
       assert.ok(brokerAt > chain.indexOf(steps[0] ?? ""), `${variant} must rebuild it AFTER the workspace packages it inlines`);
     });
 
+    it(`the ${variant} chain regenerates the plugin barrels after the package build`, () => {
+      // The codegen imports each plugin's built dist/; run before the build, it fails on a fresh checkout.
+      const codegenAt = chain.indexOf("yarn plugins:codegen");
+      assert.notEqual(codegenAt, -1, `${variant} must run the plugin codegen`);
+      assert.ok(codegenAt > chain.indexOf(steps[0] ?? ""), `${variant} must run it AFTER the workspace packages are built`);
+      assert.ok(codegenAt < chain.indexOf("concurrently"), `${variant} must run it BEFORE the panes start`);
+    });
+
     it(`the ${variant} chain clears the stale port before either pane starts`, () => {
       const resetAt = chain.indexOf("wait:backend --reset");
       const panesAt = chain.indexOf("concurrently");
@@ -117,6 +125,10 @@ describe("published-port following is opt-in per dev script", () => {
     const named = ["dev", "dev:debug", "dev:full-build"].map((name) => (scripts[name] ?? "").replace(/^node scripts\/dev\.mjs ?/, "") || "dev");
     named.forEach((variant) => assert.ok(variant in VARIANTS, `package.json runs dev variant "${variant}", which devChain.mjs does not define`));
     assert.equal(Object.keys(VARIANTS).length, named.length);
+  });
+
+  it("package.json has no predev hook to run the codegen before the package build", () => {
+    assert.equal(scripts.predev, undefined);
   });
 
   // server/build/dispatcher.mjs is git-ignored (#3693); a server started without it

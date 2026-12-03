@@ -33,9 +33,13 @@ const RESET = "yarn wait:backend --reset";
  *  after the workspace packages it inlines are built. */
 const BROKER = "yarn build:mcp-broker";
 
+/** The plugin barrels import each plugin's built `dist/`, so the codegen runs
+ *  after the package build, not as `predev` before it (#3767). */
+const CODEGEN = "yarn plugins:codegen";
+
 /** @type {Readonly<Record<string, readonly string[]>>} */
 export const VARIANTS = Object.freeze({
-  dev: Object.freeze(["node scripts/dev-build-if-needed.mjs", BROKER, RESET, bothPanes("server")]),
-  debug: Object.freeze(["node scripts/dev-build-if-needed.mjs", BROKER, RESET, bothPanes("server:debug")]),
-  "full-build": Object.freeze(["yarn build:packages:dev", BROKER, RESET, bothPanes("server")]),
+  dev: Object.freeze(["node scripts/dev-build-if-needed.mjs", CODEGEN, BROKER, RESET, bothPanes("server")]),
+  debug: Object.freeze(["node scripts/dev-build-if-needed.mjs", CODEGEN, BROKER, RESET, bothPanes("server:debug")]),
+  "full-build": Object.freeze(["yarn build:packages:dev", CODEGEN, BROKER, RESET, bothPanes("server")]),
 });
