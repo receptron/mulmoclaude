@@ -29,7 +29,7 @@ Docker sandbox that tool is not offered (the plugin runs in the server), and the
 #### Open pages load, swap and drop installed plugins' cards without a reload (#3703, #3773)
 
 After a plugin is installed, reinstalled or removed, an open page follows on its own: a new card loads, a changed one
-is swapped, a removed one is dropped. A card whose replacement fails keeps working and is retried. View URLs carry the
+is swapped, a removed one is dropped. If a replacement fails to load, the card already on the page keeps working, and the load is tried again at the next sync. View URLs carry the
 package's content key, the same scheme MulmoTerminal uses.
 
 #### `plugin add` takes a GitHub URL (#3769)

@@ -183,7 +183,7 @@ lists them with when each was last used, and revokes one without a terminal.
 
 ## Plugins
 
-Install a [`gui-chat-protocol`](https://www.npmjs.com/package/gui-chat-protocol) plugin into your workspace. A running MulmoClaude picks it up a moment later and offers it from your next message, in every role (reload an open page to see its card):
+Install a [`gui-chat-protocol`](https://www.npmjs.com/package/gui-chat-protocol) plugin into your workspace. A running MulmoClaude picks it up a moment later and offers it from your next message, in every role, and open pages show its card without a reload:
 
 ```bash
 npx mulmoclaude plugin add @gui-chat-plugin/weather     # an npm package
@@ -195,7 +195,7 @@ npx mulmoclaude plugin remove @gui-chat-plugin/weather
 
 It shows what it is about to install and asks first (`--yes` skips the question). **Settings → Installed plugins** does the same from the browser (npm and GitHub sources). MulmoTerminal on the same workspace reads the same list.
 
-To build your own, **Settings → Installed plugins → Make a plugin** starts a skill that designs, scaffolds, builds and installs one with the agent, under the workspace's `plugins/src/`. Open pages pick up installed, changed and removed plugins without a reload.
+To build your own, **Settings → Installed plugins → Make a plugin** starts a skill that designs, scaffolds, builds and installs one with the agent, under the workspace's `plugins/src/`.
 
 ## Plugin authoring (`--dev-plugin`)
 
