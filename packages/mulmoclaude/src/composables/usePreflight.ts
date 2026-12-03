@@ -15,11 +15,13 @@ export function usePreflight(): { checks: Ref<PreflightCheck[]>; loaded: Ref<boo
     const read = ++reads.count;
     const answer = await apiGet<unknown>(API_ROUTES.preflight);
     if (read !== reads.count) return;
-    if (!answer.ok || !isRecord(answer.data) || !Array.isArray(answer.data.checks)) {
+    // One malformed entry and the whole answer is not trusted: dropping it could leave a green mark.
+    const listed = answer.ok && isRecord(answer.data) && Array.isArray(answer.data.checks) ? answer.data.checks : null;
+    if (listed === null || !listed.every(isPreflightCheck)) {
       loaded.value = false;
       return;
     }
-    checks.value = answer.data.checks.filter(isPreflightCheck);
+    checks.value = listed.filter(isPreflightCheck);
     loaded.value = true;
   }
   return { checks, loaded, level: computed(() => worstPreflightLevel(checks.value)), refresh };

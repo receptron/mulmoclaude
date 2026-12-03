@@ -9,7 +9,7 @@
 // defaults. Writers perform an atomic replace (tmp + rename) so a
 // reader never observes a half-written file.
 
-import { mkdirSync } from "fs";
+import { existsSync, mkdirSync } from "fs";
 import path from "path";
 import { log } from "./logger/index.js";
 import { WORKSPACE_PATHS } from "../workspace/paths.js";
@@ -655,8 +655,14 @@ export function mcpConfigProblem(raw: string | null): string | null {
   return isMcpConfigFile(parsed) ? null : "mcp.json does not match the expected shape";
 }
 
-/** `mcpConfigProblem` for the file on disk now. */
-export const currentMcpConfigProblem = (): string | null => mcpConfigProblem(readTextSafeSync(mcpConfigPath()));
+/** `mcpConfigProblem` for the file on disk now. A file that is there but cannot be read is a problem
+ *  too: `readTextSafeSync` answers null for any read error, not only a missing file. */
+export function currentMcpConfigProblem(): string | null {
+  const file = mcpConfigPath();
+  if (!existsSync(file)) return null;
+  const raw = readTextSafeSync(file);
+  return raw === null ? "mcp.json could not be read" : mcpConfigProblem(raw);
+}
 
 export function saveMcpConfig(cfg: McpConfigFile): void {
   if (!isMcpConfigFile(cfg)) {

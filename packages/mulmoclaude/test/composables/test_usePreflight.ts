@@ -36,6 +36,20 @@ describe("usePreflight", () => {
     }
   });
 
+  it("hides when any entry is malformed, rather than showing a green mark", async () => {
+    const restore = stubFetch(
+      async () =>
+        new Response(JSON.stringify({ checks: [{ id: "invalid", level: "ok", items: [] }] }), { status: 200, headers: { "Content-Type": "application/json" } }),
+    );
+    try {
+      const { loaded, refresh } = usePreflight();
+      await refresh();
+      assert.equal(loaded.value, false);
+    } finally {
+      restore();
+    }
+  });
+
   it("hides on a failed read", async () => {
     const restore = stubFetch(async () => new Response(JSON.stringify({ error: "x" }), { status: 500, headers: { "Content-Type": "application/json" } }));
     try {
