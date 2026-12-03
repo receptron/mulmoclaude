@@ -239,6 +239,9 @@ const HOST_WORKSPACE_DIRS = {
   // so the install / extract artefacts persist across npx invocations.
   plugins: "plugins",
   pluginCache: "plugins/.cache",
+  // Plugins the user builds with the agent (the mc-mulmoclaude-plugin-create skill): the one part of
+  // `plugins/` the Docker sandbox may write.
+  pluginsSrc: "plugins/src",
   // Per-runtime-plugin storage roots (#1110). The platform creates
   // `<root>/<sanitized-pkg-name>/` lazily on first write. data is the
   // backup target; config holds per-machine UI state / defaults.
@@ -321,4 +324,8 @@ export const EAGER_WORKSPACE_DIRS: readonly WorkspaceDirKey[] = [
   "charts",
   "configs",
   "github",
+  // Mounted into the Docker sandbox, so they must exist before the first turn: a missing source would
+  // be created by Docker, owned by root.
+  "plugins",
+  "pluginsSrc",
 ];

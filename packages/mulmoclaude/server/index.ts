@@ -1097,7 +1097,8 @@ async function loadRuntimePluginsFor(pubsub: IPubSub, taskManager: ITaskManager)
     const [presets, userInstalled, devLoad] = await Promise.all([
       loadPresetPlugins({ runtimeFactory }),
       loadRuntimePlugins({ runtimeFactory }),
-      loadDevPlugins(parseDevPluginsEnv(process.env.MULMOCLAUDE_DEV_PLUGINS, process.cwd()), { runtimeFactory }),
+      // Unless the sandbox is switched off, the agent may run in it: a dev plugin it can write is refused.
+      loadDevPlugins(parseDevPluginsEnv(process.env.MULMOCLAUDE_DEV_PLUGINS, process.cwd()), { runtimeFactory }, env.disableSandbox ? null : workspacePath),
     ]);
     // Dev plugin failures (missing dist/index.js, broken package.json,
     // …) are a setup error the dev needs to see and fix. Hard-exit

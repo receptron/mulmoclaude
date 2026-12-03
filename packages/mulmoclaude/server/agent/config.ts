@@ -20,6 +20,7 @@ import { log } from "../system/logger/index.js";
 import { isRecord } from "../utils/types.js";
 import { preflightUserServers, logPreflightResult } from "./mcpPreflight.js";
 import { CONTAINER_WORKSPACE_PATH } from "./containerPaths.js";
+import { WORKSPACE_DIRS } from "../workspace/paths.js";
 import { nearestPackageRoot } from "../utils/packageRoot.js";
 
 // Lives in a leaf module so an mcp-tool can read it without importing this
@@ -1079,6 +1080,13 @@ interface DockerBindMountOpts {
   platform: Platform;
 }
 
+/** A workspace subfolder mounted over its place in the sandbox's workspace. */
+const workspaceSubdirMount = (workspacePath: string, relativeDir: string, readOnly: boolean): DockerMountSpec => ({
+  hostPath: join(workspacePath, ...relativeDir.split("/")),
+  containerPath: `${CONTAINER_WORKSPACE_PATH}/${relativeDir}`,
+  readOnly,
+});
+
 // The `-v` bind mounts, in order. node_modules stays on projectRoot (hoisted
 // deps live next to the consumer's package.json, not mulmoclaude's package dir,
 // #1770); server/src come from the code root (repo root in dev, the installed
@@ -1097,6 +1105,11 @@ export function dockerBindMountArgs(opts: DockerBindMountOpts): string[] {
   ];
   const trailing: DockerMountSpec[] = [
     { hostPath: opts.workspacePath, containerPath: CONTAINER_WORKSPACE_PATH, readOnly: false },
+    // The server loads plugins from `plugins/` (the ledger, the package files, their unpacked cache)
+    // and runs them outside the sandbox: writable from inside, they would be a way out of it.
+    // `plugins/src`, where the plugin-create skill builds one, stays writable.
+    workspaceSubdirMount(opts.workspacePath, WORKSPACE_DIRS.plugins, true),
+    workspaceSubdirMount(opts.workspacePath, WORKSPACE_DIRS.pluginsSrc, false),
     { hostPath: claudeConfigDir(opts.homeDir), containerPath: "/home/node/.claude", readOnly: false },
     { hostPath: claudeConfigJson(opts.homeDir), containerPath: "/home/node/.claude.json", readOnly: false },
   ];

@@ -96,6 +96,7 @@ describe("WORKSPACE_DIRS expected keys", () => {
     "plugins",
     "pluginsConfig",
     "pluginsData",
+    "pluginsSrc",
     "roles",
     "scheduler",
     "searches",
