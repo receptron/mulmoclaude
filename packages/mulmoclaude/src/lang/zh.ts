@@ -350,6 +350,10 @@ const zhMessages = {
       working: "处理中…",
       restart: "从下一条消息起可用。重新加载页面以显示新插件的卡片。",
       confirmRemove: "从列表中移除 {name}？其包文件和数据会保留。",
+      create: "自己制作",
+      createHint: "与智能体一起构建新插件：它会询问工具的用途，在此工作区中编写、安装并与你一起试用。",
+      createButton: "制作插件",
+      createMessage: "我想制作一个插件。请使用 mc-mulmoclaude-plugin-create 技能，和我一起完成。",
     },
     photosTab: {
       description: "通过聊天或已连接的 bridge 收到的照片的隐私设置。EXIF 位置数据敏感 — 取消勾选可关闭自动捕获。",

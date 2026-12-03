@@ -2,6 +2,9 @@
 // (#3703): the shapes both sides decide from. MulmoTerminal serves the same shapes on the same paths.
 import { isRecord } from "../utils/types.js";
 
+/** The bundled skill that builds a plugin with the user (#3729), started from this tab. */
+export const PLUGIN_CREATE_SKILL = "mc-mulmoclaude-plugin-create";
+
 /** One ledger entry, with the tool it offers when that entry is what the server loaded at start —
  *  null when it did not load, or when it was installed or changed since. */
 export interface InstalledPluginRow {

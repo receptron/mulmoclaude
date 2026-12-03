@@ -165,6 +165,43 @@ test.describe("Settings → Installed plugins", () => {
     await expect(alert).toHaveCount(0);
   });
 
+  test("Make a plugin activates the skill, closes Settings and starts a chat that asks for it", async ({ page }) => {
+    await mockInstalledPlugins(page, { rows: [], installs: [] });
+    const stars: unknown[] = [];
+    await page.route(
+      (url) => url.pathname === "/api/skills/catalog/star",
+      async (route: Route) => {
+        stars.push(route.request().postDataJSON());
+        // Already active is the state the button asks for.
+        await route.fulfill({ status: 409, json: { error: 'skill "mc-mulmoclaude-plugin-create" is already active' } });
+      },
+    );
+    await openTab(page);
+    const agentPost = page.waitForRequest((request) => request.url().endsWith("/api/agent") && request.method() === "POST");
+    await page.getByTestId("installed-plugins-create").click();
+    const { message } = (await agentPost).postDataJSON();
+    expect(message).toContain("mc-mulmoclaude-plugin-create");
+    expect(stars).toEqual([{ source: "preset", slug: "mc-mulmoclaude-plugin-create" }]);
+    await expect(page.getByTestId("settings-modal")).not.toBeVisible();
+  });
+
+  test("Make a plugin stays in Settings and says why when the skill cannot be activated", async ({ page }) => {
+    await mockInstalledPlugins(page, { rows: [], installs: [] });
+    await page.route(
+      (url) => url.pathname === "/api/skills/catalog/star",
+      (route: Route) => route.fulfill({ status: 404, json: { error: "catalog entry not found: preset/mc-mulmoclaude-plugin-create" } }),
+    );
+    const agentPosts: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().endsWith("/api/agent") && request.method() === "POST") agentPosts.push(request.url());
+    });
+    await openTab(page);
+    await page.getByTestId("installed-plugins-create").click();
+    await expect(page.getByTestId("installed-plugins-error")).toHaveText("catalog entry not found: preset/mc-mulmoclaude-plugin-create");
+    await expect(page.getByTestId("settings-modal")).toBeVisible();
+    expect(agentPosts).toEqual([]);
+  });
+
   test("a list read that answers late does not put an older list back", async ({ page }) => {
     const gate = released();
     const state: MockState = { rows: [], installs: [], holdFirstList: gate.promise };

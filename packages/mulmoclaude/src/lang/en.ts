@@ -376,6 +376,10 @@ const enMessages = {
       working: "Working…",
       restart: "Offered from your next message. Reload the page to see a new plugin's card.",
       confirmRemove: "Remove {name} from the ledger? Its package file and data are left in place.",
+      create: "Make your own",
+      createHint: "Build a new plugin with the agent: it asks what the tool is for, writes it in this workspace, installs it and tries it with you.",
+      createButton: "Make a plugin",
+      createMessage: "I want to make a plugin. Use the mc-mulmoclaude-plugin-create skill and build it with me.",
     },
     photosTab: {
       description:

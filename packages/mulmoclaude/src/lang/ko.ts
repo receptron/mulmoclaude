@@ -358,6 +358,10 @@ const koMessages = {
       working: "처리 중…",
       restart: "다음 메시지부터 사용할 수 있습니다. 새 플러그인의 카드를 보려면 페이지를 새로고침하세요.",
       confirmRemove: "{name} 을(를) 목록에서 제거할까요? 패키지 파일과 데이터는 그대로 남습니다.",
+      create: "직접 만들기",
+      createHint: "에이전트와 함께 새 플러그인을 만듭니다. 도구의 용도를 묻고, 이 워크스페이스에서 작성하고, 설치한 뒤 함께 시험해 봅니다.",
+      createButton: "플러그인 만들기",
+      createMessage: "플러그인을 만들고 싶어요. mc-mulmoclaude-plugin-create 스킬을 사용해서 함께 만들어 주세요.",
     },
     photosTab: {
       description: "채팅 또는 연결된 bridge로 받은 사진의 개인정보 설정입니다. EXIF 위치 데이터는 민감하므로, 자동 수집을 원하지 않으면 체크박스를 해제하세요.",

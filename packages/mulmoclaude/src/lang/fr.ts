@@ -355,6 +355,11 @@ const frMessages = {
       working: "Traitement…",
       restart: "Disponible dès votre prochain message. Rechargez la page pour voir la carte d'un nouveau plugin.",
       confirmRemove: "Retirer {name} de la liste ? Son fichier de paquet et ses données sont conservés.",
+      create: "Créer le vôtre",
+      createHint:
+        "Créez un nouveau plugin avec l'agent : il demande à quoi sert l'outil, l'écrit dans cet espace de travail, l'installe et l'essaie avec vous.",
+      createButton: "Créer un plugin",
+      createMessage: "Je veux créer un plugin. Utilise la skill mc-mulmoclaude-plugin-create et construis-le avec moi.",
     },
     photosTab: {
       description:

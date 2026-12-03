@@ -334,6 +334,7 @@
       :mcp-tools-error="mcpToolsError"
       @update:open="onSettingsOpenChange"
       @ask-gemini="handleAskGemini"
+      @create-plugin="handleCreatePlugin"
       @saved="onSettingsSaved"
       @stopped="onServerStopped"
     />
@@ -1324,6 +1325,10 @@ function startNewChatDraft(message: string, roleId?: string): void {
 
 function handleAskGemini(): void {
   startNewChat(t("settingsModal.geminiAskMessage"), BUILTIN_ROLE_IDS.general);
+}
+
+function handleCreatePlugin(): void {
+  startNewChat(t("settingsModal.installedPluginsTab.createMessage"), BUILTIN_ROLE_IDS.general);
 }
 
 // Plugin Views call back into App.vue via provide/inject (#227).

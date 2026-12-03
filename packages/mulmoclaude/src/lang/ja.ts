@@ -357,6 +357,10 @@ const jaMessages = {
       working: "処理中…",
       restart: "次のメッセージから使えます。新しいプラグインの画面を出すには、ページを再読み込みしてください。",
       confirmRemove: "{name} を一覧から外しますか？パッケージファイルとデータはそのまま残ります。",
+      create: "自分で作る",
+      createHint: "エージェントと一緒に新しいプラグインを作ります。何をする道具かを聞き、このワークスペースで書いて、入れて、一緒に試します。",
+      createButton: "プラグインを作る",
+      createMessage: "プラグインを作りたいです。mc-mulmoclaude-plugin-create スキルを使って、一緒に作ってください。",
     },
     photosTab: {
       description:

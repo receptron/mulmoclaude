@@ -161,7 +161,7 @@
 
             <SettingsGoogleTab v-else-if="activeTab === 'google'" :reload-token="googleReloadToken" />
 
-            <SettingsInstalledPluginsTab v-else-if="activeTab === 'installedPlugins'" />
+            <SettingsInstalledPluginsTab v-else-if="activeTab === 'installedPlugins'" @create-plugin="startCreatingPlugin" />
 
             <SettingsModelTab v-else-if="activeTab === 'model'" :reload-token="modelReloadToken" @saved="emit('saved')" />
 
@@ -263,6 +263,7 @@ const emit = defineEmits<{
   "update:open": [value: boolean];
   saved: [];
   "ask-gemini": [];
+  "create-plugin": [];
   stopped: [];
 }>();
 
@@ -507,6 +508,11 @@ async function persistMcp(produce: McpProducer): Promise<void> {
 
 function askAboutGemini(): void {
   emit("ask-gemini");
+  close();
+}
+
+function startCreatingPlugin(): void {
+  emit("create-plugin");
   close();
 }
 
