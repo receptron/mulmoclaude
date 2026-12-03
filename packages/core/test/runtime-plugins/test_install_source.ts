@@ -97,6 +97,11 @@ describe("parseInstallSource — a GitHub URL", () => {
       "https://github.com/receptron/weather-plugin/releases/latest",
       "https://github.com/receptron/weather-plugin?tab=readme-ov-file#install",
       "  https://github.com/receptron/weather-plugin  ",
+      // The https default port; URL drops it, so this is the same address.
+      "https://github.com:443/receptron/weather-plugin",
+      "HTTPS://GITHUB.COM/receptron/weather-plugin",
+      // URL turns a backslash into / for https, as a browser does.
+      "https://github.com\\receptron\\weather-plugin",
     ]) {
       assert.deepEqual(parseInstallSource(input), github("receptron", "weather-plugin", null), input);
     }
@@ -127,6 +132,7 @@ describe("parseInstallSource — a GitHub URL", () => {
       "https://gist.github.com/a/b",
       "https://evilgithub.com/a/b",
       "https://github.com.evil.example/a/b",
+      "https://github.com./a/b",
       "https://gitlab.com/a/b",
       "https://user@github.com/a/b",
       "https://user:secret@github.com/a/b",
@@ -145,6 +151,14 @@ describe("parseInstallSource — a GitHub URL", () => {
       "https://github.com/a/b/releases/tag/..",
       "https://github.com/a/b/releases/tag/x%2F..%2Fy",
       "https://github.com/a/b/releases/tag/with%20space",
+      // An empty segment inside the tag is kept, so it is refused as github:a/b#x//y is.
+      "https://github.com/a/b/releases/tag/x//y",
+      "https://github.com/a/b/releases//latest",
+      "https://github.com//a/b",
+      // A decoded # or / must not move the boundary between repo and tag, or owner and repo.
+      "https://github.com/a/b%23c",
+      "https://github.com/a%2Fx/b",
+      "https://github.com/a/b%2Fc",
       `https://github.com/${"a".repeat(40)}/b`,
     ]) {
       assert.equal(parseInstallSource(input).ok, false, input);

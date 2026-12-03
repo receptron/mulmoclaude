@@ -94,8 +94,15 @@ function parseGithub(rest: string): ParsedInstallSource {
   const ownerRepo = hash === -1 ? rest : rest.slice(0, hash);
   const tag = hash === -1 ? null : rest.slice(hash + 1);
   const [owner = "", repo = "", ...extra] = ownerRepo.split("/");
-  if (extra.length > 0 || !GITHUB_OWNER.test(owner)) return refuse(`not a GitHub owner/repo: ${JSON.stringify(ownerRepo)}`);
-  if (!GITHUB_REPO.test(repo) || repo === "." || repo === "..") return refuse(`not a GitHub owner/repo: ${JSON.stringify(ownerRepo)}`);
+  if (extra.length > 0) return refuse(`not a GitHub owner/repo: ${JSON.stringify(ownerRepo)}`);
+  return githubSource(owner, repo, tag, ownerRepo);
+}
+
+/** Owner, repo and tag already split apart, checked as one GitHub source. `shown` is how the owner/repo
+ *  was written, for the error. */
+function githubSource(owner: string, repo: string, tag: string | null, shown: string): ParsedInstallSource {
+  if (!GITHUB_OWNER.test(owner)) return refuse(`not a GitHub owner/repo: ${JSON.stringify(shown)}`);
+  if (!GITHUB_REPO.test(repo) || repo === "." || repo === "..") return refuse(`not a GitHub owner/repo: ${JSON.stringify(shown)}`);
   if (tag !== null && !isGithubTag(tag)) return refuse(`not a release tag: ${JSON.stringify(tag)}`);
   return { ok: true, source: { kind: "github", owner, repo, tag } };
 }
@@ -127,20 +134,23 @@ function releaseTagOf(rest: readonly string[]): string | null | undefined {
   return undefined;
 }
 
-/** A URL path's segments, percent-decoded; `null` when one does not decode. */
+/** A URL path's segments, percent-decoded; `null` when one does not decode. Only the leading `/` and one
+ *  trailing `/` are dropped: an empty segment anywhere else is kept, so a tag written `x//y` is refused as
+ *  `github:` refuses it rather than read as `x/y`. */
 function decodedSegments(pathname: string): string[] | null {
+  const segments = pathname.split("/").slice(1);
+  const withoutTrailing = segments.at(-1) === "" ? segments.slice(0, -1) : segments;
   try {
-    return pathname
-      .split("/")
-      .filter((segment) => segment !== "")
-      .map((segment) => decodeURIComponent(segment));
+    return withoutTrailing.map((segment) => decodeURIComponent(segment));
   } catch {
     return null;
   }
 }
 
 // The URL a browser shows for a repository or one of its releases, read as the `github:` source it means.
-// A query or fragment is ignored; the owner, repo and tag are then checked exactly as `github:` checks them.
+// A query or fragment is ignored; the owner, repo and tag are then checked exactly as `github:` checks them,
+// each on its own, so a decoded `#` or `/` cannot move a boundary between them. `:443` is the https
+// default, which URL drops, so it reads as the same address.
 function parseGithubUrl(input: string): ParsedInstallSource {
   const url = URL.canParse(input) ? new URL(input) : null;
   if (url === null || url.protocol !== "https:" || !GITHUB_HOSTS.has(url.hostname)) return refuseUrl(input);
@@ -150,8 +160,8 @@ function parseGithubUrl(input: string): ParsedInstallSource {
   const [owner = "", repo = "", ...rest] = segments;
   const tag = releaseTagOf(rest);
   if (tag === undefined || owner === "" || repo === "") return refuseUrl(input);
-  const ownerRepo = `${owner}/${repo.replace(GIT_SUFFIX, "")}`;
-  return parseGithub(tag === null ? ownerRepo : `${ownerRepo}#${tag}`);
+  const bareRepo = repo.replace(GIT_SUFFIX, "");
+  return githubSource(owner, bareRepo, tag, `${owner}/${bareRepo}`);
 }
 
 export function parseInstallSource(input: unknown): ParsedInstallSource {
