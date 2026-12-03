@@ -225,6 +225,38 @@ describe("runtimeLoader.syncRuntimePlugins — following the installed plugins",
     }
   });
 
+  it("keeps the card on the page when its replacement fails to load, and tries again on the next sync", async () => {
+    const current = { plugins: [listing("card", KEY_OLD)] };
+    const probes: string[] = [];
+    const status = { head: 404 };
+    const restore = stubFetch(async (input, init) => {
+      if (init?.method === "HEAD") {
+        probes.push(String(input));
+        return new Response(null, { status: status.head });
+      }
+      return new Response(JSON.stringify(current), { status: 200, headers: { "Content-Type": "application/json" } });
+    });
+    try {
+      await syncRuntimePlugins();
+      const before = getRuntimePluginEntry("card");
+      assert.ok(before);
+
+      current.plugins = [listing("card", KEY_NEW)];
+      status.head = 500;
+      await syncRuntimePlugins();
+      assert.equal(getRuntimePluginEntry("card"), before, "a failed replacement leaves the entry that was there");
+      assert.ok(warnings.some((line) => line.includes("unexpected HEAD status 500")));
+
+      status.head = 404;
+      await syncRuntimePlugins();
+      assert.equal(probes.filter((url) => url.includes(`@${KEY_NEW}`)).length, 2, "the failed key is tried again");
+      await syncRuntimePlugins();
+      assert.equal(probes.filter((url) => url.includes(`@${KEY_NEW}`)).length, 2, "and not again once it settled");
+    } finally {
+      restore();
+    }
+  });
+
   it("runs once more when asked during a sync, so the last list read wins", async () => {
     // The first list read answers only after the second sync was asked for, with the list as it was.
     const gate: { release: () => void } = { release: () => undefined };
