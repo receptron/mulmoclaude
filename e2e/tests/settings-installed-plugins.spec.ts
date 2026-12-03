@@ -29,6 +29,8 @@ interface MockState {
   holdFirstList?: Promise<void>;
   /** When set, the plan request waits for this before answering. */
   holdPlan?: Promise<void>;
+  /** While true, every ledger read answers with a server error. */
+  listFails?: boolean;
 }
 
 async function mockInstalledPlugins(page: Page, state: MockState): Promise<void> {
@@ -37,6 +39,10 @@ async function mockInstalledPlugins(page: Page, state: MockState): Promise<void>
     (url) => url.pathname === "/api/plugins/runtime/ledger",
     async (route: Route) => {
       listCalls.count += 1;
+      if (state.listFails) {
+        await route.fulfill({ status: 500, json: { error: "ledger unreadable" } });
+        return;
+      }
       const snapshot = [...state.rows];
       if (listCalls.count === 1 && state.holdFirstList) await state.holdFirstList;
       await route.fulfill({ json: { ledgerPath: LEDGER_PATH, plugins: snapshot } });
@@ -133,6 +139,29 @@ test.describe("Settings → Installed plugins", () => {
     await expect(field).toBeEnabled();
     await field.fill("something-else");
     await expect(page.getByTestId("installed-plugins-plan")).toHaveCount(0);
+  });
+
+  test("a failed list read stays on the alert through actions until a list read succeeds", async ({ page }) => {
+    const state: MockState = { rows: [], installs: [], listFails: true };
+    await mockInstalledPlugins(page, state);
+    await openTab(page);
+    const alert = page.getByTestId("installed-plugins-error");
+    await expect(alert).toContainText("ledger unreadable");
+
+    const field = page.getByTestId("installed-plugins-source");
+    await field.fill("file:/etc/passwd");
+    await page.getByTestId("installed-plugins-check").click();
+    await expect(alert).toContainText("npx mulmoclaude plugin add");
+
+    await field.fill("@gui-chat-plugin/weather");
+    await page.getByTestId("installed-plugins-check").click();
+    await expect(page.getByTestId("installed-plugins-plan")).toBeVisible();
+    await expect(alert).toContainText("ledger unreadable");
+
+    state.listFails = false;
+    await page.getByTestId("installed-plugins-install").click();
+    await expect(page.getByTestId("installed-plugins-list")).toContainText("@gui-chat-plugin/weather@2.1.0");
+    await expect(alert).toHaveCount(0);
   });
 
   test("a list read that answers late does not put an older list back", async ({ page }) => {
