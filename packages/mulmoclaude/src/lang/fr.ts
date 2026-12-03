@@ -173,6 +173,7 @@ const frMessages = {
     newMessages: "Nouveaux messages",
     home: "Aller à la dernière conversation",
     toolCallHistory: "Historique des appels d'outils",
+    help: "Aide",
     settings: "Paramètres",
     settingsGeminiMissing: "Paramètres — Clé API Gemini manquante",
     todayJournal: "Résumé du jour",

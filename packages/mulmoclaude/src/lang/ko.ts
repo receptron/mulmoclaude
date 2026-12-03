@@ -179,6 +179,7 @@ const koMessages = {
     newMessages: "새 메시지",
     home: "최신 채팅으로 이동",
     toolCallHistory: "도구 호출 기록",
+    help: "도움말",
     settings: "설정",
     settingsGeminiMissing: "설정 — Gemini API 키 없음",
     todayJournal: "오늘의 요약",

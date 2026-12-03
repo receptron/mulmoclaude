@@ -63,10 +63,14 @@ export function resolveWorkspaceLink(currentFilePath: string, href: string): str
   // Workspace-absolute (starts with a single "/"): strip the slash
   // and treat the rest as workspace-relative.
   let joined: string;
+  const currentDir = posixDirname(currentFilePath);
   if (cleaned.startsWith("/")) {
     joined = cleaned.slice(1);
+  } else if (currentDir !== "" && cleaned.startsWith(`${currentDir}/`)) {
+    // A link that spells out its own folder (`config/helps/x.md` inside `config/helps/`) is written from
+    // the workspace root, as agent-facing docs write them, not nested under that folder again.
+    joined = cleaned;
   } else {
-    const currentDir = posixDirname(currentFilePath);
     joined = currentDir === "" ? cleaned : `${currentDir}/${cleaned}`;
   }
 

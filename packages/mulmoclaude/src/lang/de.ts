@@ -175,6 +175,7 @@ const deMessages = {
     newMessages: "Neue Nachrichten",
     home: "Zum neuesten Chat",
     toolCallHistory: "Tool-Aufrufverlauf",
+    help: "Hilfe",
     settings: "Einstellungen",
     settingsGeminiMissing: "Einstellungen — Gemini-API-Schlüssel fehlt",
     todayJournal: "Heutige Zusammenfassung",

@@ -174,6 +174,7 @@ const zhMessages = {
     newMessages: "新消息",
     home: "前往最新对话",
     toolCallHistory: "工具调用历史",
+    help: "帮助",
     settings: "设置",
     settingsGeminiMissing: "设置 — 缺少 Gemini API 密钥",
     todayJournal: "今日总结",
