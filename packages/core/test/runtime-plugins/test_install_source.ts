@@ -85,6 +85,101 @@ describe("parseInstallSource — github", () => {
   });
 });
 
+describe("parseInstallSource — a GitHub URL", () => {
+  const github = (owner: string, repo: string, tag: string | null) => ({ ok: true, source: { kind: "github", owner, repo, tag } });
+
+  it("reads a repository URL as its latest release", () => {
+    for (const input of [
+      "https://github.com/receptron/weather-plugin",
+      "https://github.com/receptron/weather-plugin/",
+      "https://github.com/receptron/weather-plugin.git",
+      "https://www.github.com/receptron/weather-plugin",
+      "https://github.com/receptron/weather-plugin/releases/latest",
+      "https://github.com/receptron/weather-plugin?tab=readme-ov-file#install",
+      "  https://github.com/receptron/weather-plugin  ",
+      // The https default port; URL drops it, so this is the same address.
+      "https://github.com:443/receptron/weather-plugin",
+      "HTTPS://GITHUB.COM/receptron/weather-plugin",
+      // URL turns a backslash into / for https, as a browser does.
+      "https://github.com\\receptron\\weather-plugin",
+    ]) {
+      assert.deepEqual(parseInstallSource(input), github("receptron", "weather-plugin", null), input);
+    }
+  });
+
+  it("reads a release URL as its tag, a tag with / or percent-encoding included", () => {
+    assert.deepEqual(parseInstallSource("https://github.com/a/b/releases/tag/v0.1.0"), github("a", "b", "v0.1.0"));
+    assert.deepEqual(parseInstallSource("https://github.com/a/b/releases/tag/release/2026-11"), github("a", "b", "release/2026-11"));
+    assert.deepEqual(parseInstallSource("https://github.com/a/b/releases/tag/release%2F2026-11"), github("a", "b", "release/2026-11"));
+    assert.deepEqual(parseInstallSource("https://github.com/a/b/releases/tag/v1.0.0%2Bbuild"), github("a", "b", "v1.0.0+build"));
+    // Dot segments are resolved by the URL itself, as a browser would, before the tag is read.
+    assert.deepEqual(parseInstallSource("https://github.com/a/b/releases/tag/x/../y"), github("a", "b", "y"));
+  });
+
+  it("refuses a URL that names no repository or release, or is not github.com over https", () => {
+    for (const input of [
+      "https://github.com",
+      "https://github.com/",
+      "https://github.com/a",
+      "https://github.com/a/b/tree/main",
+      "https://github.com/a/b/blob/main/README.md",
+      "https://github.com/a/b/releases",
+      "https://github.com/a/b/releases/tag",
+      "https://github.com/a/b/releases/download/v1/b-1.0.0.tgz",
+      "https://github.com/a/b/issues/1",
+      "http://github.com/a/b",
+      "https://github.com:8443/a/b",
+      "https://gist.github.com/a/b",
+      "https://evilgithub.com/a/b",
+      "https://github.com.evil.example/a/b",
+      "https://github.com./a/b",
+      "https://gitlab.com/a/b",
+      "https://user@github.com/a/b",
+      "https://user:secret@github.com/a/b",
+      "https://@github.com/a/b",
+      "https://:@github.com/a/b",
+      "https://github.com/a/b/releases/tag/v1%2",
+      "ssh://git@github.com/a/b",
+      "https://registry.npmjs.org/weather",
+    ]) {
+      assert.equal(parseInstallSource(input).ok, false, input);
+    }
+  });
+
+  it("checks owner, repo and tag exactly as github: does", () => {
+    for (const input of [
+      "https://github.com/-a/b",
+      "https://github.com/a/..",
+      "https://github.com/a/b/releases/tag/..",
+      "https://github.com/a/b/releases/tag/x%2F..%2Fy",
+      "https://github.com/a/b/releases/tag/with%20space",
+      // An empty segment inside the tag is kept, so it is refused as github:a/b#x//y is.
+      "https://github.com/a/b/releases/tag/x//y",
+      "https://github.com/a/b/releases//latest",
+      "https://github.com//a/b",
+      // A decoded # or / must not move the boundary between repo and tag, or owner and repo.
+      "https://github.com/a/b%23c",
+      "https://github.com/a%2Fx/b",
+      "https://github.com/a/b%2Fc",
+      `https://github.com/${"a".repeat(40)}/b`,
+    ]) {
+      assert.equal(parseInstallSource(input).ok, false, input);
+    }
+  });
+
+  it("says which URLs it takes, rather than calling a URL a bad npm name", () => {
+    const parsed = parseInstallSource("https://github.com/a/b/tree/main");
+    assert.equal(parsed.ok, false);
+    assert.ok(!parsed.ok && parsed.error.includes("releases/tag/<tag>"), !parsed.ok ? parsed.error : "");
+    assert.ok(!parsed.ok && !parsed.error.includes("npm package name"));
+  });
+
+  it("leaves file: to the file parser, even written as file://", () => {
+    const parsed = parseInstallSource(`file://${path.resolve("/tmp", "p-1.0.0.tgz")}`);
+    assert.equal(parsed.ok && parsed.source.kind, "file");
+  });
+});
+
 describe("parseInstallSource — file", () => {
   const ABS = path.resolve("/tmp", "plugins", "p-1.0.0.tgz");
 
