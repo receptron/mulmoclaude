@@ -20,6 +20,18 @@ The URL a browser shows for a repository or one of its releases now installs tha
 host of `@mulmoclaude/core/runtime-plugins` (`parseInstallSource`). Any other URL is refused with the shapes that are
 accepted, instead of "not an npm package name". The ledger still records the `github:` form.
 
+### Changed
+
+#### `create-mulmoclaude-plugin@0.2.0` scaffolds against `gui-chat-protocol` 2.x (#3771, #3768)
+
+Published to npm separately on 2026-12-03 (it is not a launcher dependency). A new plugin now declares
+`gui-chat-protocol` `^2.3.0` (peer + dev) instead of `^1.2.0`, and its sample `View.vue` uses the 2.x
+`dispatch(action, reader)` form with a Zod reader, replacing the 1.x `dispatch<T>()` form. The five in-tree plugins still
+on `^2.1.0` (`bookmarks`, `debug`, `edgar`, `email`, `recipe-book`) moved to `^2.3.0`; that reaches npm with each one's
+next release, and their published `^2.1.0` peers already accept 2.3.0. Also in this release since 0.1.0: the generated
+`vite` and `@vitejs/plugin-vue` ranges match `bookmarks-plugin` (#3743, #3726), and the README uses the Mulmo App /
+MulmoKit terms (#3734).
+
 ## [2.17.0] - 2026-12-03
 
 **Install and remove runtime plugins from the launcher or Settings, without a restart; plugin views follow a host's theme.**
