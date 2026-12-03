@@ -21,6 +21,7 @@ const WEATHER: Row = {
 };
 const PLAN = { name: WEATHER.name, version: WEATHER.version, source: WEATHER.source, tgz: "gui-chat-plugin-weather-2.1.0-abc.tgz", replaces: null };
 const LEDGER_PATH = "/ws/plugins/plugins.json";
+const FILE_REFUSAL = "a package file on disk is installed from the terminal: npx mulmoclaude plugin add <path>.tgz";
 
 interface MockState {
   rows: Row[];
@@ -54,7 +55,7 @@ async function mockInstalledPlugins(page: Page, state: MockState): Promise<void>
       const { source } = route.request().postDataJSON();
       if (state.holdPlan) await state.holdPlan;
       if (String(source).toLowerCase().startsWith("file:")) {
-        await route.fulfill({ status: 400, json: { error: "a package file on disk is installed from the terminal: npx mulmoclaude plugin add <path>.tgz" } });
+        await route.fulfill({ status: 400, json: { error: FILE_REFUSAL } });
         return;
       }
       await route.fulfill({ json: { plan: PLAN } });
@@ -146,17 +147,17 @@ test.describe("Settings → Installed plugins", () => {
     await mockInstalledPlugins(page, state);
     await openTab(page);
     const alert = page.getByTestId("installed-plugins-error");
-    await expect(alert).toContainText("ledger unreadable");
+    await expect(alert).toHaveText("ledger unreadable");
 
     const field = page.getByTestId("installed-plugins-source");
     await field.fill("file:/etc/passwd");
     await page.getByTestId("installed-plugins-check").click();
-    await expect(alert).toContainText("npx mulmoclaude plugin add");
+    await expect(alert).toHaveText(FILE_REFUSAL);
 
     await field.fill("@gui-chat-plugin/weather");
     await page.getByTestId("installed-plugins-check").click();
     await expect(page.getByTestId("installed-plugins-plan")).toBeVisible();
-    await expect(alert).toContainText("ledger unreadable");
+    await expect(alert).toHaveText("ledger unreadable");
 
     state.listFails = false;
     await page.getByTestId("installed-plugins-install").click();
