@@ -2,11 +2,11 @@
 
 Newest first. Each entry corresponds to a tagged release. Written in English.
 
-## Unreleased
+## @mulmoclaude/core@7.8.1 — unreleased
 
-Not in 7.8.0 (published before these landed); needs the next core release.
+**The error-recovery help describes the sandbox image's background refresh** (#3728, PR #3745). "Sandbox CLI frozen at an old version" in `assets/helps/error-recovery.md` now says that MulmoClaude rebuilds a stale sandbox image in the background, and when it does not. This landed just after 7.8.0 was published. No code changes.
 
-- `assets/helps/error-recovery.md`: "Sandbox CLI frozen at an old version" now describes MulmoClaude's background refresh of a stale sandbox image (#3728, PR #3745) and when it does not run.
+Every workspace consumer's core range moves to `^7.8.1` with this release.
 
 ## @mulmoclaude/core@7.8.0 — 2026-12-03
 
