@@ -13,10 +13,6 @@ const CANONICAL_MANIFEST_PATH = path.resolve(path.dirname(fileURLToPath(import.m
 
 const DOCUMENTED_TOOLCHAIN = ["@vitejs/plugin-vue", "typescript", "vite", "vite-plugin-dts", "vue"];
 
-// The template is on the 1.x protocol and the canonical plugin on 2.x; moving
-// the scaffold across that major is its own decision, not a toolchain sync.
-const NOT_SYNCED = new Set(["gui-chat-protocol"]);
-
 type RangeMap = Record<string, string>;
 
 const isRangeMap = (value: unknown): value is RangeMap =>
@@ -51,7 +47,7 @@ describe("template devDependencies — synced with bookmarks-plugin", () => {
   it("carries every bookmarks-plugin devDependency at the same range", async () => {
     const { template, canonical } = await loadBoth();
     const drifted = Object.keys(canonical)
-      .filter((name) => !NOT_SYNCED.has(name) && template[name] !== canonical[name])
+      .filter((name) => template[name] !== canonical[name])
       .map((name) => `${name}: template ${template[name] ?? "(missing)"} vs bookmarks-plugin ${canonical[name]}`);
     assert.deepEqual(drifted, []);
   });
