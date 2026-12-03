@@ -53,8 +53,8 @@ const COMPUTED = Symbol("computed dynamic import");
 
 /** Every module specifier a bundled ES module names, in order; a computed dynamic import is COMPUTED. */
 // A dynamic import built from an expression comes back without a specifier, or, for a template
-// literal, as a glob (`./x/*.js`) — neither names one module.
-const isComputedEntry = (entry) => entry.type === "dynamic" && (typeof entry.specifier !== "string" || entry.specifier.includes("*"));
+// literal, as a glob (`./x/*.js`) — neither names one module. A literal `*` is not a glob.
+const isComputedEntry = (entry) => entry.type === "dynamic" && (typeof entry.specifier !== "string" || entry.glob);
 
 // `import.meta` is listed by the lexer too, but names no module.
 const namesAModule = (entry) => entry.type !== "import-meta";

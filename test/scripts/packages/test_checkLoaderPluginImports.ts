@@ -72,6 +72,11 @@ describe("moduleSpecifiers", () => {
     assert.equal(specifiers.length, 1);
     assert.equal(isComputed(specifiers[0] ?? ""), true);
   });
+
+  it("keeps a literal asterisk as a specifier rather than a computed import", () => {
+    const literal = "data:text/javascript,export default '*'";
+    assert.deepEqual(moduleSpecifiers(`import(${JSON.stringify(literal)});`), [literal]);
+  });
 });
 
 describe("isBare", () => {
