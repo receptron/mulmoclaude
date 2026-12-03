@@ -25,7 +25,8 @@ const parseCustomRole = (value: unknown): CustomRole | null => {
   // that field, not make the whole role vanish from the list.
   const withModel: CustomRole = isStoredModel(model) ? { ...base, model } : base;
   const withExcluded: CustomRole = isStringArray(excludedAlwaysActiveTools) ? { ...withModel, excludedAlwaysActiveTools } : withModel;
-  const role: CustomRole = typeof description === "string" && description !== "" ? { ...withExcluded, description } : withExcluded;
+  const trimmed = typeof description === "string" ? description.trim() : "";
+  const role: CustomRole = trimmed !== "" ? { ...withExcluded, description: trimmed } : withExcluded;
   return isStringArray(queries) ? { ...role, queries } : role;
 };
 
@@ -90,7 +91,8 @@ export const formToRole = (form: RoleForm): CustomRole => ({
   prompt: form.prompt,
   availablePlugins: form.selectedPlugins,
   queries: parseQueriesText(form.queriesText),
-  ...(form.description.trim() ? { description: form.description.trim() } : {}),
+  // Always sent, "" when blank: the server keeps a stored description only when the field is absent.
+  description: form.description.trim(),
   // Omitted rather than set to "" when unset: the role file should carry no
   // key at all, so `role.model ?? settings.chatModel` falls through cleanly.
   ...(form.model ? { model: form.model } : {}),

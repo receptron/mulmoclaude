@@ -6,11 +6,13 @@
       data-testid="role-selector-btn"
       :data-role="currentRoleId"
       :title="describe(currentRole)"
+      :aria-describedby="describe(currentRole) ? 'role-selector-description' : undefined"
       @click="open = !open"
     >
       <span class="material-icons text-base text-gray-500" :class="ROLE_ICON_CONTAINMENT">{{ roleIcon(roles, currentRoleId) }}</span>
       <span class="flex-1 truncate">{{ currentRoleName }}</span>
       <span class="material-icons text-sm text-gray-400">expand_more</span>
+      <span id="role-selector-description" class="sr-only">{{ describe(currentRole) }}</span>
     </button>
     <div v-if="open" ref="dropdown" class="absolute left-0 right-0 top-full z-50 bg-white border border-gray-200 rounded-lg shadow-lg overflow-hidden">
       <button
@@ -18,11 +20,13 @@
         :key="role.id"
         :data-testid="`role-option-${role.id}`"
         :title="describe(role)"
+        :aria-describedby="describe(role) ? `role-option-description-${role.id}` : undefined"
         class="w-full flex items-center gap-1.5 px-3 py-1 text-sm text-gray-900 hover:bg-gray-50 text-left"
         @click="selectRole(role.id)"
       >
         <span class="material-icons text-base text-gray-400" :class="ROLE_ICON_CONTAINMENT">{{ roleIcon(roles, role.id) }}</span>
         {{ role.name }}
+        <span :id="`role-option-description-${role.id}`" class="sr-only">{{ describe(role) }}</span>
       </button>
     </div>
   </div>

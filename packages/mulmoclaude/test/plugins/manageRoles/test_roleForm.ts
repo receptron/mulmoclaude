@@ -81,8 +81,15 @@ describe("roleToForm / round-trip", () => {
   });
 
   it("round-trips a role back to itself", () => {
-    const role = { id: "a", name: "A", icon: "x", prompt: "p", availablePlugins: ["chart"], queries: ["q1"] };
+    const role = { id: "a", name: "A", icon: "x", prompt: "p", availablePlugins: ["chart"], queries: ["q1"], description: "D." };
     assert.deepEqual(formToRole(roleToForm(role)), role);
+  });
+
+  // The form always sends a description, "" when there is none, so the server can tell "cleared" from
+  // "not sent"; the server stores no field for "".
+  it("sends an empty description for a role that has none", () => {
+    const role = { id: "a", name: "A", icon: "x", prompt: "p", availablePlugins: ["chart"], queries: ["q1"] };
+    assert.deepEqual(formToRole(roleToForm(role)), { ...role, description: "" });
   });
 });
 
@@ -265,9 +272,9 @@ describe("role excludedAlwaysActiveTools round-trip", () => {
 });
 
 describe("role description", () => {
-  it("is saved trimmed, and left out when blank", () => {
+  it("is sent trimmed, and as an empty string when blank (so the server clears it)", () => {
     assert.equal(formToRole(form({ description: "  Reads charts.  " })).description, "Reads charts.");
-    assert.equal("description" in formToRole(form({ description: "   " })), false);
+    assert.equal(formToRole(form({ description: "   " })).description, "");
   });
 
   it("survives a round trip through the form and the parsed role list", () => {
@@ -281,8 +288,9 @@ describe("role description", () => {
     const parsed = parseCustomRoles([
       { ...formToRole(form()), description: 3 },
       { ...formToRole(form({ id: "b" })), description: "" },
+      { ...formToRole(form({ id: "c" })), description: "   " },
     ]);
-    assert.equal(parsed?.length, 2);
+    assert.equal(parsed?.length, 3);
     assert.equal(
       parsed?.every((role) => !("description" in role)),
       true,

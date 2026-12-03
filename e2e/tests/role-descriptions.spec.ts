@@ -17,5 +17,7 @@ test.describe("role descriptions", () => {
       "Everyday assistant: tasks, scheduling, the wiki, mind maps and general questions.",
     );
     await expect(page.getByTestId("role-option-office")).toHaveAttribute("title", "Documents, spreadsheets, presentations and slideshows.");
+    // Screen readers get it too, not only a pointer's hover.
+    await expect(page.getByTestId("role-option-office")).toHaveAccessibleDescription("Documents, spreadsheets, presentations and slideshows.");
   });
 });
