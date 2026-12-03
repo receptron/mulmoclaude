@@ -195,9 +195,11 @@ npx mulmoclaude plugin remove @gui-chat-plugin/weather
 
 It shows what it is about to install and asks first (`--yes` skips the question). **Settings → Installed plugins** does the same from the browser (npm and GitHub sources). MulmoTerminal on the same workspace reads the same list.
 
+To build your own, **Settings → Installed plugins → Make a plugin** starts a skill that designs, scaffolds, builds and installs one with the agent, under the workspace's `plugins/src/`. Open pages pick up installed, changed and removed plugins without a reload.
+
 ## Plugin authoring (`--dev-plugin`)
 
-`--dev-plugin <path>` is the runtime-plugin author's dev loop. Pair with `yarn dev` in the plugin directory (vite watch): edits → vite rebuilds `dist/` → the browser auto-reloads via a debounced watcher on the plugin's `dist/`. The plugin's `package.json#name` + `dist/index.js` must already be present; the launcher refuses to start on missing files or on a name collision with an already-installed plugin.
+`--dev-plugin <path>` is the runtime-plugin author's dev loop. A plugin path inside the workspace is refused unless the sandbox is off (`--disable-sandbox`), since the sandbox can write the workspace and the server runs the plugin's code. Pair with `yarn dev` in the plugin directory (vite watch): edits → vite rebuilds `dist/` → the browser auto-reloads via a debounced watcher on the plugin's `dist/`. The plugin's `package.json#name` + `dist/index.js` must already be present; the launcher refuses to start on missing files or on a name collision with an already-installed plugin.
 
 Server-side `definePlugin` factory edits still require a launcher restart (Node ESM has no cache invalidation API); the launcher log explicitly says so when `dist/index.js` changes.
 

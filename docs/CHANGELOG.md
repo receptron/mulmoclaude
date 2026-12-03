@@ -8,9 +8,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
+## [2.18.0] - 2026-12-03
+
+**Build a plugin with the agent from Settings; open pages pick up installed plugins without a reload.**
+
 Ships `@mulmoclaude/accounting-plugin@6.1.0`, `@mulmoclaude/chart-plugin@6.0.2`, `@mulmoclaude/collection-plugin@7.3.0`, `@mulmoclaude/common@1.6.0`, `@mulmoclaude/core@7.9.1`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.2`, `@mulmoclaude/html-plugin@7.1.0`, `@mulmoclaude/markdown-plugin@7.1.0`, `@mulmoclaude/markdown-utils@3.0.4`, `@mulmoclaude/mulmoscript-plugin@7.1.0`, `@mulmoclaude/spotify-plugin@2.0.4`, `@mulmoclaude/x-plugin@1.0.5`.
 
 ### Added
+
+#### Make a plugin with the agent (#3729, #3760, #3763, #3777)
+
+Settings → Installed plugins → **Make a plugin** starts the bundled `mc-mulmoclaude-plugin-create` skill
+(`@mulmoclaude/core@7.9.1`). It asks what the tool is for one question at a time, scaffolds it with
+`create-mulmoclaude-plugin` under the workspace's `plugins/src/<name>`, builds, packs, installs and tries it — again
+after every change. It publishes only when asked, and `npm publish` stays the user's to run. When the agent runs on
+the host it installs with the new `installWorkspacePlugin` MCP tool, which takes a `.tgz` inside the workspace; in the
+Docker sandbox that tool is not offered (the plugin runs in the server), and the skill hands the user
+`npx mulmoclaude plugin add <file> --yes` instead.
+
+#### Open pages load, swap and drop installed plugins' cards without a reload (#3703, #3773)
+
+After a plugin is installed, reinstalled or removed, an open page follows on its own: a new card loads, a changed one
+is swapped, a removed one is dropped. A card whose replacement fails keeps working and is retried. View URLs carry the
+package's content key, the same scheme MulmoTerminal uses.
 
 #### `plugin add` takes a GitHub URL (#3769)
 
@@ -31,6 +51,14 @@ on `^2.1.0` (`bookmarks`, `debug`, `edgar`, `email`, `recipe-book`) moved to `^2
 next release, and their published `^2.1.0` peers already accept 2.3.0. Also in this release since 0.1.0: the generated
 `vite` and `@vitejs/plugin-vue` ranges match `bookmarks-plugin` (#3743, #3726), and the README uses the Mulmo App /
 MulmoKit terms (#3734).
+
+### Security
+
+#### The sandbox can no longer plant a plugin for the server to run (#3766)
+
+The server runs installed plugins' code outside the sandbox, but the sandbox had the workspace's `plugins/` writable.
+`plugins/` is now mounted read-only into the sandbox, with `plugins/src/` writable on top of it for the plugin-create
+skill's builds. A `--dev-plugin` inside the workspace is refused unless the sandbox is off (`--disable-sandbox`).
 
 ## [2.17.0] - 2026-12-03
 
