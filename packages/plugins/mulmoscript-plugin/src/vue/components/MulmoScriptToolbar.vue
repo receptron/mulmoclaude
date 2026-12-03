@@ -12,7 +12,7 @@
          is still in flight. -->
     <button
       v-if="moviePath && !movieGenerating"
-      class="h-8 w-8 flex items-center justify-center rounded border border-green-600 text-green-600 hover:bg-green-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+      class="h-8 w-8 flex items-center justify-center rounded border border-[var(--accent,var(--color-green-600))] text-[var(--accent,var(--color-green-600))] hover:bg-[var(--bg-hover,var(--color-green-50))] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
       :disabled="!isPlayReady"
       :title="m.playPresentation"
       :aria-label="m.playPresentation"
@@ -76,7 +76,7 @@
          status independently. -->
     <button
       v-if="pdfPath && !pdfGenerating && canFetchMedia"
-      class="h-8 px-2.5 flex items-center gap-1 rounded bg-red-600 hover:bg-red-700 text-white text-sm disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+      class="h-8 px-2.5 flex items-center gap-1 rounded bg-[var(--accent-bg,var(--color-red-600))] hover:bg-[var(--accent-bg-hover,var(--color-red-700))] text-[var(--on-accent,var(--color-white))] text-sm disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
       :disabled="pdfDownloading"
       data-testid="mulmo-script-download-pdf-button"
       @click="emit('downloadPdf')"
