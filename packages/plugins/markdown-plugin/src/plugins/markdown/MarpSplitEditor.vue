@@ -9,9 +9,9 @@
        `.flex-col > .flex-1` via `:deep(...) { ... !important }`. Inline
        styles aren't matched by those class-targeted rules. -->
   <div style="height: min(80vh, 720px); display: flex; overflow: hidden">
-    <div style="display: flex; flex-direction: column; flex: 1 1 50%; min-width: 0; min-height: 0; border-right: 1px solid #e0e0e0">
-      <div class="flex items-center gap-2 px-3 py-2 border-b border-gray-100 shrink-0">
-        <span class="text-xs text-gray-500 mr-auto">{{ editorLabel }}</span>
+    <div style="display: flex; flex-direction: column; flex: 1 1 50%; min-width: 0; min-height: 0; border-right: 1px solid var(--border, #e0e0e0)">
+      <div class="flex items-center gap-2 px-3 py-2 border-b border-[var(--border,var(--color-gray-100))] shrink-0">
+        <span class="text-xs text-[var(--text-muted,var(--color-gray-500))] mr-auto">{{ editorLabel }}</span>
         <slot name="actions" />
       </div>
       <slot name="error" />
@@ -57,10 +57,10 @@ function onInput(event: Event): void {
 .marp-split-textarea {
   width: 100%;
   padding: 1rem;
-  background: #ffffff;
+  background: var(--bg-input, #ffffff);
   border: none;
   border-radius: 0;
-  color: #333;
+  color: var(--text, #333);
   font-family: "Courier New", "MS Gothic", "BIZ UDGothic", monospace;
   font-size: 0.9rem;
   resize: none;

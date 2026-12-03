@@ -1,13 +1,13 @@
 <template>
   <div ref="containerRef" class="markdown-container">
     <div v-if="loading" class="min-h-full p-8 flex items-center justify-center">
-      <div class="text-gray-500">{{ t("pluginMarkdown.loading") }}</div>
+      <div class="text-[var(--text-muted,var(--color-gray-500))]">{{ t("pluginMarkdown.loading") }}</div>
     </div>
     <div v-else-if="loadError && !markdownContent" class="min-h-full p-8 flex items-center justify-center">
       <div class="load-error-banner" role="alert">{{ t("pluginMarkdown.loadFailed", { error: loadError }) }}</div>
     </div>
     <div v-else-if="!markdownContent" class="min-h-full p-8 flex items-center justify-center">
-      <div class="text-gray-500">{{ t("pluginMarkdown.noContent") }}</div>
+      <div class="text-[var(--text-muted,var(--color-gray-500))]">{{ t("pluginMarkdown.noContent") }}</div>
     </div>
     <template v-else-if="marpMode">
       <div v-if="loadError" class="load-error-banner shrink-0" role="alert">
@@ -36,7 +36,7 @@
         </template>
         <template #preview-toolbar>
           <button
-            class="h-8 px-2.5 flex items-center gap-1 rounded bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm"
+            class="h-8 px-2.5 flex items-center gap-1 rounded bg-[var(--bg-elevated,var(--color-gray-100))] hover:bg-[var(--bg-hover,var(--color-gray-200))] text-[var(--text-secondary,var(--color-gray-700))] text-sm"
             :title="t('pluginMarkdown.marpSplitExit')"
             :aria-label="t('pluginMarkdown.marpSplitExit')"
             @click="marpSplitMode = false"
@@ -53,7 +53,7 @@
               <template #toolbar>
                 <button
                   v-if="isFileBacked"
-                  class="h-8 px-2.5 flex items-center gap-1 rounded bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm disabled:opacity-60 disabled:cursor-not-allowed"
+                  class="h-8 px-2.5 flex items-center gap-1 rounded bg-[var(--bg-elevated,var(--color-gray-100))] hover:bg-[var(--bg-hover,var(--color-gray-200))] text-[var(--text-secondary,var(--color-gray-700))] text-sm disabled:opacity-60 disabled:cursor-not-allowed"
                   :disabled="!canReload"
                   :title="t('pluginMarkdown.reload')"
                   :aria-label="t('pluginMarkdown.reload')"
@@ -63,7 +63,7 @@
                   <span class="material-icons text-base" aria-hidden="true">refresh</span>
                 </button>
                 <button
-                  class="h-8 px-2.5 flex items-center gap-1 rounded bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm"
+                  class="h-8 px-2.5 flex items-center gap-1 rounded bg-[var(--bg-elevated,var(--color-gray-100))] hover:bg-[var(--bg-hover,var(--color-gray-200))] text-[var(--text-secondary,var(--color-gray-700))] text-sm"
                   :title="t('pluginMarkdown.marpSplitEnter')"
                   :aria-label="t('pluginMarkdown.marpSplitEnter')"
                   @click="enterMarpSplitMode"
@@ -97,10 +97,10 @@
       </template>
     </template>
     <template v-else>
-      <div class="flex items-center justify-end gap-2 px-3 py-2 border-b border-gray-100 shrink-0">
+      <div class="flex items-center justify-end gap-2 px-3 py-2 border-b border-[var(--border,var(--color-gray-100))] shrink-0">
         <button
           v-if="isFileBacked"
-          class="h-8 px-2.5 flex items-center rounded bg-gray-100 hover:bg-gray-200 text-gray-700 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+          class="h-8 px-2.5 flex items-center rounded bg-[var(--bg-elevated,var(--color-gray-100))] hover:bg-[var(--bg-hover,var(--color-gray-200))] text-[var(--text-secondary,var(--color-gray-700))] disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
           :disabled="!canReload"
           :title="t('pluginMarkdown.reload')"
           :aria-label="t('pluginMarkdown.reload')"
@@ -110,7 +110,7 @@
           <span class="material-icons text-base" aria-hidden="true">refresh</span>
         </button>
         <button
-          class="h-8 px-2.5 flex items-center gap-1 rounded bg-green-600 hover:bg-green-700 text-white text-sm disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+          class="h-8 px-2.5 flex items-center gap-1 rounded bg-[var(--accent-bg,var(--color-green-600))] hover:bg-[var(--accent-bg-hover,var(--color-green-700))] text-[var(--on-accent,var(--color-white))] text-sm disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
           :disabled="pdfDownloading"
           @click="downloadPdf"
         >
@@ -134,21 +134,24 @@
                — only rendered when the file has a `---\n...\n---`
                header. Lazy-on-write means most existing files don't
                have one yet (#895). -->
-            <div v-if="previewDoc.fields.length > 0" class="mb-3 rounded border border-gray-200 bg-gray-50 p-3 text-xs">
+            <div
+              v-if="previewDoc.fields.length > 0"
+              class="mb-3 rounded border border-[var(--border,var(--color-gray-200))] bg-[var(--bg-subtle,var(--color-gray-50))] p-3 text-xs"
+            >
               <div v-for="field in previewDoc.fields" :key="field.key" class="flex items-baseline gap-2 py-0.5">
-                <span class="font-semibold text-gray-600 shrink-0">{{ field.key }}:</span>
+                <span class="font-semibold text-[var(--text-secondary,var(--color-gray-600))] shrink-0">{{ field.key }}:</span>
                 <template v-if="Array.isArray(field.value)">
                   <span class="flex flex-wrap gap-1">
                     <span
                       v-for="(item, idx) in field.value"
                       :key="String(idx) + ':' + formatScalarField(item)"
-                      class="rounded-full bg-white border border-gray-300 px-2 py-0.5 text-gray-700"
+                      class="rounded-full bg-[var(--bg-panel,var(--color-white))] border border-[var(--border,var(--color-gray-300))] px-2 py-0.5 text-[var(--text-secondary,var(--color-gray-700))]"
                     >
                       {{ formatScalarField(item) }}
                     </span>
                   </span>
                 </template>
-                <span v-else class="text-gray-800 break-words">{{ formatScalarField(field.value) }}</span>
+                <span v-else class="text-[var(--text,var(--color-gray-800))] break-words">{{ formatScalarField(field.value) }}</span>
               </div>
             </div>
             <!-- Click delegation: a single listener on the wrapper picks
@@ -1163,7 +1166,7 @@ watch(
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: white;
+  background: var(--bg-panel, white);
 }
 
 .markdown-content-wrapper {
@@ -1208,7 +1211,7 @@ watch(
   flex: 1 1 50%;
   min-width: 0;
   min-height: 0;
-  border-right: 1px solid #e0e0e0;
+  border-right: 1px solid var(--border, #e0e0e0);
 }
 
 .editor-layout--split .markdown-source {
@@ -1259,7 +1262,7 @@ watch(
   font-weight: bold;
   margin-top: 1em;
   margin-bottom: 0.5em;
-  color: #111827;
+  color: var(--text, #111827);
 }
 
 .markdown-content :deep(h2) {
@@ -1267,8 +1270,8 @@ watch(
   font-weight: bold;
   margin-top: 1em;
   margin-bottom: 0.5em;
-  color: #1f2937;
-  border-bottom: 1px solid #e5e7eb;
+  color: var(--text, #1f2937);
+  border-bottom: 1px solid var(--border, #e5e7eb);
   padding-bottom: 0.25rem;
 }
 
@@ -1277,7 +1280,7 @@ watch(
   font-weight: bold;
   margin-top: 1em;
   margin-bottom: 0.5em;
-  color: #374151;
+  color: var(--text-secondary, #374151);
 }
 
 .markdown-content :deep(h4) {
@@ -1285,7 +1288,7 @@ watch(
   font-weight: bold;
   margin-top: 1em;
   margin-bottom: 0.5em;
-  color: #374151;
+  color: var(--text-secondary, #374151);
 }
 
 .markdown-content :deep(h5) {
@@ -1327,7 +1330,7 @@ watch(
 }
 
 .markdown-content :deep(code) {
-  background: #f3f4f6;
+  background: var(--bg-subtle, #f3f4f6);
   padding: 0.1rem 0.3rem;
   border-radius: 0.25rem;
   font-size: 0.85em;
@@ -1335,7 +1338,7 @@ watch(
 }
 
 .markdown-content :deep(pre) {
-  background: #f3f4f6;
+  background: var(--bg-subtle, #f3f4f6);
   padding: 0.75rem;
   border-radius: 0.375rem;
   overflow-x: auto;
@@ -1349,20 +1352,20 @@ watch(
 }
 
 .markdown-content :deep(blockquote) {
-  border-left: 3px solid #d1d5db;
+  border-left: 3px solid var(--border, #d1d5db);
   padding-left: 1rem;
-  color: #6b7280;
+  color: var(--text-muted, #6b7280);
   margin: 0.75rem 0;
 }
 
 .markdown-content :deep(a) {
-  color: #2563eb;
+  color: var(--accent, #2563eb);
   text-decoration: underline;
 }
 
 .markdown-content :deep(hr) {
   border: none;
-  border-top: 1px solid #e5e7eb;
+  border-top: 1px solid var(--border, #e5e7eb);
   margin: 1rem 0;
 }
 
@@ -1375,13 +1378,13 @@ watch(
 
 .markdown-content :deep(th),
 .markdown-content :deep(td) {
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--border, #e5e7eb);
   padding: 0.5rem 0.75rem;
   text-align: left;
 }
 
 .markdown-content :deep(th) {
-  background: #f9fafb;
+  background: var(--bg-subtle, #f9fafb);
   font-weight: 600;
 }
 
@@ -1397,13 +1400,13 @@ watch(
   padding: 0.4rem;
   background: none;
   border: none;
-  color: #333;
+  color: var(--text-secondary, #333);
   cursor: pointer;
   z-index: 1;
 }
 
 .copy-btn:hover {
-  color: #000;
+  color: var(--text, #000);
 }
 
 .copy-btn .material-icons {
@@ -1412,8 +1415,8 @@ watch(
 
 .markdown-source {
   padding: 0.5rem;
-  background: #f5f5f5;
-  border-top: 1px solid #e0e0e0;
+  background: var(--bg-deep, #f5f5f5);
+  border-top: 1px solid var(--border, #e0e0e0);
   font-family: Consolas, "MS Gothic", "BIZ UDGothic", monospace;
   font-size: 0.85rem;
   flex-shrink: 0;
@@ -1423,10 +1426,10 @@ watch(
   cursor: pointer;
   user-select: none;
   padding: 0.5rem;
-  background: #e8e8e8;
+  background: var(--bg-elevated, #e8e8e8);
   border-radius: 4px;
   font-weight: 500;
-  color: #333;
+  color: var(--text-secondary, #333);
 }
 
 /* Collapsed state of the non-marp panel: the same look the <summary> had, on a
@@ -1437,16 +1440,16 @@ watch(
   cursor: pointer;
   user-select: none;
   padding: 0.5rem;
-  background: #e8e8e8;
+  background: var(--bg-elevated, #e8e8e8);
   border: none;
   border-radius: 4px;
   font: inherit;
   font-weight: 500;
-  color: #333;
+  color: var(--text-secondary, #333);
 }
 
 .source-toggle:hover {
-  background: #d8d8d8;
+  background: var(--bg-hover, #d8d8d8);
 }
 
 .live-toggle {
@@ -1454,7 +1457,7 @@ watch(
   align-items: center;
   gap: 0.35rem;
   font-weight: 400;
-  color: #333;
+  color: var(--text-secondary, #333);
   cursor: pointer;
 }
 
@@ -1475,17 +1478,17 @@ watch(
 }
 
 .markdown-source summary:hover {
-  background: #d8d8d8;
+  background: var(--bg-hover, #d8d8d8);
 }
 
 .markdown-editor {
   width: 100%;
   height: 40vh;
   padding: 1rem;
-  background: #333;
-  border: 1px solid #ccc;
+  background: var(--bg-input, #333);
+  border: 1px solid var(--border, #ccc);
   border-radius: 4px;
-  color: #ffffff;
+  color: var(--text, #ffffff);
   /* MulmoTerminal's xterm stack (TERMINAL_FONT_FAMILY_DEFAULT): Latin first, then the CJK tail
      with Japanese ahead of the other locales so kanji don't get mainland glyph shapes. Restated
      here rather than imported — the terminal's copy lives in another app. */
@@ -1534,12 +1537,12 @@ watch(
   padding: 0;
   background: none;
   border: none;
-  color: #9e9e9e;
+  color: var(--text-dim, #9e9e9e);
   cursor: pointer;
 }
 
 .bookmark-marker:hover {
-  color: #4caf50;
+  color: var(--accent, #4caf50);
 }
 
 .bookmark-marker .material-icons {
@@ -1549,14 +1552,14 @@ watch(
 
 .markdown-editor:focus {
   outline: none;
-  border-color: #4caf50;
-  box-shadow: 0 0 0 2px rgba(76, 175, 80, 0.1);
+  border-color: var(--accent, #4caf50);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #4caf50) 10%, transparent);
 }
 
 .apply-btn {
   padding: 0.5rem 1rem;
-  background: #4caf50;
-  color: white;
+  background: var(--accent-bg, #4caf50);
+  color: var(--on-accent, white);
   border: none;
   border-radius: 4px;
   cursor: pointer;
@@ -1566,22 +1569,22 @@ watch(
 }
 
 .apply-btn:hover {
-  background: #45a049;
+  background: var(--accent-bg-hover, #45a049);
 }
 
 .apply-btn:active {
-  background: #3d8b40;
+  background: var(--accent-bg-hover, #3d8b40);
 }
 
 .apply-btn:disabled {
-  background: #cccccc;
-  color: #666666;
+  background: var(--bg-elevated, #cccccc);
+  color: var(--text-muted, #666666);
   cursor: not-allowed;
   opacity: 0.6;
 }
 
 .apply-btn:disabled:hover {
-  background: #cccccc;
+  background: var(--bg-elevated, #cccccc);
 }
 
 .editor-actions {
@@ -1612,8 +1615,8 @@ watch(
 
 .cancel-btn {
   padding: 0.5rem 1rem;
-  background: #e0e0e0;
-  color: #333;
+  background: var(--bg-elevated, #e0e0e0);
+  color: var(--text-secondary, #333);
   border: none;
   border-radius: 4px;
   cursor: pointer;
@@ -1623,7 +1626,7 @@ watch(
 }
 
 .cancel-btn:hover {
-  background: #d0d0d0;
+  background: var(--bg-hover, #d0d0d0);
 }
 
 /* MathJax SVG output. The SVG is drawn in `currentColor` and sized in
