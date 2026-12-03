@@ -235,7 +235,7 @@
               v-if="beatDragOver[index]"
               class="absolute inset-0 flex items-center justify-center bg-[var(--bg-selected,var(--color-blue-50))]/80 pointer-events-none"
             >
-              <span class="text-xs text-blue-500 font-medium">{{ m.drop }}</span>
+              <span class="text-xs text-[var(--accent,var(--color-blue-500))] font-medium">{{ m.drop }}</span>
             </div>
             <div
               v-else-if="!hasBeatVisual(index) && renderState[index] !== 'rendering'"
@@ -251,7 +251,7 @@
                  the narration text (mulmocast prompt.js). -->
             <button
               v-if="!hasBeatVisual(index) && renderState[index] !== 'rendering' && !movieGenerating && !isBeatImageReference(effectiveBeat(index))"
-              class="absolute top-1.5 right-1.5 flex items-center gap-1 px-2 py-0.5 text-xs rounded border border-blue-400 text-[var(--accent,var(--color-blue-600))] bg-[var(--bg-panel,var(--color-white))] hover:bg-blue-50"
+              class="absolute top-1.5 right-1.5 flex items-center gap-1 px-2 py-0.5 text-xs rounded border border-[var(--accent,var(--color-blue-400))] text-[var(--accent,var(--color-blue-600))] bg-[var(--bg-panel,var(--color-white))] hover:bg-[var(--bg-hover,var(--color-blue-50))]"
               @click="renderBeat(index)"
             >
               {{ m.generate }}
@@ -327,7 +327,7 @@
         <div v-if="sourceOpen[index]" class="border-t border-[var(--border,var(--color-gray-100))]">
           <textarea
             v-model="sourceText[index]"
-            class="w-full text-xs text-[var(--text-secondary,var(--color-gray-600))] bg-[var(--bg-subtle,var(--color-gray-50))] p-2 font-mono resize-none"
+            class="w-full text-xs text-[var(--text-secondary,var(--color-gray-600))] bg-[var(--bg-input,var(--color-gray-50))] p-2 font-mono resize-none"
             :class="isValidBeat(index) ? 'outline-none' : 'outline outline-2 outline-red-400'"
             rows="8"
             spellcheck="false"
@@ -343,7 +343,7 @@
               class="px-2 py-1 text-xs rounded border"
               :class="
                 isValidBeat(index) && !beatSaving[index]
-                  ? 'border-blue-400 text-[var(--accent,var(--color-blue-600))] hover:bg-blue-50 cursor-pointer'
+                  ? 'border-[var(--accent,var(--color-blue-400))] text-[var(--accent,var(--color-blue-600))] hover:bg-[var(--bg-hover,var(--color-blue-50))] cursor-pointer'
                   : 'border-[var(--border,var(--color-gray-200))] text-gray-300 cursor-not-allowed'
               "
               :disabled="!isValidBeat(index) || !!beatSaving[index]"
@@ -1418,7 +1418,7 @@ async function reflectGenerationFinish(entry: MulmoScriptGenerationEvent): Promi
 
 .script-source {
   padding: 0.5rem;
-  background: var(--bg-subtle, #f5f5f5);
+  background: var(--bg-deep, #f5f5f5);
   border-top: 1px solid var(--border, #e0e0e0);
   font-family: Consolas, "MS Gothic", "BIZ UDGothic", monospace;
   font-size: 0.85rem;

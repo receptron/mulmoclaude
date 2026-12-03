@@ -15,7 +15,11 @@
         <!-- Character thumbnail -->
         <div
           class="relative w-36 h-36 rounded-lg border overflow-hidden bg-[var(--bg-subtle,var(--color-gray-50))] flex items-center justify-center transition-colors"
-          :class="dragOver[key] ? 'border-blue-400 bg-[var(--bg-selected,var(--color-blue-50))]' : 'border-[var(--border,var(--color-gray-200))]'"
+          :class="
+            dragOver[key]
+              ? 'border-[var(--accent,var(--color-blue-400))] bg-[var(--bg-selected,var(--color-blue-50))]'
+              : 'border-[var(--border,var(--color-gray-200))]'
+          "
           @dragover="emit('charDragOver', $event, key)"
           @dragleave="emit('charDragLeave', key)"
           @drop="emit('charDrop', $event, key)"
@@ -45,7 +49,7 @@
             v-if="dragOver[key]"
             class="absolute inset-0 flex items-center justify-center bg-[var(--bg-selected,var(--color-blue-50))]/80 pointer-events-none"
           >
-            <span class="text-xs text-blue-500 font-medium">{{ m.drop }}</span>
+            <span class="text-xs text-[var(--accent,var(--color-blue-500))] font-medium">{{ m.drop }}</span>
           </div>
           <!-- Regenerate button -->
           <button
@@ -67,7 +71,9 @@
             v-else-if="!thumbnails[key] && renderState[key] !== 'rendering'"
             class="absolute top-0.5 right-0.5 px-1 py-0.5 text-xs rounded border bg-[var(--bg-panel,var(--color-white))]"
             :class="
-              busy ? 'border-yellow-400 text-yellow-500 cursor-not-allowed' : 'border-blue-400 text-[var(--accent,var(--color-blue-600))] hover:bg-blue-50'
+              busy
+                ? 'border-yellow-400 text-yellow-500 cursor-not-allowed'
+                : 'border-[var(--accent,var(--color-blue-400))] text-[var(--accent,var(--color-blue-600))] hover:bg-[var(--bg-hover,var(--color-blue-50))]'
             "
             :disabled="busy"
             @click.stop="emit('renderCharacter', key, false)"
