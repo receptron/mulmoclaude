@@ -6,35 +6,45 @@
     :href="cui.recordHref?.(view.targetSlug, view.recordId)"
     :tabindex="cui.recordHref?.(view.targetSlug, view.recordId) ? undefined : 0"
     role="link"
-    class="group block relative rounded-xl border border-slate-200 bg-slate-50/50 p-4 pl-5 space-y-3 hover:bg-indigo-50/20 hover:border-indigo-200 transition-all duration-300 shadow-sm"
+    class="group block relative rounded-xl border border-[var(--border,var(--color-slate-200))] bg-[var(--bg-subtle,var(--color-slate-50))]/50 p-4 pl-5 space-y-3 hover:bg-[var(--bg-selected,var(--color-indigo-50))]/20 hover:border-[var(--border,var(--color-indigo-200))] transition-all duration-300 shadow-sm"
     :data-testid="`collections-embed-${fieldKey}`"
     @click="activateRefLink($event, view.targetSlug, view.recordId)"
     @keydown.enter="activateRefLink($event, view.targetSlug, view.recordId)"
     @keydown.space="activateRefLink($event, view.targetSlug, view.recordId)"
   >
     <!-- Left Accent Stripe -->
-    <div class="absolute left-0 top-0 bottom-0 w-1 bg-indigo-500 rounded-l-xl transition-all duration-300 group-hover:w-1.5 group-hover:bg-indigo-600"></div>
+    <div
+      class="absolute left-0 top-0 bottom-0 w-1 bg-[var(--accent-bg,var(--color-indigo-500))] rounded-l-xl transition-all duration-300 group-hover:w-1.5 group-hover:bg-[var(--accent-bg-hover,var(--color-indigo-600))]"
+    ></div>
 
     <!-- Header Reference Badge -->
-    <div class="flex items-center justify-between text-[10px] font-bold text-indigo-600/90 tracking-wider uppercase">
+    <div class="flex items-center justify-between text-[10px] font-bold text-[var(--accent,var(--color-indigo-600))]/90 tracking-wider uppercase">
       <div class="flex items-center gap-1.5">
         <span class="material-icons text-sm">link</span>
         <span>{{ view.targetSlug }}</span>
       </div>
-      <span class="bg-indigo-100/60 text-indigo-700 px-1.5 py-0.5 rounded font-mono font-medium lowercase">{{ view.recordId }}</span>
+      <span
+        class="bg-[var(--bg-selected,var(--color-indigo-100))]/60 text-[var(--accent,var(--color-indigo-700))] px-1.5 py-0.5 rounded font-mono font-medium lowercase"
+        >{{ view.recordId }}</span
+      >
     </div>
 
     <!-- Grid-based detail fields -->
     <div class="grid gap-x-4 gap-y-3 grid-cols-2">
       <div v-for="row in view.rows" :key="row.key" class="space-y-0.5">
-        <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">{{ row.label }}</div>
-        <div class="text-xs text-slate-700 font-medium break-words" :data-testid="`collections-embed-${fieldKey}-${row.key}`">
+        <div class="text-[10px] font-semibold text-[var(--text-dim,var(--color-slate-400))] uppercase tracking-wide">{{ row.label }}</div>
+        <div
+          class="text-xs text-[var(--text-secondary,var(--color-slate-700))] font-medium break-words"
+          :data-testid="`collections-embed-${fieldKey}-${row.key}`"
+        >
           <template v-if="row.type === 'boolean'">
             <span v-if="row.value === true" class="material-icons text-emerald-600 text-sm align-middle">check_circle</span>
             <!-- eslint-disable-next-line @intlify/vue-i18n/no-raw-text -- bare "—" empty-value glyph, same treatment as the other read-only detail branches. -->
-            <span v-else class="text-slate-300">—</span>
+            <span v-else class="text-[var(--text-dim,var(--color-slate-300))]">—</span>
           </template>
-          <p v-else-if="row.type === 'markdown'" class="whitespace-pre-wrap font-normal text-slate-600">{{ row.display }}</p>
+          <p v-else-if="row.type === 'markdown'" class="whitespace-pre-wrap font-normal text-[var(--text-secondary,var(--color-slate-600))]">
+            {{ row.display }}
+          </p>
           <span v-else>{{ row.display }}</span>
         </div>
       </div>
@@ -45,7 +55,7 @@
        contract resolves fail-soft to "no record" — nothing is broken, so it
        reads as an empty field, not as the dangling reference below. -->
   <!-- eslint-disable-next-line @intlify/vue-i18n/no-raw-text -- bare "—" empty-value glyph, same treatment as the other read-only detail branches. -->
-  <span v-else-if="!view.recordId" class="text-slate-300" :data-testid="`collections-embed-unset-${fieldKey}`">—</span>
+  <span v-else-if="!view.recordId" class="text-[var(--text-dim,var(--color-slate-300))]" :data-testid="`collections-embed-unset-${fieldKey}`">—</span>
 
   <div v-else class="relative rounded-xl border border-red-100 bg-red-50/30 p-4 pl-5 shadow-sm" :data-testid="`collections-embed-${fieldKey}`">
     <!-- Left Accent Stripe for Error/Missing -->
@@ -62,7 +72,7 @@
           :href="cui.recordHref?.(view.targetSlug)"
           :tabindex="cui.recordHref?.(view.targetSlug) ? undefined : 0"
           role="link"
-          class="inline-flex items-center gap-0.5 text-xs text-indigo-600 hover:text-indigo-800 font-semibold mt-2 hover:underline"
+          class="inline-flex items-center gap-0.5 text-xs text-[var(--accent,var(--color-indigo-600))] hover:text-[var(--accent,var(--color-indigo-800))] font-semibold mt-2 hover:underline"
           @click="activateRefLink($event, view.targetSlug)"
           @keydown.enter="activateRefLink($event, view.targetSlug)"
           @keydown.space="activateRefLink($event, view.targetSlug)"

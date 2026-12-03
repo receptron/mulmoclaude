@@ -1,6 +1,6 @@
 <template>
   <div data-testid="discover-panel">
-    <div v-if="loading" class="flex flex-col items-center justify-center py-20 text-sm text-slate-500 gap-3">
+    <div v-if="loading" class="flex flex-col items-center justify-center py-20 text-sm text-[var(--text-muted,var(--color-slate-500))] gap-3">
       <div class="h-8 w-8 border-2 border-teal-600/20 border-t-teal-600 rounded-full animate-spin"></div>
       <span>{{ t("common.loading") }}</span>
     </div>
@@ -10,16 +10,19 @@
       <span>{{ t("collectionsView.discover.loadFailed") }}: {{ loadError }}</span>
     </div>
 
-    <div v-else-if="entries.length === 0" class="rounded-xl border border-slate-200 bg-white px-6 py-12 text-center text-sm text-slate-500 shadow-sm">
-      <span class="material-icons text-4xl text-slate-300 mb-2">travel_explore</span>
-      <p class="font-medium text-slate-700">{{ t("collectionsView.discover.empty") }}</p>
+    <div
+      v-else-if="entries.length === 0"
+      class="rounded-xl border border-[var(--border,var(--color-slate-200))] bg-[var(--bg-panel,var(--color-white))] px-6 py-12 text-center text-sm text-[var(--text-muted,var(--color-slate-500))] shadow-sm"
+    >
+      <span class="material-icons text-4xl text-[var(--text-dim,var(--color-slate-300))] mb-2">travel_explore</span>
+      <p class="font-medium text-[var(--text-secondary,var(--color-slate-700))]">{{ t("collectionsView.discover.empty") }}</p>
     </div>
 
     <div v-else class="grid gap-4 sm:grid-cols-2">
       <div
         v-for="entry in entries"
         :key="entryKey(entry)"
-        class="relative rounded-xl border border-slate-200 bg-white p-5 shadow-sm flex flex-col gap-3"
+        class="relative rounded-xl border border-[var(--border,var(--color-slate-200))] bg-[var(--bg-panel,var(--color-white))] p-5 shadow-sm flex flex-col gap-3"
         :data-testid="`discover-card-${entry.slug}`"
       >
         <div class="absolute left-0 top-0 bottom-0 w-1 rounded-l-xl bg-teal-500"></div>
@@ -28,10 +31,12 @@
             <IconGlyph :icon="entry.icon" fallback="dataset" size-class="text-2xl" />
           </div>
           <div class="flex-1 min-w-0">
-            <span class="block font-semibold text-slate-800 text-[15px] truncate">{{ entry.title }}</span>
-            <span class="block text-[11px] text-slate-400 mt-0.5 truncate">
+            <span class="block font-semibold text-[var(--text,var(--color-slate-800))] text-[15px] truncate">{{ entry.title }}</span>
+            <span class="block text-[11px] text-[var(--text-dim,var(--color-slate-400))] mt-0.5 truncate">
               {{ t("collectionsView.discover.by", { author: entry.author }) }} ·
-              <code class="bg-slate-100 px-1 rounded text-slate-500 font-mono">{{ entry.slug }}</code>
+              <code class="bg-[var(--bg-elevated,var(--color-slate-100))] px-1 rounded text-[var(--text-muted,var(--color-slate-500))] font-mono">{{
+                entry.slug
+              }}</code>
               ·
               <span
                 class="inline-block text-[10px] uppercase tracking-wider font-semibold text-teal-700 bg-teal-50 border border-teal-100 rounded px-1.5"
@@ -43,16 +48,16 @@
           </div>
         </div>
 
-        <p v-if="entry.description" class="text-xs text-slate-500 leading-relaxed line-clamp-2">{{ entry.description }}</p>
+        <p v-if="entry.description" class="text-xs text-[var(--text-muted,var(--color-slate-500))] leading-relaxed line-clamp-2">{{ entry.description }}</p>
 
-        <div class="flex items-center gap-2 text-[10px] text-slate-400 uppercase tracking-wider font-semibold flex-wrap">
+        <div class="flex items-center gap-2 text-[10px] text-[var(--text-dim,var(--color-slate-400))] uppercase tracking-wider font-semibold flex-wrap">
           <span>{{ t("collectionsView.discover.fields", { count: entry.fieldCount }) }}</span>
-          <span v-if="entry.views.length" class="text-teal-600">· {{ entry.views.join(" · ") }}</span>
+          <span v-if="entry.views.length" class="text-[var(--accent,var(--color-teal-600))]">· {{ entry.views.join(" · ") }}</span>
           <span v-if="entry.hasSeed">· {{ t("collectionsView.discover.samples", { count: entry.seedCount }) }}</span>
         </div>
 
-        <div class="flex items-center justify-between pt-1 border-t border-slate-100">
-          <span class="text-[10px] text-slate-400 font-mono">v{{ entry.version }}</span>
+        <div class="flex items-center justify-between pt-1 border-t border-[var(--border,var(--color-slate-100))]">
+          <span class="text-[10px] text-[var(--text-dim,var(--color-slate-400))] font-mono">v{{ entry.version }}</span>
           <div class="flex items-center gap-2">
             <span v-if="stateOf(entry).status === 'error'" class="text-[11px] text-red-600" :data-testid="`discover-error-${entry.slug}`">
               {{ stateOf(entry).error }}
@@ -60,7 +65,7 @@
             <button
               v-if="stateOf(entry).status === 'done'"
               type="button"
-              class="h-7 px-2.5 flex items-center gap-1 rounded text-teal-700 hover:bg-teal-50 font-semibold text-xs transition-colors"
+              class="h-7 px-2.5 flex items-center gap-1 rounded text-[var(--accent,var(--color-teal-700))] hover:bg-[var(--bg-selected,var(--color-teal-50))] font-semibold text-xs transition-colors"
               :data-testid="`discover-open-${entry.slug}`"
               @click="openImported(entry)"
             >

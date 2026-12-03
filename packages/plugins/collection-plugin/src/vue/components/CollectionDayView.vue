@@ -12,21 +12,21 @@
     <div
       ref="dialogEl"
       tabindex="-1"
-      class="flex max-h-[85vh] w-full flex-row rounded-2xl bg-white shadow-xl focus:outline-none"
+      class="flex max-h-[85vh] w-full flex-row rounded-2xl bg-[var(--bg-panel,var(--color-white))] shadow-xl focus:outline-none"
       :class="showDetail ? 'max-w-4xl' : 'max-w-md'"
       role="dialog"
       aria-modal="true"
     >
       <!-- Left column: the time-allocation timeline. Shrinks to a fixed width
            when a record detail is shown alongside it, else fills the modal. -->
-      <div class="flex min-h-0 flex-col" :class="showDetail ? 'w-80 shrink-0 border-r border-slate-200' : 'w-full'">
+      <div class="flex min-h-0 flex-col" :class="showDetail ? 'w-80 shrink-0 border-r border-[var(--border,var(--color-slate-200))]' : 'w-full'">
         <!-- Header -->
-        <div class="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
-          <h3 class="flex-1 text-sm font-bold text-slate-800" data-testid="collection-day-view-title">{{ dayLabel }}</h3>
+        <div class="flex items-center gap-2 border-b border-[var(--border,var(--color-slate-200))] px-4 py-3">
+          <h3 class="flex-1 text-sm font-bold text-[var(--text,var(--color-slate-800))]" data-testid="collection-day-view-title">{{ dayLabel }}</h3>
           <button
             v-if="canCreate"
             type="button"
-            class="h-8 w-8 flex items-center justify-center rounded text-slate-500 hover:bg-slate-100 transition-colors"
+            class="h-8 w-8 flex items-center justify-center rounded text-[var(--text-muted,var(--color-slate-500))] hover:bg-[var(--bg-hover,var(--color-slate-100))] transition-colors"
             :aria-label="t('collectionsView.calendarCreateOn', { date: dayKey })"
             data-testid="collection-day-view-create"
             @click="onCreate"
@@ -35,7 +35,7 @@
           </button>
           <button
             type="button"
-            class="h-8 w-8 flex items-center justify-center rounded text-slate-500 hover:bg-slate-100 transition-colors"
+            class="h-8 w-8 flex items-center justify-center rounded text-[var(--text-muted,var(--color-slate-500))] hover:bg-[var(--bg-hover,var(--color-slate-100))] transition-colors"
             :aria-label="t('collectionsView.dayViewClose')"
             data-testid="collection-day-view-close"
             @click="emit('close')"
@@ -45,7 +45,10 @@
         </div>
 
         <!-- Empty state -->
-        <div v-if="timedEntries.length === 0 && allDayEntries.length === 0" class="px-4 py-10 text-center text-sm text-slate-400">
+        <div
+          v-if="timedEntries.length === 0 && allDayEntries.length === 0"
+          class="px-4 py-10 text-center text-sm text-[var(--text-dim,var(--color-slate-400))]"
+        >
           {{ t("collectionsView.dayViewEmpty") }}
         </div>
 
@@ -53,8 +56,15 @@
         <div v-else ref="scrollEl" class="flex-1 overflow-y-auto px-2 py-2">
           <div class="relative" :style="{ height: `${TOTAL_HEIGHT}px` }" data-testid="collection-day-view-timeline">
             <!-- Hour gridlines + labels -->
-            <div v-for="hour in 24" :key="hour" class="absolute left-0 right-0 border-t border-slate-100" :style="{ top: `${(hour - 1) * HOUR_PX}px` }">
-              <span class="absolute -top-2 left-0 w-10 pr-1 text-right text-[10px] tabular-nums text-slate-400">{{ hourLabel(hour - 1) }}</span>
+            <div
+              v-for="hour in 24"
+              :key="hour"
+              class="absolute left-0 right-0 border-t border-[var(--border,var(--color-slate-100))]"
+              :style="{ top: `${(hour - 1) * HOUR_PX}px` }"
+            >
+              <span class="absolute -top-2 left-0 w-10 pr-1 text-right text-[10px] tabular-nums text-[var(--text-dim,var(--color-slate-400))]">{{
+                hourLabel(hour - 1)
+              }}</span>
             </div>
 
             <!-- Event track (right of the hour gutter) -->
@@ -84,10 +94,12 @@
         <!-- All-day strip (records with no clock) at the bottom -->
         <div
           v-if="allDayEntries.length > 0"
-          class="flex flex-wrap items-center gap-1.5 border-t border-slate-200 px-4 py-2"
+          class="flex flex-wrap items-center gap-1.5 border-t border-[var(--border,var(--color-slate-200))] px-4 py-2"
           data-testid="collection-day-view-all-day"
         >
-          <span class="mr-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">{{ t("collectionsView.dayViewAllDay") }}</span>
+          <span class="mr-1 text-[10px] font-bold uppercase tracking-wider text-[var(--text-dim,var(--color-slate-400))]">{{
+            t("collectionsView.dayViewAllDay")
+          }}</span>
           <button
             v-for="entry in allDayEntries"
             :key="entry.id"
@@ -278,17 +290,21 @@ const timedEntries = computed<TimedEntry[]>(() => {
 // one with none (no colour field) falls back to the kind's default — indigo on
 // the timeline, slate in the all-day strip. Mirrors the month view's
 // `chipClass` so the two surfaces colour records identically.
-const TIMED_DEFAULT = "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100";
-const ALL_DAY_DEFAULT = "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100";
+const TIMED_DEFAULT =
+  "bg-[var(--bg-selected,var(--color-indigo-50))] text-[var(--accent,var(--color-indigo-700))] border-[var(--border,var(--color-indigo-200))] hover:bg-[var(--bg-selected,var(--color-indigo-100))]";
+const ALL_DAY_DEFAULT =
+  "bg-[var(--bg-subtle,var(--color-slate-50))] text-[var(--text-secondary,var(--color-slate-600))] border-[var(--border,var(--color-slate-200))] hover:bg-[var(--bg-hover,var(--color-slate-100))]";
 
 function timedChipClass(entry: DayEntry): string {
-  if (entry.id === props.selected) return "bg-indigo-600 text-white border-indigo-600 z-10";
+  if (entry.id === props.selected)
+    return "bg-[var(--accent-bg,var(--color-indigo-600))] text-[var(--on-accent,var(--color-white))] border-[var(--accent,var(--color-indigo-600))] z-10";
   if (!entry.color) return TIMED_DEFAULT;
   return `${entry.color.badge} ${entry.color.border} hover:brightness-95`;
 }
 
 function allDayChipClass(entry: DayEntry): string {
-  if (entry.id === props.selected) return "bg-indigo-600 text-white border-indigo-600";
+  if (entry.id === props.selected)
+    return "bg-[var(--accent-bg,var(--color-indigo-600))] text-[var(--on-accent,var(--color-white))] border-[var(--accent,var(--color-indigo-600))]";
   if (!entry.color) return ALL_DAY_DEFAULT;
   return `${entry.color.badge} ${entry.color.border} hover:brightness-95`;
 }

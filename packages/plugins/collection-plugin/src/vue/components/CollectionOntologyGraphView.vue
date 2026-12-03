@@ -1,7 +1,12 @@
 <template>
-  <div class="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden" data-testid="collections-map-panel">
-    <div v-if="loading" class="flex flex-col items-center justify-center py-20 text-sm text-slate-500 gap-3">
-      <div class="h-8 w-8 border-2 border-indigo-600/20 border-t-indigo-600 rounded-full animate-spin"></div>
+  <div
+    class="rounded-xl border border-[var(--border,var(--color-slate-200))] bg-[var(--bg-panel,var(--color-white))] shadow-sm overflow-hidden"
+    data-testid="collections-map-panel"
+  >
+    <div v-if="loading" class="flex flex-col items-center justify-center py-20 text-sm text-[var(--text-muted,var(--color-slate-500))] gap-3">
+      <div
+        class="h-8 w-8 border-2 border-[var(--accent,var(--color-indigo-600))]/20 border-t-[var(--accent,var(--color-indigo-600))] rounded-full animate-spin"
+      ></div>
       <span>{{ t("common.loading") }}</span>
     </div>
 
@@ -10,8 +15,12 @@
       <span>{{ t("collectionsView.loadFailed") }}</span>
     </div>
 
-    <div v-else-if="graph.nodes.length === 0" class="px-6 py-12 text-center text-sm text-slate-500" data-testid="collections-map-empty">
-      <span class="material-icons text-4xl text-slate-300 mb-2">hub</span>
+    <div
+      v-else-if="graph.nodes.length === 0"
+      class="px-6 py-12 text-center text-sm text-[var(--text-muted,var(--color-slate-500))]"
+      data-testid="collections-map-empty"
+    >
+      <span class="material-icons text-4xl text-[var(--text-dim,var(--color-slate-300))] mb-2">hub</span>
       <p>{{ t("collectionsView.mapEmpty") }}</p>
     </div>
 

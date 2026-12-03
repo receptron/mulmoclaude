@@ -12,8 +12,11 @@
          Close). Same height + margin so nothing shifts on toggle. -->
     <div class="flex items-center gap-2 mb-4">
       <div class="flex-1 min-w-0">
-        <span class="block text-[9px] font-bold text-slate-400 uppercase tracking-wider">{{ collection.title }}</span>
-        <h2 class="text-base font-bold text-slate-800 truncate" :data-testid="editing ? 'collections-edit-title' : 'collections-detail-title'">
+        <span class="block text-[9px] font-bold text-[var(--text-dim,var(--color-slate-400))] uppercase tracking-wider">{{ collection.title }}</span>
+        <h2
+          class="text-base font-bold text-[var(--text,var(--color-slate-800))] truncate"
+          :data-testid="editing ? 'collections-edit-title' : 'collections-detail-title'"
+        >
           {{ headerTitle }}
         </h2>
       </div>
@@ -22,7 +25,7 @@
       <template v-if="editing">
         <button
           type="button"
-          class="h-8 px-2.5 rounded text-xs font-bold text-slate-500 hover:bg-slate-200/50 transition-colors"
+          class="h-8 px-2.5 rounded text-xs font-bold text-[var(--text-muted,var(--color-slate-500))] hover:bg-[var(--bg-hover,var(--color-slate-200))]/50 transition-colors"
           data-testid="collections-editor-cancel"
           @click="emit('cancel')"
         >
@@ -30,7 +33,7 @@
         </button>
         <button
           type="submit"
-          class="h-8 px-2.5 rounded bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700 disabled:opacity-50 transition-all shadow-sm shadow-indigo-600/10"
+          class="h-8 px-2.5 rounded bg-[var(--accent-bg,var(--color-indigo-600))] text-[var(--on-accent,var(--color-white))] font-bold text-xs hover:bg-[var(--accent-bg-hover,var(--color-indigo-700))] disabled:opacity-50 transition-all shadow-sm shadow-indigo-600/10"
           :disabled="saving"
           data-testid="collections-editor-save"
         >
@@ -44,7 +47,7 @@
           v-for="action in visibleActions"
           :key="action.id"
           type="button"
-          class="h-8 px-2.5 rounded border border-indigo-200 bg-indigo-50/50 text-indigo-600 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 font-bold text-xs transition-all flex items-center gap-1 disabled:opacity-50"
+          class="h-8 px-2.5 rounded border border-[var(--border,var(--color-indigo-200))] bg-[var(--bg-selected,var(--color-indigo-50))]/50 text-[var(--accent,var(--color-indigo-600))] hover:bg-[var(--accent-bg-hover,var(--color-indigo-600))] hover:text-[var(--on-accent,var(--color-white))] hover:border-[var(--accent,var(--color-indigo-600))] font-bold text-xs transition-all flex items-center gap-1 disabled:opacity-50"
           :disabled="actionPending || runningActionIds.includes(action.id)"
           :data-testid="`collections-detail-action-${action.id}`"
           @click="emit('runAction', action)"
@@ -61,7 +64,7 @@
         <button
           v-if="!readonly"
           type="button"
-          class="h-8 px-2.5 rounded border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 font-bold text-xs transition-all flex items-center gap-1"
+          class="h-8 px-2.5 rounded border border-[var(--border,var(--color-slate-200))] bg-[var(--bg-panel,var(--color-white))] text-[var(--text-secondary,var(--color-slate-700))] hover:bg-[var(--bg-hover,var(--color-slate-50))] font-bold text-xs transition-all flex items-center gap-1"
           data-testid="collections-detail-edit"
           @click="emit('edit')"
         >
@@ -72,7 +75,7 @@
         <button
           v-if="!readonly"
           type="button"
-          class="h-8 px-2.5 rounded border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 font-bold text-xs transition-all flex items-center gap-1"
+          class="h-8 px-2.5 rounded border border-rose-200 bg-[var(--bg-panel,var(--color-white))] text-rose-600 hover:bg-rose-50 font-bold text-xs transition-all flex items-center gap-1"
           data-testid="collections-detail-remove"
           @click="emit('delete')"
         >
@@ -82,7 +85,7 @@
 
         <button
           type="button"
-          class="h-8 w-8 flex items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
+          class="h-8 w-8 flex items-center justify-center rounded text-[var(--text-dim,var(--color-slate-400))] hover:bg-[var(--bg-hover,var(--color-slate-100))] hover:text-[var(--text-secondary,var(--color-slate-600))] transition-colors"
           :aria-label="t('common.close')"
           data-testid="collections-detail-close"
           @click="emit('close')"
@@ -103,10 +106,15 @@
     <!-- Field grid: same columns + per-field cell in both modes. Each cell
          renders its edit control while editing (and the field is editable),
          else its read-only display. -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 bg-white rounded-2xl border border-slate-200/60 p-6 shadow-sm">
+    <div
+      class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 bg-[var(--bg-panel,var(--color-white))] rounded-2xl border border-[var(--border,var(--color-slate-200))]/60 p-6 shadow-sm"
+    >
       <template v-for="(field, key) in collection.schema.fields" :key="key">
         <div v-if="cellVisible(field, String(key))" class="flex flex-col gap-1.5" :class="colSpanClass(field)">
-          <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1" :for="`collections-field-${key}`">
+          <label
+            class="text-[10px] font-bold text-[var(--text-dim,var(--color-slate-400))] uppercase tracking-wider flex items-center gap-1"
+            :for="`collections-field-${key}`"
+          >
             {{ field.label }}
             <!-- eslint-disable-next-line @intlify/vue-i18n/no-raw-text -- bare "*" is a universal required-field glyph; treating it as i18n copy would force eight translations of the same symbol. -->
             <span v-if="editing && field.required" class="text-rose-500 font-bold">*</span>
@@ -120,7 +128,7 @@
             :id="`collections-field-${key}`"
             v-model="editing.text[field.idField]"
             :required="embedPickerRequired(field)"
-            class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-slate-50 hover:bg-slate-50/50 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none transition-all cursor-pointer font-medium text-slate-700"
+            class="w-full rounded-xl border border-[var(--border,var(--color-slate-200))] px-3 py-2 text-xs bg-[var(--bg-subtle,var(--color-slate-50))] hover:bg-[var(--bg-hover,var(--color-slate-50))]/50 focus:bg-[var(--bg-input,var(--color-white))] focus:border-[var(--accent,var(--color-indigo-500))] focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:outline-none transition-all cursor-pointer font-medium text-[var(--text-secondary,var(--color-slate-700))]"
             :data-testid="`collections-input-${key}`"
           >
             <option value="">{{ t("collectionsView.selectPlaceholder") }}</option>
@@ -137,23 +145,29 @@
             type="text"
             :required="embedPickerRequired(field)"
             :placeholder="t('collectionsView.selectPlaceholder')"
-            class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none font-medium text-slate-700 transition-all"
+            class="w-full rounded-xl border border-[var(--border,var(--color-slate-200))] px-3 py-2 text-xs focus:border-[var(--accent,var(--color-indigo-500))] focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:outline-none font-medium text-[var(--text-secondary,var(--color-slate-700))] transition-all"
             :data-testid="`collections-input-${key}`"
           />
 
           <!-- ===== EDIT CONTROLS (editable field types only) ===== -->
           <template v-else-if="editing && isEditableType(field.type)">
             <!-- Boolean checkbox -->
-            <label v-if="field.type === 'boolean'" class="inline-flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer select-none">
+            <label
+              v-if="field.type === 'boolean'"
+              class="inline-flex items-center gap-2.5 text-sm text-[var(--text-secondary,var(--color-slate-700))] cursor-pointer select-none"
+            >
               <input
                 :id="`collections-field-${key}`"
                 v-model="editing.bool[key]"
                 type="checkbox"
-                class="h-5 w-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500/20 cursor-pointer"
+                class="h-5 w-5 rounded border-[var(--border,var(--color-slate-300))] text-[var(--accent,var(--color-indigo-600))] focus:ring-[var(--accent,var(--color-indigo-500))]/20 cursor-pointer"
                 :data-testid="`collections-input-${key}`"
                 @change="markBoolTouched(String(key))"
               />
-              <span class="text-xs font-semibold" :class="editing.bool[key] ? 'text-indigo-600' : 'text-slate-500'">
+              <span
+                class="text-xs font-semibold"
+                :class="editing.bool[key] ? 'text-[var(--accent,var(--color-indigo-600))]' : 'text-[var(--text-muted,var(--color-slate-500))]'"
+              >
                 {{ editing.bool[key] ? t("common.yes") : t("common.no") }}
               </span>
             </label>
@@ -164,7 +178,7 @@
               :id="`collections-field-${key}`"
               v-model="editing.text[key]"
               :required="isFieldRequiredInUi(field)"
-              class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-slate-50 hover:bg-slate-50/50 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none transition-all cursor-pointer font-medium text-slate-700"
+              class="w-full rounded-xl border border-[var(--border,var(--color-slate-200))] px-3 py-2 text-xs bg-[var(--bg-subtle,var(--color-slate-50))] hover:bg-[var(--bg-hover,var(--color-slate-50))]/50 focus:bg-[var(--bg-input,var(--color-white))] focus:border-[var(--accent,var(--color-indigo-500))] focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:outline-none transition-all cursor-pointer font-medium text-[var(--text-secondary,var(--color-slate-700))]"
               :data-testid="`collections-input-${key}`"
             >
               <option value="">{{ t("collectionsView.selectPlaceholder") }}</option>
@@ -177,7 +191,7 @@
               :id="`collections-field-${key}`"
               v-model="editing.text[key]"
               :required="isFieldRequiredInUi(field)"
-              class="w-full rounded-xl border px-3 py-2 text-xs focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none transition-all cursor-pointer font-medium"
+              class="w-full rounded-xl border px-3 py-2 text-xs focus:bg-[var(--bg-input,var(--color-white))] focus:border-[var(--accent,var(--color-indigo-500))] focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:outline-none transition-all cursor-pointer font-medium"
               :class="enumControlClass(String(key), editing.text[key])"
               :data-testid="`collections-input-${key}`"
             >
@@ -188,32 +202,37 @@
             <!-- Nested Table editor -->
             <div
               v-else-if="field.type === 'table' && field.of"
-              class="border border-slate-200 bg-slate-50/30 rounded-xl p-4 space-y-3"
+              class="border border-[var(--border,var(--color-slate-200))] bg-[var(--bg-subtle,var(--color-slate-50))]/30 rounded-xl p-4 space-y-3"
               :data-testid="`collections-table-${key}`"
             >
-              <div v-if="editing.table[key] && editing.table[key].length > 0" class="overflow-hidden border border-slate-200 rounded-lg shadow-sm">
-                <table class="w-full text-xs text-slate-600 bg-white">
-                  <thead class="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider">
+              <div
+                v-if="editing.table[key] && editing.table[key].length > 0"
+                class="overflow-hidden border border-[var(--border,var(--color-slate-200))] rounded-lg shadow-sm"
+              >
+                <table class="w-full text-xs text-[var(--text-secondary,var(--color-slate-600))] bg-[var(--bg-panel,var(--color-white))]">
+                  <thead
+                    class="bg-[var(--bg-subtle,var(--color-slate-50))] border-b border-[var(--border,var(--color-slate-200))] text-[var(--text-muted,var(--color-slate-500))] font-bold uppercase tracking-wider"
+                  >
                     <tr>
                       <th v-for="(subField, subKey) in field.of" :key="subKey" class="text-left px-3 py-2 font-bold">{{ subField.label }}</th>
                       <th class="w-9"></th>
                     </tr>
                   </thead>
-                  <tbody class="divide-y divide-slate-100">
-                    <tr v-for="(row, rowIdx) in editing.table[key]" :key="rowIdx" class="hover:bg-slate-50/50">
+                  <tbody class="divide-y divide-[var(--border,var(--color-slate-100))]">
+                    <tr v-for="(row, rowIdx) in editing.table[key]" :key="rowIdx" class="hover:bg-[var(--bg-hover,var(--color-slate-50))]/50">
                       <td v-for="(subField, subKey) in field.of" :key="subKey" class="px-2 py-1.5 align-middle">
                         <input
                           v-if="subField.type === 'boolean'"
                           v-model="row.bool[subKey]"
                           type="checkbox"
-                          class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500/20 cursor-pointer"
+                          class="h-4 w-4 rounded border-[var(--border,var(--color-slate-300))] text-[var(--accent,var(--color-indigo-600))] focus:ring-[var(--accent,var(--color-indigo-500))]/20 cursor-pointer"
                           @change="markRowBoolTouched(row, String(subKey))"
                         />
                         <select
                           v-else-if="subField.type === 'enum' && Array.isArray(subField.values) && subField.values.length > 0"
                           v-model="row.text[subKey]"
                           :required="subField.required"
-                          class="w-full rounded-lg border border-slate-200 px-2 py-1 text-xs focus:border-indigo-500 focus:outline-none cursor-pointer bg-slate-50 font-medium"
+                          class="w-full rounded-lg border border-[var(--border,var(--color-slate-200))] px-2 py-1 text-xs focus:border-[var(--accent,var(--color-indigo-500))] focus:outline-none cursor-pointer bg-[var(--bg-subtle,var(--color-slate-50))] font-medium"
                         >
                           <option value="">{{ t("collectionsView.selectPlaceholder") }}</option>
                           <option v-for="value in subField.values" :key="value" :value="value">{{ value }}</option>
@@ -222,21 +241,22 @@
                           v-else-if="subField.type === 'ref' && subField.to && render.refOptions(subField.to).length > 0"
                           v-model="row.text[subKey]"
                           :required="subField.required"
-                          class="w-full rounded-lg border border-slate-200 px-2 py-1 text-xs focus:border-indigo-500 focus:outline-none cursor-pointer bg-slate-50 font-medium"
+                          class="w-full rounded-lg border border-[var(--border,var(--color-slate-200))] px-2 py-1 text-xs focus:border-[var(--accent,var(--color-indigo-500))] focus:outline-none cursor-pointer bg-[var(--bg-subtle,var(--color-slate-50))] font-medium"
                         >
                           <option value="">{{ t("collectionsView.selectPlaceholder") }}</option>
                           <option v-for="opt in render.refOptions(subField.to)" :key="opt.slug" :value="opt.slug">{{ opt.display }}</option>
                         </select>
                         <div v-else-if="subField.type === 'money'" class="relative flex items-center">
-                          <span class="absolute left-1.5 text-[10px] text-slate-400 font-bold pr-1 border-r border-slate-200">{{
-                            render.currencySymbol(render.resolveCurrency(subField, liveRecord))
-                          }}</span>
+                          <span
+                            class="absolute left-1.5 text-[10px] text-[var(--text-dim,var(--color-slate-400))] font-bold pr-1 border-r border-[var(--border,var(--color-slate-200))]"
+                            >{{ render.currencySymbol(render.resolveCurrency(subField, liveRecord)) }}</span
+                          >
                           <input
                             v-model="row.text[subKey]"
                             type="number"
                             step="0.01"
                             :required="subField.required"
-                            class="w-full rounded-lg border border-slate-200 pl-6 pr-1.5 py-1 text-xs focus:border-indigo-500 focus:outline-none font-semibold text-slate-800"
+                            class="w-full rounded-lg border border-[var(--border,var(--color-slate-200))] pl-6 pr-1.5 py-1 text-xs focus:border-[var(--accent,var(--color-indigo-500))] focus:outline-none font-semibold text-[var(--text,var(--color-slate-800))]"
                           />
                         </div>
                         <input
@@ -245,13 +265,13 @@
                           :type="render.inputTypeFor(subField.type, row.text[subKey])"
                           :step="render.stepFor(subField.type)"
                           :required="subField.required"
-                          class="w-full rounded-lg border border-slate-200 px-2 py-1 text-xs focus:border-indigo-500 focus:outline-none font-medium text-slate-700"
+                          class="w-full rounded-lg border border-[var(--border,var(--color-slate-200))] px-2 py-1 text-xs focus:border-[var(--accent,var(--color-indigo-500))] focus:outline-none font-medium text-[var(--text-secondary,var(--color-slate-700))]"
                         />
                       </td>
                       <td class="text-center px-1">
                         <button
                           type="button"
-                          class="h-7 w-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                          class="h-7 w-7 flex items-center justify-center rounded-lg text-[var(--text-dim,var(--color-slate-400))] hover:text-rose-600 hover:bg-rose-50 transition-colors"
                           :aria-label="t('collectionsView.removeRow')"
                           :data-testid="`collections-table-${key}-remove-${rowIdx}`"
                           @click="removeTableRow(String(key), rowIdx)"
@@ -263,10 +283,10 @@
                   </tbody>
                 </table>
               </div>
-              <p v-else class="text-xs text-slate-400 italic">{{ t("collectionsView.noRows") }}</p>
+              <p v-else class="text-xs text-[var(--text-dim,var(--color-slate-400))] italic">{{ t("collectionsView.noRows") }}</p>
               <button
                 type="button"
-                class="inline-flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-800 font-bold hover:underline"
+                class="inline-flex items-center gap-1 text-xs text-[var(--accent,var(--color-indigo-600))] hover:text-[var(--accent,var(--color-indigo-800))] font-bold hover:underline"
                 :data-testid="`collections-table-${key}-add`"
                 @click="addTableRow(String(key), field.of)"
               >
@@ -277,7 +297,9 @@
 
             <!-- Money input field -->
             <div v-else-if="field.type === 'money'" class="relative flex items-center">
-              <div class="absolute left-3 text-slate-400 font-bold text-xs select-none pr-1.5 border-r border-slate-200">
+              <div
+                class="absolute left-3 text-[var(--text-dim,var(--color-slate-400))] font-bold text-xs select-none pr-1.5 border-r border-[var(--border,var(--color-slate-200))]"
+              >
                 {{ render.currencySymbol(render.resolveCurrency(field, liveRecord)) }}
               </div>
               <input
@@ -286,7 +308,7 @@
                 type="number"
                 step="0.01"
                 :required="isFieldRequiredInUi(field)"
-                class="w-full rounded-xl border border-slate-200 pl-11 pr-3 py-2 text-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none font-semibold text-slate-800 transition-all"
+                class="w-full rounded-xl border border-[var(--border,var(--color-slate-200))] pl-11 pr-3 py-2 text-xs focus:border-[var(--accent,var(--color-indigo-500))] focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:outline-none font-semibold text-[var(--text,var(--color-slate-800))] transition-all"
                 :data-testid="`collections-input-${key}`"
               />
             </div>
@@ -316,12 +338,12 @@
                 :class="DATETIME_INPUT_CLASS"
                 :data-testid="`collections-input-${key}`"
               />
-              <label class="flex items-center gap-1.5 text-xs font-medium text-slate-600 whitespace-nowrap cursor-pointer">
+              <label class="flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary,var(--color-slate-600))] whitespace-nowrap cursor-pointer">
                 <input
                   type="checkbox"
                   :checked="isAllDay(key)"
                   :disabled="field.primary === true && (editing.mode === 'edit' || isSingleton)"
-                  class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  class="rounded border-[var(--border,var(--color-slate-300))] text-[var(--accent,var(--color-indigo-600))] focus:ring-[var(--accent,var(--color-indigo-500))]"
                   :data-testid="`collections-all-day-${key}`"
                   @change="onAllDayChange(key, $event)"
                 />
@@ -340,7 +362,7 @@
               :disabled="
                 (field.primary === true && (editing.mode === 'edit' || isSingleton)) || (field.type === 'datetime' && render.isServerStamped(editing.text[key]))
               "
-              class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400 font-medium text-slate-700 transition-all"
+              class="w-full rounded-xl border border-[var(--border,var(--color-slate-200))] px-3 py-2 text-xs focus:border-[var(--accent,var(--color-indigo-500))] focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:outline-none disabled:bg-[var(--bg-elevated,var(--color-slate-100))] disabled:text-[var(--text-dim,var(--color-slate-400))] font-medium text-[var(--text-secondary,var(--color-slate-700))] transition-all"
               :data-testid="`collections-input-${key}`"
             />
 
@@ -351,13 +373,17 @@
               v-model="editing.text[key]"
               :rows="field.type === 'markdown' ? 5 : 3"
               :required="isFieldRequiredInUi(field)"
-              class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none font-medium text-slate-700 transition-all"
+              class="w-full rounded-xl border border-[var(--border,var(--color-slate-200))] px-3 py-2 text-xs focus:border-[var(--accent,var(--color-indigo-500))] focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:outline-none font-medium text-[var(--text-secondary,var(--color-slate-700))] transition-all"
               :data-testid="`collections-input-${key}`"
             />
           </template>
 
           <!-- ===== READ-ONLY DISPLAY (viewing, or non-editable types) ===== -->
-          <div v-else class="text-xs font-medium text-slate-700 break-words" :data-testid="`collections-detail-value-${key}`">
+          <div
+            v-else
+            class="text-xs font-medium text-[var(--text-secondary,var(--color-slate-700))] break-words"
+            :data-testid="`collections-detail-value-${key}`"
+          >
             <!-- Toggle state (read-only reflection of the projected enum). -->
             <template v-if="field.type === 'toggle'">
               <span
@@ -369,7 +395,7 @@
               </span>
               <span
                 v-else
-                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-50 text-slate-400 border border-slate-200/20"
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--bg-subtle,var(--color-slate-50))] text-[var(--text-dim,var(--color-slate-400))] border border-[var(--border,var(--color-slate-200))]/20"
               >
                 {{ t("common.no") }}
               </span>
@@ -386,12 +412,12 @@
               </span>
               <span
                 v-else-if="detailRecord[key] === false"
-                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-50 text-slate-400 border border-slate-200/20"
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--bg-subtle,var(--color-slate-50))] text-[var(--text-dim,var(--color-slate-400))] border border-[var(--border,var(--color-slate-200))]/20"
               >
                 {{ t("common.no") }}
               </span>
               <!-- eslint-disable-next-line @intlify/vue-i18n/no-raw-text -- bare "—" for an omitted boolean: distinct from an explicit false. -->
-              <span v-else class="text-slate-300">—</span>
+              <span v-else class="text-[var(--text-dim,var(--color-slate-300))]">—</span>
             </template>
 
             <!-- Flag state (computed boolean predicate — total, so always
@@ -407,7 +433,7 @@
               </span>
               <span
                 v-else
-                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-50 text-slate-400 border border-slate-200/20"
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--bg-subtle,var(--color-slate-50))] text-[var(--text-dim,var(--color-slate-400))] border border-[var(--border,var(--color-slate-200))]/20"
                 :data-testid="`collections-detail-flag-${key}`"
               >
                 {{ t("common.no") }}
@@ -420,7 +446,7 @@
               :href="cui.recordHref?.(field.to, String(detailRecord[key]))"
               :tabindex="cui.recordHref?.(field.to, String(detailRecord[key])) ? undefined : 0"
               role="link"
-              class="text-indigo-600 hover:text-indigo-800 font-bold hover:underline"
+              class="text-[var(--accent,var(--color-indigo-600))] hover:text-[var(--accent,var(--color-indigo-800))] font-bold hover:underline"
               :data-testid="`collections-detail-ref-${key}`"
               @click="activateRefLink($event, field.to, String(detailRecord[key]))"
               @keydown.enter="activateRefLink($event, field.to, String(detailRecord[key]))"
@@ -429,21 +455,21 @@
             >
 
             <!-- Money format -->
-            <span v-else-if="field.type === 'money'" class="font-semibold text-slate-900 tabular-nums text-sm">{{
+            <span v-else-if="field.type === 'money'" class="font-semibold text-[var(--text,var(--color-slate-900))] tabular-nums text-sm">{{
               render.formatMoney(detailRecord[key], render.resolveCurrency(field, detailRecord), locale)
             }}</span>
 
             <!-- Derived formula badge -->
             <span
               v-else-if="field.type === 'derived'"
-              class="inline-block truncate tabular-nums font-bold text-indigo-900 bg-indigo-50/50 px-2 py-0.5 rounded border border-indigo-100/50"
+              class="inline-block truncate tabular-nums font-bold text-[var(--accent,var(--color-indigo-900))] bg-[var(--bg-selected,var(--color-indigo-50))]/50 px-2 py-0.5 rounded border border-[var(--border,var(--color-indigo-100))]/50"
               >{{ render.derivedDisplay(field, render.evaluateDerivedAgainstItem(field, String(key), detailRecord), detailRecord) }}</span
             >
 
             <!-- Rollup aggregate badge (cross-collection) -->
             <span
               v-else-if="field.type === 'rollup'"
-              class="inline-block truncate tabular-nums font-bold text-indigo-900 bg-indigo-50/50 px-2 py-0.5 rounded border border-indigo-100/50"
+              class="inline-block truncate tabular-nums font-bold text-[var(--accent,var(--color-indigo-900))] bg-[var(--bg-selected,var(--color-indigo-50))]/50 px-2 py-0.5 rounded border border-[var(--border,var(--color-indigo-100))]/50"
               :data-testid="`collections-detail-rollup-${key}`"
               >{{ render.rollupDisplay(field, detailRecord) }}</span
             >
@@ -451,23 +477,25 @@
             <!-- Sub table -->
             <div
               v-else-if="field.type === 'table' && field.of && render.hasTableRows(detailRecord[key])"
-              class="border border-slate-200/80 rounded-xl overflow-hidden shadow-sm mt-1"
+              class="border border-[var(--border,var(--color-slate-200))]/80 rounded-xl overflow-hidden shadow-sm mt-1"
             >
-              <table class="w-full text-[11px] text-slate-600 bg-white">
-                <thead class="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider">
+              <table class="w-full text-[11px] text-[var(--text-secondary,var(--color-slate-600))] bg-[var(--bg-panel,var(--color-white))]">
+                <thead
+                  class="bg-[var(--bg-subtle,var(--color-slate-50))] border-b border-[var(--border,var(--color-slate-200))] text-[var(--text-muted,var(--color-slate-500))] font-bold uppercase tracking-wider"
+                >
                   <tr>
                     <th v-for="(subField, subKey) in field.of" :key="subKey" class="text-left px-4 py-2 font-bold">{{ subField.label }}</th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100">
-                  <tr v-for="(row, rowIdx) in render.tableRows(detailRecord[key])" :key="rowIdx" class="hover:bg-slate-50/50">
+                <tbody class="divide-y divide-[var(--border,var(--color-slate-100))]">
+                  <tr v-for="(row, rowIdx) in render.tableRows(detailRecord[key])" :key="rowIdx" class="hover:bg-[var(--bg-hover,var(--color-slate-50))]/50">
                     <td v-for="(subField, subKey) in field.of" :key="subKey" class="px-4 py-2 align-middle font-medium">
                       <template v-if="subField.type === 'boolean'">
                         <span v-if="row[subKey] === true" class="material-icons text-emerald-600 text-base">check_circle</span>
                         <!-- eslint-disable-next-line @intlify/vue-i18n/no-raw-text -- bare "—" empty-value glyph (boolean=false), same as elsewhere. -->
-                        <span v-else class="text-slate-300">—</span>
+                        <span v-else class="text-[var(--text-dim,var(--color-slate-300))]">—</span>
                       </template>
-                      <span v-else :class="[subField.type === 'money' ? 'font-bold text-slate-800 tabular-nums' : '']">{{
+                      <span v-else :class="[subField.type === 'money' ? 'font-bold text-[var(--text,var(--color-slate-800))] tabular-nums' : '']">{{
                         render.formatSubCell(subField, row[subKey], detailRecord)
                       }}</span>
                     </td>
@@ -476,12 +504,12 @@
               </table>
             </div>
 
-            <span v-else-if="field.type === 'table'" class="text-slate-400 italic">{{ t("collectionsView.noRows") }}</span>
+            <span v-else-if="field.type === 'table'" class="text-[var(--text-dim,var(--color-slate-400))] italic">{{ t("collectionsView.noRows") }}</span>
 
             <!-- Markdown blocks with scroll area -->
             <div
               v-else-if="field.type === 'markdown'"
-              class="bg-slate-50 rounded-xl p-4 border border-slate-200/60 text-slate-600 text-xs whitespace-pre-wrap leading-relaxed max-h-[30vh] overflow-y-auto"
+              class="bg-[var(--bg-subtle,var(--color-slate-50))] rounded-xl p-4 border border-[var(--border,var(--color-slate-200))]/60 text-[var(--text-secondary,var(--color-slate-600))] text-xs whitespace-pre-wrap leading-relaxed max-h-[30vh] overflow-y-auto"
             >
               {{ render.detailText(detailRecord[key]) }}
             </div>
@@ -497,7 +525,7 @@
               v-else-if="field.type === 'image' && typeof detailRecord[key] === 'string' && detailRecord[key]"
               :src="resolveImageSrc(String(detailRecord[key]))"
               :alt="field.label"
-              class="max-h-64 max-w-full object-contain rounded-lg border border-slate-200 bg-slate-50"
+              class="max-h-64 max-w-full object-contain rounded-lg border border-[var(--border,var(--color-slate-200))] bg-[var(--bg-subtle,var(--color-slate-50))]"
               :data-testid="`collections-detail-image-${key}`"
             />
 
@@ -507,7 +535,7 @@
               :href="String(detailRecord[key])"
               target="_blank"
               rel="noopener noreferrer"
-              class="text-blue-600 hover:text-blue-800 font-semibold hover:underline break-all"
+              class="text-[var(--accent,var(--color-blue-600))] hover:text-[var(--accent,var(--color-blue-800))] font-semibold hover:underline break-all"
               :data-testid="`collections-detail-url-${key}`"
               >{{ String(detailRecord[key]) }}</a
             >
@@ -518,7 +546,7 @@
               :href="render.artifactUrl(detailRecord[key]) ?? undefined"
               target="_blank"
               rel="noopener noreferrer"
-              class="text-blue-600 hover:text-blue-800 font-semibold hover:underline break-all"
+              class="text-[var(--accent,var(--color-blue-600))] hover:text-[var(--accent,var(--color-blue-800))] font-semibold hover:underline break-all"
               :data-testid="`collections-detail-file-${key}`"
               >{{ String(detailRecord[key]) }}</a
             >
@@ -527,14 +555,14 @@
             <a
               v-else-if="field.type === 'file' && render.fileRoutePath(detailRecord[key])"
               :href="render.fileRoutePath(detailRecord[key]) ?? undefined"
-              class="text-blue-600 hover:text-blue-800 font-semibold hover:underline break-all"
+              class="text-[var(--accent,var(--color-blue-600))] hover:text-[var(--accent,var(--color-blue-800))] font-semibold hover:underline break-all"
               :data-testid="`collections-detail-file-${key}`"
               @click="activatePathLink($event, render.fileRoutePath(detailRecord[key]) ?? '')"
               >{{ String(detailRecord[key]) }}</a
             >
 
             <!-- Fallback text styling -->
-            <span v-else class="text-slate-800 font-semibold">{{ render.formatCell(detailRecord[key], field.type) }}</span>
+            <span v-else class="text-[var(--text,var(--color-slate-800))] font-semibold">{{ render.formatCell(detailRecord[key], field.type) }}</span>
           </div>
         </div>
       </template>
@@ -548,8 +576,11 @@
          collection's skill command scoped to the open item
          (`/<slug> id=<itemId> <message>`). The parent owns the slug/id + send
          path; this just collects the user's message. -->
-    <div v-if="!editing" class="mt-5 pt-4 border-t border-slate-200/60" data-testid="collections-detail-chat">
-      <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5" for="collections-detail-chat-input">
+    <div v-if="!editing" class="mt-5 pt-4 border-t border-[var(--border,var(--color-slate-200))]/60" data-testid="collections-detail-chat">
+      <label
+        class="block text-[10px] font-bold text-[var(--text-dim,var(--color-slate-400))] uppercase tracking-wider mb-1.5"
+        for="collections-detail-chat-input"
+      >
         {{ t("collectionsView.itemChatLabel") }}
       </label>
       <div class="flex items-end gap-2">
@@ -558,14 +589,14 @@
           v-model="chatMessage"
           rows="2"
           :placeholder="t('collectionsView.itemChatPlaceholder')"
-          class="flex-1 bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2 text-xs placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:bg-white transition-all resize-none"
+          class="flex-1 bg-[var(--bg-subtle,var(--color-slate-50))] border border-[var(--border,var(--color-slate-200))]/80 rounded-xl px-3 py-2 text-xs placeholder-[var(--text-dim,var(--color-slate-400))] focus:outline-none focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:border-[var(--accent,var(--color-indigo-500))] focus:bg-[var(--bg-input,var(--color-white))] transition-all resize-none"
           data-testid="collections-detail-chat-input"
           @keydown.meta.enter="submitItemChat"
           @keydown.ctrl.enter="submitItemChat"
         ></textarea>
         <button
           type="button"
-          class="h-8 px-2.5 rounded bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700 disabled:opacity-50 transition-all shadow-sm shadow-indigo-600/10 flex items-center gap-1 shrink-0"
+          class="h-8 px-2.5 rounded bg-[var(--accent-bg,var(--color-indigo-600))] text-[var(--on-accent,var(--color-white))] font-bold text-xs hover:bg-[var(--accent-bg-hover,var(--color-indigo-700))] disabled:opacity-50 transition-all shadow-sm shadow-indigo-600/10 flex items-center gap-1 shrink-0"
           :disabled="!chatMessage.trim()"
           data-testid="collections-detail-chat-send"
           @click="submitItemChat"
@@ -657,7 +688,7 @@ const { t } = useCollectionI18n();
 // Per-record chat draft. Cleared when the open record changes so a message
 // typed for one record never carries over to the next.
 const DATETIME_INPUT_CLASS =
-  "flex-1 min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400 font-medium text-slate-700 transition-all";
+  "flex-1 min-w-0 rounded-xl border border-[var(--border,var(--color-slate-200))] px-3 py-2 text-xs focus:border-[var(--accent,var(--color-indigo-500))] focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:outline-none disabled:bg-[var(--bg-elevated,var(--color-slate-100))] disabled:text-[var(--text-dim,var(--color-slate-400))] font-medium text-[var(--text-secondary,var(--color-slate-700))] transition-all";
 
 // Fields the user switched to All day in this draft. An empty value cannot say
 // "all day" by its shape, so the choice is kept here until a date is picked.

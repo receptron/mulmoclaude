@@ -8,13 +8,13 @@
   <CollectionRecordModal @close="emit('close')">
     <form class="flex flex-col overflow-y-auto" data-testid="collections-mutate-modal" @submit.prevent="submit">
       <div class="flex items-center justify-between px-6 pt-5 pb-3">
-        <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-          <span v-if="action.icon" class="text-indigo-600"><IconGlyph :icon="action.icon" size-class="text-base" /></span>
+        <h2 class="text-sm font-bold text-[var(--text,var(--color-slate-800))] flex items-center gap-1.5">
+          <span v-if="action.icon" class="text-[var(--accent,var(--color-indigo-600))]"><IconGlyph :icon="action.icon" size-class="text-base" /></span>
           <span>{{ action.label }}</span>
         </h2>
         <button
           type="button"
-          class="h-8 w-8 flex items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
+          class="h-8 w-8 flex items-center justify-center rounded text-[var(--text-dim,var(--color-slate-400))] hover:bg-[var(--bg-hover,var(--color-slate-100))] hover:text-[var(--text-secondary,var(--color-slate-600))] transition-colors"
           :aria-label="t('common.close')"
           data-testid="collections-mutate-close"
           @click="emit('close')"
@@ -25,7 +25,7 @@
 
       <div class="flex flex-col gap-4 px-6 pb-2">
         <div v-for="(spec, key) in action.params" :key="key" class="flex flex-col gap-1.5">
-          <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider" :for="`collections-mutate-${key}`">
+          <label class="text-[10px] font-bold text-[var(--text-dim,var(--color-slate-400))] uppercase tracking-wider" :for="`collections-mutate-${key}`">
             {{ spec.label }}
             <!-- eslint-disable-next-line @intlify/vue-i18n/no-raw-text -- bare "*" required glyph, same treatment as the record form. -->
             <span v-if="spec.required" class="text-rose-500 font-bold">*</span>
@@ -36,11 +36,14 @@
               :id="`collections-mutate-${key}`"
               v-model="bool[key]"
               type="checkbox"
-              class="h-5 w-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500/20 cursor-pointer"
+              class="h-5 w-5 rounded border-[var(--border,var(--color-slate-300))] text-[var(--accent,var(--color-indigo-600))] focus:ring-[var(--accent,var(--color-indigo-500))]/20 cursor-pointer"
               :data-testid="`collections-mutate-input-${key}`"
               @change="boolTouched[String(key)] = true"
             />
-            <span class="text-xs font-semibold" :class="bool[key] ? 'text-indigo-600' : 'text-slate-500'">
+            <span
+              class="text-xs font-semibold"
+              :class="bool[key] ? 'text-[var(--accent,var(--color-indigo-600))]' : 'text-[var(--text-muted,var(--color-slate-500))]'"
+            >
               {{ bool[key] ? t("common.yes") : t("common.no") }}
             </span>
           </label>
@@ -50,7 +53,7 @@
             :id="`collections-mutate-${key}`"
             v-model="text[key]"
             :required="spec.required"
-            class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-slate-50 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none transition-all cursor-pointer font-medium text-slate-700"
+            class="w-full rounded-xl border border-[var(--border,var(--color-slate-200))] px-3 py-2 text-xs bg-[var(--bg-subtle,var(--color-slate-50))] focus:bg-[var(--bg-input,var(--color-white))] focus:border-[var(--accent,var(--color-indigo-500))] focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:outline-none transition-all cursor-pointer font-medium text-[var(--text-secondary,var(--color-slate-700))]"
             :data-testid="`collections-mutate-input-${key}`"
           >
             <option value="">{{ t("collectionsView.selectPlaceholder") }}</option>
@@ -63,7 +66,7 @@
             v-model="text[key]"
             :required="spec.required"
             rows="3"
-            class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none font-medium text-slate-700 transition-all"
+            class="w-full rounded-xl border border-[var(--border,var(--color-slate-200))] px-3 py-2 text-xs focus:border-[var(--accent,var(--color-indigo-500))] focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:outline-none font-medium text-[var(--text-secondary,var(--color-slate-700))] transition-all"
             :data-testid="`collections-mutate-input-${key}`"
           ></textarea>
 
@@ -74,7 +77,7 @@
             :type="inputTypeFor(spec.type, text[key])"
             :step="stepForFieldType(spec.type)"
             :required="spec.required"
-            class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none font-medium text-slate-700 transition-all"
+            class="w-full rounded-xl border border-[var(--border,var(--color-slate-200))] px-3 py-2 text-xs focus:border-[var(--accent,var(--color-indigo-500))] focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:outline-none font-medium text-[var(--text-secondary,var(--color-slate-700))] transition-all"
             :data-testid="`collections-mutate-input-${key}`"
           />
         </div>
@@ -87,7 +90,7 @@
       <div class="flex items-center justify-end gap-2 px-6 py-4">
         <button
           type="button"
-          class="h-8 px-3 rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 font-bold text-xs transition-colors"
+          class="h-8 px-3 rounded border border-[var(--border,var(--color-slate-200))] bg-[var(--bg-panel,var(--color-white))] text-[var(--text-secondary,var(--color-slate-600))] hover:bg-[var(--bg-hover,var(--color-slate-50))] font-bold text-xs transition-colors"
           data-testid="collections-mutate-cancel"
           @click="emit('close')"
         >
@@ -95,7 +98,7 @@
         </button>
         <button
           type="submit"
-          class="h-8 px-3 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition-colors shadow-sm disabled:opacity-50 flex items-center gap-1"
+          class="h-8 px-3 rounded bg-[var(--accent-bg,var(--color-indigo-600))] hover:bg-[var(--accent-bg-hover,var(--color-indigo-700))] text-[var(--on-accent,var(--color-white))] font-bold text-xs transition-colors shadow-sm disabled:opacity-50 flex items-center gap-1"
           :disabled="pending"
           data-testid="collections-mutate-submit"
         >

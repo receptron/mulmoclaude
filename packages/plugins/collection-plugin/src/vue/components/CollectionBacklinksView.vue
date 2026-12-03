@@ -6,20 +6,22 @@
        "no matching rows" share the same quiet empty state. -->
   <div
     v-if="view.rows.length > 0"
-    class="border border-slate-200/80 rounded-xl overflow-hidden shadow-sm mt-1"
+    class="border border-[var(--border,var(--color-slate-200))]/80 rounded-xl overflow-hidden shadow-sm mt-1"
     :data-testid="`collections-backlinks-${fieldKey}`"
   >
-    <table class="w-full text-[11px] text-slate-600 bg-white">
-      <thead class="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider">
+    <table class="w-full text-[11px] text-[var(--text-secondary,var(--color-slate-600))] bg-[var(--bg-panel,var(--color-white))]">
+      <thead
+        class="bg-[var(--bg-subtle,var(--color-slate-50))] border-b border-[var(--border,var(--color-slate-200))] text-[var(--text-muted,var(--color-slate-500))] font-bold uppercase tracking-wider"
+      >
         <tr>
           <th v-for="column in view.columns" :key="column.key" class="text-left px-4 py-2 font-bold">{{ column.label }}</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-slate-100">
+      <tbody class="divide-y divide-[var(--border,var(--color-slate-100))]">
         <tr
           v-for="row in view.rows"
           :key="row.id"
-          class="group hover:bg-indigo-50/30 cursor-pointer transition-colors"
+          class="group hover:bg-[var(--bg-selected,var(--color-indigo-50))]/30 cursor-pointer transition-colors"
           role="link"
           tabindex="0"
           :data-testid="`collections-backlinks-${fieldKey}-${row.id}`"
@@ -28,14 +30,19 @@
           @keydown.space="activateRefLink($event, view.fromSlug, row.id)"
         >
           <td v-for="(cell, cellIdx) in row.cells" :key="view.columns[cellIdx]?.key ?? cellIdx" class="px-4 py-2 align-middle font-medium">
-            <span :class="cellIdx === 0 ? 'text-indigo-600 group-hover:text-indigo-800 font-bold' : ''">{{ cell }}</span>
+            <span
+              :class="cellIdx === 0 ? 'text-[var(--accent,var(--color-indigo-600))] group-hover:text-[var(--accent,var(--color-indigo-800))] font-bold' : ''"
+              >{{ cell }}</span
+            >
           </td>
         </tr>
       </tbody>
     </table>
   </div>
 
-  <span v-else class="text-slate-400 italic" :data-testid="`collections-backlinks-${fieldKey}`">{{ t("collectionsView.noRows") }}</span>
+  <span v-else class="text-[var(--text-dim,var(--color-slate-400))] italic" :data-testid="`collections-backlinks-${fieldKey}`">{{
+    t("collectionsView.noRows")
+  }}</span>
 </template>
 
 <script setup lang="ts">

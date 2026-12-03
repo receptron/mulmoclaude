@@ -11,7 +11,7 @@
     <span class="flex-1">{{ t("collectionsView.dataIssuesDetected", { count }) }}</span>
     <button
       type="button"
-      class="h-8 px-2.5 flex items-center gap-1 rounded border border-amber-300 bg-white hover:bg-amber-100 text-amber-700 font-bold text-xs transition-colors"
+      class="h-8 px-2.5 flex items-center gap-1 rounded border border-amber-300 bg-[var(--bg-panel,var(--color-white))] hover:bg-amber-100 text-amber-700 font-bold text-xs transition-colors"
       data-testid="collections-repair"
       @click="emit('repair')"
     >

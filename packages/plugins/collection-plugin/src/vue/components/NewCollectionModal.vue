@@ -4,11 +4,11 @@
        a new chat; the starter prompts/titles/descriptions are translated into the
        active locale at runtime. See plans/done/feat-collection-starters-modal.md. -->
   <CollectionRecordModal @close="emit('close')">
-    <div class="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-      <h2 class="text-lg font-semibold text-slate-800">{{ t("collectionsView.newCollection.title") }}</h2>
+    <div class="flex items-center justify-between border-b border-[var(--border,var(--color-slate-100))] px-5 py-4">
+      <h2 class="text-lg font-semibold text-[var(--text,var(--color-slate-800))]">{{ t("collectionsView.newCollection.title") }}</h2>
       <button
         type="button"
-        class="h-8 w-8 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
+        class="h-8 w-8 flex items-center justify-center rounded-lg text-[var(--text-dim,var(--color-slate-400))] hover:bg-[var(--bg-hover,var(--color-slate-100))] hover:text-[var(--text-secondary,var(--color-slate-600))] transition-colors"
         :aria-label="t('collectionsView.newCollection.close')"
         data-testid="new-collection-close"
         @click="emit('close')"
@@ -22,32 +22,34 @@
       <div class="grid gap-3 sm:grid-cols-2">
         <button
           type="button"
-          class="group flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition-all hover:border-indigo-300 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+          class="group flex items-start gap-3 rounded-xl border border-[var(--border,var(--color-slate-200))] bg-[var(--bg-panel,var(--color-white))] p-4 text-left shadow-sm transition-all hover:border-[var(--accent,var(--color-indigo-300))] hover:shadow-md focus:outline-none focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20"
           data-testid="new-collection-guided"
           @click="startGuided"
         >
-          <span class="material-icons text-indigo-600">dynamic_form</span>
+          <span class="material-icons text-[var(--accent,var(--color-indigo-600))]">dynamic_form</span>
           <span class="min-w-0">
-            <span class="block font-semibold text-slate-800">{{ t("collectionsView.newCollection.guidedLabel") }}</span>
-            <span class="block text-xs text-slate-500 mt-0.5">{{ t("collectionsView.newCollection.guidedDescription") }}</span>
+            <span class="block font-semibold text-[var(--text,var(--color-slate-800))]">{{ t("collectionsView.newCollection.guidedLabel") }}</span>
+            <span class="block text-xs text-[var(--text-muted,var(--color-slate-500))] mt-0.5">{{ t("collectionsView.newCollection.guidedDescription") }}</span>
           </span>
         </button>
         <button
           type="button"
-          class="group flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition-all hover:border-indigo-300 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+          class="group flex items-start gap-3 rounded-xl border border-[var(--border,var(--color-slate-200))] bg-[var(--bg-panel,var(--color-white))] p-4 text-left shadow-sm transition-all hover:border-[var(--accent,var(--color-indigo-300))] hover:shadow-md focus:outline-none focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20"
           data-testid="new-collection-freeform"
           @click="startFreeform"
         >
-          <span class="material-icons text-indigo-600">chat</span>
+          <span class="material-icons text-[var(--accent,var(--color-indigo-600))]">chat</span>
           <span class="min-w-0">
-            <span class="block font-semibold text-slate-800">{{ t("collectionsView.newCollection.freeformLabel") }}</span>
-            <span class="block text-xs text-slate-500 mt-0.5">{{ t("collectionsView.newCollection.freeformDescription") }}</span>
+            <span class="block font-semibold text-[var(--text,var(--color-slate-800))]">{{ t("collectionsView.newCollection.freeformLabel") }}</span>
+            <span class="block text-xs text-[var(--text-muted,var(--color-slate-500))] mt-0.5">{{
+              t("collectionsView.newCollection.freeformDescription")
+            }}</span>
           </span>
         </button>
       </div>
 
       <!-- Template gallery -->
-      <h3 class="mt-6 mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+      <h3 class="mt-6 mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--text-dim,var(--color-slate-400))]">
         {{ t("collectionsView.newCollection.templatesHeading") }}
       </h3>
       <div class="grid gap-3 sm:grid-cols-2">
@@ -55,14 +57,14 @@
           v-for="starter in starters"
           :key="starter.id"
           type="button"
-          class="group flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition-all hover:border-teal-300 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+          class="group flex items-start gap-3 rounded-xl border border-[var(--border,var(--color-slate-200))] bg-[var(--bg-panel,var(--color-white))] p-4 text-left shadow-sm transition-all hover:border-teal-300 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-teal-500/20"
           :data-testid="`new-collection-starter-${starter.id}`"
           @click="startFromTemplate(starter)"
         >
           <span class="material-symbols-outlined text-teal-600">{{ starter.icon }}</span>
           <span class="min-w-0">
-            <span class="block font-semibold text-slate-800 truncate">{{ starter.title }}</span>
-            <span class="block text-xs text-slate-500 mt-0.5">{{ starter.description }}</span>
+            <span class="block font-semibold text-[var(--text,var(--color-slate-800))] truncate">{{ starter.title }}</span>
+            <span class="block text-xs text-[var(--text-muted,var(--color-slate-500))] mt-0.5">{{ starter.description }}</span>
           </span>
         </button>
       </div>

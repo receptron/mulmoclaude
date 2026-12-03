@@ -29,7 +29,7 @@ export function sortIconNameForDir(dir: SortDir): string {
 /** Header-button colour: dark while a direction is active, light for the "off"
  *  state — so hovering a descending column previews the cleared look. */
 export function sortButtonClassForDir(dir: SortDir): string {
-  return dir ? "text-slate-600" : "text-slate-300";
+  return dir ? "text-[var(--text-secondary,var(--color-slate-600))]" : "text-[var(--text-dim,var(--color-slate-300))]";
 }
 
 /** `aria-sort` token for a column header cell. */

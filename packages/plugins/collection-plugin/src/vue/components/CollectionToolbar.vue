@@ -1,7 +1,7 @@
 <template>
-  <div class="px-6 py-3 bg-white border-b border-slate-100 flex items-center justify-between gap-4">
+  <div class="px-6 py-3 bg-[var(--bg-panel,var(--color-white))] border-b border-[var(--border,var(--color-slate-100))] flex items-center justify-between gap-4">
     <div v-if="!hideSearch && items.length > 0" class="relative flex-1 max-w-md">
-      <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400 pointer-events-none">
+      <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-[var(--text-dim,var(--color-slate-400))] pointer-events-none">
         <span class="material-icons text-lg">search</span>
       </span>
       <input
@@ -9,13 +9,13 @@
         type="text"
         :placeholder="t('collectionsView.searchPlaceholder')"
         :aria-label="t('collectionsView.searchPlaceholder')"
-        class="w-full bg-slate-50 border border-slate-200/80 rounded-xl pl-9 pr-8 py-1.5 text-xs placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:bg-white transition-all font-medium"
+        class="w-full bg-[var(--bg-subtle,var(--color-slate-50))] border border-[var(--border,var(--color-slate-200))]/80 rounded-xl pl-9 pr-8 py-1.5 text-xs placeholder-[var(--text-dim,var(--color-slate-400))] focus:outline-none focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:border-[var(--accent,var(--color-indigo-500))] focus:bg-[var(--bg-input,var(--color-white))] transition-all font-medium"
       />
       <button
         v-if="searchQuery"
         type="button"
         :aria-label="t('collectionsView.clearSearch')"
-        class="absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400 hover:text-slate-600"
+        class="absolute inset-y-0 right-0 flex items-center pr-2.5 text-[var(--text-dim,var(--color-slate-400))] hover:text-[var(--text-secondary,var(--color-slate-600))]"
         @click="searchQuery = ''"
       >
         <span class="material-icons text-sm">close</span>
@@ -36,8 +36,8 @@
           class="h-8 px-2.5 flex items-center gap-1 rounded-full text-xs font-medium transition-colors"
           :class="
             activeFlagFilterCount > 0
-              ? 'bg-indigo-50 text-indigo-700 border border-indigo-300'
-              : 'bg-transparent text-slate-500 border border-dashed border-slate-300 hover:bg-slate-50'
+              ? 'bg-[var(--bg-selected,var(--color-indigo-50))] text-[var(--accent,var(--color-indigo-700))] border border-[var(--accent,var(--color-indigo-300))]'
+              : 'bg-transparent text-[var(--text-muted,var(--color-slate-500))] border border-dashed border-[var(--border,var(--color-slate-300))] hover:bg-[var(--bg-hover,var(--color-slate-50))]'
           "
           :aria-label="t('collectionsView.flagFilterButton')"
           :aria-expanded="filterMenuOpen"
@@ -48,13 +48,13 @@
           <span>{{ t("collectionsView.flagFilterButton") }}</span>
           <span
             v-if="activeFlagFilterCount > 0"
-            class="min-w-4 h-4 px-1 flex items-center justify-center rounded-full bg-indigo-600 text-white text-[10px] font-bold"
+            class="min-w-4 h-4 px-1 flex items-center justify-center rounded-full bg-[var(--accent-bg,var(--color-indigo-600))] text-[var(--on-accent,var(--color-white))] text-[10px] font-bold"
             >{{ activeFlagFilterCount }}</span
           >
         </button>
         <div
           v-if="filterMenuOpen"
-          class="absolute left-0 top-full mt-1 z-20 min-w-max rounded border border-slate-200 bg-white shadow-lg py-1"
+          class="absolute left-0 top-full mt-1 z-20 min-w-max rounded border border-[var(--border,var(--color-slate-200))] bg-[var(--bg-panel,var(--color-white))] shadow-lg py-1"
           role="group"
           :aria-label="t('collectionsView.flagFilterButton')"
           data-testid="collections-filter-menu-panel"
@@ -63,7 +63,7 @@
             v-for="chip in flagChips"
             :key="chip.key"
             type="button"
-            class="w-full h-8 px-3 flex items-center gap-2 text-xs font-medium transition-colors hover:bg-slate-50"
+            class="w-full h-8 px-3 flex items-center gap-2 text-xs font-medium transition-colors hover:bg-[var(--bg-hover,var(--color-slate-50))]"
             :class="flagChipClass(chip.key)"
             :title="flagChipTitle(chip)"
             :aria-label="flagChipTitle(chip)"
@@ -89,7 +89,11 @@
         <button
           type="button"
           class="h-8 px-2.5 flex items-center gap-1 rounded text-xs font-bold transition-colors"
-          :class="activeView === 'table' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-500 border border-slate-200 hover:bg-slate-50'"
+          :class="
+            activeView === 'table'
+              ? 'bg-[var(--accent-bg,var(--color-indigo-600))] text-[var(--on-accent,var(--color-white))]'
+              : 'bg-[var(--bg-panel,var(--color-white))] text-[var(--text-muted,var(--color-slate-500))] border border-[var(--border,var(--color-slate-200))] hover:bg-[var(--bg-hover,var(--color-slate-50))]'
+          "
           :aria-pressed="activeView === 'table'"
           data-testid="collection-view-toggle-table"
           @click="emit('setView', 'table')"
@@ -101,7 +105,11 @@
           v-if="hasCalendar"
           type="button"
           class="h-8 px-2.5 flex items-center gap-1 rounded text-xs font-bold transition-colors"
-          :class="activeView === 'calendar' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-500 border border-slate-200 hover:bg-slate-50'"
+          :class="
+            activeView === 'calendar'
+              ? 'bg-[var(--accent-bg,var(--color-indigo-600))] text-[var(--on-accent,var(--color-white))]'
+              : 'bg-[var(--bg-panel,var(--color-white))] text-[var(--text-muted,var(--color-slate-500))] border border-[var(--border,var(--color-slate-200))] hover:bg-[var(--bg-hover,var(--color-slate-50))]'
+          "
           :aria-pressed="activeView === 'calendar'"
           data-testid="collection-view-toggle-calendar"
           @click="emit('setView', 'calendar')"
@@ -113,7 +121,11 @@
           v-if="hasKanban"
           type="button"
           class="h-8 px-2.5 flex items-center gap-1 rounded text-xs font-bold transition-colors"
-          :class="activeView === 'kanban' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-500 border border-slate-200 hover:bg-slate-50'"
+          :class="
+            activeView === 'kanban'
+              ? 'bg-[var(--accent-bg,var(--color-indigo-600))] text-[var(--on-accent,var(--color-white))]'
+              : 'bg-[var(--bg-panel,var(--color-white))] text-[var(--text-muted,var(--color-slate-500))] border border-[var(--border,var(--color-slate-200))] hover:bg-[var(--bg-hover,var(--color-slate-50))]'
+          "
           :aria-pressed="activeView === 'kanban'"
           data-testid="collection-view-toggle-kanban"
           @click="emit('setView', 'kanban')"
@@ -127,7 +139,11 @@
           :key="cv.id"
           type="button"
           class="h-8 px-2.5 flex items-center gap-1 rounded text-xs font-bold transition-colors"
-          :class="activeView === customViewKey(cv.id) ? 'bg-indigo-600 text-white' : 'bg-white text-slate-500 border border-slate-200 hover:bg-slate-50'"
+          :class="
+            activeView === customViewKey(cv.id)
+              ? 'bg-[var(--accent-bg,var(--color-indigo-600))] text-[var(--on-accent,var(--color-white))]'
+              : 'bg-[var(--bg-panel,var(--color-white))] text-[var(--text-muted,var(--color-slate-500))] border border-[var(--border,var(--color-slate-200))] hover:bg-[var(--bg-hover,var(--color-slate-50))]'
+          "
           :aria-pressed="activeView === customViewKey(cv.id)"
           :data-testid="`collection-view-custom-${cv.id}`"
           @click="emit('setCustomView', cv.id)"
@@ -141,7 +157,7 @@
         <div v-if="canAddCustomView" ref="addMenuRef" class="relative">
           <button
             type="button"
-            class="h-8 w-8 flex items-center justify-center rounded bg-white text-slate-500 border border-slate-200 hover:bg-slate-50"
+            class="h-8 w-8 flex items-center justify-center rounded bg-[var(--bg-panel,var(--color-white))] text-[var(--text-muted,var(--color-slate-500))] border border-[var(--border,var(--color-slate-200))] hover:bg-[var(--bg-hover,var(--color-slate-50))]"
             :title="t('collectionsView.addView')"
             :aria-label="t('collectionsView.addView')"
             :aria-expanded="addMenuOpen"
@@ -152,12 +168,12 @@
           </button>
           <div
             v-if="addMenuOpen"
-            class="absolute left-0 top-full mt-1 z-20 min-w-max rounded border border-slate-200 bg-white shadow-lg py-1"
+            class="absolute left-0 top-full mt-1 z-20 min-w-max rounded border border-[var(--border,var(--color-slate-200))] bg-[var(--bg-panel,var(--color-white))] shadow-lg py-1"
             data-testid="collection-view-add-menu"
           >
             <button
               type="button"
-              class="w-full h-8 px-3 flex items-center gap-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+              class="w-full h-8 px-3 flex items-center gap-2 text-xs font-bold text-[var(--text-secondary,var(--color-slate-600))] hover:bg-[var(--bg-hover,var(--color-slate-50))]"
               data-testid="collection-view-add-desktop"
               @click="addCustomView('desktop')"
             >
@@ -166,7 +182,7 @@
             </button>
             <button
               type="button"
-              class="w-full h-8 px-3 flex items-center gap-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+              class="w-full h-8 px-3 flex items-center gap-2 text-xs font-bold text-[var(--text-secondary,var(--color-slate-600))] hover:bg-[var(--bg-hover,var(--color-slate-50))]"
               data-testid="collection-view-add-mobile"
               @click="addCustomView('mobile')"
             >
@@ -180,7 +196,7 @@
         <button
           v-if="canConfigureViews"
           type="button"
-          class="h-8 w-8 flex items-center justify-center rounded bg-white text-slate-500 border border-slate-200 hover:bg-slate-50"
+          class="h-8 w-8 flex items-center justify-center rounded bg-[var(--bg-panel,var(--color-white))] text-[var(--text-muted,var(--color-slate-500))] border border-[var(--border,var(--color-slate-200))] hover:bg-[var(--bg-hover,var(--color-slate-50))]"
           :title="t('collectionsView.config.open')"
           :aria-label="t('collectionsView.config.open')"
           data-testid="collection-config-open"
@@ -193,7 +209,7 @@
       <select
         v-if="calendarActive && dateFields.length > 1"
         :value="calendarAnchorField"
-        class="h-8 px-2 rounded border border-slate-200 bg-white text-xs font-semibold text-slate-600 focus:outline-none focus:border-indigo-500 cursor-pointer"
+        class="h-8 px-2 rounded border border-[var(--border,var(--color-slate-200))] bg-[var(--bg-panel,var(--color-white))] text-xs font-semibold text-[var(--text-secondary,var(--color-slate-600))] focus:outline-none focus:border-[var(--accent,var(--color-indigo-500))] cursor-pointer"
         :aria-label="t('collectionsView.calendarFieldLabel')"
         data-testid="collection-calendar-field"
         @change="onAnchorFieldChange"
@@ -204,7 +220,7 @@
       <select
         v-if="kanbanActive && enumFields.length > 1"
         :value="kanbanGroupField"
-        class="h-8 px-2 rounded border border-slate-200 bg-white text-xs font-semibold text-slate-600 focus:outline-none focus:border-indigo-500 cursor-pointer"
+        class="h-8 px-2 rounded border border-[var(--border,var(--color-slate-200))] bg-[var(--bg-panel,var(--color-white))] text-xs font-semibold text-[var(--text-secondary,var(--color-slate-600))] focus:outline-none focus:border-[var(--accent,var(--color-indigo-500))] cursor-pointer"
         :aria-label="t('collectionsView.kanbanFieldLabel')"
         data-testid="collection-kanban-field"
         @change="onGroupFieldChange"
@@ -216,7 +232,10 @@
            its own records and may match more — nested rows, keyword arrays,
            long text. Now that the box drives both (#2959) a disagreeing
            "3 / 120" beside a view showing 5 hits reads as a bug. -->
-      <div v-if="items.length > 0 && !customViewActive" class="text-[10px] text-slate-400 font-bold uppercase tracking-wider select-none">
+      <div
+        v-if="items.length > 0 && !customViewActive"
+        class="text-[10px] text-[var(--text-dim,var(--color-slate-400))] font-bold uppercase tracking-wider select-none"
+      >
         {{ t("collectionsView.searchSummary", { shown: activeView === "table" ? tableFilteredCount : filteredCount, total: items.length }) }}
       </div>
     </div>

@@ -4,11 +4,11 @@
        modal shell for the overlay, focus trap, and Escape handling. -->
   <CollectionRecordModal @close="emit('close')">
     <div data-testid="collection-config-modal" class="flex flex-col overflow-hidden">
-      <header class="flex items-center justify-between gap-2 border-b border-slate-100 px-5 py-3">
-        <h2 class="text-sm font-bold text-slate-700">{{ t("collectionsView.config.title", { title }) }}</h2>
+      <header class="flex items-center justify-between gap-2 border-b border-[var(--border,var(--color-slate-100))] px-5 py-3">
+        <h2 class="text-sm font-bold text-[var(--text-secondary,var(--color-slate-700))]">{{ t("collectionsView.config.title", { title }) }}</h2>
         <button
           type="button"
-          class="h-8 w-8 flex items-center justify-center rounded text-slate-400 hover:bg-slate-50 hover:text-slate-600"
+          class="h-8 w-8 flex items-center justify-center rounded text-[var(--text-dim,var(--color-slate-400))] hover:bg-[var(--bg-hover,var(--color-slate-50))] hover:text-[var(--text-secondary,var(--color-slate-600))]"
           :title="t('common.close')"
           :aria-label="t('common.close')"
           data-testid="collection-config-close"
@@ -19,7 +19,9 @@
       </header>
 
       <div class="overflow-y-auto px-5 py-4">
-        <h3 class="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">{{ t("collectionsView.config.viewsHeading") }}</h3>
+        <h3 class="mb-2 text-[10px] font-bold uppercase tracking-wider text-[var(--text-dim,var(--color-slate-400))]">
+          {{ t("collectionsView.config.viewsHeading") }}
+        </h3>
 
         <p
           v-if="error"
@@ -30,12 +32,18 @@
         </p>
 
         <ul v-if="views.length > 0" class="flex flex-col gap-1">
-          <li v-for="view in views" :key="view.id" class="flex items-center gap-2 rounded border border-slate-200 bg-white px-3 py-2">
-            <span class="text-slate-400"><IconGlyph :icon="view.icon" fallback="dashboard_customize" size-class="text-base" /></span>
-            <span class="flex-1 truncate text-sm font-semibold text-slate-700">{{ view.label }}</span>
+          <li
+            v-for="view in views"
+            :key="view.id"
+            class="flex items-center gap-2 rounded border border-[var(--border,var(--color-slate-200))] bg-[var(--bg-panel,var(--color-white))] px-3 py-2"
+          >
+            <span class="text-[var(--text-dim,var(--color-slate-400))]"
+              ><IconGlyph :icon="view.icon" fallback="dashboard_customize" size-class="text-base"
+            /></span>
+            <span class="flex-1 truncate text-sm font-semibold text-[var(--text-secondary,var(--color-slate-700))]">{{ view.label }}</span>
             <button
               type="button"
-              class="h-8 w-8 flex items-center justify-center rounded border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+              class="h-8 w-8 flex items-center justify-center rounded border border-rose-200 bg-[var(--bg-panel,var(--color-white))] text-rose-600 hover:bg-rose-50 disabled:opacity-50"
               :title="t('collectionsView.config.deleteView', { label: view.label })"
               :aria-label="t('collectionsView.config.deleteView', { label: view.label })"
               :data-testid="`collection-view-delete-${view.id}`"
@@ -47,7 +55,9 @@
           </li>
         </ul>
 
-        <p v-else class="text-xs text-slate-400" data-testid="collection-config-empty">{{ t("collectionsView.config.empty") }}</p>
+        <p v-else class="text-xs text-[var(--text-dim,var(--color-slate-400))]" data-testid="collection-config-empty">
+          {{ t("collectionsView.config.empty") }}
+        </p>
       </div>
     </div>
   </CollectionRecordModal>

@@ -4,7 +4,7 @@
     <div class="flex items-center gap-2">
       <button
         type="button"
-        class="h-8 w-8 flex items-center justify-center rounded text-slate-500 hover:bg-slate-100 transition-colors"
+        class="h-8 w-8 flex items-center justify-center rounded text-[var(--text-muted,var(--color-slate-500))] hover:bg-[var(--bg-hover,var(--color-slate-100))] transition-colors"
         :aria-label="t('collectionsView.calendarPrevMonth')"
         data-testid="collection-calendar-prev"
         @click="stepMonth(-1)"
@@ -13,17 +13,17 @@
       </button>
       <button
         type="button"
-        class="h-8 w-8 flex items-center justify-center rounded text-slate-500 hover:bg-slate-100 transition-colors"
+        class="h-8 w-8 flex items-center justify-center rounded text-[var(--text-muted,var(--color-slate-500))] hover:bg-[var(--bg-hover,var(--color-slate-100))] transition-colors"
         :aria-label="t('collectionsView.calendarNextMonth')"
         data-testid="collection-calendar-next"
         @click="stepMonth(1)"
       >
         <span class="material-icons text-lg">chevron_right</span>
       </button>
-      <h3 class="text-sm font-bold text-slate-800 flex-1" data-testid="collection-calendar-month">{{ monthLabel }}</h3>
+      <h3 class="text-sm font-bold text-[var(--text,var(--color-slate-800))] flex-1" data-testid="collection-calendar-month">{{ monthLabel }}</h3>
       <button
         type="button"
-        class="h-8 px-2.5 flex items-center gap-1 rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-xs font-bold transition-colors"
+        class="h-8 px-2.5 flex items-center gap-1 rounded border border-[var(--border,var(--color-slate-200))] bg-[var(--bg-panel,var(--color-white))] text-[var(--text-secondary,var(--color-slate-600))] hover:bg-[var(--bg-hover,var(--color-slate-50))] text-xs font-bold transition-colors"
         data-testid="collection-calendar-today"
         @click="goToday"
       >
@@ -32,7 +32,7 @@
     </div>
 
     <!-- Weekday header -->
-    <div class="grid grid-cols-7 gap-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider select-none">
+    <div class="grid grid-cols-7 gap-1 text-[10px] font-bold text-[var(--text-dim,var(--color-slate-400))] uppercase tracking-wider select-none">
       <div v-for="(label, idx) in weekdayLabels" :key="idx" class="px-1 py-1 text-center">{{ label }}</div>
     </div>
 
@@ -44,8 +44,12 @@
       <div
         v-for="{ cell, entries } in cells"
         :key="cell.key"
-        class="min-h-[5.5rem] rounded-lg border p-1 flex flex-col gap-1 overflow-hidden transition-colors cursor-pointer hover:border-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
-        :class="cell.inMonth ? 'bg-white border-slate-200' : 'bg-slate-50/50 border-slate-100'"
+        class="min-h-[5.5rem] rounded-lg border p-1 flex flex-col gap-1 overflow-hidden transition-colors cursor-pointer hover:border-[var(--accent,var(--color-indigo-300))] focus:outline-none focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/30"
+        :class="
+          cell.inMonth
+            ? 'bg-[var(--bg-panel,var(--color-white))] border-[var(--border,var(--color-slate-200))]'
+            : 'bg-[var(--bg-subtle,var(--color-slate-50))]/50 border-[var(--border,var(--color-slate-100))]'
+        "
         role="button"
         :tabindex="0"
         :aria-label="t('collectionsView.dayViewOpen', { date: cell.key })"
@@ -57,7 +61,13 @@
         <div class="flex items-center justify-end">
           <span
             class="text-[11px] font-bold h-5 min-w-5 px-1 inline-flex items-center justify-center rounded-full"
-            :class="cell.key === todayKey ? 'bg-indigo-600 text-white' : cell.inMonth ? 'text-slate-500' : 'text-slate-300'"
+            :class="
+              cell.key === todayKey
+                ? 'bg-[var(--accent-bg,var(--color-indigo-600))] text-[var(--on-accent,var(--color-white))]'
+                : cell.inMonth
+                  ? 'text-[var(--text-muted,var(--color-slate-500))]'
+                  : 'text-[var(--text-dim,var(--color-slate-300))]'
+            "
             >{{ cell.ymd.day }}</span
           >
         </div>
@@ -77,7 +87,9 @@
 
     <!-- Records with no usable anchor date — listed rather than dropped. -->
     <div v-if="bucketed.noDate.length > 0" class="flex flex-wrap items-center gap-1.5 pt-1" data-testid="collection-calendar-no-date">
-      <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-1">{{ t("collectionsView.calendarNoDate") }}</span>
+      <span class="text-[10px] font-bold text-[var(--text-dim,var(--color-slate-400))] uppercase tracking-wider mr-1">{{
+        t("collectionsView.calendarNoDate")
+      }}</span>
       <button
         v-for="entry in undatedEntries"
         :key="entry.id"
@@ -203,14 +215,17 @@ const undatedEntries = computed<CalendarEntry[]>(() =>
   })),
 );
 
-const DAY_CHIP_DEFAULT = "bg-indigo-50 text-indigo-700 border-indigo-100 hover:bg-indigo-100";
-const UNDATED_CHIP_DEFAULT = "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100";
+const DAY_CHIP_DEFAULT =
+  "bg-[var(--bg-selected,var(--color-indigo-50))] text-[var(--accent,var(--color-indigo-700))] border-[var(--border,var(--color-indigo-100))] hover:bg-[var(--bg-selected,var(--color-indigo-100))]";
+const UNDATED_CHIP_DEFAULT =
+  "bg-[var(--bg-subtle,var(--color-slate-50))] text-[var(--text-secondary,var(--color-slate-600))] border-[var(--border,var(--color-slate-200))] hover:bg-[var(--bg-hover,var(--color-slate-100))]";
 
 /** Chip classes: the selected chip keeps the solid indigo highlight; otherwise
  *  a record with a resolved colour tints the chip, and one with none (no colour
  *  field) falls back to `uncolored`. */
 function chipClass(entry: CalendarEntry, uncolored: string): string {
-  if (entry.id === props.selected) return "bg-indigo-600 text-white border-indigo-600";
+  if (entry.id === props.selected)
+    return "bg-[var(--accent-bg,var(--color-indigo-600))] text-[var(--on-accent,var(--color-white))] border-[var(--accent,var(--color-indigo-600))]";
   if (!entry.color) return uncolored;
   return `${entry.color.badge} ${entry.color.border} hover:brightness-95`;
 }

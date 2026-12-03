@@ -1,12 +1,14 @@
 <template>
-  <div class="w-full h-full flex flex-col items-center justify-center p-4 bg-gradient-to-br from-indigo-50 to-slate-50 rounded-lg border-2 border-gray-200">
+  <div
+    class="w-full h-full flex flex-col items-center justify-center p-4 bg-gradient-to-br from-[var(--bg-panel,var(--color-indigo-50))] to-[var(--bg-panel,var(--color-slate-50))] rounded-lg border-2 border-[var(--border,var(--color-gray-200))]"
+  >
     <div class="text-center">
-      <span class="material-icons text-4xl text-indigo-600 mb-2">collections_bookmark</span>
-      <h3 class="text-gray-900 font-bold text-lg mb-1 line-clamp-2">
+      <span class="material-icons text-4xl text-[var(--accent,var(--color-indigo-600))] mb-2">collections_bookmark</span>
+      <h3 class="text-[var(--text,var(--color-gray-900))] font-bold text-lg mb-1 line-clamp-2">
         {{ collectionSlug || t("pluginPresentCollection.fallbackTitle") }}
       </h3>
-      <p v-if="itemId" class="text-gray-600 text-sm">{{ t("pluginPresentCollection.itemLabel", { id: itemId }) }}</p>
-      <p v-else class="text-gray-500 text-sm">{{ t("pluginPresentCollection.listLabel") }}</p>
+      <p v-if="itemId" class="text-[var(--text-secondary,var(--color-gray-600))] text-sm">{{ t("pluginPresentCollection.itemLabel", { id: itemId }) }}</p>
+      <p v-else class="text-[var(--text-muted,var(--color-gray-500))] text-sm">{{ t("pluginPresentCollection.listLabel") }}</p>
     </div>
   </div>
 </template>

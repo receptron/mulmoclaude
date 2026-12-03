@@ -42,12 +42,12 @@ describe("sortIconNameForDir", () => {
 
 describe("sortButtonClassForDir", () => {
   it("is dark while a direction is active", () => {
-    assert.equal(sortButtonClassForDir("asc"), "text-slate-600");
-    assert.equal(sortButtonClassForDir("desc"), "text-slate-600");
+    assert.equal(sortButtonClassForDir("asc"), "text-[var(--text-secondary,var(--color-slate-600))]");
+    assert.equal(sortButtonClassForDir("desc"), "text-[var(--text-secondary,var(--color-slate-600))]");
   });
 
   it("is light for the off state", () => {
-    assert.equal(sortButtonClassForDir(null), "text-slate-300");
+    assert.equal(sortButtonClassForDir(null), "text-[var(--text-dim,var(--color-slate-300))]");
   });
 });
 
@@ -72,7 +72,7 @@ describe("hover-preview vs aria asymmetry", () => {
     const real: SortDir = "desc";
     const preview = previewSortDir(real, true);
     assert.equal(preview, null);
-    assert.equal(sortButtonClassForDir(preview), "text-slate-300", "icon/colour follow the preview");
+    assert.equal(sortButtonClassForDir(preview), "text-[var(--text-dim,var(--color-slate-300))]", "icon/colour follow the preview");
     assert.equal(sortAriaTokenForDir(real), "descending", "aria stays on the real state");
   });
 });

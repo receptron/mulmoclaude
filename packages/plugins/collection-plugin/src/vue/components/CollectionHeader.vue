@@ -1,9 +1,12 @@
 <template>
-  <header v-if="!hideHeader" class="flex items-center gap-3 px-6 py-2 border-b border-slate-200 bg-white">
+  <header
+    v-if="!hideHeader"
+    class="flex items-center gap-3 px-6 py-2 border-b border-[var(--border,var(--color-slate-200))] bg-[var(--bg-panel,var(--color-white))]"
+  >
     <button
       v-if="!embedded"
       type="button"
-      class="h-8 w-8 flex items-center justify-center rounded text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition-colors"
+      class="h-8 w-8 flex items-center justify-center rounded text-[var(--text-muted,var(--color-slate-500))] hover:bg-[var(--bg-hover,var(--color-slate-50))] hover:text-[var(--text,var(--color-slate-800))] transition-colors"
       :title="t('collectionsView.backToIndex')"
       :aria-label="t('collectionsView.backToIndex')"
       data-testid="collections-back"
@@ -12,15 +15,18 @@
       <span class="material-icons text-lg">arrow_back</span>
     </button>
 
-    <div v-if="collection" class="h-9 w-9 flex items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100">
+    <div
+      v-if="collection"
+      class="h-9 w-9 flex items-center justify-center rounded-xl bg-[var(--bg-selected,var(--color-indigo-50))] text-[var(--accent,var(--color-indigo-600))] border border-[var(--border,var(--color-indigo-100))]"
+    >
       <IconGlyph :icon="collection.icon" size-class="text-xl" />
     </div>
 
     <div class="flex-1 min-w-0">
-      <h1 class="text-base font-bold text-slate-800 truncate">
+      <h1 class="text-base font-bold text-[var(--text,var(--color-slate-800))] truncate">
         {{ collection?.title ?? t("collectionsView.title") }}
       </h1>
-      <span v-if="collection" class="block text-[10px] text-slate-400 font-bold uppercase tracking-wider truncate">
+      <span v-if="collection" class="block text-[10px] text-[var(--text-dim,var(--color-slate-400))] font-bold uppercase tracking-wider truncate">
         {{ collection.slug }}
         <!-- dataSource chip: sets the read-only expectation up front and
              links to the file that IS the data (the one editable thing). -->
@@ -35,7 +41,7 @@
           <a
             v-if="dataSourceRoute"
             :href="dataSourceRoute ?? undefined"
-            class="ml-1 normal-case tracking-normal font-mono font-normal text-slate-500 hover:text-indigo-700 hover:underline"
+            class="ml-1 normal-case tracking-normal font-mono font-normal text-[var(--text-muted,var(--color-slate-500))] hover:text-[var(--accent,var(--color-indigo-700))] hover:underline"
             data-testid="collections-readonly-source"
             @click="activatePathLink($event, dataSourceRoute ?? '', true)"
             >{{ collection.schema.dataSource?.path }}</a
@@ -57,7 +63,7 @@
     <button
       v-if="refreshLabel"
       type="button"
-      class="h-8 px-2.5 flex items-center gap-1 rounded border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-600 font-bold text-xs transition-colors disabled:opacity-50"
+      class="h-8 px-2.5 flex items-center gap-1 rounded border border-[var(--border,var(--color-indigo-200))] bg-[var(--bg-panel,var(--color-white))] hover:bg-[var(--bg-selected,var(--color-indigo-50))] text-[var(--accent,var(--color-indigo-600))] font-bold text-xs transition-colors disabled:opacity-50"
       :disabled="refreshing"
       data-testid="collections-refresh-feed"
       @click="$emit('refreshFeed')"
@@ -69,7 +75,7 @@
     <button
       v-if="collection?.schema?.googleCalendar"
       type="button"
-      class="h-8 px-2.5 flex items-center gap-1 rounded border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-600 font-bold text-xs transition-colors disabled:opacity-50"
+      class="h-8 px-2.5 flex items-center gap-1 rounded border border-[var(--border,var(--color-indigo-200))] bg-[var(--bg-panel,var(--color-white))] hover:bg-[var(--bg-selected,var(--color-indigo-50))] text-[var(--accent,var(--color-indigo-600))] font-bold text-xs transition-colors disabled:opacity-50"
       :disabled="pushing"
       data-testid="collections-push-calendar"
       @click="$emit('pushCalendar')"
@@ -81,7 +87,7 @@
     <button
       v-if="collection"
       type="button"
-      class="h-8 px-2.5 flex items-center gap-1 rounded border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-600 font-bold text-xs transition-colors"
+      class="h-8 px-2.5 flex items-center gap-1 rounded border border-[var(--border,var(--color-indigo-200))] bg-[var(--bg-panel,var(--color-white))] hover:bg-[var(--bg-selected,var(--color-indigo-50))] text-[var(--accent,var(--color-indigo-600))] font-bold text-xs transition-colors"
       data-testid="collections-chat"
       @click="$emit('openChat')"
     >
@@ -99,7 +105,7 @@
     <div v-if="showRelatedMenu" ref="relatedMenuRef" class="relative">
       <button
         type="button"
-        class="h-8 px-2.5 flex items-center gap-1 rounded border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-600 font-bold text-xs transition-colors"
+        class="h-8 px-2.5 flex items-center gap-1 rounded border border-[var(--border,var(--color-indigo-200))] bg-[var(--bg-panel,var(--color-white))] hover:bg-[var(--bg-selected,var(--color-indigo-50))] text-[var(--accent,var(--color-indigo-600))] font-bold text-xs transition-colors"
         :aria-expanded="relatedMenuOpen"
         data-testid="collections-related-menu"
         @click="toggleRelatedMenu"
@@ -109,31 +115,39 @@
       </button>
       <div
         v-if="relatedMenuOpen"
-        class="absolute right-0 top-full mt-1 z-20 min-w-max rounded border border-slate-200 bg-white shadow-lg py-1"
+        class="absolute right-0 top-full mt-1 z-20 min-w-max rounded border border-[var(--border,var(--color-slate-200))] bg-[var(--bg-panel,var(--color-white))] shadow-lg py-1"
         data-testid="collections-related-menu-panel"
       >
         <!-- In-flight: the ontology fetch backing this open. -->
-        <div v-if="relatedLoading" class="w-full h-8 px-3 flex items-center gap-2 text-xs text-slate-400" data-testid="collections-related-loading">
+        <div
+          v-if="relatedLoading"
+          class="w-full h-8 px-3 flex items-center gap-2 text-xs text-[var(--text-dim,var(--color-slate-400))]"
+          data-testid="collections-related-loading"
+        >
           <span class="material-icons text-sm animate-spin">hourglass_empty</span>
           <span>{{ t("common.loading") }}</span>
         </div>
         <!-- Fail-soft: a failed fetch or a collection with no relations both
              land on the same disabled empty-state row (no error toast). -->
-        <div v-else-if="relatedItems.length === 0" class="w-full h-8 px-3 flex items-center text-xs text-slate-400" data-testid="collections-related-empty">
+        <div
+          v-else-if="relatedItems.length === 0"
+          class="w-full h-8 px-3 flex items-center text-xs text-[var(--text-dim,var(--color-slate-400))]"
+          data-testid="collections-related-empty"
+        >
           {{ t("collectionsView.relatedEmpty") }}
         </div>
         <button
           v-for="related in relatedItems"
           :key="related.slug"
           type="button"
-          class="w-full h-8 px-3 flex items-center gap-2 text-xs text-slate-600 hover:bg-slate-50 transition-colors"
+          class="w-full h-8 px-3 flex items-center gap-2 text-xs text-[var(--text-secondary,var(--color-slate-600))] hover:bg-[var(--bg-hover,var(--color-slate-50))] transition-colors"
           :data-testid="`collections-related-item-${related.slug}`"
           @click="gotoRelated(related.slug)"
         >
           <IconGlyph :icon="related.icon" size-class="text-base" />
           <span class="flex-1 text-left">{{ related.title }}</span>
           <span
-            class="material-icons text-sm text-slate-400"
+            class="material-icons text-sm text-[var(--text-dim,var(--color-slate-400))]"
             :title="relatedDirectionLabel(related.direction)"
             :aria-label="relatedDirectionLabel(related.direction)"
             role="img"
@@ -149,7 +163,7 @@
       v-for="action in collectionActions"
       :key="action.id"
       type="button"
-      class="h-8 px-2.5 flex items-center gap-1 rounded border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-600 font-bold text-xs transition-colors disabled:opacity-50"
+      class="h-8 px-2.5 flex items-center gap-1 rounded border border-[var(--border,var(--color-indigo-200))] bg-[var(--bg-panel,var(--color-white))] hover:bg-[var(--bg-selected,var(--color-indigo-50))] text-[var(--accent,var(--color-indigo-600))] font-bold text-xs transition-colors disabled:opacity-50"
       :disabled="collectionActionPending || isActionRunning(action.id)"
       :data-testid="`collections-action-${action.id}`"
       @click="$emit('runCollectionAction', action)"
@@ -166,7 +180,7 @@
     <button
       v-if="canCreate && !calendarActive"
       type="button"
-      class="h-8 px-2.5 flex items-center gap-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition-colors shadow-sm"
+      class="h-8 px-2.5 flex items-center gap-1 rounded bg-[var(--accent-bg,var(--color-indigo-600))] hover:bg-[var(--accent-bg-hover,var(--color-indigo-700))] text-[var(--on-accent,var(--color-white))] font-bold text-xs transition-colors shadow-sm"
       data-testid="collections-add-item"
       @click="$emit('openCreate')"
     >
@@ -177,7 +191,7 @@
     <button
       v-if="canDeleteCollection && !embedded"
       type="button"
-      class="h-8 w-8 flex items-center justify-center rounded border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 transition-colors"
+      class="h-8 w-8 flex items-center justify-center rounded border border-rose-200 bg-[var(--bg-panel,var(--color-white))] text-rose-600 hover:bg-rose-50 transition-colors"
       :title="t('collectionsView.deleteCollection')"
       :aria-label="t('collectionsView.deleteCollection')"
       data-testid="collections-delete"
@@ -189,7 +203,7 @@
     <button
       v-if="canDeleteFeed && !embedded"
       type="button"
-      class="h-8 w-8 flex items-center justify-center rounded border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 transition-colors"
+      class="h-8 w-8 flex items-center justify-center rounded border border-rose-200 bg-[var(--bg-panel,var(--color-white))] text-rose-600 hover:bg-rose-50 transition-colors"
       :title="t('collectionsView.deleteFeed')"
       :aria-label="t('collectionsView.deleteFeed')"
       data-testid="feeds-delete"
