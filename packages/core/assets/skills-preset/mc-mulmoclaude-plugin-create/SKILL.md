@@ -109,8 +109,9 @@ so, and ask the user to send a message (for example "try it"). Then, in that tur
   not there, its name was probably taken or the plugin failed to load: the server log has a
   `[plugins/registry]` or `[plugins/runtime]` line saying why. Ask the user for it if you cannot read
   the log, fix the cause and install again.
-- The open page loads a newly installed or changed card only after a reload: ask the user to reload
-  the page if the card is missing or still the old one. Then ask whether it looks right.
+- An open MulmoClaude page loads a newly installed or changed card by itself, a moment after the
+  install. Ask the user whether it looks right. If the card is still missing or old, ask them to reload
+  the page once and tell you if that changed anything.
 
 ## 6. Change and repeat
 
