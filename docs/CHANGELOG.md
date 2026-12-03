@@ -8,7 +8,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
-Ships `@mulmoclaude/accounting-plugin@6.1.0`, `@mulmoclaude/chart-plugin@6.0.2`, `@mulmoclaude/collection-plugin@7.2.0`, `@mulmoclaude/common@1.6.0`, `@mulmoclaude/core@7.8.1`, `@mulmoclaude/form-plugin@2.2.0`, `@mulmoclaude/google-plugin@6.0.2`, `@mulmoclaude/html-plugin@7.0.2`, `@mulmoclaude/markdown-plugin@7.0.2`, `@mulmoclaude/markdown-utils@3.0.4`, `@mulmoclaude/mulmoscript-plugin@7.0.2`, `@mulmoclaude/spotify-plugin@2.0.4`, `@mulmoclaude/x-plugin@1.0.5`.
+Ships `@mulmoclaude/accounting-plugin@6.1.0`, `@mulmoclaude/chart-plugin@6.0.2`, `@mulmoclaude/collection-plugin@7.3.0`, `@mulmoclaude/common@1.6.0`, `@mulmoclaude/core@7.8.1`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.2`, `@mulmoclaude/html-plugin@7.1.0`, `@mulmoclaude/markdown-plugin@7.1.0`, `@mulmoclaude/markdown-utils@3.0.4`, `@mulmoclaude/mulmoscript-plugin@7.1.0`, `@mulmoclaude/spotify-plugin@2.0.4`, `@mulmoclaude/x-plugin@1.0.5`.
+
+### Changed
+
+#### The Markdown, HTML, Form, MulmoScript and collection views follow the host's theme (#3751, #3752, #3754, #3755, #3756, #3757)
+
+Each colour these views draw reads a host theme variable (`--bg-panel`, `--text`, `--accent`, …) and falls back to
+the colour it had, so MulmoClaude, which defines none of them, looks exactly as before. A host that does define
+them (MulmoTerminal's light and dark themes) gets the views in its own colours. Pages, slides and custom views keep
+their own backgrounds. The role table is [`plans/feat-plugin-views-follow-host-theme.md`](../plans/feat-plugin-views-follow-host-theme.md).
 
 ## [2.16.0] - 2026-12-01
 
