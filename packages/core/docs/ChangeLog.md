@@ -2,6 +2,12 @@
 
 Newest first. Each entry corresponds to a tagged release. Written in English.
 
+## @mulmoclaude/core@7.9.0 — unreleased
+
+**A bundled skill that builds a plugin with the user** (#3729). `assets/skills-preset/mc-mulmoclaude-plugin-create/` asks what the tool is for, scaffolds it with `create-mulmoclaude-plugin` under the workspace's `plugins/src/`, builds, packs and installs it, and tries it — again after every change. MulmoClaude's Settings → Installed plugins → Make a plugin starts it. No code changes.
+
+Every workspace consumer's core range moves to `^7.9.0` with this release.
+
 ## @mulmoclaude/core@7.8.1 — 2026-12-03
 
 **The error-recovery help describes the sandbox image's background refresh** (#3728, PR #3745). "Sandbox CLI frozen at an old version" in `assets/helps/error-recovery.md` now says that MulmoClaude rebuilds a stale sandbox image in the background, and when it does not. This landed just after 7.8.0 was published. No code changes.
