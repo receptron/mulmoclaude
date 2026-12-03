@@ -12,8 +12,10 @@ import {
   importmapResolves,
   isBare,
   isComputed,
+  isNodeBuiltin,
   moduleSpecifiers,
   providedKeys,
+  serverDisallowedImports,
 } from "../../../scripts/packages/check-loader-plugin-imports.mjs";
 
 before(async () => {
@@ -137,5 +139,22 @@ describe("bareImportsFrom", () => {
 
   it("answers nothing for an entry that does not exist", () => {
     assert.deepEqual(bareImportsFrom(path.resolve("/d/dist/missing.js"), read), { bare: [], computedDynamicImports: 0 });
+  });
+});
+
+describe("server side, loaded from the ledger", () => {
+  it("allows Node's built-ins, with or without node:", () => {
+    for (const specifier of ["node:fs", "node:fs/promises", "fs", "fs/promises", "os", "path", "node:test"])
+      assert.equal(isNodeBuiltin(specifier), true, specifier);
+  });
+
+  it("refuses packages, including ones that only look like a built-in", () => {
+    for (const specifier of ["@mulmoclaude/core/google", "imapflow", "zod", "fs-extra", "os-name", "fsx/promises", "vue"])
+      assert.equal(isNodeBuiltin(specifier), false, specifier);
+  });
+
+  it("names what a server side may not import, keeping the order", () => {
+    assert.deepEqual(serverDisallowedImports(["node:os", "imapflow", "fs", "@mulmoclaude/core/google"]), ["imapflow", "@mulmoclaude/core/google"]);
+    assert.deepEqual(serverDisallowedImports([]), []);
   });
 });

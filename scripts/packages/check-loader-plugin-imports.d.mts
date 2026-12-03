@@ -9,3 +9,5 @@ export function isComputed(specifier: string | symbol): boolean;
 export function isBare(specifier: string): boolean;
 export function bareImportsFrom(entry: string, read: (file: string) => string | null): { bare: string[]; computedDynamicImports: number };
 export function disallowedImports(imports: string[], entries: ImportmapEntry[]): string[];
+export function isNodeBuiltin(specifier: string): boolean;
+export function serverDisallowedImports(imports: string[]): string[];

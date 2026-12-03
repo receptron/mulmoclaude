@@ -213,6 +213,8 @@ const result = await installRuntimePlugin("@gui-chat-plugin/weather@2.1.0", {
 
 The Mulmo App's tool name must NOT collide with any static MCP tool or any other runtime Mulmo App (the registration log will reject collisions).
 
+A preset is loaded from `node_modules`, so its server side can import packages. A ledger install is unpacked under `plugins/.cache/` with no `node_modules` above it, where only Node's built-ins resolve. A preset whose server side imports packages therefore cannot be installed from the ledger. It is marked `"mulmoclaude": { "loader": true, "presetOnly": true }`, which `yarn check:loader-imports` reads (#3275); `google` and `email` are. Installing one with `plugin add` fails at load time with `Cannot find package …`.
+
 ## How to write a Mulmo App
 
 There are two supported Mulmo App shapes. **For new Mulmo Apps prefer the factory shape** — it gives the Mulmo App a scoped `runtime` with `pubsub` / `files` / `log` / `fetch` / `notify` and lets the host enforce per-app namespaces. The legacy shape stays supported so existing `@gui-chat-plugin/*` packages keep working without changes.

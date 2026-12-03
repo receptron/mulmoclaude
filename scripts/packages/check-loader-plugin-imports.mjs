@@ -1,20 +1,23 @@
 #!/usr/bin/env node
-// Does every plugin the runtime loader serves to the browser import only what the host provides?
+// Does every plugin the runtime loader loads import only what it can resolve there (#3275)?
 //
 // A plugin marked `"mulmoclaude": { "loader": true }` in its package.json is loaded at run time, not
-// bundled into the host: its View (`dist/vue.js` and the chunks it reaches) is dynamic-imported by the
-// browser, which resolves a bare specifier only through the importmap in `index.html`. Any other bare
-// import works in the host's own dev build — node_modules resolves it — and fails only for someone who
-// installed the plugin (#3275). This reads the import map, walks each marked plugin's built View, and
-// fails on a bare import the map does not provide.
+// bundled into the host. Any bare import it leaves external works in the host's own dev build —
+// node_modules resolves it — and fails only for someone who installed the plugin:
 //
-// The server side (`dist/index.js`) is not checked yet: how the loader resolves its bare imports from
-// the unpacked cache has to be established first.
+// - its View (`dist/vue.js` and the chunks it reaches) is dynamic-imported by the browser, which
+//   resolves a bare specifier only through the importmap in `index.html`;
+// - its server side (`dist/index.js` and its chunks) is imported from the unpacked cache under the
+//   workspace's `plugins/`, with no node_modules above it, so only Node's built-ins resolve.
+//
+// A plugin also marked `"presetOnly": true` is loaded only as a preset, from node_modules, and is not
+// installed from the ledger: its server side may import packages, and only its View is checked.
 //
 // Usage: node scripts/packages/check-loader-plugin-imports.mjs   (after `yarn build:packages`)
-// Exit 0 = every marked plugin's View imports only what the import map provides.
+// Exit 0 = every marked plugin imports only what its loader resolves.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { builtinModules } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { init, parse } from "es-module-lexer";
@@ -22,6 +25,7 @@ import { init, parse } from "es-module-lexer";
 const REPO_ROOT = path.resolve(fileURLToPath(new URL(".", import.meta.url)), "..", "..");
 const PLUGINS_DIR = path.join(REPO_ROOT, "packages", "plugins");
 const VIEW_ENTRY = path.join("dist", "vue.js");
+const SERVER_ENTRY = path.join("dist", "index.js");
 
 const IMPORTMAP = /<script\s+type="importmap"\s*>([\s\S]*?)<\/script>/;
 
@@ -103,6 +107,14 @@ export function bareImportsFrom(entry, read) {
 /** The bare imports a View may not have: everything the import map does not provide. */
 export const disallowedImports = (imports, entries) => imports.filter((specifier) => !importmapResolves(specifier, entries));
 
+const NODE_BUILTINS = new Set(builtinModules);
+
+/** Whether `specifier` is one of Node's built-ins, with or without `node:` (`fs`, `fs/promises`). */
+export const isNodeBuiltin = (specifier) => specifier.startsWith("node:") || NODE_BUILTINS.has(specifier);
+
+/** The bare imports a plugin's server side may not have when it is loaded from the ledger: all but Node's built-ins. */
+export const serverDisallowedImports = (imports) => imports.filter((specifier) => !isNodeBuiltin(specifier));
+
 const readOrNull = (file) => (existsSync(file) ? readFileSync(file, "utf8") : null);
 
 function markedPlugins() {
@@ -113,16 +125,23 @@ function markedPlugins() {
     .filter(({ pkg }) => pkg.mulmoclaude?.loader === true);
 }
 
-function problemsOf({ dir, pkg }, entries) {
-  const entry = path.join(dir, VIEW_ENTRY);
+/** What one built entry imports that its loader cannot resolve, as report lines. */
+function entryProblems(pkg, dir, entryRel, disallowed) {
+  const entry = path.join(dir, entryRel);
   if (!existsSync(entry)) return [];
   const { bare, computedDynamicImports } = bareImportsFrom(entry, readOrNull);
-  const outside = disallowedImports(bare, entries).map((specifier) => `${pkg.name}: ${VIEW_ENTRY} imports "${specifier}"`);
+  const outside = disallowed(bare).map((specifier) => `${pkg.name}: ${entryRel} imports "${specifier}"`);
   const computed =
     computedDynamicImports > 0
-      ? [`${pkg.name}: ${VIEW_ENTRY} has ${computedDynamicImports} dynamic import(s) with a computed specifier, which this check cannot verify`]
+      ? [`${pkg.name}: ${entryRel} has ${computedDynamicImports} dynamic import(s) with a computed specifier, which this check cannot verify`]
       : [];
   return [...outside, ...computed];
+}
+
+function problemsOf({ dir, pkg }, entries) {
+  const view = entryProblems(pkg, dir, VIEW_ENTRY, (imports) => disallowedImports(imports, entries));
+  const server = pkg.mulmoclaude?.presetOnly === true ? [] : entryProblems(pkg, dir, SERVER_ENTRY, serverDisallowedImports);
+  return [...view, ...server];
 }
 
 async function main() {
@@ -131,12 +150,14 @@ async function main() {
   const provided = providedKeys(entries);
   const problems = markedPlugins().flatMap((plugin) => problemsOf(plugin, entries));
   if (problems.length === 0) {
-    console.log(`[loader-imports] OK — every loader plugin's View imports only ${provided.join(", ")}`);
+    console.log(`[loader-imports] OK — every loader plugin's View imports only ${provided.join(", ")}, and its server side only Node's built-ins`);
     return 0;
   }
-  console.error(`[loader-imports] ${problems.length} problem(s) the browser may hit for an installed plugin:`);
+  console.error(`[loader-imports] ${problems.length} problem(s) an installed plugin may hit when it loads:`);
   problems.forEach((line) => console.error(`  ${line}`));
-  console.error(`  The host's import map provides only: ${provided.join(", ")}. Bundle the module into the plugin instead of leaving it external.`);
+  console.error(`  A View may import only what the host's import map provides: ${provided.join(", ")}.`);
+  console.error(`  A server side (dist/index.js) loaded from the ledger may import only Node's built-ins.`);
+  console.error(`  Bundle the module into the plugin instead of leaving it external, or mark a plugin that is only ever a preset "presetOnly": true.`);
   return 1;
 }
 
