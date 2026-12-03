@@ -90,7 +90,7 @@
 // offers, and the two-step install — Check shows what would be installed, Install takes exactly that.
 // The server reads the ledger again after any change (here, the command, MulmoTerminal), and this list
 // follows when told so — a row reads "not loaded" only until then.
-import { onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { InstalledPluginRow, InstallPlanView } from "../config/installedPlugins";
 import { checkPlugin, installPlugin, listInstalledPlugins, removePlugin } from "../utils/installedPluginsApi";
@@ -107,7 +107,11 @@ const plan = ref<InstallPlanView | null>(null);
 // ledger's label (`npm:name@1.2.3`), which core does not parse as an install source.
 const checkedInput = ref("");
 const busy = ref(false);
-const error = ref<string | null>(null);
+// The alert line shows an action's error first; a list read's error stays until a later read
+// succeeds, so a successful action never hides that the list is stale.
+const actionError = ref<string | null>(null);
+const readError = ref<string | null>(null);
+const error = computed(() => actionError.value ?? readError.value);
 const changed = ref(false);
 // Set once a list has been read: an unreadable ledger is an error, not an empty one.
 const loaded = ref(false);
@@ -122,34 +126,27 @@ watch(source, (typed) => {
 // read that follows an install, and must not put the older list back.
 const listReads = ref(0);
 
-type ReadOutcome = { kind: "superseded" } | { kind: "read" } | { kind: "failed"; error: string };
-
-/** Reads the list again. A read a newer one overtook changes nothing and says so. */
-async function refresh(): Promise<ReadOutcome> {
+/** Reads the list again. A read a newer one overtook changes nothing, not even the read error. */
+async function refresh(): Promise<void> {
   const read = ++listReads.value;
   const listed = await listInstalledPlugins();
-  if (read !== listReads.value) return { kind: "superseded" };
-  if (!listed.ok) return { kind: "failed", error: listed.error };
+  if (read !== listReads.value) return;
+  if (!listed.ok) {
+    readError.value = listed.error;
+    return;
+  }
   plugins.value = listed.value.plugins;
   ledgerPath.value = listed.value.ledgerPath;
   loaded.value = true;
-  return { kind: "read" };
+  readError.value = null;
 }
-
-const failureOf = (outcome: ReadOutcome): string | null => (outcome.kind === "failed" ? outcome.error : null);
-
-// Whether the alert line holds a list read's error, so a later read clears only that and never an
-// error from Check, Install or Remove — by where it came from, not by its text.
-const errorFromRead = ref(false);
 
 /** Runs one server change with the controls held, keeping its error for the alert line. */
 async function run(work: () => Promise<string | null>): Promise<void> {
   if (busy.value) return;
   busy.value = true;
-  error.value = null;
-  error.value = await work();
-  // Set after the await: a background read may have marked the alert while the action ran.
-  errorFromRead.value = false;
+  actionError.value = null;
+  actionError.value = await work();
   busy.value = false;
 }
 
@@ -173,7 +170,8 @@ const install = (checked: InstallPlanView) =>
     if (!answer.ok) return answer.error;
     source.value = "";
     changed.value = true;
-    return failureOf(await refresh());
+    await refresh();
+    return null;
   });
 
 const remove = (row: InstalledPluginRow) =>
@@ -182,34 +180,20 @@ const remove = (row: InstalledPluginRow) =>
     const answer = await removePlugin(row.name);
     if (!answer.ok) return answer.error;
     changed.value = true;
-    return failureOf(await refresh());
+    await refresh();
+    return null;
   });
 
-async function refreshInBackground(): Promise<void> {
-  const outcome = await refresh();
-  if (outcome.kind === "superseded") return;
-  if (outcome.kind === "failed") {
-    if (error.value !== null && !errorFromRead.value) return;
-    error.value = outcome.error;
-    errorFromRead.value = true;
-    return;
-  }
-  if (errorFromRead.value) {
-    error.value = null;
-    errorFromRead.value = false;
-  }
-}
-
-onMounted(() => refreshInBackground());
+onMounted(() => refresh());
 
 // Read again when the server says the ledger changed, and on every reconnect: a change made while
 // the socket was down sends no event.
 const { subscribe, onReconnect } = usePubSub();
 const stopListening = subscribe(PUBSUB_CHANNELS.installedPluginsChanged, () => {
-  void refreshInBackground();
+  void refresh();
 });
 const stopReconnect = onReconnect(() => {
-  void refreshInBackground();
+  void refresh();
 });
 onUnmounted(() => {
   stopListening();
