@@ -1,9 +1,9 @@
 <template>
-  <div class="border-b border-gray-100 shrink-0 px-4 py-3">
+  <div class="border-b border-[var(--border,var(--color-gray-100))] shrink-0 px-4 py-3">
     <div class="flex items-center justify-between mb-2">
-      <span class="text-xs font-semibold text-gray-500 uppercase tracking-wide">{{ m.characters }}</span>
+      <span class="text-xs font-semibold text-[var(--text-muted,var(--color-gray-500))] uppercase tracking-wide">{{ m.characters }}</span>
       <button
-        class="px-2 py-0.5 text-xs rounded border border-gray-300 text-gray-500 hover:bg-gray-50 disabled:opacity-50"
+        class="px-2 py-0.5 text-xs rounded border border-[var(--border,var(--color-gray-300))] text-[var(--text-muted,var(--color-gray-500))] hover:bg-[var(--bg-hover,var(--color-gray-50))] disabled:opacity-50"
         :disabled="busy || characterKeys.every((key) => renderState[key] === 'rendering')"
         @click="emit('generateAll')"
       >
@@ -14,8 +14,12 @@
       <div v-for="key in characterKeys" :key="key" class="flex flex-col items-center gap-1 w-36">
         <!-- Character thumbnail -->
         <div
-          class="relative w-36 h-36 rounded-lg border overflow-hidden bg-gray-50 flex items-center justify-center transition-colors"
-          :class="dragOver[key] ? 'border-blue-400 bg-blue-50' : 'border-gray-200'"
+          class="relative w-36 h-36 rounded-lg border overflow-hidden bg-[var(--bg-subtle,var(--color-gray-50))] flex items-center justify-center transition-colors"
+          :class="
+            dragOver[key]
+              ? 'border-[var(--accent,var(--color-blue-400))] bg-[var(--bg-selected,var(--color-blue-50))]'
+              : 'border-[var(--border,var(--color-gray-200))]'
+          "
           @dragover="emit('charDragOver', $event, key)"
           @dragleave="emit('charDragLeave', key)"
           @drop="emit('charDrop', $event, key)"
@@ -31,21 +35,31 @@
             <span class="text-xs text-red-400 text-center px-1">{{ errors[key] }}</span>
           </template>
           <template v-else>
-            <span class="text-xs text-gray-300 text-center px-1 leading-tight">{{ characterPrompt(images, key) }}</span>
+            <span class="text-xs text-[var(--text-dim,var(--color-gray-300))] text-center px-1 leading-tight">{{ characterPrompt(images, key) }}</span>
           </template>
           <!-- Permanent drop hint -->
-          <div v-if="!dragOver[key]" class="absolute bottom-0 inset-x-0 text-center text-xs text-gray-400 bg-white/70 py-0.5 pointer-events-none">
+          <div
+            v-if="!dragOver[key]"
+            class="absolute bottom-0 inset-x-0 text-center text-xs text-[var(--text-dim,var(--color-gray-400))] bg-[var(--bg-panel,var(--color-white))]/70 py-0.5 pointer-events-none"
+          >
             {{ m.orDropImage }}
           </div>
           <!-- Drop overlay -->
-          <div v-if="dragOver[key]" class="absolute inset-0 flex items-center justify-center bg-blue-50/80 pointer-events-none">
-            <span class="text-xs text-blue-500 font-medium">{{ m.drop }}</span>
+          <div
+            v-if="dragOver[key]"
+            class="absolute inset-0 flex items-center justify-center bg-[var(--bg-selected,var(--color-blue-50))]/80 pointer-events-none"
+          >
+            <span class="text-xs text-[var(--accent,var(--color-blue-500))] font-medium">{{ m.drop }}</span>
           </div>
           <!-- Regenerate button -->
           <button
             v-if="thumbnails[key] && renderState[key] !== 'rendering'"
-            class="absolute top-0.5 right-0.5 px-1 py-0.5 text-xs rounded border bg-white"
-            :class="busy ? 'border-yellow-400 text-yellow-500 cursor-not-allowed' : 'border-gray-400 text-gray-600 hover:bg-gray-50'"
+            class="absolute top-0.5 right-0.5 px-1 py-0.5 text-xs rounded border bg-[var(--bg-panel,var(--color-white))]"
+            :class="
+              busy
+                ? 'border-yellow-400 text-yellow-500 cursor-not-allowed'
+                : 'border-[var(--border,var(--color-gray-400))] text-[var(--text-secondary,var(--color-gray-600))] hover:bg-[var(--bg-hover,var(--color-gray-50))]'
+            "
             :disabled="busy"
             @click.stop="emit('renderCharacter', key, true)"
           >
@@ -55,8 +69,12 @@
           <!-- Generate button -->
           <button
             v-else-if="!thumbnails[key] && renderState[key] !== 'rendering'"
-            class="absolute top-0.5 right-0.5 px-1 py-0.5 text-xs rounded border bg-white"
-            :class="busy ? 'border-yellow-400 text-yellow-500 cursor-not-allowed' : 'border-blue-400 text-blue-600 hover:bg-blue-50'"
+            class="absolute top-0.5 right-0.5 px-1 py-0.5 text-xs rounded border bg-[var(--bg-panel,var(--color-white))]"
+            :class="
+              busy
+                ? 'border-yellow-400 text-yellow-500 cursor-not-allowed'
+                : 'border-[var(--accent,var(--color-blue-400))] text-[var(--accent,var(--color-blue-600))] hover:bg-[var(--bg-hover,var(--color-blue-50))]'
+            "
             :disabled="busy"
             @click.stop="emit('renderCharacter', key, false)"
           >
@@ -67,7 +85,7 @@
             <span v-else>{{ m.gen }}</span>
           </button>
         </div>
-        <span class="text-xs text-gray-600 text-center truncate w-full">{{ key }}</span>
+        <span class="text-xs text-[var(--text-secondary,var(--color-gray-600))] text-center truncate w-full">{{ key }}</span>
       </div>
     </div>
   </div>
