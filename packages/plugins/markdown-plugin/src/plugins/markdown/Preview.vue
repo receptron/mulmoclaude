@@ -1,13 +1,13 @@
 <template>
-  <div class="p-2 bg-purple-100 rounded overflow-hidden">
-    <div class="text-sm text-gray-800 font-medium truncate flex items-center gap-1">
-      <span v-if="marpInfo" class="material-icons text-base text-purple-700" aria-hidden="true">slideshow</span>
+  <div class="p-2 bg-[var(--bg-subtle,var(--color-purple-100))] rounded overflow-hidden">
+    <div class="text-sm text-[var(--text,var(--color-gray-800))] font-medium truncate flex items-center gap-1">
+      <span v-if="marpInfo" class="material-icons text-base text-[var(--accent,var(--color-purple-700))]" aria-hidden="true">slideshow</span>
       <span class="truncate">{{ displayTitle }}</span>
     </div>
-    <div v-if="marpInfo" class="text-xs text-purple-700 mt-1">
+    <div v-if="marpInfo" class="text-xs text-[var(--accent,var(--color-purple-700))] mt-1">
       {{ t("pluginMarkdown.marpSlidesMode", { count: marpInfo.slideCount }) }}
     </div>
-    <div v-else-if="contentPreview" class="text-xs text-gray-500 mt-1 line-clamp-4 whitespace-pre-line">
+    <div v-else-if="contentPreview" class="text-xs text-[var(--text-muted,var(--color-gray-500))] mt-1 line-clamp-4 whitespace-pre-line">
       {{ contentPreview }}
     </div>
   </div>
