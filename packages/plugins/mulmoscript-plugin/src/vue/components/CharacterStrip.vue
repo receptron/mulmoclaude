@@ -35,7 +35,7 @@
             <span class="text-xs text-red-400 text-center px-1">{{ errors[key] }}</span>
           </template>
           <template v-else>
-            <span class="text-xs text-gray-300 text-center px-1 leading-tight">{{ characterPrompt(images, key) }}</span>
+            <span class="text-xs text-[var(--text-dim,var(--color-gray-300))] text-center px-1 leading-tight">{{ characterPrompt(images, key) }}</span>
           </template>
           <!-- Permanent drop hint -->
           <div

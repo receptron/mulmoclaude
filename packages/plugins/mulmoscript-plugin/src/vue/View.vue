@@ -226,7 +226,7 @@
                     class="text-xs text-[var(--text-dim,var(--color-gray-400))] text-center italic leading-relaxed px-1"
                     >{{ effectiveBeat(index).imagePrompt }}</span
                   >
-                  <span v-else class="text-xs text-gray-300">{{ beat.image?.type ?? "—" }}</span>
+                  <span v-else class="text-xs text-[var(--text-dim,var(--color-gray-300))]">{{ beat.image?.type ?? "—" }}</span>
                 </template>
               </div>
             </template>
@@ -344,7 +344,7 @@
               :class="
                 isValidBeat(index) && !beatSaving[index]
                   ? 'border-[var(--accent,var(--color-blue-400))] text-[var(--accent,var(--color-blue-600))] hover:bg-[var(--bg-hover,var(--color-blue-50))] cursor-pointer'
-                  : 'border-[var(--border,var(--color-gray-200))] text-gray-300 cursor-not-allowed'
+                  : 'border-[var(--border,var(--color-gray-200))] text-[var(--text-dim,var(--color-gray-300))] cursor-not-allowed'
               "
               :disabled="!isValidBeat(index) || !!beatSaving[index]"
               :data-testid="`mulmo-script-beat-update-button-${index}`"
