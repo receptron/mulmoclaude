@@ -10,7 +10,7 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 
-import { _resetRuntimeRegistryForTest, getRuntimePluginEntry, getRuntimeToolNames, loadOne } from "../../src/tools/runtimeLoader";
+import { _resetRuntimeRegistryForTest, getRuntimePluginEntry, getRuntimeToolNames, loadOne, syncRuntimePlugins } from "../../src/tools/runtimeLoader";
 
 // Capture console.warn so we can assert which import-failure
 // paths log diagnostics and which deliberately stay silent. The
@@ -170,5 +170,83 @@ describe("runtimeLoader.loadOne — fallback registration", () => {
       assert.ok(names.includes(expected), `${expected} missing from registry: ${JSON.stringify(names)}`);
     }
     assert.equal(warnings.length, 0, "all-404 batch must be silent");
+  });
+});
+
+describe("runtimeLoader.syncRuntimePlugins — following the installed plugins", () => {
+  const KEY_OLD = "1".repeat(64);
+  const KEY_NEW = "2".repeat(64);
+  const listing = (toolName: string, contentKey: string) => ({
+    name: `@fixture/${toolName}`,
+    version: "1.0.0",
+    toolName,
+    description: `${toolName} tool`,
+    assetBase: `/api/plugins/runtime/%40fixture%2F${toolName}/1.0.0`,
+    contentKey,
+  });
+
+  // Answers the list with `current.plugins`, and every HEAD probe with 404 (no View), recording its URL.
+  function serve(current: { plugins: unknown[] }, probes: string[]): () => void {
+    return stubFetch(async (input, init) => {
+      const url = String(input);
+      if (init?.method === "HEAD") {
+        probes.push(url);
+        return new Response(null, { status: 404 });
+      }
+      return new Response(JSON.stringify(current), { status: 200, headers: { "Content-Type": "application/json" } });
+    });
+  }
+
+  it("loads a new plugin, reloads a reinstalled one under its new content key, and drops a removed one", async () => {
+    const current = { plugins: [listing("card", KEY_OLD)] };
+    const probes: string[] = [];
+    const restore = serve(current, probes);
+    try {
+      await syncRuntimePlugins();
+      assert.deepEqual(getRuntimeToolNames(), ["card"]);
+      assert.deepEqual(probes, [`/api/plugins/runtime/%40fixture%2Fcard/1.0.0/@${KEY_OLD}/dist/vue.js`]);
+
+      await syncRuntimePlugins();
+      assert.equal(probes.length, 1, "an unchanged plugin is not loaded again");
+
+      current.plugins = [listing("card", KEY_NEW), listing("other", KEY_OLD)];
+      await syncRuntimePlugins();
+      assert.deepEqual(probes.slice(1).sort(), [
+        `/api/plugins/runtime/%40fixture%2Fcard/1.0.0/@${KEY_NEW}/dist/vue.js`,
+        `/api/plugins/runtime/%40fixture%2Fother/1.0.0/@${KEY_OLD}/dist/vue.js`,
+      ]);
+
+      current.plugins = [listing("other", KEY_OLD)];
+      await syncRuntimePlugins();
+      assert.deepEqual(getRuntimeToolNames(), ["other"]);
+      assert.equal(getRuntimePluginEntry("card"), null);
+    } finally {
+      restore();
+    }
+  });
+
+  it("runs once more when asked during a sync, so the last list read wins", async () => {
+    // The first list read answers only after the second sync was asked for, with the list as it was.
+    const gate: { release: () => void } = { release: () => undefined };
+    const held = new Promise<void>((resolve) => (gate.release = resolve));
+    const answers = [{ plugins: [listing("card", KEY_OLD)] }, { plugins: [] }];
+    const reads = { count: 0 };
+    const restore = stubFetch(async (_input, init) => {
+      if (init?.method === "HEAD") return new Response(null, { status: 404 });
+      const answer = answers[Math.min(reads.count, answers.length - 1)];
+      reads.count += 1;
+      if (reads.count === 1) await held;
+      return new Response(JSON.stringify(answer), { status: 200, headers: { "Content-Type": "application/json" } });
+    });
+    try {
+      const first = syncRuntimePlugins();
+      const second = syncRuntimePlugins();
+      gate.release();
+      await Promise.all([first, second]);
+      assert.equal(reads.count, 2);
+      assert.deepEqual(getRuntimeToolNames(), []);
+    } finally {
+      restore();
+    }
   });
 });

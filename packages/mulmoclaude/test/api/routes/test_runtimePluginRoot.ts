@@ -177,6 +177,49 @@ describe("GET /api/plugins/runtime/:pkg/:version/* — a workspace-installed plu
   });
 });
 
+describe("GET /api/plugins/runtime/:pkg/:version/@<contentKey>/* — exact contents", () => {
+  const name = "@fixture/keyed";
+  const key = randomBytes(32).toString("hex");
+  let cache = "";
+
+  const get = async (urlPath: string): Promise<{ status: number; body: string }> => {
+    const app = express();
+    app.use(runtimePluginRouter);
+    const server = app.listen(0);
+    try {
+      const { port } = server.address() as AddressInfo;
+      const res = await fetch(`http://127.0.0.1:${port}${urlPath}`);
+      return { status: res.status, body: await res.text() };
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  };
+  const base = `/api/plugins/runtime/${encodeURIComponent(name)}/1.0.0`;
+
+  beforeEach(() => {
+    cache = path.join(workspacePath, "plugins", ".cache", "@fixture", `keyed-${randomBytes(4).toString("hex")}`, "1.0.0", key);
+    mkdirSync(path.join(cache, "dist"), { recursive: true });
+    writeFileSync(path.join(cache, "dist", "vue.js"), "// keyed");
+    registerRuntimePlugins(new Set(), [fakePlugin(name, "1.0.0", cache)]);
+  });
+
+  afterEach(() => rmSync(path.dirname(path.dirname(cache)), { recursive: true, force: true }));
+
+  it("lists the content key, and serves under it and without it", async () => {
+    const listed = JSON.parse((await get("/api/plugins/runtime/list")).body).plugins;
+    assert.deepEqual(
+      listed.map((plugin: { name: string; contentKey?: string }) => [plugin.name, plugin.contentKey]),
+      [[name, key]],
+    );
+    assert.deepEqual(await get(`${base}/@${key}/dist/vue.js`), { status: 200, body: "// keyed" });
+    assert.deepEqual(await get(`${base}/dist/vue.js`), { status: 200, body: "// keyed" });
+  });
+
+  it("answers 404 for contents it does not hold any more", async () => {
+    assert.equal((await get(`${base}/@${"0".repeat(64)}/dist/vue.js`)).status, 404);
+  });
+});
+
 // gui-chat-protocol's `ToolPluginCore.execute` signature is
 // `(context: ToolContext, args) => Promise<ToolResult>`. The dispatch
 // route MUST call it with both args in that order — when callers

@@ -12,6 +12,7 @@ import i18n from "./lib/vue-i18n";
 import { setAuthToken } from "./utils/auth/authToken";
 import { readAuthTokenFromMeta } from "./utils/dom/authTokenMeta";
 import { loadRuntimePlugins } from "./tools/runtimeLoader";
+import { startInstalledPluginViewSync } from "./composables/useInstalledPluginViewSync";
 import { startDevPluginReloadListener } from "./composables/useDevPluginReload";
 import { installHostContext, type EndpointRegistry } from "./plugins/api";
 import { API_ROUTES } from "./config/apiRoutes";
@@ -117,6 +118,9 @@ loadRuntimePlugins().catch((err: unknown) => {
 // changes, this listener reloads the page. No-ops in production
 // because the server only publishes when a dev plugin is loaded.
 startDevPluginReloadListener();
+
+// Installing, reinstalling or removing a plugin while the page is open loads, swaps or drops its View.
+startInstalledPluginViewSync();
 
 // Configure the shared `marked` instance — installs the wiki-embed
 // extension + built-in `[[amazon:...]]` / `[[isbn:...]]` handlers

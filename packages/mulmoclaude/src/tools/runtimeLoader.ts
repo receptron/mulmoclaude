@@ -20,6 +20,7 @@ import type { ToolDefinition } from "gui-chat-protocol";
 import { apiGet } from "../utils/api";
 import { API_ROUTES } from "../config/apiRoutes";
 import type { PluginEntry } from "./types";
+import { planViewSync, viewAssetBase, viewKey, type ListedRuntimePlugin } from "./installedViewSync";
 
 // Lazy-imported so the module load doesn't pull in a `.vue` SFC
 // for callers that only touch the server-only fallback path
@@ -27,14 +28,7 @@ import type { PluginEntry } from "./types";
 // Node, where there's no Vue plugin to compile SFCs).
 const PluginScopedRoot = defineAsyncComponent(() => import("../components/PluginScopedRoot.vue"));
 
-interface RuntimePluginListing {
-  name: string;
-  version: string;
-  toolName: string;
-  description: string;
-  /** Absolute URL prefix; the dist files live under it. */
-  assetBase: string;
-}
+type RuntimePluginListing = ListedRuntimePlugin;
 
 interface ToolPluginExport {
   toolDefinition?: ToolDefinition | undefined;
@@ -70,14 +64,31 @@ export function getRuntimeToolNames(): string[] {
   return Array.from(runtimeRegistry.keys());
 }
 
+/** Tool name → the key (`viewKey`) of the View loaded, or being loaded, for it. */
+const loadedKeys = new Map<string, string>();
+/** Tool name → the stylesheet injected for its View, so a reload or a removal takes it out. */
+const injectedStyles = new Map<string, string>();
+
 /** Test-only reset. */
 export function _resetRuntimeRegistryForTest(): void {
   runtimeRegistry.clear();
+  loadedKeys.clear();
+  injectedStyles.clear();
 }
 
-function injectStyle(href: string): void {
+const styleLinkFor = (href: string): Element | null => document.querySelector(`link[data-runtime-plugin-css="${href}"]`);
+
+function removeStyle(toolName: string): void {
+  const href = injectedStyles.get(toolName);
+  injectedStyles.delete(toolName);
+  if (href !== undefined) styleLinkFor(href)?.remove();
+}
+
+function injectStyle(toolName: string, href: string): void {
+  if (injectedStyles.get(toolName) !== href) removeStyle(toolName);
+  injectedStyles.set(toolName, href);
   // Skip if a previous boot already added it (HMR / re-mount).
-  if (document.querySelector(`link[data-runtime-plugin-css="${href}"]`)) return;
+  if (styleLinkFor(href)) return;
   const link = document.createElement("link");
   link.rel = "stylesheet";
   link.href = href;
@@ -110,9 +121,12 @@ export async function loadOne(listing: RuntimePluginListing): Promise<void> {
   // the entry with the richer one; if it doesn't (server-only
   // plugin, or load failure), the fallback stays and the tool
   // still appears in the role editor.
+  const key = viewKey(listing);
+  loadedKeys.set(listing.toolName, key);
   runtimeRegistry.set(listing.toolName, listingFallbackEntry(listing));
 
-  const moduleUrl = `${listing.assetBase}/dist/vue.js`;
+  const base = viewAssetBase(listing);
+  const moduleUrl = `${base}/dist/vue.js`;
 
   // HEAD-probe to distinguish "package has no Vue bundle" (404 —
   // expected, server-only plugin path) from "bundle exists but
@@ -164,9 +178,11 @@ export async function loadOne(listing: RuntimePluginListing): Promise<void> {
     console.warn(`[runtime-plugin] plugin export missing toolDefinition: ${listing.name}`);
     return;
   }
+  // A newer load for this tool (a reinstall, or a removal) started while this one awaited: it wins.
+  if (loadedKeys.get(listing.toolName) !== key) return;
   // Bundle loaded — inject CSS and upgrade the entry with the
   // richer definition + view/preview components.
-  injectStyle(`${listing.assetBase}/dist/style.css`);
+  injectStyle(listing.toolName, `${base}/dist/style.css`);
   runtimeRegistry.set(listing.toolName, {
     toolDefinition: plugin.toolDefinition,
     viewComponent: wrapWithScopedRoot(plugin.viewComponent, listing.name),
@@ -199,17 +215,45 @@ function wrapWithScopedRoot(inner: Component | undefined, pkgName: string): Comp
   );
 }
 
-/** Fetch the install list and dynamic-import each plugin in parallel.
- *  Resolves once every load attempt has settled (success or failure);
- *  the caller `awaits` it before mounting the app so the first render
- *  already sees the runtime tool names. */
-export async function loadRuntimePlugins(): Promise<void> {
+function dropView(toolName: string): void {
+  loadedKeys.delete(toolName);
+  runtimeRegistry.delete(toolName);
+  removeStyle(toolName);
+}
+
+/** Fetch the list and bring the page's Views in line with it: load what is new or changed (a reinstall
+ *  of the same version is a new content key), drop what is gone. Resolves once every load has settled. */
+async function syncOnce(): Promise<void> {
   const result = await apiGet<{ plugins: RuntimePluginListing[] }>(API_ROUTES.plugins.runtimeList);
   if (!result.ok) {
     console.warn(`[runtime-plugin] list fetch failed: ${result.error}`);
     return;
   }
-  const listings = result.data.plugins;
-  if (listings.length === 0) return;
-  await Promise.allSettled(listings.map(loadOne));
+  const plan = planViewSync(loadedKeys, result.data.plugins);
+  plan.drop.forEach(dropView);
+  await Promise.allSettled(plan.load.map(loadOne));
 }
+
+// One sync at a time; a request during one runs once more after it, so the last list read is current.
+const syncState: { running: Promise<void> | null; again: boolean } = { running: null, again: false };
+
+async function runSyncs(): Promise<void> {
+  do {
+    syncState.again = false;
+    await syncOnce();
+  } while (syncState.again);
+  syncState.running = null;
+}
+
+/** Load the runtime plugins' Views, or bring them up to date after the installed plugins changed. The
+ *  boot caller awaits it before mounting so the first render sees the runtime tool names. */
+export function syncRuntimePlugins(): Promise<void> {
+  if (syncState.running !== null) {
+    syncState.again = true;
+    return syncState.running;
+  }
+  syncState.running = runSyncs();
+  return syncState.running;
+}
+
+export const loadRuntimePlugins = syncRuntimePlugins;

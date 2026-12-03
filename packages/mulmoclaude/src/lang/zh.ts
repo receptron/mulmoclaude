@@ -348,7 +348,7 @@ const zhMessages = {
       cancel: "取消",
       remove: "移除",
       working: "处理中…",
-      restart: "从下一条消息起可用。重新加载页面以显示新插件的卡片。",
+      restart: "从下一条消息起可用。已打开的页面会自动加载它的卡片。",
       confirmRemove: "从列表中移除 {name}？其包文件和数据会保留。",
     },
     photosTab: {

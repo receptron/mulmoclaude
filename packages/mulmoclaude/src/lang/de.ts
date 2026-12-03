@@ -355,7 +355,7 @@ const deMessages = {
       cancel: "Abbrechen",
       remove: "Entfernen",
       working: "Wird ausgeführt…",
-      restart: "Ab deiner nächsten Nachricht verfügbar. Lade die Seite neu, um die Karte eines neuen Plugins zu sehen.",
+      restart: "Ab deiner nächsten Nachricht verfügbar. Geöffnete Seiten laden seine Karte von selbst.",
       confirmRemove: "{name} aus der Liste entfernen? Paketdatei und Daten bleiben erhalten.",
     },
     photosTab: {
