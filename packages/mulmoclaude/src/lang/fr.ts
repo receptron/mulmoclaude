@@ -353,7 +353,7 @@ const frMessages = {
       cancel: "Annuler",
       remove: "Retirer",
       working: "Traitement…",
-      restart: "Disponible dès votre prochain message. Rechargez la page pour voir la carte d'un nouveau plugin.",
+      restart: "Disponible dès votre prochain message. Les pages ouvertes chargent sa carte d'elles-mêmes.",
       confirmRemove: "Retirer {name} de la liste ? Son fichier de paquet et ses données sont conservés.",
     },
     photosTab: {

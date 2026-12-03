@@ -352,7 +352,7 @@ const ptBRMessages = {
       cancel: "Cancelar",
       remove: "Remover",
       working: "Processando…",
-      restart: "Disponível a partir da sua próxima mensagem. Recarregue a página para ver o cartão de um plugin novo.",
+      restart: "Disponível a partir da sua próxima mensagem. As páginas abertas carregam o cartão sozinhas.",
       confirmRemove: "Remover {name} da lista? O arquivo de pacote e os dados são mantidos.",
     },
     photosTab: {

@@ -16,6 +16,7 @@ let socket: Socket | null = null;
 
 const listeners = new Map<string, Set<Callback>>();
 const reconnectHandlers = new Set<ReconnectHandler>();
+const connectHandlers = new Set<ReconnectHandler>();
 // First `connect` is the initial establishment; every subsequent one is a
 // reconnect and needs a state catch-up (missed events during the down window
 // are lost because the pub/sub server has no replay buffer). See #1915.
@@ -27,15 +28,17 @@ function resendSubscriptions(sock: Socket): void {
   }
 }
 
-function fireReconnectHandlers(): void {
-  for (const handler of reconnectHandlers) {
+function fireHandlers(handlers: ReadonlySet<ReconnectHandler>): void {
+  for (const handler of handlers) {
     try {
       handler();
     } catch (err) {
-      console.error("[usePubSub] reconnect handler threw:", err);
+      console.error("[usePubSub] connect handler threw:", err);
     }
   }
 }
+
+const fireReconnectHandlers = (): void => fireHandlers(reconnectHandlers);
 
 /** The server refused the handshake. The token is regenerated at every server
  *  start, so this is what a restart looks like from a page that stayed open;
@@ -69,6 +72,7 @@ function connect(): Socket {
   sock.on("connect", () => {
     authTokenStale.value = false;
     resendSubscriptions(sock);
+    fireHandlers(connectHandlers);
     if (hasConnectedOnce) {
       fireReconnectHandlers();
     } else {
@@ -143,5 +147,14 @@ export function usePubSub() {
     };
   }
 
-  return { subscribe, onReconnect };
+  // Like onReconnect, and on the first connect too: for a follower whose initial read can race the
+  // socket, so an event published before the subscription reached the server is not missed.
+  function onConnect(handler: ReconnectHandler): Unsubscribe {
+    connectHandlers.add(handler);
+    return () => {
+      connectHandlers.delete(handler);
+    };
+  }
+
+  return { subscribe, onReconnect, onConnect };
 }

@@ -356,7 +356,7 @@ const koMessages = {
       cancel: "취소",
       remove: "제거",
       working: "처리 중…",
-      restart: "다음 메시지부터 사용할 수 있습니다. 새 플러그인의 카드를 보려면 페이지를 새로고침하세요.",
+      restart: "다음 메시지부터 사용할 수 있습니다. 열려 있는 페이지는 카드를 자동으로 불러옵니다.",
       confirmRemove: "{name} 을(를) 목록에서 제거할까요? 패키지 파일과 데이터는 그대로 남습니다.",
     },
     photosTab: {

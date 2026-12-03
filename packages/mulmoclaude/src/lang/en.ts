@@ -374,7 +374,7 @@ const enMessages = {
       cancel: "Cancel",
       remove: "Remove",
       working: "Working…",
-      restart: "Offered from your next message. Reload the page to see a new plugin's card.",
+      restart: "Offered from your next message. Open pages load its card by themselves.",
       confirmRemove: "Remove {name} from the ledger? Its package file and data are left in place.",
     },
     photosTab: {

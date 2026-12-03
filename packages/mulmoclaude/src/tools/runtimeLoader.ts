@@ -20,6 +20,7 @@ import type { ToolDefinition } from "gui-chat-protocol";
 import { apiGet } from "../utils/api";
 import { API_ROUTES } from "../config/apiRoutes";
 import type { PluginEntry } from "./types";
+import { planViewSync, viewAssetBase, viewKey, type ListedRuntimePlugin } from "./installedViewSync";
 
 // Lazy-imported so the module load doesn't pull in a `.vue` SFC
 // for callers that only touch the server-only fallback path
@@ -27,14 +28,7 @@ import type { PluginEntry } from "./types";
 // Node, where there's no Vue plugin to compile SFCs).
 const PluginScopedRoot = defineAsyncComponent(() => import("../components/PluginScopedRoot.vue"));
 
-interface RuntimePluginListing {
-  name: string;
-  version: string;
-  toolName: string;
-  description: string;
-  /** Absolute URL prefix; the dist files live under it. */
-  assetBase: string;
-}
+type RuntimePluginListing = ListedRuntimePlugin;
 
 interface ToolPluginExport {
   toolDefinition?: ToolDefinition | undefined;
@@ -70,14 +64,34 @@ export function getRuntimeToolNames(): string[] {
   return Array.from(runtimeRegistry.keys());
 }
 
+/** Tool name → the key (`viewKey`) of the View on the page, or RETRY_KEY when its last load failed. */
+const loadedKeys = new Map<string, string>();
+/** Tool name → the key of the newest load asked for, so an overtaken load does not apply. */
+const requestedKeys = new Map<string, string>();
+/** Tool name → the stylesheet injected for its View, so a reload or a removal takes it out. */
+const injectedStyles = new Map<string, string>();
+
 /** Test-only reset. */
 export function _resetRuntimeRegistryForTest(): void {
   runtimeRegistry.clear();
+  loadedKeys.clear();
+  requestedKeys.clear();
+  injectedStyles.clear();
 }
 
-function injectStyle(href: string): void {
+const styleLinkFor = (href: string): Element | null => document.querySelector(`link[data-runtime-plugin-css="${href}"]`);
+
+function removeStyle(toolName: string): void {
+  const href = injectedStyles.get(toolName);
+  injectedStyles.delete(toolName);
+  if (href !== undefined) styleLinkFor(href)?.remove();
+}
+
+function injectStyle(toolName: string, href: string): void {
+  if (injectedStyles.get(toolName) !== href) removeStyle(toolName);
+  injectedStyles.set(toolName, href);
   // Skip if a previous boot already added it (HMR / re-mount).
-  if (document.querySelector(`link[data-runtime-plugin-css="${href}"]`)) return;
+  if (styleLinkFor(href)) return;
   const link = document.createElement("link");
   link.rel = "stylesheet";
   link.href = href;
@@ -102,18 +116,10 @@ function listingFallbackEntry(listing: RuntimePluginListing): PluginEntry {
   };
 }
 
-// Exported for unit tests so the fallback-registration contract
-// is pinned without spinning up the asset HTTP route.
-export async function loadOne(listing: RuntimePluginListing): Promise<void> {
-  // Register the fallback first so `getRuntimeToolNames()` lists
-  // the plugin immediately. If the Vue bundle loads we replace
-  // the entry with the richer one; if it doesn't (server-only
-  // plugin, or load failure), the fallback stays and the tool
-  // still appears in the role editor.
-  runtimeRegistry.set(listing.toolName, listingFallbackEntry(listing));
+/** What a View's bundle came to: loaded, absent (a server-only plugin), or a failure to retry. */
+type BundleOutcome = { kind: "loaded"; plugin: ToolPluginExport & { toolDefinition: ToolDefinition } } | { kind: "absent" } | { kind: "failed" };
 
-  const moduleUrl = `${listing.assetBase}/dist/vue.js`;
-
+async function loadBundle(listing: RuntimePluginListing, moduleUrl: string): Promise<BundleOutcome> {
   // HEAD-probe to distinguish "package has no Vue bundle" (404 —
   // expected, server-only plugin path) from "bundle exists but
   // can't be loaded" (warn — masks real bugs otherwise). Without
@@ -127,50 +133,74 @@ export async function loadOne(listing: RuntimePluginListing): Promise<void> {
     probeStatus = probe.status;
   } catch (err) {
     console.warn(`[runtime-plugin] HEAD probe failed for ${listing.name}@${listing.version}`, err);
-    return;
+    return { kind: "failed" };
   }
-
-  if (probeStatus === 404) {
-    // Server-only plugin (no Vue View). The fallback entry
-    // registered above is the final state.
-    return;
-  }
+  if (probeStatus === 404) return { kind: "absent" };
   if (probeStatus !== 200) {
     console.warn(`[runtime-plugin] unexpected HEAD status ${probeStatus} for ${listing.name}@${listing.version}`);
-    return;
+    return { kind: "failed" };
   }
-
   let mod: PluginVueModule;
   try {
     // Cast kept (#2692). The blocker is `ToolDefinition.parameters`: a
     // recursive JSON-Schema shape (`JsonSchemaProperty` nests `items`,
     // `properties`, `oneOf`), so proving it means shipping a JSON-Schema
     // validator to the browser for a field nothing on this path reads — the
-    // fallback entry above states as much, and LLM dispatch goes through the
+    // fallback entry states as much, and LLM dispatch goes through the
     // MCP server, not this entry. Dropping the field instead would silently
     // tighten what a third-party bundle must export. `plugin` and the two
     // components ARE checkable, and the code below already null-checks them.
     mod = (await import(/* @vite-ignore */ moduleUrl)) as PluginVueModule;
   } catch (err) {
     // Asset is reachable but the import threw — parse error,
-    // module-evaluation crash, etc. This IS a real bug and must
-    // surface; the fallback stays so the tool name doesn't
-    // disappear from the role editor.
+    // module-evaluation crash, etc. This IS a real bug and must surface.
     console.warn(`[runtime-plugin] dynamic import failed (asset reachable): ${listing.name}@${listing.version}`, err);
-    return;
+    return { kind: "failed" };
   }
   const plugin = mod.plugin ?? mod.default?.plugin;
   if (!plugin?.toolDefinition) {
     console.warn(`[runtime-plugin] plugin export missing toolDefinition: ${listing.name}`);
+    return { kind: "failed" };
+  }
+  return { kind: "loaded", plugin: { ...plugin, toolDefinition: plugin.toolDefinition } };
+}
+
+// The key a View failed to load under is recorded as not loaded, so the next sync tries again.
+const RETRY_KEY = "";
+
+// Exported for unit tests so the fallback-registration contract
+// is pinned without spinning up the asset HTTP route.
+export async function loadOne(listing: RuntimePluginListing): Promise<void> {
+  const { toolName } = listing;
+  const key = viewKey(listing);
+  requestedKeys.set(toolName, key);
+  // A new tool is listed at once, with a fallback the role editor can show. A View already on the
+  // page stays until its replacement has loaded: a failed reinstall must not take a working card away.
+  if (!runtimeRegistry.has(toolName)) runtimeRegistry.set(toolName, listingFallbackEntry(listing));
+  if (!loadedKeys.has(toolName)) loadedKeys.set(toolName, RETRY_KEY);
+
+  const base = viewAssetBase(listing);
+  const outcome = await loadBundle(listing, `${base}/dist/vue.js`);
+  // A newer load for this tool (a reinstall, or a removal) started while this one awaited: it wins.
+  if (requestedKeys.get(toolName) !== key) return;
+  if (outcome.kind === "failed") {
+    loadedKeys.set(toolName, RETRY_KEY);
+    return;
+  }
+  loadedKeys.set(toolName, key);
+  if (outcome.kind === "absent") {
+    // Server-only plugin (no Vue View): the fallback is the final state.
+    removeStyle(toolName);
+    runtimeRegistry.set(toolName, listingFallbackEntry(listing));
     return;
   }
   // Bundle loaded — inject CSS and upgrade the entry with the
   // richer definition + view/preview components.
-  injectStyle(`${listing.assetBase}/dist/style.css`);
-  runtimeRegistry.set(listing.toolName, {
-    toolDefinition: plugin.toolDefinition,
-    viewComponent: wrapWithScopedRoot(plugin.viewComponent, listing.name),
-    previewComponent: wrapWithScopedRoot(plugin.previewComponent, listing.name),
+  injectStyle(toolName, `${base}/dist/style.css`);
+  runtimeRegistry.set(toolName, {
+    toolDefinition: outcome.plugin.toolDefinition,
+    viewComponent: wrapWithScopedRoot(outcome.plugin.viewComponent, listing.name),
+    previewComponent: wrapWithScopedRoot(outcome.plugin.previewComponent, listing.name),
   });
 }
 
@@ -199,17 +229,46 @@ function wrapWithScopedRoot(inner: Component | undefined, pkgName: string): Comp
   );
 }
 
-/** Fetch the install list and dynamic-import each plugin in parallel.
- *  Resolves once every load attempt has settled (success or failure);
- *  the caller `awaits` it before mounting the app so the first render
- *  already sees the runtime tool names. */
-export async function loadRuntimePlugins(): Promise<void> {
+function dropView(toolName: string): void {
+  loadedKeys.delete(toolName);
+  requestedKeys.delete(toolName);
+  runtimeRegistry.delete(toolName);
+  removeStyle(toolName);
+}
+
+/** Fetch the list and bring the page's Views in line with it: load what is new or changed (a reinstall
+ *  of the same version is a new content key), drop what is gone. Resolves once every load has settled. */
+async function syncOnce(): Promise<void> {
   const result = await apiGet<{ plugins: RuntimePluginListing[] }>(API_ROUTES.plugins.runtimeList);
   if (!result.ok) {
     console.warn(`[runtime-plugin] list fetch failed: ${result.error}`);
     return;
   }
-  const listings = result.data.plugins;
-  if (listings.length === 0) return;
-  await Promise.allSettled(listings.map(loadOne));
+  const plan = planViewSync(loadedKeys, result.data.plugins);
+  plan.drop.forEach(dropView);
+  await Promise.allSettled(plan.load.map(loadOne));
 }
+
+// One sync at a time; a request during one runs once more after it, so the last list read is current.
+const syncState: { running: Promise<void> | null; again: boolean } = { running: null, again: false };
+
+async function runSyncs(): Promise<void> {
+  do {
+    syncState.again = false;
+    await syncOnce();
+  } while (syncState.again);
+  syncState.running = null;
+}
+
+/** Load the runtime plugins' Views, or bring them up to date after the installed plugins changed. The
+ *  boot caller awaits it before mounting so the first render sees the runtime tool names. */
+export function syncRuntimePlugins(): Promise<void> {
+  if (syncState.running !== null) {
+    syncState.again = true;
+    return syncState.running;
+  }
+  syncState.running = runSyncs();
+  return syncState.running;
+}
+
+export const loadRuntimePlugins = syncRuntimePlugins;

@@ -357,7 +357,7 @@ const esMessages = {
       cancel: "Cancelar",
       remove: "Quitar",
       working: "Procesando…",
-      restart: "Disponible desde tu próximo mensaje. Recarga la página para ver la tarjeta de un plugin nuevo.",
+      restart: "Disponible desde tu próximo mensaje. Las páginas abiertas cargan su tarjeta por sí solas.",
       confirmRemove: "¿Quitar {name} de la lista? Su archivo de paquete y sus datos se conservan.",
     },
     photosTab: {

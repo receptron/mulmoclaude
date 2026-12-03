@@ -37,6 +37,7 @@ import { getBuiltinDispatch } from "../../plugins/builtin-dispatch.js";
 import { notFound, serverError } from "../../utils/httpError.js";
 import { errorMessage } from "../../utils/errors.js";
 import { escapeHtml } from "@mulmoclaude/core/wiki";
+import path from "node:path";
 import { isRecord } from "../../utils/types.js";
 import { realpathIfPresent, scopeRealpath, type VerifiedScope } from "@mulmoclaude/core/files";
 import { lexicallyInside } from "../../utils/files/artifactMount.js";
@@ -44,6 +45,7 @@ import { readPluginAsset } from "../../utils/files/plugins-io.js";
 import { workspacePath } from "../../workspace/workspace.js";
 import { log } from "../../system/logger/index.js";
 import { singleLineForLog } from "../../utils/logPreview.js";
+import { contentKeyOf, runtimePluginAssetRequest } from "../../plugins/runtimePluginAssetRequest.js";
 
 const LOG_PREFIX = "api/plugins/runtime";
 
@@ -56,16 +58,23 @@ interface ListedPlugin {
   description: string;
   /** Absolute URL prefix the frontend uses for static-mount fetches. */
   assetBase: string;
+  /** The exact contents (the package file's sha256), for an installed or preset plugin; the page puts
+   *  it in the asset path, so a reinstall of the same version loads anew. Absent for a dev plugin. */
+  contentKey?: string;
 }
 
 router.get(API_ROUTES.plugins.runtimeList, (_req: Request, res: Response<{ plugins: ListedPlugin[] }>) => {
-  const plugins = getRuntimePlugins().map<ListedPlugin>((entry) => ({
-    name: entry.name,
-    version: entry.version,
-    toolName: entry.definition.name,
-    description: entry.definition.description,
-    assetBase: `/api/plugins/runtime/${encodeURIComponent(entry.name)}/${encodeURIComponent(entry.version)}`,
-  }));
+  const plugins = getRuntimePlugins().map<ListedPlugin>((entry) => {
+    const contentKey = contentKeyOf(path.basename(entry.cachePath));
+    return {
+      name: entry.name,
+      version: entry.version,
+      toolName: entry.definition.name,
+      description: entry.definition.description,
+      assetBase: `/api/plugins/runtime/${encodeURIComponent(entry.name)}/${encodeURIComponent(entry.version)}`,
+      ...(contentKey === undefined ? {} : { contentKey }),
+    };
+  });
   res.json({ plugins });
 });
 
@@ -196,8 +205,11 @@ function renderFallbackCallbackHtml(title: string, body: string): string {
 //      in-scope file, so a path swapped mid-request is not followed.
 /** The verified scope of a registered plugin's assets; null when the (pkg, version) pair is not registered or its
  *  anchor cannot be resolved. Exported for tests. */
-export async function pluginAssetScope(pkg: string, version: string): Promise<VerifiedScope | null> {
-  const plugin = getRuntimePlugins().find((entry) => entry.name === pkg && entry.version === version);
+export async function pluginAssetScope(pkg: string, version: string, contentKey: string | null = null): Promise<VerifiedScope | null> {
+  // With a content key, only those exact contents: a page asking for bytes that were since replaced gets 404.
+  const plugin = getRuntimePlugins().find(
+    (entry) => entry.name === pkg && entry.version === version && (contentKey === null || path.basename(entry.cachePath) === contentKey),
+  );
   if (!plugin) return null;
   const withinWorkspace = lexicallyInside(workspacePath, plugin.cachePath);
   const trustedReal = await realpathIfPresent(withinWorkspace === null ? plugin.cachePath : workspacePath).catch(() => null);
@@ -211,15 +223,13 @@ async function assetRelPath(scope: VerifiedScope, subPath: string): Promise<stri
 }
 
 router.get(API_ROUTES.plugins.runtimeAsset, async (req: Request<{ pkg: string; version: string; splat?: string | string[] }>, res: Response) => {
-  const pkg = decodeURIComponent(req.params.pkg);
-  const version = decodeURIComponent(req.params.version);
-  // Express 5 returns `splat` as `string[]` when the wildcard
-  // matched multiple segments, `string` for a single segment, and
-  // empty/undefined for an empty wildcard. Normalise to the joined
-  // path so downstream `path.join` works on every shape.
-  const rawSplat = req.params.splat;
-  const subPath = Array.isArray(rawSplat) ? rawSplat.join("/") : (rawSplat ?? "");
-  const scope = await pluginAssetScope(pkg, version);
+  const request = runtimePluginAssetRequest(req.params);
+  if (request === null) {
+    notFound(res, "asset not found");
+    return;
+  }
+  const { pkg, version, subPath } = request;
+  const scope = await pluginAssetScope(pkg, version, request.contentKey);
   const relPath = scope === null ? null : await assetRelPath(scope, subPath);
   if (scope === null || relPath === null) {
     notFound(res, "asset not found");
