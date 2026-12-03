@@ -13,6 +13,7 @@ import { installWorkspacePlugin } from "./installWorkspacePlugin.js";
 import { errorMessage } from "../../utils/errors.js";
 import { notFound, sendError, serverError } from "../../utils/httpError.js";
 import { API_ROUTES } from "../../../src/config/apiRoutes.js";
+import { agentRunsOnHost } from "../../system/docker.js";
 
 // Per-call context the MCP bridge threads through to the tool handler.
 // Currently just the chat session id (extracted from the `?session=`
@@ -45,6 +46,9 @@ export interface McpTool {
    *  the per-role gate for these. Use only for generic host
    *  infrastructure that benefits every role. */
   alwaysActive?: boolean;
+  /** When true, what the tool does runs the agent's code in this server's process, so it is neither
+   *  offered to nor callable by an agent inside the Docker sandbox: there it would be a way out. */
+  runsHostCode?: boolean;
   /** Bridge timeout for THIS tool, when the shared `MCP_TOOL_BRIDGE_TIMEOUT_MS`
    *  (sized for external-API calls) is shorter than the work it does. The
    *  bridge must outlast the handler's own budget, or a slow-but-successful
@@ -74,6 +78,9 @@ const toolMap = new Map(mcpTools.map((tool) => [tool.definition.name, tool]));
 export function isMcpToolEnabled(tool: McpTool): boolean {
   return (tool.requiredEnv ?? []).every((key) => Boolean(process.env[key]));
 }
+
+/** Whether an agent may use `tool` where agents run now; `onHost` is a parameter so the rule is testable without Docker. */
+export const isMcpToolAllowedWhereAgentsRun = (tool: Pick<McpTool, "runsHostCode">, onHost: boolean): boolean => tool.runsHostCode !== true || onHost;
 
 /** The MCP tools whose prompt files the host writes at startup. */
 export const MCP_TOOL_PROMPT_FILE_SOURCES: readonly PromptFilesSource[] = mcpTools.flatMap((tool) =>
@@ -105,6 +112,11 @@ mcpToolsRouter.post(API_ROUTES.mcpTools.invoke, async (req: Request<McpToolParam
   }
   if (!isMcpToolEnabled(tool)) {
     sendError(res, 503, `Tool ${req.params.tool} is not configured.`);
+    return;
+  }
+  // Not offering the tool is not a boundary: the route refuses too.
+  if (!isMcpToolAllowedWhereAgentsRun(tool, agentRunsOnHost())) {
+    sendError(res, 403, `Tool ${req.params.tool} runs code in the MulmoClaude server, so an agent in the sandbox cannot use it.`);
     return;
   }
   try {

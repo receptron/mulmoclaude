@@ -1,15 +1,15 @@
-// Installs a plugin the agent built in this workspace (the plugin-create skill's install step). The
-// agent's shell has no token for the server's API, and `npx mulmoclaude plugin add` in the sandbox
-// downloads the whole launcher again every turn, so the install runs here, in the server, through the
-// same core function the CLI and Settings use: the ledger lock and the same-entry checks apply.
+// Installs a plugin the agent built in this workspace (the plugin-create skill's install step), through
+// the same core function the CLI and Settings use: the ledger lock and the same-entry checks apply. The
+// plugin then runs in this server, so the tool is for an agent outside the Docker sandbox only
+// (`runsHostCode`); one inside it hands the install to the user.
 import { installRuntimePlugin, resolvesInside, type InstallResult, type RuntimePluginInstallPaths } from "@mulmoclaude/core/runtime-plugins";
 import { WORKSPACE_PATHS, workspacePath } from "../../workspace/paths.js";
-import { CONTAINER_WORKSPACE_PATH } from "../containerPaths.js";
 import { TOOL_NAMES } from "../../../src/config/toolNames.js";
-import { workspacePackageFile, type WorkspaceRoots } from "../../plugins/workspacePackageFile.js";
+import { workspacePackageFile } from "../../plugins/workspacePackageFile.js";
 
 export interface InstallWorkspacePluginDeps {
-  roots: WorkspaceRoots;
+  /** The workspace, as this server sees it. */
+  workspace: string;
   /** core's install, with confirmation already given: the user approved the plugin before it was built. */
   install: (source: string) => Promise<InstallResult>;
   /** Whether `file`, with every link followed, is inside `root`. */
@@ -44,18 +44,20 @@ export function makeInstallWorkspacePluginTool(deps: InstallWorkspacePluginDeps)
         properties: {
           path: {
             type: "string",
-            description: "The .tgz inside the workspace: relative to the workspace (plugins/src/my-plugin/my-plugin-0.1.0.tgz) or absolute.",
+            description: "The .tgz inside the workspace: relative to it (plugins/src/my-plugin/my-plugin-0.1.0.tgz) or absolute.",
           },
         },
         required: ["path"],
       },
     },
     alwaysActive: true,
+    // The installed plugin runs in this server: from the sandbox, this would be a way out of it.
+    runsHostCode: true,
 
     async handler(args: Record<string, unknown>): Promise<string> {
-      const named = workspacePackageFile(args.path, deps.roots);
+      const named = workspacePackageFile(args.path, deps.workspace);
       if (!named.ok) return `${TOOL_NAME}: ${named.error}`;
-      if (!deps.resolvesInside(named.absolute, deps.roots.host)) return `${TOOL_NAME}: no such file inside the workspace: ${String(args.path)}`;
+      if (!deps.resolvesInside(named.absolute, deps.workspace)) return `${TOOL_NAME}: no such file inside the workspace: ${String(args.path)}`;
       return answer(await deps.install(`file:${named.absolute}`));
     },
   };
@@ -68,7 +70,7 @@ const paths: RuntimePluginInstallPaths = {
 };
 
 export const installWorkspacePlugin = makeInstallWorkspacePluginTool({
-  roots: { host: workspacePath, container: CONTAINER_WORKSPACE_PATH },
+  workspace: workspacePath,
   install: (source) => installRuntimePlugin(source, { paths, fetch: globalThis.fetch, confirm: () => Promise.resolve(true) }),
   resolvesInside,
 });

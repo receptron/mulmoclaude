@@ -27,7 +27,7 @@
 // name is precomputed once so callers don't have to re-derive it.
 
 import type { Role } from "../../src/config/roles.js";
-import { mcpTools, isMcpToolEnabled } from "./mcp-tools/index.js";
+import { mcpTools, isMcpToolEnabled, isMcpToolAllowedWhereAgentsRun } from "./mcp-tools/index.js";
 import { PLUGIN_DEFS, PLUGIN_PACKAGE_BY_TOOL, TOOL_ENDPOINTS } from "./plugin-names.js";
 import { agentRunsOnHost } from "../system/docker.js";
 import { toolPromptFor } from "./promptFiles.js";
@@ -109,13 +109,14 @@ export function isStaticPluginEnabled(name: string, onHost: boolean = agentRunsO
   return (STATIC_PLUGIN_REQUIRED_ENV[name] ?? []).every((key) => Boolean(process.env[key]?.trim()));
 }
 
-export function getActiveToolDescriptors(role: Role): ActiveToolDescriptor[] {
+/** `onHost` (whether agents run outside the Docker sandbox) is a parameter so the rule is testable without Docker. */
+export function getActiveToolDescriptors(role: Role, onHost: boolean = agentRunsOnHost()): ActiveToolDescriptor[] {
   const allowed = new Set<string>(role.availablePlugins);
   const seen = new Set<string>();
   const out: ActiveToolDescriptor[] = [];
 
   for (const def of PLUGIN_DEFS) {
-    if (!allowed.has(def.name) || seen.has(def.name) || !isStaticPluginEnabled(def.name)) continue;
+    if (!allowed.has(def.name) || seen.has(def.name) || !isStaticPluginEnabled(def.name, onHost)) continue;
     out.push({
       name: def.name,
       fullName: fullNameFor(def.name),
@@ -130,6 +131,7 @@ export function getActiveToolDescriptors(role: Role): ActiveToolDescriptor[] {
   for (const tool of mcpTools) {
     const toolName = tool.definition.name;
     if (!isMcpToolOfferedTo(role, toolName, tool.alwaysActive) || seen.has(toolName) || !isMcpToolEnabled(tool)) continue;
+    if (!isMcpToolAllowedWhereAgentsRun(tool, onHost)) continue;
     out.push({
       name: toolName,
       fullName: fullNameFor(toolName),

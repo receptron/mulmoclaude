@@ -5,17 +5,18 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { resolvesInside, type InstallResult } from "@mulmoclaude/core/runtime-plugins";
 import { makeInstallWorkspacePluginTool } from "../../server/agent/mcp-tools/installWorkspacePlugin.js";
-import { mcpTools } from "../../server/agent/mcp-tools/index.js";
+import { isMcpToolAllowedWhereAgentsRun, mcpTools } from "../../server/agent/mcp-tools/index.js";
+import { getActiveToolDescriptors } from "../../server/agent/activeTools.js";
+import { ROLES } from "../../src/config/roles.js";
 import { TOOL_NAMES } from "../../src/config/toolNames.js";
 
 const HOST = path.resolve("/ws/mulmoclaude");
-const roots = { host: HOST, container: "/home/node/mulmoclaude" };
 const ENTRY = { name: "@me/card", version: "0.1.0", tgz: "me-card-0.1.0-abc.tgz", installedAt: "2026-12-03T00:00:00.000Z", source: "file:/x.tgz" };
 
 function toolWith(result: InstallResult, inside = true) {
   const sources: string[] = [];
   const tool = makeInstallWorkspacePluginTool({
-    roots,
+    workspace: HOST,
     install: (source) => (sources.push(source), Promise.resolve(result)),
     resolvesInside: () => inside,
   });
@@ -23,14 +24,24 @@ function toolWith(result: InstallResult, inside = true) {
 }
 
 describe("installWorkspacePlugin", () => {
-  it("is offered to every role", () => {
-    const registered = mcpTools.find((tool) => tool.definition.name === TOOL_NAMES.installWorkspacePlugin);
-    assert.equal(registered?.alwaysActive, true);
+  it("is offered to every role when agents run on this machine, and to none in the sandbox", () => {
+    const offered = (onHost: boolean) =>
+      ROLES.filter((role) => getActiveToolDescriptors(role, onHost).some((descriptor) => descriptor.name === TOOL_NAMES.installWorkspacePlugin)).length;
+    assert.equal(offered(true), ROLES.length);
+    assert.equal(offered(false), 0);
   });
 
-  it("installs the host file a sandbox path names, and says when the tool is offered", async () => {
+  it("is refused where agents run in the sandbox, even when called directly", () => {
+    const registered = mcpTools.find((tool) => tool.definition.name === TOOL_NAMES.installWorkspacePlugin);
+    assert.ok(registered);
+    assert.equal(isMcpToolAllowedWhereAgentsRun(registered, false), false);
+    assert.equal(isMcpToolAllowedWhereAgentsRun(registered, true), true);
+    assert.equal(isMcpToolAllowedWhereAgentsRun({}, false), true, "a tool that runs no host code stays allowed");
+  });
+
+  it("installs the absolute file a workspace path names, and says when the tool is offered", async () => {
     const { tool, sources } = toolWith({ status: "installed", entry: ENTRY, replaced: null });
-    const reply = await tool.handler({ path: "/home/node/mulmoclaude/plugins/src/card/card-0.1.0.tgz" });
+    const reply = await tool.handler({ path: "plugins/src/card/card-0.1.0.tgz" });
     assert.deepEqual(sources, [`file:${path.join(HOST, "plugins", "src", "card", "card-0.1.0.tgz")}`]);
     assert.match(reply, /^Installed @me\/card@0\.1\.0 as plugins\/me-card-0\.1\.0-abc\.tgz\.$/m);
     assert.match(reply, /next message/);
@@ -79,7 +90,7 @@ describe("installWorkspacePlugin — on disk", { skip: process.platform === "win
     symlinkSync(path.join(root, "secret.tgz"), path.join(host, "plugins", "src", "link.tgz"));
     const sources: string[] = [];
     const tool = makeInstallWorkspacePluginTool({
-      roots: { host, container: "/home/node/mulmoclaude" },
+      workspace: host,
       install: (source) => (sources.push(source), Promise.resolve({ status: "installed", entry: ENTRY, replaced: null })),
       resolvesInside,
     });
