@@ -231,7 +231,7 @@ When you raise the `gui-chat-protocol` range anywhere, raise it to the same `^<l
 - the scaffold template `packages/create-mulmoclaude-plugin/src/template.ts` (`PACKAGE_JSON`, peer + dev), and its sample source if the protocol's API changed (a major)
 - `receptron/mulmoterminal`, the other host, in a PR there
 
-Find them with `grep -rn '"gui-chat-protocol": "' --include=package.json packages packages/create-mulmoclaude-plugin/src`. `test_toolchain_sync.ts` pins the template to `bookmarks-plugin`, but nothing checks the other plugins against each other.
+Find them with `grep -rn '"gui-chat-protocol": "' packages --include=package.json --include=template.ts --exclude-dir=node_modules --exclude-dir=dist`. `test_toolchain_sync.ts` pins the template to `bookmarks-plugin`, but nothing checks the other plugins against each other.
 
 Rationale: plugins left on an older range drift into an older API than the host assumes, and the scaffold teaches it to every new plugin — the template sat on `^1.2.0` while the host was on 2.x (#3768). If the template changes, publish `create-mulmoclaude-plugin` with `/publish`, since `npx create-mulmoclaude-plugin` serves the npm copy.
 
