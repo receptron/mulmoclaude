@@ -9,6 +9,7 @@ import { renderShapeScript } from "./renderShapeScript.js";
 import { exportShapeScriptUsdz } from "./exportShapeScriptUsdz.js";
 import { exportShapeScriptStl } from "./exportShapeScriptStl.js";
 import { manageShapeScript } from "./manageShapeScript.js";
+import { installWorkspacePlugin } from "./installWorkspacePlugin.js";
 import { errorMessage } from "../../utils/errors.js";
 import { notFound, sendError, serverError } from "../../utils/httpError.js";
 import { API_ROUTES } from "../../../src/config/apiRoutes.js";
@@ -65,6 +66,7 @@ export const mcpTools: McpTool[] = [
   exportShapeScriptUsdz,
   exportShapeScriptStl,
   manageShapeScript,
+  installWorkspacePlugin,
 ];
 
 const toolMap = new Map(mcpTools.map((tool) => [tool.definition.name, tool]));

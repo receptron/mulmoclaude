@@ -79,6 +79,7 @@ const HOST_TOOL_NAMES = {
   // by `availablePlugins`). See `McpTool.alwaysActive`.
   spawnBackgroundChat: "spawnBackgroundChat",
   manageCollection: "manageCollection",
+  installWorkspacePlugin: "installWorkspacePlugin",
 
   // Preset runtime plugins (`server/plugins/preset-list.ts`).
   // Their `toolName` comes from the plugin package's
