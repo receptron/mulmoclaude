@@ -12,6 +12,8 @@ export interface CustomRole {
   prompt: string;
   availablePlugins: string[];
   queries?: string[];
+  /** One or two lines shown when the user points at the role in the role list. */
+  description?: string;
   /** Model alias this role's sessions run on (#3104). Absent → the app-wide
    *  setting decides. A plain string because plugin code cannot read
    *  `src/config/*`; the host's `RoleSchema` is what narrows and validates it.

@@ -171,6 +171,20 @@ const deMessages = {
     unknown: "unbekannt",
     inherited: "{model} (geerbt)",
   },
+  // Shown when the user points at a built-in role in the role list.
+  roleDescriptions: {
+    general: "Alltagsassistent: Aufgaben, Termine, Wiki, Mindmaps und allgemeine Fragen.",
+    simple: "Leichte Unterhaltung mit kurzem Prompt: nur Formulare und Sammlungen.",
+    personal: "Dein Alltag: Kalender, Aufgaben, Lesezeichen, Musik, Orte und Benachrichtigungen.",
+    office: "Dokumente, Tabellen, Präsentationen und Diashows.",
+    guide: "Fragt per Formular nach deinen Wünschen und erstellt einen illustrierten Leitfaden oder Plan.",
+    artist: "Erzeugt und bearbeitet Bilder, öffnet eine Zeichenfläche und baut 3D-Szenen.",
+    tutor: "Prüft dein Vorwissen und erklärt ein Thema mit Dokumenten und Grafiken.",
+    storyteller: "Schreibt illustrierte Geschichten als Diashow.",
+    accounting: "Führt im Arbeitsbereich eine saubere, prüfungsfeste Buchhaltung.",
+    investor: "Recherchiert börsennotierte Unternehmen anhand von SEC-Berichten und Marktdaten.",
+    debug: "Ein einfacher Assistent zum Testen von MulmoClaude selbst.",
+  },
   sidebarHeader: {
     newMessages: "Neue Nachrichten",
     home: "Zum neuesten Chat",
@@ -1080,6 +1094,7 @@ const deMessages = {
     errCatalogRepoInvalidUrl: "Gib eine GitHub-Repository-URL ein.",
   },
   pluginManageRoles: {
+    fieldDescription: "Beschreibung (beim Auswählen der Rolle angezeigt)",
     heading: "Benutzerdefinierte Rollen",
     roleCount: "{count} Rolle | {count} Rollen",
     addButton: "+ Hinzufügen",

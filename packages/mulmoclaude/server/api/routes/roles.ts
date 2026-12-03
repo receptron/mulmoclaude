@@ -6,6 +6,7 @@ import { pushSessionEvent } from "../../events/session-store/index.js";
 import { API_ROUTES } from "../../../src/config/apiRoutes.js";
 import { EVENT_TYPES } from "../../../src/types/events.js";
 import { roleExists, deleteRole, saveRole } from "../../utils/files/roles-io.js";
+import { withSettledDescription } from "../../workspace/roleDescription.js";
 import { isValidRoleId } from "../../utils/files/roleId.js";
 import { log } from "../../system/logger/index.js";
 import { previewSnippet } from "../../utils/logPreview.js";
@@ -47,6 +48,7 @@ interface ManageRolesInput {
     prompt: string;
     availablePlugins: string[];
     queries?: string[];
+    description?: string;
     /** Validated by `RoleSchema` on the way back out of disk, not here: this
      *  interface only describes what the wire may carry (#3104). */
     model?: string;
@@ -112,7 +114,8 @@ function saveRoleResult(input: ManageRolesInput, sessionId: string): Record<stri
   const { role, isRename } = validated;
   const { action, oldRoleId } = input;
 
-  saveRole(role.id, role);
+  const stored = action === "create" ? undefined : loadCustomRoles().find((existing) => existing.id === (isRename && oldRoleId ? oldRoleId : role.id));
+  saveRole(role.id, withSettledDescription(role, stored));
   // On rename, remove the old file even if its id matches a built-in —
   // a file at `config/roles/<builtin>.json` is a user-created override,
   // not the built-in itself (which lives in BUILTIN_ROLES). Leaving it

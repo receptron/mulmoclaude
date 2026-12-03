@@ -176,3 +176,24 @@ describe("executeManageRoles — rename (oldRoleId)", () => {
     rolesIo.deleteRole("plain");
   });
 });
+
+describe("executeManageRoles — description", () => {
+  const stored = (roleId: string): unknown => JSON.parse(readFileSync(path.join(rolesDir, `${roleId}.json`), "utf-8"));
+
+  it("keeps a stored description when an update leaves it out, and clears it on an empty one", async () => {
+    await rolesRoute.executeManageRoles({ action: "create", role: { ...sampleRole("described"), description: "  Reads charts.  " } }, "test-session");
+    assert.deepEqual(stored("described"), { ...sampleRole("described"), description: "Reads charts." });
+
+    await rolesRoute.executeManageRoles({ action: "update", role: { ...sampleRole("described"), name: "Renamed" } }, "test-session");
+    assert.deepEqual(stored("described"), { ...sampleRole("described"), name: "Renamed", description: "Reads charts." });
+
+    await rolesRoute.executeManageRoles({ action: "update", role: { ...sampleRole("described"), description: "" } }, "test-session");
+    assert.deepEqual(stored("described"), sampleRole("described"));
+  });
+
+  it("carries it across a rename", async () => {
+    await rolesRoute.executeManageRoles({ action: "create", role: { ...sampleRole("before"), description: "Kept." } }, "test-session");
+    await rolesRoute.executeManageRoles({ action: "update", role: sampleRole("after"), oldRoleId: "before" }, "test-session");
+    assert.deepEqual(stored("after"), { ...sampleRole("after"), description: "Kept." });
+  });
+});
