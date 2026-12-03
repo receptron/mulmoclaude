@@ -12,6 +12,7 @@ Every colour a view draws becomes `var(--<host variable>, <today's colour>)`:
 | card background | `--bg-panel` |
 | quiet surface (code, table header, quote area) | `--bg-subtle` |
 | raised control (buttons, toggles) | `--bg-elevated`, hover `--bg-hover` |
+| selected or dragged-over item, its tint | `--bg-selected` |
 | editor / input | `--bg-input` |
 | source panel | `--bg-deep` |
 | lines | `--border` |
