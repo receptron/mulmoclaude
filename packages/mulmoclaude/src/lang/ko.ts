@@ -175,6 +175,20 @@ const koMessages = {
     unknown: "알 수 없음",
     inherited: "{model} (상속)",
   },
+  // Shown when the user points at a built-in role in the role list.
+  roleDescriptions: {
+    general: "일상 도우미: 할 일, 일정, 위키, 마인드맵, 일반 질문.",
+    simple: "짧은 지시로 가볍게 대화: 폼과 컬렉션만 사용.",
+    personal: "일상생활: 캘린더, 할 일, 북마크, 음악, 장소, 알림.",
+    office: "문서, 스프레드시트, 프레젠테이션, 슬라이드쇼를 만듭니다.",
+    guide: "폼으로 요구를 듣고, 그림이 들어간 가이드나 계획을 만듭니다.",
+    artist: "이미지를 만들고 고치며, 그림 캔버스를 열고 3D 장면을 만듭니다.",
+    tutor: "수준을 확인한 뒤 문서와 그림으로 가르칩니다.",
+    storyteller: "그림이 들어간 이야기를 슬라이드쇼로 씁니다.",
+    accounting: "워크스페이스에 감사에 견디는 장부를 깔끔하게 기록합니다.",
+    investor: "SEC 공시와 시장 데이터로 상장 기업을 조사합니다.",
+    debug: "MulmoClaude 자체를 시험하기 위한 기본 도우미.",
+  },
   sidebarHeader: {
     newMessages: "새 메시지",
     home: "최신 채팅으로 이동",
@@ -1059,6 +1073,7 @@ const koMessages = {
     errCatalogRepoInvalidUrl: "GitHub 저장소 URL을 입력하세요.",
   },
   pluginManageRoles: {
+    fieldDescription: "설명 (역할을 고를 때 표시)",
     heading: "커스텀 역할",
     roleCount: "{count}개 역할",
     addButton: "+ 추가",

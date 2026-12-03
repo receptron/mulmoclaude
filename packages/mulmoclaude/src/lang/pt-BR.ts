@@ -169,6 +169,20 @@ const ptBRMessages = {
     unknown: "desconhecido",
     inherited: "{model} (herdado)",
   },
+  // Shown when the user points at a built-in role in the role list.
+  roleDescriptions: {
+    general: "Assistente do dia a dia: tarefas, agenda, a wiki, mapas mentais e perguntas gerais.",
+    simple: "Conversa leve com um prompt curto: só formulários e coleções.",
+    personal: "Sua vida diária: agenda, tarefas, favoritos, música, lugares e notificações.",
+    office: "Documentos, planilhas, apresentações e slides.",
+    guide: "Pergunta o que você precisa com um formulário e cria um guia ou plano ilustrado.",
+    artist: "Gera e edita imagens, abre uma tela de desenho e cria cenas 3D.",
+    tutor: "Verifica o que você sabe e ensina um tema com documentos e imagens.",
+    storyteller: "Escreve histórias ilustradas como uma apresentação.",
+    accounting: "Mantém uma contabilidade limpa e pronta para auditoria no espaço de trabalho.",
+    investor: "Pesquisa empresas de capital aberto com relatórios da SEC e dados de mercado.",
+    debug: "Um assistente simples para testar o próprio MulmoClaude.",
+  },
   sidebarHeader: {
     newMessages: "Novas mensagens",
     home: "Ir para o chat mais recente",
@@ -1063,6 +1077,7 @@ const ptBRMessages = {
     errCatalogRepoInvalidUrl: "Informe uma URL de repositório do GitHub.",
   },
   pluginManageRoles: {
+    fieldDescription: "Descrição (exibida ao escolher o papel)",
     heading: "Papéis personalizados",
     roleCount: "{count} papel | {count} papéis",
     addButton: "+ Adicionar",

@@ -46,6 +46,9 @@ export const RoleSchema = z.object({
   // role that has no use for one names it here to keep its prompt smaller.
   excludedAlwaysActiveTools: z.array(z.string()).optional(),
   queries: z.array(z.string()).optional(),
+  // One or two lines shown when the user points at the role in the role list. A built-in role's comes
+  // from the locale file (`roleDescriptions.<id>`), so this is for custom roles.
+  description: z.string().optional(),
   isDebugRole: z.boolean().optional(),
   // Model family this role's sessions run on (#3104). Absent means the role
   // adds nothing and the app-wide setting decides — which is what every

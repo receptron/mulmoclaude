@@ -93,6 +93,16 @@
           </div>
         </div>
 
+        <!-- Description -->
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">{{ t("pluginManageRoles.fieldDescription") }}</label>
+          <input
+            v-model="newForm.description"
+            type="text"
+            data-testid="role-description-new"
+            class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:border-blue-400"
+          />
+        </div>
         <!-- Starter queries -->
         <div>
           <label class="block text-xs font-medium text-gray-600 mb-1" for="role-model-new">{{ t("pluginManageRoles.fieldModel") }}</label>
@@ -253,6 +263,16 @@
               </div>
             </div>
 
+            <!-- Description -->
+            <div>
+              <label class="block text-xs font-medium text-gray-600 mb-1">{{ t("pluginManageRoles.fieldDescription") }}</label>
+              <input
+                v-model="editForm.description"
+                type="text"
+                data-testid="role-description-edit"
+                class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:border-blue-400"
+              />
+            </div>
             <!-- Starter queries -->
             <div>
               <label class="block text-xs font-medium text-gray-600 mb-1" for="role-model-edit">{{ t("pluginManageRoles.fieldModel") }}</label>
@@ -341,6 +361,7 @@ export interface CustomRole {
   prompt: string;
   availablePlugins: string[];
   queries?: string[];
+  description?: string;
 }
 
 export interface ManageRolesData {

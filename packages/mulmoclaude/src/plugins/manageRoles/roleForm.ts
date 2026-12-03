@@ -17,14 +17,15 @@ const ROLE_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
 // the DOM, so a missing field has to fail here, not in a template.
 const parseCustomRole = (value: unknown): CustomRole | null => {
   if (!isRecord(value)) return null;
-  const { id, name, icon, prompt, availablePlugins, queries, model, excludedAlwaysActiveTools } = value;
+  const { id, name, icon, prompt, availablePlugins, queries, model, excludedAlwaysActiveTools, description } = value;
   if (typeof id !== "string" || typeof name !== "string" || typeof icon !== "string" || typeof prompt !== "string") return null;
   if (!isStringArray(availablePlugins)) return null;
   const base: CustomRole = { id, name, icon, prompt, availablePlugins };
   // A non-string model is dropped, not fatal: a malformed field should cost
   // that field, not make the whole role vanish from the list.
   const withModel: CustomRole = isStoredModel(model) ? { ...base, model } : base;
-  const role: CustomRole = isStringArray(excludedAlwaysActiveTools) ? { ...withModel, excludedAlwaysActiveTools } : withModel;
+  const withExcluded: CustomRole = isStringArray(excludedAlwaysActiveTools) ? { ...withModel, excludedAlwaysActiveTools } : withModel;
+  const role: CustomRole = typeof description === "string" && description !== "" ? { ...withExcluded, description } : withExcluded;
   return isStringArray(queries) ? { ...role, queries } : role;
 };
 
@@ -53,6 +54,8 @@ export interface RoleForm {
   prompt: string;
   selectedPlugins: string[];
   queriesText: string;
+  /** `""` is "no description". */
+  description: string;
   /** `""` is "not set" — the app-wide setting decides. */
   model: string;
   /** Not editable in the form; carried so saving an edit does not drop it. */
@@ -87,6 +90,7 @@ export const formToRole = (form: RoleForm): CustomRole => ({
   prompt: form.prompt,
   availablePlugins: form.selectedPlugins,
   queries: parseQueriesText(form.queriesText),
+  ...(form.description.trim() ? { description: form.description.trim() } : {}),
   // Omitted rather than set to "" when unset: the role file should carry no
   // key at all, so `role.model ?? settings.chatModel` falls through cleanly.
   ...(form.model ? { model: form.model } : {}),
@@ -110,6 +114,7 @@ export const emptyRoleForm = (): RoleForm => ({
   prompt: "",
   selectedPlugins: [],
   queriesText: "",
+  description: "",
   model: "",
   excludedAlwaysActiveTools: [],
 });
@@ -121,6 +126,7 @@ export const roleToForm = (role: CustomRole): RoleForm => ({
   prompt: role.prompt,
   selectedPlugins: [...role.availablePlugins],
   queriesText: (role.queries ?? []).join("\n"),
+  description: role.description ?? "",
   model: role.model ?? "",
   excludedAlwaysActiveTools: [...(role.excludedAlwaysActiveTools ?? [])],
 });
