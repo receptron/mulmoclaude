@@ -18,20 +18,22 @@ type RangeMap = Record<string, string>;
 const isRangeMap = (value: unknown): value is RangeMap =>
   typeof value === "object" && value !== null && Object.values(value).every((range) => typeof range === "string");
 
-function devDependenciesOf(manifestText: string, source: string): RangeMap {
+type DependencyField = "devDependencies" | "peerDependencies";
+
+function rangesOf(manifestText: string, field: DependencyField, source: string): RangeMap {
   const manifest: unknown = JSON.parse(manifestText);
-  const devDependencies = typeof manifest === "object" && manifest !== null ? Reflect.get(manifest, "devDependencies") : undefined;
-  assert.ok(isRangeMap(devDependencies), `no devDependencies map in ${source}`);
-  return devDependencies;
+  const ranges = typeof manifest === "object" && manifest !== null ? Reflect.get(manifest, field) : undefined;
+  assert.ok(isRangeMap(ranges), `no ${field} map in ${source}`);
+  return ranges;
 }
 
-async function loadBoth(): Promise<{ template: RangeMap; canonical: RangeMap }> {
+async function loadBoth(field: DependencyField = "devDependencies"): Promise<{ template: RangeMap; canonical: RangeMap }> {
   const templatePackage = TEMPLATE_FILES.find((entry) => entry.path === "package.json");
   assert.ok(templatePackage);
   const canonicalText = await readFile(CANONICAL_MANIFEST_PATH, "utf8");
   return {
-    template: devDependenciesOf(templatePackage.content, "template package.json"),
-    canonical: devDependenciesOf(canonicalText, CANONICAL_MANIFEST_PATH),
+    template: rangesOf(templatePackage.content, field, "template package.json"),
+    canonical: rangesOf(canonicalText, field, CANONICAL_MANIFEST_PATH),
   };
 }
 
@@ -50,5 +52,13 @@ describe("template devDependencies — synced with bookmarks-plugin", () => {
       .filter((name) => template[name] !== canonical[name])
       .map((name) => `${name}: template ${template[name] ?? "(missing)"} vs bookmarks-plugin ${canonical[name]}`);
     assert.deepEqual(drifted, []);
+  });
+});
+
+describe("template peerDependencies — synced with bookmarks-plugin", () => {
+  it("declares gui-chat-protocol at the same peer range", async () => {
+    const { template, canonical } = await loadBoth("peerDependencies");
+    assert.ok(canonical["gui-chat-protocol"], "bookmarks-plugin has no gui-chat-protocol peer");
+    assert.equal(template["gui-chat-protocol"], canonical["gui-chat-protocol"]);
   });
 });
