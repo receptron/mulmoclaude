@@ -1323,12 +1323,18 @@ function startNewChatDraft(message: string, roleId?: string): void {
   void seedCollectionPresentation(message);
 }
 
+// From Settings: collapse the history panel first, as a new session does, so the chat is in view.
+function startChatFromSettings(message: string): void {
+  sidePanelExpanded.value = false;
+  startNewChat(message, BUILTIN_ROLE_IDS.general);
+}
+
 function handleAskGemini(): void {
-  startNewChat(t("settingsModal.geminiAskMessage"), BUILTIN_ROLE_IDS.general);
+  startChatFromSettings(t("settingsModal.geminiAskMessage"));
 }
 
 function handleCreatePlugin(): void {
-  startNewChat(t("settingsModal.installedPluginsTab.createMessage"), BUILTIN_ROLE_IDS.general);
+  startChatFromSettings(t("settingsModal.installedPluginsTab.createMessage"));
 }
 
 // Plugin Views call back into App.vue via provide/inject (#227).

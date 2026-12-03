@@ -506,14 +506,13 @@ async function persistMcp(produce: McpProducer): Promise<void> {
   return task;
 }
 
+// A chat starts only once Settings has closed: kept open for an unsaved edit, nothing starts.
 function askAboutGemini(): void {
-  emit("ask-gemini");
-  close();
+  if (close()) emit("ask-gemini");
 }
 
 function startCreatingPlugin(): void {
-  emit("create-plugin");
-  close();
+  if (close()) emit("create-plugin");
 }
 
 function addMcpServer(entry: McpServerEntry): void {
@@ -533,19 +532,21 @@ function removeMcpServer(index: number): void {
   void persistMcp((current) => current.filter((srv) => srv !== target));
 }
 
-function close(): void {
+/** Closes Settings unless the user keeps an unsaved edit; answers whether it closed. */
+function close(): boolean {
   // Guard against silent data loss. The draft forms and dirty text
   // belong to different tabs; warn about each so the user knows
   // which is at risk. window.confirm is the only blocking primitive
   // we have — copy is localized so non-English users get a
   // translated prompt.
   if (toolsDirty.value) {
-    if (!window.confirm(t("settingsModal.unsavedToolsConfirm"))) return;
+    if (!window.confirm(t("settingsModal.unsavedToolsConfirm"))) return false;
   }
   if (mcpTabRef.value?.hasPendingDraft()) {
-    if (!window.confirm(t("settingsModal.unsavedMcpDraftConfirm"))) return;
+    if (!window.confirm(t("settingsModal.unsavedMcpDraftConfirm"))) return false;
   }
   emit("update:open", false);
+  return true;
 }
 
 watch(

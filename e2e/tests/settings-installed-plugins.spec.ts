@@ -202,6 +202,36 @@ test.describe("Settings → Installed plugins", () => {
     expect(agentPosts).toEqual([]);
   });
 
+  test("Make a plugin starts no chat when the user keeps an unsaved edit open", async ({ page }) => {
+    await mockInstalledPlugins(page, { rows: [], installs: [] });
+    await page.route(
+      (url) => url.pathname === "/api/skills/catalog/star",
+      (route: Route) => route.fulfill({ json: { starred: true, slug: "mc-mulmoclaude-plugin-create" } }),
+    );
+    const agentPosts: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().endsWith("/api/agent") && request.method() === "POST") agentPosts.push(request.url());
+    });
+    await page.goto("/chat");
+    await expect(page.getByTestId("app-title")).toBeVisible();
+    await page.getByTestId("settings-btn").click();
+    await page.getByTestId("settings-tools-textarea").fill("mcp__unsaved_edit");
+    await page.getByTestId("settings-tab-installedPlugins").click();
+
+    page.removeAllListeners("dialog");
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await page.getByTestId("installed-plugins-create").click();
+    await expect(page.getByTestId("installed-plugins-create")).toBeEnabled();
+    await expect(page.getByTestId("settings-modal")).toBeVisible();
+    expect(agentPosts).toEqual([]);
+
+    page.once("dialog", (dialog) => dialog.accept());
+    const agentPost = page.waitForRequest((request) => request.url().endsWith("/api/agent") && request.method() === "POST");
+    await page.getByTestId("installed-plugins-create").click();
+    expect((await agentPost).postDataJSON().message).toContain("mc-mulmoclaude-plugin-create");
+    await expect(page.getByTestId("settings-modal")).not.toBeVisible();
+  });
+
   test("a list read that answers late does not put an older list back", async ({ page }) => {
     const gate = released();
     const state: MockState = { rows: [], installs: [], holdFirstList: gate.promise };
