@@ -203,3 +203,22 @@ describe("template — release workflow", () => {
     assert.doesNotMatch(workflow.content, /npm publish|NPM_TOKEN|NODE_AUTH_TOKEN/);
   });
 });
+
+describe("View.vue — gui-chat-protocol 2.x dispatch", () => {
+  const viewContent = (): string => {
+    const view = TEMPLATE_FILES.find((entry) => entry.path === "src/View.vue");
+    assert.ok(view);
+    return view.content;
+  };
+
+  it("never uses the 1.x type-argument form", () => {
+    assert.doesNotMatch(viewContent(), /dispatch</);
+  });
+
+  it("passes a reader to every dispatch call", () => {
+    const calls = viewContent().match(/dispatch\([^;]*\);/g) ?? [];
+    assert.ok(calls.length > 0, "no dispatch call found");
+    const withoutReader = calls.filter((call) => !call.endsWith(", readCounterResult);"));
+    assert.deepEqual(withoutReader, []);
+  });
+});

@@ -27,13 +27,13 @@
     "lint": "eslint src"
   },
   "peerDependencies": {
-    "gui-chat-protocol": "^2.1.0",
+    "gui-chat-protocol": "^2.3.0",
     "vue": "^3.5.0",
     "zod": "^4.3.6"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.1.1",
-    "gui-chat-protocol": "^2.1.0",
+    "gui-chat-protocol": "^2.3.0",
     "typescript": "^6.0.3",
     "vite": "^8.4.1",
     "vite-plugin-dts": "^5.1.2",
