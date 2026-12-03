@@ -98,7 +98,7 @@ jobs:
     - run: yarn run typecheck
     # Plugin barrel codegen must be in sync — fail the build if a
     # developer added a plugin dir without re-running the codegen.
-    # `yarn run build` regenerates them via prebuild, but we want a
+    # `yarn run build` regenerates them after build:packages, but we want a
     # standalone signal so the PR diff doesn't accidentally hide the
     # drift inside `node_modules` or the dist artifact.
     - run: yarn run plugins:codegen:check
