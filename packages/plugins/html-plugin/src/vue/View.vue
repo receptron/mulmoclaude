@@ -1,11 +1,11 @@
 <template>
   <div class="html-container">
-    <div class="px-4 py-2 border-b border-gray-100 shrink-0 flex items-center justify-between gap-2">
-      <span class="text-sm font-medium text-gray-700 truncate">{{ title ?? t.untitled }}</span>
+    <div class="px-4 py-2 border-b border-[var(--border,var(--color-gray-100))] shrink-0 flex items-center justify-between gap-2">
+      <span class="text-sm font-medium text-[var(--text-secondary,var(--color-gray-700))] truncate">{{ title ?? t.untitled }}</span>
       <div class="flex items-center gap-2 shrink-0">
         <button
           v-if="filePath"
-          class="px-2 py-1 text-xs rounded border border-gray-300 text-gray-500 hover:bg-gray-50 disabled:opacity-50"
+          class="px-2 py-1 text-xs rounded border border-[var(--border,var(--color-gray-300))] text-[var(--text-muted,var(--color-gray-500))] hover:bg-[var(--bg-hover,var(--color-gray-50))] disabled:opacity-50"
           :disabled="sourceLoading"
           :title="t.reload"
           :aria-label="t.reload"
@@ -15,7 +15,7 @@
           <span class="material-icons text-sm align-middle">refresh</span>
         </button>
         <button
-          class="px-2 py-1 text-xs rounded border border-gray-300 text-gray-500 hover:bg-gray-50 disabled:opacity-50"
+          class="px-2 py-1 text-xs rounded border border-[var(--border,var(--color-gray-300))] text-[var(--text-muted,var(--color-gray-500))] hover:bg-[var(--bg-hover,var(--color-gray-50))] disabled:opacity-50"
           :title="t.downloadZip"
           :disabled="downloading || !filePath"
           data-testid="present-html-download"
@@ -24,7 +24,11 @@
           <span class="material-icons text-sm align-middle">download</span>
           {{ t.download }}
         </button>
-        <button class="px-2 py-1 text-xs rounded border border-gray-300 text-gray-500 hover:bg-gray-50" :title="t.saveAsPdf" @click="printToPdf">
+        <button
+          class="px-2 py-1 text-xs rounded border border-[var(--border,var(--color-gray-300))] text-[var(--text-muted,var(--color-gray-500))] hover:bg-[var(--bg-hover,var(--color-gray-50))]"
+          :title="t.saveAsPdf"
+          @click="printToPdf"
+        >
           <span class="material-icons text-sm align-middle">picture_as_pdf</span>
           {{ t.pdf }}
         </button>
@@ -33,33 +37,37 @@
     <div v-if="downloadError" class="download-error" role="alert">{{ t.downloadError(downloadError) }}</div>
     <div
       v-if="sentNotice"
-      class="px-4 py-1.5 border-b border-green-200 bg-green-50 shrink-0 text-sm text-green-800"
+      class="px-4 py-1.5 border-b border-[var(--border,var(--color-green-200))] bg-[var(--bg-subtle,var(--color-green-50))] shrink-0 text-sm text-[var(--text-secondary,var(--color-green-800))]"
       role="status"
       data-testid="present-html-submit-sent"
     >
       {{ t.submitSent }}
     </div>
-    <div v-if="submission" class="px-4 py-3 border-b border-blue-200 bg-blue-50 shrink-0 flex flex-col gap-2" data-testid="present-html-submit">
-      <div class="text-sm font-medium text-gray-800">{{ t.submitTitle }}</div>
-      <div class="text-xs text-gray-600">{{ t.submitHint }}</div>
+    <div
+      v-if="submission"
+      class="px-4 py-3 border-b border-[var(--border,var(--color-blue-200))] bg-[var(--bg-subtle,var(--color-blue-50))] shrink-0 flex flex-col gap-2"
+      data-testid="present-html-submit"
+    >
+      <div class="text-sm font-medium text-[var(--text,var(--color-gray-800))]">{{ t.submitTitle }}</div>
+      <div class="text-xs text-[var(--text-secondary,var(--color-gray-600))]">{{ t.submitHint }}</div>
       <div v-if="sendFailed" class="text-xs text-red-700" role="alert" data-testid="present-html-submit-failed">{{ t.submitFailed }}</div>
       <textarea
         v-model="submission.text"
         :maxlength="MAX_SUBMIT_TEXT_CHARS"
         spellcheck="false"
-        class="w-full h-32 p-2 text-sm font-mono bg-white border border-gray-300 rounded resize-y focus:outline-none focus:border-blue-500"
+        class="w-full h-32 p-2 text-sm font-mono bg-[var(--bg-input,var(--color-white))] border border-[var(--border,var(--color-gray-300))] rounded resize-y focus:outline-none focus:border-[var(--accent,var(--color-blue-500))]"
         data-testid="present-html-submit-text"
       ></textarea>
       <div class="flex justify-end gap-2">
         <button
-          class="px-3 py-1 text-sm rounded border border-gray-300 text-gray-600 hover:bg-gray-100"
+          class="px-3 py-1 text-sm rounded border border-[var(--border,var(--color-gray-300))] text-[var(--text-secondary,var(--color-gray-600))] hover:bg-[var(--bg-hover,var(--color-gray-100))]"
           data-testid="present-html-submit-discard"
           @click="discard"
         >
           {{ t.submitDiscard }}
         </button>
         <button
-          class="px-3 py-1 text-sm rounded bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+          class="px-3 py-1 text-sm rounded bg-[var(--accent-bg,var(--color-blue-600))] text-[var(--on-accent,var(--color-white))] hover:bg-[var(--accent-bg-hover,var(--color-blue-700))] disabled:opacity-50"
           :disabled="submission.text.trim() === ''"
           data-testid="present-html-submit-send"
           @click="sendHeld"
@@ -83,7 +91,7 @@
         sandbox="allow-scripts"
         class="w-full h-full border-0"
       />
-      <div v-else class="h-full flex items-center justify-center text-sm text-gray-500">
+      <div v-else class="h-full flex items-center justify-center text-sm text-[var(--text-muted,var(--color-gray-500))]">
         {{ t.untitled }}
       </div>
     </div>
@@ -429,11 +437,14 @@ async function printToPdf() {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: white;
+  background: var(--bg-panel, white);
   overflow: hidden;
 }
 
+/* The page itself: a browser draws a document with no background of its own on white, and the
+   page's own text colours assume it, whatever the theme around the card. */
 .iframe-wrapper {
+  background: rgb(255 255 255);
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -446,8 +457,8 @@ async function printToPdf() {
 
 .html-source {
   padding: 0.5rem;
-  background: #f5f5f5;
-  border-top: 1px solid #e0e0e0;
+  background: var(--bg-deep, #f5f5f5);
+  border-top: 1px solid var(--border, #e0e0e0);
   font-family: Consolas, "MS Gothic", "BIZ UDGothic", monospace;
   font-size: 0.85rem;
   flex-shrink: 0;
@@ -457,10 +468,10 @@ async function printToPdf() {
   cursor: pointer;
   user-select: none;
   padding: 0.5rem;
-  background: #e8e8e8;
+  background: var(--bg-elevated, #e8e8e8);
   border-radius: 4px;
   font-weight: 500;
-  color: #333;
+  color: var(--text-secondary, #333);
 }
 
 .html-source[open] summary {
@@ -468,17 +479,17 @@ async function printToPdf() {
 }
 
 .html-source summary:hover {
-  background: #d8d8d8;
+  background: var(--bg-hover, #d8d8d8);
 }
 
 .html-editor {
   width: 100%;
   height: 40vh;
   padding: 1rem;
-  background: #ffffff;
-  border: 1px solid #ccc;
+  background: var(--bg-input, #ffffff);
+  border: 1px solid var(--border, #ccc);
   border-radius: 4px;
-  color: #333;
+  color: var(--text, #333);
   font-family: "Courier New", "MS Gothic", "BIZ UDGothic", monospace;
   font-size: 0.9rem;
   resize: vertical;
@@ -488,20 +499,20 @@ async function printToPdf() {
 
 .html-editor:focus {
   outline: none;
-  border-color: #4caf50;
-  box-shadow: 0 0 0 2px rgba(76, 175, 80, 0.1);
+  border-color: var(--accent, #4caf50);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #4caf50) 10%, transparent);
 }
 
 .html-editor:disabled {
-  background: #f5f5f5;
-  color: #888;
+  background: var(--bg-subtle, #f5f5f5);
+  color: var(--text-muted, #888);
   cursor: not-allowed;
 }
 
 .apply-btn {
   padding: 0.5rem 1rem;
-  background: #4caf50;
-  color: white;
+  background: var(--accent-bg, #4caf50);
+  color: var(--on-accent, white);
   border: none;
   border-radius: 4px;
   cursor: pointer;
@@ -511,22 +522,22 @@ async function printToPdf() {
 }
 
 .apply-btn:hover {
-  background: #45a049;
+  background: var(--accent-bg-hover, #45a049);
 }
 
 .apply-btn:active {
-  background: #3d8b40;
+  background: var(--accent-bg-hover, #3d8b40);
 }
 
 .apply-btn:disabled {
-  background: #cccccc;
-  color: #666666;
+  background: var(--bg-elevated, #cccccc);
+  color: var(--text-muted, #666666);
   cursor: not-allowed;
   opacity: 0.6;
 }
 
 .apply-btn:disabled:hover {
-  background: #cccccc;
+  background: var(--bg-elevated, #cccccc);
 }
 
 .editor-actions {
@@ -565,8 +576,8 @@ async function printToPdf() {
 
 .cancel-btn {
   padding: 0.5rem 1rem;
-  background: #e0e0e0;
-  color: #333;
+  background: var(--bg-elevated, #e0e0e0);
+  color: var(--text-secondary, #333);
   border: none;
   border-radius: 4px;
   cursor: pointer;
@@ -576,6 +587,6 @@ async function printToPdf() {
 }
 
 .cancel-btn:hover {
-  background: #d0d0d0;
+  background: var(--bg-hover, #d0d0d0);
 }
 </style>
