@@ -1,11 +1,11 @@
 <template>
   <div class="w-full h-full overflow-y-auto p-8" data-testid="present-form-view">
     <div v-if="formData" class="max-w-3xl w-full mx-auto">
-      <h2 v-if="formData.title" class="text-gray-900 text-3xl font-bold mb-4 text-center">
+      <h2 v-if="formData.title" class="text-[var(--text,var(--color-gray-900))] text-3xl font-bold mb-4 text-center">
         {{ formData.title }}
       </h2>
 
-      <p v-if="formData.description" class="text-gray-600 text-center mb-8 text-lg">
+      <p v-if="formData.description" class="text-[var(--text-secondary,var(--color-gray-600))] text-center mb-8 text-lg">
         {{ formData.description }}
       </p>
 
@@ -32,8 +32,10 @@
       <form class="space-y-6" @submit.prevent="handleSubmit">
         <template v-for="field in formData.fields" :key="field.id">
           <section v-if="field.type === 'excerpt'" :id="field.id" data-testid="form-excerpt">
-            <h3 class="text-gray-800 font-semibold mb-2">{{ field.label }}</h3>
-            <blockquote class="border-l-4 border-amber-400 bg-gray-50 rounded-r-lg px-4 py-3 text-gray-800 leading-relaxed">
+            <h3 class="text-[var(--text,var(--color-gray-800))] font-semibold mb-2">{{ field.label }}</h3>
+            <blockquote
+              class="border-l-4 border-amber-400 bg-[var(--bg-subtle,var(--color-gray-50))] rounded-r-lg px-4 py-3 text-[var(--text,var(--color-gray-800))] leading-relaxed"
+            >
               <component
                 :is="segment.highlighted ? 'mark' : 'span'"
                 v-for="(segment, index) in splitExcerpt(field.text, field.highlights)"
@@ -43,12 +45,12 @@
                 >{{ segment.text }}</component
               >
             </blockquote>
-            <p v-if="field.description" class="text-gray-600 text-sm mt-2">{{ field.description }}</p>
+            <p v-if="field.description" class="text-[var(--text-secondary,var(--color-gray-600))] text-sm mt-2">{{ field.description }}</p>
           </section>
           <div v-else :id="field.id" class="transition-all duration-200 ease-[ease]" :class="{ 'animate-shake': hasError(field.id) && touched.has(field.id) }">
             <label
               :for="`input-${field.id}`"
-              class="block text-gray-800 font-semibold mb-2"
+              class="block text-[var(--text,var(--color-gray-800))] font-semibold mb-2"
               :class="{
                 'text-red-600': hasError(field.id) && touched.has(field.id),
               }"
@@ -57,7 +59,7 @@
               <span v-if="field.required" class="text-red-500 ml-1" aria-label="required">{{ t.requiredMarker }}</span>
             </label>
 
-            <p v-if="field.description" class="text-gray-600 text-sm mb-2">
+            <p v-if="field.description" class="text-[var(--text-secondary,var(--color-gray-600))] text-sm mb-2">
               {{ field.description }}
             </p>
 
@@ -69,10 +71,10 @@
               :placeholder="field.placeholder"
               :aria-invalid="hasError(field.id) && touched.has(field.id)"
               :aria-describedby="hasError(field.id) && touched.has(field.id) ? `${field.id}-error` : undefined"
-              class="w-full px-4 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors"
+              class="w-full px-4 py-2 border-2 border-[var(--border,var(--color-gray-300))] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--accent,var(--color-blue-500))] transition-colors"
               :class="{
                 'border-red-500 focus:ring-red-500': hasError(field.id) && touched.has(field.id),
-                'border-gray-300': !hasError(field.id) || !touched.has(field.id),
+                'border-[var(--border,var(--color-gray-300))]': !hasError(field.id) || !touched.has(field.id),
               }"
               @blur="handleBlur(field.id)"
               @input="handleInput(field.id)"
@@ -86,10 +88,10 @@
               :rows="field.rows || 4"
               :aria-invalid="hasError(field.id) && touched.has(field.id)"
               :aria-describedby="hasError(field.id) && touched.has(field.id) ? `${field.id}-error` : undefined"
-              class="w-full px-4 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors resize-y"
+              class="w-full px-4 py-2 border-2 border-[var(--border,var(--color-gray-300))] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--accent,var(--color-blue-500))] transition-colors resize-y"
               :class="{
                 'border-red-500 focus:ring-red-500': hasError(field.id) && touched.has(field.id),
-                'border-gray-300': !hasError(field.id) || !touched.has(field.id),
+                'border-[var(--border,var(--color-gray-300))]': !hasError(field.id) || !touched.has(field.id),
               }"
               @blur="handleBlur(field.id)"
               @input="handleInput(field.id)"
@@ -105,10 +107,10 @@
               :step="field.step"
               :aria-invalid="hasError(field.id) && touched.has(field.id)"
               :aria-describedby="hasError(field.id) && touched.has(field.id) ? `${field.id}-error` : undefined"
-              class="w-full px-4 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors"
+              class="w-full px-4 py-2 border-2 border-[var(--border,var(--color-gray-300))] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--accent,var(--color-blue-500))] transition-colors"
               :class="{
                 'border-red-500 focus:ring-red-500': hasError(field.id) && touched.has(field.id),
-                'border-gray-300': !hasError(field.id) || !touched.has(field.id),
+                'border-[var(--border,var(--color-gray-300))]': !hasError(field.id) || !touched.has(field.id),
               }"
               @blur="handleBlur(field.id)"
               @input="handleInput(field.id)"
@@ -123,10 +125,10 @@
               :max="field.maxDate"
               :aria-invalid="hasError(field.id) && touched.has(field.id)"
               :aria-describedby="hasError(field.id) && touched.has(field.id) ? `${field.id}-error` : undefined"
-              class="w-full px-4 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors"
+              class="w-full px-4 py-2 border-2 border-[var(--border,var(--color-gray-300))] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--accent,var(--color-blue-500))] transition-colors"
               :class="{
                 'border-red-500 focus:ring-red-500': hasError(field.id) && touched.has(field.id),
-                'border-gray-300': !hasError(field.id) || !touched.has(field.id),
+                'border-[var(--border,var(--color-gray-300))]': !hasError(field.id) || !touched.has(field.id),
               }"
               @blur="handleBlur(field.id)"
               @change="handleInput(field.id)"
@@ -139,10 +141,10 @@
               type="time"
               :aria-invalid="hasError(field.id) && touched.has(field.id)"
               :aria-describedby="hasError(field.id) && touched.has(field.id) ? `${field.id}-error` : undefined"
-              class="w-full px-4 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors"
+              class="w-full px-4 py-2 border-2 border-[var(--border,var(--color-gray-300))] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--accent,var(--color-blue-500))] transition-colors"
               :class="{
                 'border-red-500 focus:ring-red-500': hasError(field.id) && touched.has(field.id),
-                'border-gray-300': !hasError(field.id) || !touched.has(field.id),
+                'border-[var(--border,var(--color-gray-300))]': !hasError(field.id) || !touched.has(field.id),
               }"
               @blur="handleBlur(field.id)"
               @change="handleInput(field.id)"
@@ -158,10 +160,10 @@
               <label
                 v-for="(choice, index) in field.choices"
                 :key="index"
-                class="flex items-center p-3 border-2 border-gray-300 rounded-lg cursor-pointer transition-all hover:bg-gray-50"
+                class="flex items-center p-3 border-2 border-[var(--border,var(--color-gray-300))] rounded-lg cursor-pointer transition-all hover:bg-[var(--bg-hover,var(--color-gray-50))]"
                 :class="{
-                  'border-blue-500 bg-blue-50': formValues[field.id] === index,
-                  'border-gray-300': formValues[field.id] !== index,
+                  'border-[var(--accent,var(--color-blue-500))] bg-[var(--bg-selected,var(--color-blue-50))]': formValues[field.id] === index,
+                  'border-[var(--border,var(--color-gray-300))]': formValues[field.id] !== index,
                 }"
               >
                 <input
@@ -173,7 +175,7 @@
                   @change="handleInput(field.id)"
                   @blur="handleBlur(field.id)"
                 />
-                <span class="text-gray-800">{{ getChoiceLabel(choice) }}</span>
+                <span class="text-[var(--text,var(--color-gray-800))]">{{ getChoiceLabel(choice) }}</span>
               </label>
             </div>
 
@@ -183,10 +185,10 @@
               v-model="formValues[field.id]"
               :aria-invalid="hasError(field.id) && touched.has(field.id)"
               :aria-describedby="hasError(field.id) && touched.has(field.id) ? `${field.id}-error` : undefined"
-              class="w-full px-4 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors bg-white"
+              class="w-full px-4 py-2 border-2 border-[var(--border,var(--color-gray-300))] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--accent,var(--color-blue-500))] transition-colors bg-[var(--bg-input,var(--color-white))]"
               :class="{
                 'border-red-500 focus:ring-red-500': hasError(field.id) && touched.has(field.id),
-                'border-gray-300': !hasError(field.id) || !touched.has(field.id),
+                'border-[var(--border,var(--color-gray-300))]': !hasError(field.id) || !touched.has(field.id),
               }"
               @blur="handleBlur(field.id)"
               @change="handleInput(field.id)"
@@ -207,10 +209,10 @@
               <label
                 v-for="(choice, index) in field.choices"
                 :key="index"
-                class="flex items-center p-3 border-2 border-gray-300 rounded-lg cursor-pointer transition-all hover:bg-gray-50"
+                class="flex items-center p-3 border-2 border-[var(--border,var(--color-gray-300))] rounded-lg cursor-pointer transition-all hover:bg-[var(--bg-hover,var(--color-gray-50))]"
                 :class="{
-                  'border-blue-500 bg-blue-50': (formValues[field.id] || []).includes(index),
-                  'border-gray-300': !(formValues[field.id] || []).includes(index),
+                  'border-[var(--accent,var(--color-blue-500))] bg-[var(--bg-selected,var(--color-blue-50))]': (formValues[field.id] || []).includes(index),
+                  'border-[var(--border,var(--color-gray-300))]': !(formValues[field.id] || []).includes(index),
                 }"
               >
                 <input
@@ -221,7 +223,7 @@
                   @change="handleInput(field.id)"
                   @blur="handleBlur(field.id)"
                 />
-                <span class="text-gray-800">{{ getChoiceLabel(choice) }}</span>
+                <span class="text-[var(--text,var(--color-gray-800))]">{{ getChoiceLabel(choice) }}</span>
               </label>
             </div>
 
@@ -246,7 +248,7 @@
               class="text-sm mt-2"
               :class="{
                 'text-amber-600 font-semibold': isNearLimit(field),
-                'text-gray-500': !isNearLimit(field),
+                'text-[var(--text-muted,var(--color-gray-500))]': !isNearLimit(field),
               }"
             >
               <template v-if="field.maxLength">
@@ -263,14 +265,16 @@
           <button
             type="submit"
             :disabled="submitted"
-            :class="submitted ? 'bg-green-600 cursor-default' : 'bg-blue-600 hover:bg-blue-700'"
-            class="px-8 py-3 rounded-lg text-white font-semibold text-lg transition-colors"
+            :class="
+              submitted ? 'bg-green-600 cursor-default' : 'bg-[var(--accent-bg,var(--color-blue-600))] hover:bg-[var(--accent-bg-hover,var(--color-blue-700))]'
+            "
+            class="px-8 py-3 rounded-lg text-[var(--on-accent,var(--color-white))] font-semibold text-lg transition-colors"
           >
             {{ submitted ? t.submitted : t.submit }}
           </button>
         </div>
 
-        <div class="mt-4 text-center text-gray-600 text-sm">
+        <div class="mt-4 text-center text-[var(--text-secondary,var(--color-gray-600))] text-sm">
           {{ t.progress(filledRequiredCount, requiredFieldsCount) }}
         </div>
       </form>
