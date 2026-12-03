@@ -56,6 +56,8 @@ export function resolvePluginRoutes(namespace: string, routes: Readonly<Record<s
 
 const HOST_API_ROUTES = {
   health: "/api/health",
+  /** GET → { checks: PreflightCheck[] }: what is not set up yet, for the top bar's status indicator. */
+  preflight: "/api/preflight",
   sandbox: "/api/sandbox",
 
   // Environment report for a bug report, as markdown. Secret values are

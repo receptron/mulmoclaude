@@ -169,6 +169,31 @@ const ptBRMessages = {
     unknown: "desconhecido",
     inherited: "{model} (herdado)",
   },
+  // The top bar's setup check: each check's line per level, and the button's label per level.
+  preflight: {
+    title: "Verificação da configuração",
+    openSettings: "Abrir Configurações",
+    level: {
+      ok: "Verificação: tudo configurado",
+      warn: "Verificação: algo opcional não está configurado",
+      error: "Verificação: algo precisa de atenção",
+    },
+    workspace: {
+      ok: "A pasta do espaço de trabalho pode ser gravada.",
+      warn: "A pasta do espaço de trabalho pode ser gravada.",
+      error: "A pasta do espaço de trabalho não pode ser gravada, então nada pode ser salvo.",
+    },
+    mcp: {
+      ok: "Todos os servidores MCP configurados têm suas configurações.",
+      warn: "Servidores MCP deixados de fora por falta de uma configuração: {items}",
+      error: "Não foi possível ler as configurações dos servidores MCP (mcp.json).",
+    },
+    gemini: {
+      ok: "Há uma chave de API do Gemini.",
+      warn: "Sem chave de API do Gemini: a geração de imagens e algumas ferramentas estão desligadas.",
+      error: "Sem chave de API do Gemini.",
+    },
+  },
   sidebarHeader: {
     newMessages: "Novas mensagens",
     home: "Ir para o chat mais recente",

@@ -174,6 +174,31 @@ const esMessages = {
     unknown: "desconocido",
     inherited: "{model} (heredado)",
   },
+  // The top bar's setup check: each check's line per level, and the button's label per level.
+  preflight: {
+    title: "Revisión de la configuración",
+    openSettings: "Abrir Ajustes",
+    level: {
+      ok: "Revisión: todo está configurado",
+      warn: "Revisión: falta algo opcional",
+      error: "Revisión: hay algo que atender",
+    },
+    workspace: {
+      ok: "Se puede escribir en la carpeta del espacio de trabajo.",
+      warn: "Se puede escribir en la carpeta del espacio de trabajo.",
+      error: "No se puede escribir en la carpeta del espacio de trabajo, así que no se puede guardar nada.",
+    },
+    mcp: {
+      ok: "Todos los servidores MCP configurados tienen sus ajustes.",
+      warn: "Servidores MCP omitidos por falta de un ajuste: {items}",
+      error: "No se pudieron leer los ajustes de los servidores MCP (mcp.json).",
+    },
+    gemini: {
+      ok: "Hay una clave de API de Gemini.",
+      warn: "No hay clave de API de Gemini: la generación de imágenes y algunas herramientas están desactivadas.",
+      error: "No hay clave de API de Gemini.",
+    },
+  },
   sidebarHeader: {
     newMessages: "Mensajes nuevos",
     home: "Ir al chat más reciente",

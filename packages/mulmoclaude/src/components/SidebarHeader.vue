@@ -33,6 +33,7 @@
       >
         <span class="material-icons">today</span>
       </button>
+      <PreflightIndicator @open-settings="emit('openSettings')" />
       <button
         class="h-8 w-8 flex items-center justify-center rounded text-gray-400 hover:text-gray-700"
         data-testid="help-btn"
@@ -67,6 +68,7 @@ import { useI18n } from "vue-i18n";
 import LockStatusPopup from "./LockStatusPopup.vue";
 import NotificationBell from "./NotificationBell.vue";
 import RemoteHostControl from "./RemoteHostControl.vue";
+import PreflightIndicator from "./PreflightIndicator.vue";
 import { useClickOutside } from "../composables/useClickOutside";
 import { useLatestDaily } from "../composables/useLatestDaily";
 import { useRouter } from "vue-router";
