@@ -2,9 +2,13 @@
 
 Newest first. Each entry corresponds to a tagged release. Written in English.
 
-## @mulmoclaude/core@7.9.0 — 2026-12-03
+## @mulmoclaude/core@7.9.1 — unreleased
 
-**A bundled skill that builds a plugin with the user** (#3729). `assets/skills-preset/mc-mulmoclaude-plugin-create/` asks what the tool is for, scaffolds it with `create-mulmoclaude-plugin` under the workspace's `plugins/src/`, builds, packs and installs it, and tries it — again after every change. MulmoClaude's Settings → Installed plugins → Make a plugin starts it.
+**A bundled skill that builds a plugin with the user** (#3729, PRs #3760 and #3763). `assets/skills-preset/mc-mulmoclaude-plugin-create/` asks what the tool is for, scaffolds it with `create-mulmoclaude-plugin` under the workspace's `plugins/src/`, builds, packs and installs it, and tries it — again after every change. MulmoClaude's Settings → Installed plugins → Make a plugin starts it. It landed just after 7.9.0 was published, so 7.9.0 does not contain it; this entry had been listed under 7.9.0 by mistake. Its page step says that an open page now loads a new or changed card by itself (#3773).
+
+Every workspace consumer's core range moves to `^7.9.1` with this release.
+
+## @mulmoclaude/core@7.9.0 — 2026-12-03
 
 **`plugin add` takes a GitHub URL** (#3769, PR #3770). `parseInstallSource` now reads the URL a browser shows for a repository or one of its releases: `https://github.com/<owner>/<repo>` (the latest release) and `…/releases/tag/<tag>` mean the same as `github:<owner>/<repo>` and `github:<owner>/<repo>#<tag>`. Only `https` on `github.com` / `www.github.com` is accepted, with no credentials and no port other than the https default; owner, repo and tag are checked on their own, so a percent-encoded `/` or `#` cannot move a boundary. Any other URL is refused with the shapes that are accepted, instead of "not an npm package name". The ledger still records the `github:` form.
 
