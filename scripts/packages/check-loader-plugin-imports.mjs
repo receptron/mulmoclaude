@@ -87,7 +87,8 @@ const withoutQuery = (specifier) => {
 };
 
 // A server chunk can also load through CommonJS: a literal `require("x")` names its module; a
-// `createRequire` call loads what the code computes, so it counts as a computed import.
+// `createRequire` call loads what the code computes, so it counts as a computed import. This reads the
+// raw text, so a `require("x")` in a comment or string is reported too: drop it from the shipped output.
 const REQUIRE_CALL = /\brequire\(\s*(["'`])([^"'`]+)\1\s*\)/g;
 const CREATE_REQUIRE = /\bcreateRequire\b/;
 
