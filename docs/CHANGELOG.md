@@ -8,6 +8,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
+### Added
+
+#### `plugin add` takes a GitHub URL (#3769)
+
+The URL a browser shows for a repository or one of its releases now installs that release:
+`https://github.com/<owner>/<repo>` (the latest release) and `…/releases/tag/<tag>` mean the same as
+`github:<owner>/<repo>` and `github:<owner>/<repo>#<tag>`, in `mulmoclaude plugin add`, Settings and every other
+host of `@mulmoclaude/core/runtime-plugins` (`parseInstallSource`). Any other URL is refused with the shapes that are
+accepted, instead of "not an npm package name". The ledger still records the `github:` form.
+
 ## [2.17.0] - 2026-12-03
 
 **Install and remove runtime plugins from the launcher or Settings, without a restart; plugin views follow a host's theme.**

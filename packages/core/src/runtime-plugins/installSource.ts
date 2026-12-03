@@ -111,12 +111,56 @@ function parseFile(rest: string): ParsedInstallSource {
   return { ok: true, source: { kind: "file", path: path.normalize(rest) } };
 }
 
+const GITHUB_HOSTS: ReadonlySet<string> = new Set(["github.com", "www.github.com"]);
+const URL_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//;
+const GIT_SUFFIX = /\.git$/;
+const GITHUB_URL_SHAPES = "https://github.com/<owner>/<repo>, …/releases/latest or …/releases/tag/<tag>";
+
+const refuseUrl = (input: string): ParsedInstallSource => refuse(`not a GitHub repository or release URL (${GITHUB_URL_SHAPES}): ${JSON.stringify(input)}`);
+
+/** The tag a release path names: none for the repository itself or `releases/latest`, else `releases/tag/<tag>`.
+ *  `undefined` when the path is something else (a branch, a file, an issue). */
+function releaseTagOf(rest: readonly string[]): string | null | undefined {
+  if (rest.length === 0) return null;
+  if (rest.length === 2 && rest[0] === "releases" && rest[1] === "latest") return null;
+  if (rest.length >= 3 && rest[0] === "releases" && rest[1] === "tag") return rest.slice(2).join("/");
+  return undefined;
+}
+
+/** A URL path's segments, percent-decoded; `null` when one does not decode. */
+function decodedSegments(pathname: string): string[] | null {
+  try {
+    return pathname
+      .split("/")
+      .filter((segment) => segment !== "")
+      .map((segment) => decodeURIComponent(segment));
+  } catch {
+    return null;
+  }
+}
+
+// The URL a browser shows for a repository or one of its releases, read as the `github:` source it means.
+// A query or fragment is ignored; the owner, repo and tag are then checked exactly as `github:` checks them.
+function parseGithubUrl(input: string): ParsedInstallSource {
+  const url = URL.canParse(input) ? new URL(input) : null;
+  if (url === null || url.protocol !== "https:" || !GITHUB_HOSTS.has(url.hostname)) return refuseUrl(input);
+  if (url.port !== "" || url.username !== "" || url.password !== "") return refuseUrl(input);
+  const segments = decodedSegments(url.pathname);
+  if (segments === null) return refuseUrl(input);
+  const [owner = "", repo = "", ...rest] = segments;
+  const tag = releaseTagOf(rest);
+  if (tag === undefined || owner === "" || repo === "") return refuseUrl(input);
+  const ownerRepo = `${owner}/${repo.replace(GIT_SUFFIX, "")}`;
+  return parseGithub(tag === null ? ownerRepo : `${ownerRepo}#${tag}`);
+}
+
 export function parseInstallSource(input: unknown): ParsedInstallSource {
   if (typeof input !== "string") return refuse("an install source is a string");
   const trimmed = input.trim();
   if (trimmed === "") return refuse("an install source is empty");
   if (trimmed.startsWith(GITHUB_PREFIX)) return parseGithub(trimmed.slice(GITHUB_PREFIX.length));
   if (trimmed.startsWith(FILE_PREFIX)) return parseFile(trimmed.slice(FILE_PREFIX.length));
+  if (URL_SCHEME.test(trimmed)) return parseGithubUrl(trimmed);
   return parseNpm(trimmed);
 }
 
