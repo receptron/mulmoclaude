@@ -8,10 +8,13 @@
 // - its View (`dist/vue.js` and the chunks it reaches) is dynamic-imported by the browser, which
 //   resolves a bare specifier only through the importmap in `index.html`;
 // - its server side (`dist/index.js` and its chunks) is imported from the unpacked cache under the
-//   workspace's `plugins/`, with no node_modules above it, so only Node's built-ins resolve.
+//   workspace's `plugins/`, with no node_modules above it, by the server itself (no resolver hook), so
+//   only Node's built-ins resolve there. This walk also follows literal `require()` calls, and counts a
+//   root-relative path or a `file:` URL as outside the plugin.
 //
-// A plugin also marked `"presetOnly": true` is loaded only as a preset, from node_modules, and is not
-// installed from the ledger: its server side may import packages, and only its View is checked.
+// A plugin also marked `"presetOnly": true` is loaded only as a preset, from node_modules: its server side
+// may import packages, and only its View is checked. Nothing stops installing it from the ledger; its
+// server side then fails to load.
 //
 // Usage: node scripts/packages/check-loader-plugin-imports.mjs   (after `yarn build:packages`)
 // Exit 0 = every marked plugin imports only what its loader resolves.
@@ -83,9 +86,25 @@ const withoutQuery = (specifier) => {
   return cut.length === 0 ? specifier : specifier.slice(0, Math.min(...cut));
 };
 
-/** The bare imports reachable from `entry` through relative imports, and how many dynamic imports could
- *  not be read (a computed specifier cannot be checked). `read` answers null for a missing file. */
-export function bareImportsFrom(entry, read) {
+// A server chunk can also load through CommonJS: a literal `require("x")` names its module; a
+// `createRequire` call loads what the code computes, so it counts as a computed import.
+const REQUIRE_CALL = /\brequire\(\s*(["'`])([^"'`]+)\1\s*\)/g;
+const CREATE_REQUIRE = /\bcreateRequire\b/;
+
+/** The modules a source loads through CommonJS; COMPUTED for a `createRequire` it cannot follow. */
+export function requireSpecifiers(source) {
+  const named = [...source.matchAll(REQUIRE_CALL)].map((match) => match[2]);
+  return CREATE_REQUIRE.test(source) ? [...named, COMPUTED] : named;
+}
+
+/** Every import a server side resolves outside its own files: neither `./` nor `../`. A root-relative
+ *  path or a `file:` URL names a file on someone else's disk, so it counts too. */
+export const isOutsideServerImport = (specifier) => !isRelative(specifier);
+
+/** The imports reachable from `entry` through relative imports that `wanted` picks (by default the bare
+ *  ones), and how many dynamic imports could not be read (a computed specifier cannot be checked).
+ *  `alsoLoads` adds what a source loads besides its ES imports. `read` answers null for a missing file. */
+export function bareImportsFrom(entry, read, { wanted = isBare, alsoLoads = () => [] } = {}) {
   const seen = new Set();
   const bare = new Set();
   const computed = { count: 0 };
@@ -94,10 +113,10 @@ export function bareImportsFrom(entry, read) {
     seen.add(file);
     const source = read(file);
     if (source === null) return;
-    moduleSpecifiers(source).forEach((specifier) => {
+    [...moduleSpecifiers(source), ...alsoLoads(source)].forEach((specifier) => {
       if (isComputed(specifier)) computed.count += 1;
       else if (isRelative(specifier)) visit(path.resolve(path.dirname(file), withoutQuery(specifier)));
-      else if (isBare(specifier)) bare.add(specifier);
+      else if (wanted(specifier)) bare.add(specifier);
     });
   };
   visit(entry);
@@ -109,8 +128,10 @@ export const disallowedImports = (imports, entries) => imports.filter((specifier
 
 const NODE_BUILTINS = new Set(builtinModules);
 
-/** Whether `specifier` is one of Node's built-ins, with or without `node:` (`fs`, `fs/promises`). */
-export const isNodeBuiltin = (specifier) => specifier.startsWith("node:") || NODE_BUILTINS.has(specifier);
+/** Whether `specifier` is one of Node's built-ins (`fs`, `fs/promises`, `node:fs`, `node:test`); an unknown
+ *  `node:` name is not, since Node refuses it. */
+export const isNodeBuiltin = (specifier) =>
+  NODE_BUILTINS.has(specifier) || (specifier.startsWith("node:") && NODE_BUILTINS.has(specifier.slice("node:".length)));
 
 /** The bare imports a plugin's server side may not have when it is loaded from the ledger: all but Node's built-ins. */
 export const serverDisallowedImports = (imports) => imports.filter((specifier) => !isNodeBuiltin(specifier));
@@ -126,10 +147,10 @@ function markedPlugins() {
 }
 
 /** What one built entry imports that its loader cannot resolve, as report lines. */
-function entryProblems(pkg, dir, entryRel, disallowed) {
+function entryProblems(pkg, dir, entryRel, disallowed, walk = {}) {
   const entry = path.join(dir, entryRel);
   if (!existsSync(entry)) return [];
-  const { bare, computedDynamicImports } = bareImportsFrom(entry, readOrNull);
+  const { bare, computedDynamicImports } = bareImportsFrom(entry, readOrNull, walk);
   const outside = disallowed(bare).map((specifier) => `${pkg.name}: ${entryRel} imports "${specifier}"`);
   const computed =
     computedDynamicImports > 0
@@ -140,7 +161,8 @@ function entryProblems(pkg, dir, entryRel, disallowed) {
 
 function problemsOf({ dir, pkg }, entries) {
   const view = entryProblems(pkg, dir, VIEW_ENTRY, (imports) => disallowedImports(imports, entries));
-  const server = pkg.mulmoclaude?.presetOnly === true ? [] : entryProblems(pkg, dir, SERVER_ENTRY, serverDisallowedImports);
+  const serverWalk = { wanted: isOutsideServerImport, alsoLoads: requireSpecifiers };
+  const server = pkg.mulmoclaude?.presetOnly === true ? [] : entryProblems(pkg, dir, SERVER_ENTRY, serverDisallowedImports, serverWalk);
   return [...view, ...server];
 }
 

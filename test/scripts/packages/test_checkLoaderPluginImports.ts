@@ -13,8 +13,10 @@ import {
   isBare,
   isComputed,
   isNodeBuiltin,
+  isOutsideServerImport,
   moduleSpecifiers,
   providedKeys,
+  requireSpecifiers,
   serverDisallowedImports,
 } from "../../../scripts/packages/check-loader-plugin-imports.mjs";
 
@@ -148,9 +150,46 @@ describe("server side, loaded from the ledger", () => {
       assert.equal(isNodeBuiltin(specifier), true, specifier);
   });
 
-  it("refuses packages, including ones that only look like a built-in", () => {
-    for (const specifier of ["@mulmoclaude/core/google", "imapflow", "zod", "fs-extra", "os-name", "fsx/promises", "vue"])
+  it("refuses packages, look-alikes, and a node: name Node does not have", () => {
+    for (const specifier of ["@mulmoclaude/core/google", "imapflow", "zod", "fs-extra", "os-name", "fsx/promises", "vue", "node:nonexistent", "node:", "test"])
       assert.equal(isNodeBuiltin(specifier), false, specifier);
+  });
+
+  it("counts every non-relative import as outside the plugin, paths and URLs included", () => {
+    for (const specifier of ["imapflow", "/abs/x.js", "file:///x.js", "data:text/javascript,export{}", "node:fs"])
+      assert.equal(isOutsideServerImport(specifier), true, specifier);
+    for (const specifier of ["./chunk.js", "../x.js"]) assert.equal(isOutsideServerImport(specifier), false, specifier);
+  });
+
+  it("reads literal require calls, and a createRequire as a load it cannot follow", () => {
+    const named = requireSpecifiers(['const a = require("imapflow");', "const b = require( './chunk.cjs' );", "require(`fs`);"].join(" "));
+    assert.deepEqual(named, ["imapflow", "./chunk.cjs", "fs"]);
+    const withCreate = requireSpecifiers('import { createRequire } from "node:module"; const r = createRequire(import.meta.url);');
+    assert.equal(withCreate.length, 1);
+    assert.equal(isComputed(withCreate[0] ?? ""), true);
+  });
+
+  it("walks a server entry with these rules, through relative imports and requires", () => {
+    const files = new Map([
+      ["/p/dist/index.js", 'import "./a.js"; import "node:os"; import x from "/etc/x.js";'],
+      ["/p/dist/a.js", 'const m = require("mailparser"); const c = require("./c.cjs");'],
+      ["/p/dist/c.cjs", 'require("nodemailer"); require("fs");'],
+    ]);
+    const result = bareImportsFrom(
+      path.resolve("/p/dist/index.js"),
+      (file) =>
+        files.get(
+          file
+            .split(path.sep)
+            .join("/")
+            .replace(/^[A-Za-z]:/, ""),
+        ) ?? null,
+      {
+        wanted: isOutsideServerImport,
+        alsoLoads: requireSpecifiers,
+      },
+    );
+    assert.deepEqual(serverDisallowedImports(result.bare), ["/etc/x.js", "mailparser", "nodemailer"]);
   });
 
   it("names what a server side may not import, keeping the order", () => {
