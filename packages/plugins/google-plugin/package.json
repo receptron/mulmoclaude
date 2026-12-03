@@ -2,6 +2,9 @@
   "name": "@mulmoclaude/google-plugin",
   "version": "6.0.2",
   "description": "Google integration tool for MulmoClaude and MulmoTerminal — operates the user's locally linked Google account: Calendar (list, sync, create, update, delete), Tasks and Drive, as one kind-discriminated `google` tool. Server-only; no Vue View.",
+  "mulmoclaude": {
+    "loader": true
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/receptron/mulmoclaude.git",

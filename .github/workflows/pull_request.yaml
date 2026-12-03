@@ -120,6 +120,10 @@ jobs:
     # what makes the next shared palette fail loudly instead of silently.
     - run: yarn run check:plugin-css
     - run: yarn run build
+    # #3275: a plugin the runtime loader serves to the browser can import only what index.html's
+    # import map provides; any other bare import works in the host's own build and fails only for
+    # someone who installed the plugin. Needs the built dists, so it runs after the build.
+    - run: yarn run check:loader-imports
 
   test:
     runs-on: ${{ matrix.os }}
