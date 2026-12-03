@@ -2,7 +2,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -12,6 +12,7 @@ import {
   evaluateDevPluginGate,
   loadDevPlugins,
   parseDevPluginsEnv,
+  sandboxWritableDevPlugin,
   validateDevPluginPath,
 } from "../../server/plugins/dev-loader.js";
 import type { RuntimePlugin } from "@mulmoclaude/core/runtime-plugins";
@@ -296,5 +297,36 @@ describe("evaluateDevPluginGate", () => {
       // Collision message should NOT appear — we bailed earlier.
       assert.doesNotMatch(joined, /name collision/);
     }
+  });
+});
+
+describe("dev plugins while the agent is sandboxed", () => {
+  it("refuses one inside the workspace, the workspace itself, and a link into it", () => {
+    const workspace = makeTempDir("mulmo-dev-ws-");
+    const inside = path.join(workspace, "plugins", "src", "card");
+    mkdirSync(inside, { recursive: true });
+    mkdirSync(path.join(workspace, "data"));
+    for (const dir of [inside, workspace, path.join(workspace, "data")])
+      assert.match(sandboxWritableDevPlugin(dir, workspace) ?? "", /inside the workspace/, dir);
+    if (process.platform !== "win32") {
+      const link = path.join(makeTempDir("mulmo-dev-link-"), "card");
+      symlinkSync(inside, link);
+      assert.match(sandboxWritableDevPlugin(link, workspace) ?? "", /inside the workspace/);
+    }
+  });
+
+  it("allows one outside it, including a sibling whose name only starts like it", () => {
+    const workspace = makeTempDir("mulmo-dev-ws-");
+    assert.equal(sandboxWritableDevPlugin(makeDevPluginFixture(), workspace), null);
+    assert.equal(sandboxWritableDevPlugin(`${workspace}X`, workspace), null);
+  });
+
+  it("does not load a refused one, and reports it as an error", async () => {
+    const dir = makeDevPluginFixture();
+    const refused = await loadDevPlugins([{ rawInput: "./card", absPath: dir }], {}, path.dirname(dir));
+    assert.equal(refused.plugins.length, 0);
+    assert.match(refused.errors.join("\n"), /^\.\/card: .*inside the workspace/);
+    const allowed = await loadDevPlugins([{ rawInput: "./card", absPath: dir }], {}, null);
+    assert.equal(allowed.errors.length, 0);
   });
 });
