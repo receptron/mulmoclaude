@@ -8,13 +8,17 @@
       :title="t(`preflight.level.${level}`)"
       :aria-label="t(`preflight.level.${level}`)"
       :aria-expanded="open"
+      aria-controls="preflight-popup"
       @click="toggle"
     >
       <span class="material-icons" :class="ICON_CLASS[level]" aria-hidden="true">{{ ICON[level] }}</span>
     </button>
     <div
       v-if="open"
+      id="preflight-popup"
       ref="popupRef"
+      role="dialog"
+      :aria-label="t('preflight.title')"
       class="absolute right-0 top-full mt-1 z-50 w-80 bg-white border border-gray-200 rounded-lg shadow-lg p-3 space-y-2"
       data-testid="preflight-popup"
     >
@@ -67,6 +71,12 @@ function openSettings(): void {
   emit("openSettings");
 }
 
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key !== "Escape" || !open.value) return;
+  open.value = false;
+  buttonRef.value?.focus();
+}
+
 // Read again when the tab comes back into view: a fix made in Settings or on disk shows without a reload.
 function onVisible(): void {
   if (document.visibilityState === "visible") void refresh();
@@ -77,9 +87,11 @@ onMounted(() => {
   void refresh();
   document.addEventListener("mousedown", handler);
   document.addEventListener("visibilitychange", onVisible);
+  document.addEventListener("keydown", onKeydown);
 });
 onBeforeUnmount(() => {
   document.removeEventListener("mousedown", handler);
   document.removeEventListener("visibilitychange", onVisible);
+  document.removeEventListener("keydown", onKeydown);
 });
 </script>

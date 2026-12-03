@@ -179,9 +179,9 @@ const ptBRMessages = {
       error: "Verificação: algo precisa de atenção",
     },
     workspace: {
-      ok: "A pasta do espaço de trabalho pode ser gravada.",
-      warn: "A pasta do espaço de trabalho pode ser gravada.",
-      error: "A pasta do espaço de trabalho não pode ser gravada, então nada pode ser salvo.",
+      ok: "A pasta do espaço de trabalho parece gravável.",
+      warn: "A pasta do espaço de trabalho parece gravável.",
+      error: "A pasta do espaço de trabalho não parece gravável; salvar pode falhar.",
     },
     mcp: {
       ok: "Todos os servidores MCP configurados têm suas configurações.",

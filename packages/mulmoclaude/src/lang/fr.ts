@@ -179,9 +179,9 @@ const frMessages = {
       error: "Vérification : un élément demande votre attention",
     },
     workspace: {
-      ok: "Le dossier de l’espace de travail est accessible en écriture.",
-      warn: "Le dossier de l’espace de travail est accessible en écriture.",
-      error: "Le dossier de l’espace de travail n’est pas accessible en écriture : rien ne peut être enregistré.",
+      ok: "Le dossier de l’espace de travail semble accessible en écriture.",
+      warn: "Le dossier de l’espace de travail semble accessible en écriture.",
+      error: "Le dossier de l’espace de travail ne semble pas accessible en écriture : l’enregistrement peut échouer.",
     },
     mcp: {
       ok: "Chaque serveur MCP configuré a ses réglages.",

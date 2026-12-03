@@ -95,3 +95,18 @@ describe("GET /api/preflight", () => {
     assert.deepEqual(broken, { checks: buildPreflight({ workspaceWritable: false, mcpSkipped: null, geminiAvailable: false }) });
   });
 });
+
+describe("mcpConfigProblem", () => {
+  it("is null for a missing file and a usable one", async () => {
+    const { mcpConfigProblem } = await import("../../server/system/config.js");
+    assert.equal(mcpConfigProblem(null), null);
+    assert.equal(mcpConfigProblem(JSON.stringify({ mcpServers: {} })), null);
+  });
+
+  it("names broken JSON and a wrong shape, which loadMcpConfig would treat as no servers", async () => {
+    const { mcpConfigProblem } = await import("../../server/system/config.js");
+    assert.match(mcpConfigProblem("{ not json") ?? "", /not valid JSON/);
+    assert.match(mcpConfigProblem(JSON.stringify({ mcpServers: [] })) ?? "", /expected shape/);
+    assert.match(mcpConfigProblem("[]") ?? "", /expected shape/);
+  });
+});

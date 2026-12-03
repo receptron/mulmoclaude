@@ -35,6 +35,21 @@ test.describe("preflight indicator", () => {
     await expect(page.getByTestId("settings-modal")).toBeVisible();
   });
 
+  test("closes on Escape and on a click outside", async ({ page }) => {
+    await mockAllApis(page);
+    await page.goto("/chat");
+    const button = page.getByTestId("preflight-btn");
+    await button.click();
+    await expect(page.getByTestId("preflight-popup")).toBeVisible();
+    await expect(button).toHaveAttribute("aria-controls", "preflight-popup");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("preflight-popup")).toHaveCount(0);
+    await button.click();
+    await expect(page.getByTestId("preflight-popup")).toBeVisible();
+    await page.mouse.click(700, 500);
+    await expect(page.getByTestId("preflight-popup")).toHaveCount(0);
+  });
+
   test("stays hidden when the check cannot be read", async ({ page }) => {
     await mockAllApis(page);
     await page.route(

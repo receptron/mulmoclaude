@@ -181,9 +181,9 @@ const deMessages = {
       error: "Einrichtungsprüfung: etwas braucht Aufmerksamkeit",
     },
     workspace: {
-      ok: "In den Arbeitsbereich-Ordner kann geschrieben werden.",
-      warn: "In den Arbeitsbereich-Ordner kann geschrieben werden.",
-      error: "In den Arbeitsbereich-Ordner kann nicht geschrieben werden, daher lässt sich nichts speichern.",
+      ok: "Der Arbeitsbereich-Ordner scheint beschreibbar.",
+      warn: "Der Arbeitsbereich-Ordner scheint beschreibbar.",
+      error: "Der Arbeitsbereich-Ordner scheint nicht beschreibbar; Speichern kann fehlschlagen.",
     },
     mcp: {
       ok: "Jeder eingerichtete MCP-Server hat seine Einstellungen.",

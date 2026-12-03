@@ -9,8 +9,12 @@ import { isRecord } from "../utils/types";
 export function usePreflight(): { checks: Ref<PreflightCheck[]>; loaded: Ref<boolean>; level: ComputedRef<PreflightLevel>; refresh: () => Promise<void> } {
   const checks = ref<PreflightCheck[]>([]);
   const loaded = ref(false);
+  // Counts reads, so a read that answers after a newer one changes nothing.
+  const reads = { count: 0 };
   async function refresh(): Promise<void> {
+    const read = ++reads.count;
     const answer = await apiGet<unknown>(API_ROUTES.preflight);
+    if (read !== reads.count) return;
     if (!answer.ok || !isRecord(answer.data) || !Array.isArray(answer.data.checks)) {
       loaded.value = false;
       return;

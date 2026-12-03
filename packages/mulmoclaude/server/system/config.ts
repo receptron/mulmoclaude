@@ -641,6 +641,23 @@ export function loadMcpConfig(): McpConfigFile {
   return parsed;
 }
 
+/** Why mcp.json's text cannot be used as written, or null when it can. A missing file (null) is fine:
+ *  it means the defaults. `loadMcpConfig` falls back to no servers on either problem, so this is how
+ *  the setup check tells "nothing configured" from "the file is broken". */
+export function mcpConfigProblem(raw: string | null): string | null {
+  if (raw === null) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return "mcp.json is not valid JSON";
+  }
+  return isMcpConfigFile(parsed) ? null : "mcp.json does not match the expected shape";
+}
+
+/** `mcpConfigProblem` for the file on disk now. */
+export const currentMcpConfigProblem = (): string | null => mcpConfigProblem(readTextSafeSync(mcpConfigPath()));
+
 export function saveMcpConfig(cfg: McpConfigFile): void {
   if (!isMcpConfigFile(cfg)) {
     throw new Error("saveMcpConfig: invalid McpConfigFile shape");

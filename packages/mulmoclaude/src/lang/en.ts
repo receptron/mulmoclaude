@@ -199,9 +199,9 @@ const enMessages = {
       error: "Setup check: something needs attention",
     },
     workspace: {
-      ok: "The workspace folder can be written.",
-      warn: "The workspace folder can be written.",
-      error: "The workspace folder cannot be written, so nothing can be saved.",
+      ok: "The workspace folder appears writable.",
+      warn: "The workspace folder appears writable.",
+      error: "The workspace folder does not appear writable, so saving may fail.",
     },
     mcp: {
       ok: "Every configured MCP server has its settings.",

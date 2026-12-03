@@ -117,7 +117,7 @@ import { decideOwnerTokenHandoff } from "./api/auth/ownerTokenHandoff.js";
 import { makeUuid } from "./utils/id.js";
 import { mcpToolsRouter, mcpTools, isMcpToolEnabled, MCP_TOOL_PROMPT_FILE_SOURCES } from "./agent/mcp-tools/index.js";
 import { preflightUserServers, logPreflightResult } from "./agent/mcpPreflight.js";
-import { loadMcpConfig, loadSettings } from "./system/config.js";
+import { currentMcpConfigProblem, loadMcpConfig, loadSettings } from "./system/config.js";
 import { getVoiceInputStatus, stopWhisperSidecar, warmupVoiceInput } from "./system/whisper/index.js";
 import { initWorkspace, workspacePath } from "./workspace/workspace.js";
 import { startMemoryMigrations } from "./workspace/memory/startup.js";
@@ -668,7 +668,11 @@ app.use(runtimePluginRoutes);
 app.use(
   createPreflightRouter({
     workspacePath,
-    skippedMcpServers: () => preflightUserServers(loadMcpConfig().mcpServers).skipped.map((entry) => entry.serverId),
+    skippedMcpServers: () => {
+      const problem = currentMcpConfigProblem();
+      if (problem !== null) throw new Error(problem);
+      return preflightUserServers(loadMcpConfig().mcpServers).skipped.map((entry) => entry.serverId);
+    },
     geminiAvailable: isGeminiAvailable,
   }),
 );

@@ -184,9 +184,9 @@ const esMessages = {
       error: "Revisión: hay algo que atender",
     },
     workspace: {
-      ok: "Se puede escribir en la carpeta del espacio de trabajo.",
-      warn: "Se puede escribir en la carpeta del espacio de trabajo.",
-      error: "No se puede escribir en la carpeta del espacio de trabajo, así que no se puede guardar nada.",
+      ok: "Parece que se puede escribir en la carpeta del espacio de trabajo.",
+      warn: "Parece que se puede escribir en la carpeta del espacio de trabajo.",
+      error: "Parece que no se puede escribir en la carpeta del espacio de trabajo; guardar podría fallar.",
     },
     mcp: {
       ok: "Todos los servidores MCP configurados tienen sus ajustes.",
