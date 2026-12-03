@@ -110,10 +110,13 @@
 
         <!-- Description -->
         <div>
-          <label class="block text-xs font-medium text-gray-600 mb-1">{{ t("pluginManageRoles.fieldDescription") }}</label>
+          <label for="manage-roles-role-description-new" class="block text-xs font-medium text-gray-600 mb-1">{{
+            t("pluginManageRoles.fieldDescription")
+          }}</label>
           <input
             v-model="newForm.description"
             type="text"
+            id="manage-roles-role-description-new"
             data-testid="role-description-new"
             class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:border-blue-400"
           />
@@ -282,10 +285,13 @@
 
             <!-- Description -->
             <div>
-              <label class="block text-xs font-medium text-gray-600 mb-1">{{ t("pluginManageRoles.fieldDescription") }}</label>
+              <label for="manage-roles-role-description-edit" class="block text-xs font-medium text-gray-600 mb-1">{{
+                t("pluginManageRoles.fieldDescription")
+              }}</label>
               <input
                 v-model="editForm.description"
                 type="text"
+                id="manage-roles-role-description-edit"
                 data-testid="role-description-edit"
                 class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:border-blue-400"
               />

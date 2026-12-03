@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { roleDescription, roleDescriptionKey } from "../../../src/utils/role/description";
-import { ROLES } from "../../../src/config/roles";
+import { ROLES, RoleSchema } from "../../../src/config/roles";
 import enMessages from "../../../src/lang/en";
 
 const lookup = (table: Record<string, string>) => ({ has: (key: string) => key in table, translate: (key: string) => table[key] ?? key });
@@ -27,5 +27,16 @@ describe("built-in role descriptions", () => {
   it("has a line for every built-in role in the English locale file", () => {
     const table: Record<string, unknown> = enMessages.roleDescriptions;
     for (const role of ROLES) assert.equal(typeof table[role.id], "string", role.id);
+  });
+});
+
+describe("RoleSchema description", () => {
+  const base = { id: "custom", name: "Custom", icon: "person", prompt: "p", availablePlugins: [] };
+
+  it("keeps a string, and costs only the field when it has the wrong type", () => {
+    assert.equal(RoleSchema.parse({ ...base, description: "Reads charts." }).description, "Reads charts.");
+    const parsed = RoleSchema.safeParse({ ...base, description: 3 });
+    assert.equal(parsed.success, true);
+    assert.equal(parsed.success && parsed.data.description, undefined);
   });
 });

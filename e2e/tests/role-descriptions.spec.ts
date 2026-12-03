@@ -19,5 +19,8 @@ test.describe("role descriptions", () => {
     await expect(page.getByTestId("role-option-office")).toHaveAttribute("title", "Documents, spreadsheets, presentations and slideshows.");
     // Screen readers get it too, not only a pointer's hover.
     await expect(page.getByTestId("role-option-office")).toHaveAccessibleDescription("Documents, spreadsheets, presentations and slideshows.");
+    // The description is the option's description, not part of its name.
+    await expect(page.getByTestId("role-option-office")).toHaveAccessibleName(/Office\s*$/);
+    await expect(page.getByTestId("role-option-office")).not.toHaveAccessibleName(/Documents/);
   });
 });

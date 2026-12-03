@@ -12,7 +12,7 @@
       <span class="material-icons text-base text-gray-500" :class="ROLE_ICON_CONTAINMENT">{{ roleIcon(roles, currentRoleId) }}</span>
       <span class="flex-1 truncate">{{ currentRoleName }}</span>
       <span class="material-icons text-sm text-gray-400">expand_more</span>
-      <span id="role-selector-description" class="sr-only">{{ describe(currentRole) }}</span>
+      <span id="role-selector-description" hidden>{{ describe(currentRole) }}</span>
     </button>
     <div v-if="open" ref="dropdown" class="absolute left-0 right-0 top-full z-50 bg-white border border-gray-200 rounded-lg shadow-lg overflow-hidden">
       <button
@@ -26,7 +26,7 @@
       >
         <span class="material-icons text-base text-gray-400" :class="ROLE_ICON_CONTAINMENT">{{ roleIcon(roles, role.id) }}</span>
         {{ role.name }}
-        <span :id="`role-option-description-${role.id}`" class="sr-only">{{ describe(role) }}</span>
+        <span :id="`role-option-description-${role.id}`" hidden>{{ describe(role) }}</span>
       </button>
     </div>
   </div>
