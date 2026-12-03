@@ -8,7 +8,8 @@
 // showed in every field (`samePlanView`). New bytes, another tab's change, or another source label in
 // between are refused with 409, not installed.
 //
-// Nothing here loads plugins: MulmoClaude loads them at start, so a change takes effect on restart.
+// Nothing here loads plugins: the running server reads the ledger again after the change
+// (installedPluginWatcher.ts) and offers it from the next message.
 import { Router, type Request, type Response } from "express";
 import {
   installRuntimePlugin,

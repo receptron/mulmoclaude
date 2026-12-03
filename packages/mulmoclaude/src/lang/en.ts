@@ -359,22 +359,22 @@ const enMessages = {
     },
     installedPluginsTab: {
       intro:
-        "Plugins installed into this workspace's plugins/plugins.json. MulmoTerminal reads the same list. A plugin's code is not run while installing; MulmoClaude loads it at its next start.",
+        "Plugins installed into this workspace's plugins/plugins.json. MulmoTerminal reads the same list. A plugin's code is not run while installing; a running MulmoClaude loads it a moment later and offers it from the next message, in every role.",
       noSource: "source not recorded",
       offers: "Offers the tool {tool}",
-      notLoaded: "Not loaded — restart MulmoClaude, or check the server log if it still is not",
+      notLoaded: "Not loaded yet — it is offered a moment after installing; if it stays like this, check the server log",
       none: "No plugins installed.",
       add: "Add a plugin",
       addHint: () =>
         "an npm name (@scope/name, name@1.2.0) or a GitHub release (github:owner/repo#tag). For a package file on disk use npx mulmoclaude plugin add ./x.tgz.",
       check: "Check",
       replaces: "Replaces the installed {version}",
-      notRunNow: "Its code is not run now; MulmoClaude runs it when it loads the plugin at its next start.",
+      notRunNow: "Its code is not run now; MulmoClaude runs it when it loads the plugin, a moment after installing.",
       install: "Install",
       cancel: "Cancel",
       remove: "Remove",
       working: "Working…",
-      restart: "Restart MulmoClaude to load the change.",
+      restart: "Offered from your next message. Reload the page to see a new plugin's card.",
       confirmRemove: "Remove {name} from the ledger? Its package file and data are left in place.",
     },
     photosTab: {

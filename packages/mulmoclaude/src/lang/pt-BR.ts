@@ -337,22 +337,22 @@ const ptBRMessages = {
     },
     installedPluginsTab: {
       intro:
-        "Plugins instalados em plugins/plugins.json deste workspace. O MulmoTerminal lê a mesma lista. O código de um plugin não é executado na instalação; o MulmoClaude o carrega na próxima inicialização.",
+        "Plugins instalados em plugins/plugins.json deste workspace. O MulmoTerminal lê a mesma lista. O código de um plugin não é executado na instalação; um MulmoClaude em execução o carrega logo depois e o oferece a partir da próxima mensagem, em todos os papéis.",
       noSource: "origem não registrada",
       offers: "Oferece a ferramenta {tool}",
-      notLoaded: "Não carregado — reinicie o MulmoClaude ou verifique o log do servidor se continuar assim",
+      notLoaded: "Ainda não carregado — é oferecido logo após a instalação; se continuar assim, verifique o log do servidor",
       none: "Nenhum plugin instalado.",
       add: "Adicionar um plugin",
       addHint: () =>
         "um nome npm (@scope/name, name@1.2.0) ou uma release do GitHub (github:owner/repo#tag). Para um arquivo de pacote local use npx mulmoclaude plugin add ./x.tgz.",
       check: "Verificar",
       replaces: "Substitui a versão instalada {version}",
-      notRunNow: "O código não é executado agora; o MulmoClaude o executa ao carregar o plugin na próxima inicialização.",
+      notRunNow: "O código não é executado agora; o MulmoClaude o executa ao carregar o plugin, logo após a instalação.",
       install: "Instalar",
       cancel: "Cancelar",
       remove: "Remover",
       working: "Processando…",
-      restart: "Reinicie o MulmoClaude para carregar a alteração.",
+      restart: "Disponível a partir da sua próxima mensagem. Recarregue a página para ver o cartão de um plugin novo.",
       confirmRemove: "Remover {name} da lista? O arquivo de pacote e os dados são mantidos.",
     },
     photosTab: {

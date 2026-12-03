@@ -32,7 +32,7 @@
 
 import { Router, type Request, type Response } from "express";
 import { API_ROUTES } from "../../../src/config/apiRoutes.js";
-import { getRuntimePluginByOauthAlias, getRuntimePlugins } from "../../plugins/runtime-registry.js";
+import { getDispatchableRuntimePlugin, getRuntimePluginByOauthAlias, getRuntimePlugins } from "../../plugins/runtime-registry.js";
 import { getBuiltinDispatch } from "../../plugins/builtin-dispatch.js";
 import { notFound, serverError } from "../../utils/httpError.js";
 import { errorMessage } from "../../utils/errors.js";
@@ -88,7 +88,7 @@ router.post(API_ROUTES.plugins.runtimeDispatch, async (req: Request<{ pkg: strin
     }
     return;
   }
-  const plugin = getRuntimePlugins().find((entry) => entry.name === pkg);
+  const plugin = getDispatchableRuntimePlugin(pkg);
   if (!plugin) {
     notFound(res, `runtime plugin "${pkg}" not registered`);
     return;

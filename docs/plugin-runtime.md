@@ -35,11 +35,23 @@ It prints the ledger it edits, fetches the package, checks it, shows what it is 
 - **Private GitHub repository**: set `GITHUB_TOKEN` to a token that can read it. Only GitHub's API receives it.
 - `npx mulmoclaude plugin list` shows the ledger; `npx mulmoclaude plugin remove @gui-chat-plugin/weather` takes the entry out and leaves the files and the plugin's data in place.
 
-The same install is in **Settings → Installed plugins**: type a source, **Check** shows what would be installed (nothing is written yet), and **Install** installs exactly that — if the package or the ledger changed since Check, it is refused and you check again. It lists the ledger with the tool each entry offers, and removes entries. A package file on disk is installed only from the terminal (`npx mulmoclaude plugin add ./x.tgz`), since a page must not be able to read arbitrary paths. The server reads `GITHUB_TOKEN` when it starts. Either way, restart MulmoClaude to load the change.
+The same install is in **Settings → Installed plugins**: type a source, **Check** shows what would be installed (nothing is written yet), and **Install** installs exactly that — if the package or the ledger changed since Check, it is refused and you check again. It lists the ledger with the tool each entry offers, and removes entries. A package file on disk is installed only from the terminal (`npx mulmoclaude plugin add ./x.tgz`), since a page must not be able to read arbitrary paths. The server reads `GITHUB_TOKEN` when it starts.
 
 Editing `plugins/plugins.json` by hand still works and is a supported recovery path, but it skips every check above.
 
-Restart the server. Boot log:
+**No restart.** A running server watches `plugins/` and reads the ledger again a moment after any change: from the command, from Settings, from MulmoTerminal on the same workspace, or a hand edit (#3703). Its log shows:
+
+```text
+[plugins/runtime] reloaded the installed plugins before=[] after=["@gui-chat-plugin/weather"]
+```
+
+- **From the next message.** The MCP server is started per turn and reads the ledger itself, so the next message sees the new tool; a turn already running keeps the tool list it started with. Calls are routed by package name, so a plugin upgraded in place answers a running turn's calls with its new version.
+- **Every role.** A plugin installed into the ledger is offered to every role, without listing it in the role's `availablePlugins`. Presets and dev plugins still need that, even one sharing a package name with a ledger entry: what counts is where the plugin was loaded from.
+- **The card.** Reload an open page to load a newly installed plugin's View.
+- **Removing.** A removed plugin is no longer offered from the next message; a turn already running still lists it and can still call it. Its server-side setup is not undone until a restart — a task or subscription it registered keeps running — because a loaded module cannot be unloaded.
+- An unchanged plugin is not set up again on a reload: it is remembered by its unpacked folder, which is named after the package file's hash.
+
+At start the boot log shows the same set:
 
 ```text
 [plugins/runtime] loaded requested=1 succeeded=1

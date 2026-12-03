@@ -21,6 +21,7 @@ const WEATHER: Row = {
 };
 const PLAN = { name: WEATHER.name, version: WEATHER.version, source: WEATHER.source, tgz: "gui-chat-plugin-weather-2.1.0-abc.tgz", replaces: null };
 const LEDGER_PATH = "/ws/plugins/plugins.json";
+const FILE_REFUSAL = "a package file on disk is installed from the terminal: npx mulmoclaude plugin add <path>.tgz";
 
 interface MockState {
   rows: Row[];
@@ -29,6 +30,8 @@ interface MockState {
   holdFirstList?: Promise<void>;
   /** When set, the plan request waits for this before answering. */
   holdPlan?: Promise<void>;
+  /** While true, every ledger read answers with a server error. */
+  listFails?: boolean;
 }
 
 async function mockInstalledPlugins(page: Page, state: MockState): Promise<void> {
@@ -37,6 +40,10 @@ async function mockInstalledPlugins(page: Page, state: MockState): Promise<void>
     (url) => url.pathname === "/api/plugins/runtime/ledger",
     async (route: Route) => {
       listCalls.count += 1;
+      if (state.listFails) {
+        await route.fulfill({ status: 500, json: { error: "ledger unreadable" } });
+        return;
+      }
       const snapshot = [...state.rows];
       if (listCalls.count === 1 && state.holdFirstList) await state.holdFirstList;
       await route.fulfill({ json: { ledgerPath: LEDGER_PATH, plugins: snapshot } });
@@ -48,7 +55,7 @@ async function mockInstalledPlugins(page: Page, state: MockState): Promise<void>
       const { source } = route.request().postDataJSON();
       if (state.holdPlan) await state.holdPlan;
       if (String(source).toLowerCase().startsWith("file:")) {
-        await route.fulfill({ status: 400, json: { error: "a package file on disk is installed from the terminal: npx mulmoclaude plugin add <path>.tgz" } });
+        await route.fulfill({ status: 400, json: { error: FILE_REFUSAL } });
         return;
       }
       await route.fulfill({ json: { plan: PLAN } });
@@ -133,6 +140,29 @@ test.describe("Settings → Installed plugins", () => {
     await expect(field).toBeEnabled();
     await field.fill("something-else");
     await expect(page.getByTestId("installed-plugins-plan")).toHaveCount(0);
+  });
+
+  test("a failed list read stays on the alert through actions until a list read succeeds", async ({ page }) => {
+    const state: MockState = { rows: [], installs: [], listFails: true };
+    await mockInstalledPlugins(page, state);
+    await openTab(page);
+    const alert = page.getByTestId("installed-plugins-error");
+    await expect(alert).toHaveText("ledger unreadable");
+
+    const field = page.getByTestId("installed-plugins-source");
+    await field.fill("file:/etc/passwd");
+    await page.getByTestId("installed-plugins-check").click();
+    await expect(alert).toHaveText(FILE_REFUSAL);
+
+    await field.fill("@gui-chat-plugin/weather");
+    await page.getByTestId("installed-plugins-check").click();
+    await expect(page.getByTestId("installed-plugins-plan")).toBeVisible();
+    await expect(alert).toHaveText("ledger unreadable");
+
+    state.listFails = false;
+    await page.getByTestId("installed-plugins-install").click();
+    await expect(page.getByTestId("installed-plugins-list")).toContainText("@gui-chat-plugin/weather@2.1.0");
+    await expect(alert).toHaveCount(0);
   });
 
   test("a list read that answers late does not put an older list back", async ({ page }) => {

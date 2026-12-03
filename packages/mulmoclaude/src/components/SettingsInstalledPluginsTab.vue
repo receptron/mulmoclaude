@@ -88,11 +88,14 @@
 <script setup lang="ts">
 // Settings → Installed plugins (#3703): the workspace ledger MulmoTerminal shares, what each entry
 // offers, and the two-step install — Check shows what would be installed, Install takes exactly that.
-// MulmoClaude loads plugins at start, so a change says to restart.
-import { onMounted, ref, watch } from "vue";
+// The server reads the ledger again after any change (here, the command, MulmoTerminal), and this list
+// follows when told so — a row reads "not loaded" only until then.
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { InstalledPluginRow, InstallPlanView } from "../config/installedPlugins";
 import { checkPlugin, installPlugin, listInstalledPlugins, removePlugin } from "../utils/installedPluginsApi";
+import { usePubSub } from "../composables/usePubSub";
+import { PUBSUB_CHANNELS } from "../config/pubsubChannels";
 
 const { t } = useI18n();
 
@@ -104,7 +107,11 @@ const plan = ref<InstallPlanView | null>(null);
 // ledger's label (`npm:name@1.2.3`), which core does not parse as an install source.
 const checkedInput = ref("");
 const busy = ref(false);
-const error = ref<string | null>(null);
+// The alert line shows an action's error first; a list read's error stays until a later read
+// succeeds, so a successful action never hides that the list is stale.
+const actionError = ref<string | null>(null);
+const readError = ref<string | null>(null);
+const error = computed(() => actionError.value ?? readError.value);
 const changed = ref(false);
 // Set once a list has been read: an unreadable ledger is an error, not an empty one.
 const loaded = ref(false);
@@ -119,24 +126,27 @@ watch(source, (typed) => {
 // read that follows an install, and must not put the older list back.
 const listReads = ref(0);
 
-/** Reads the list again; answers why it could not, for the alert line. */
-async function refresh(): Promise<string | null> {
+/** Reads the list again. A read a newer one overtook changes nothing, not even the read error. */
+async function refresh(): Promise<void> {
   const read = ++listReads.value;
   const listed = await listInstalledPlugins();
-  if (read !== listReads.value) return null;
-  if (!listed.ok) return listed.error;
+  if (read !== listReads.value) return;
+  if (!listed.ok) {
+    readError.value = listed.error;
+    return;
+  }
   plugins.value = listed.value.plugins;
   ledgerPath.value = listed.value.ledgerPath;
   loaded.value = true;
-  return null;
+  readError.value = null;
 }
 
 /** Runs one server change with the controls held, keeping its error for the alert line. */
 async function run(work: () => Promise<string | null>): Promise<void> {
   if (busy.value) return;
   busy.value = true;
-  error.value = null;
-  error.value = await work();
+  actionError.value = null;
+  actionError.value = await work();
   busy.value = false;
 }
 
@@ -160,7 +170,8 @@ const install = (checked: InstallPlanView) =>
     if (!answer.ok) return answer.error;
     source.value = "";
     changed.value = true;
-    return refresh();
+    await refresh();
+    return null;
   });
 
 const remove = (row: InstalledPluginRow) =>
@@ -169,10 +180,23 @@ const remove = (row: InstalledPluginRow) =>
     const answer = await removePlugin(row.name);
     if (!answer.ok) return answer.error;
     changed.value = true;
-    return refresh();
+    await refresh();
+    return null;
   });
 
-onMounted(async () => {
-  error.value = await refresh();
+onMounted(() => refresh());
+
+// Read again when the server says the ledger changed, and on every reconnect: a change made while
+// the socket was down sends no event.
+const { subscribe, onReconnect } = usePubSub();
+const stopListening = subscribe(PUBSUB_CHANNELS.installedPluginsChanged, () => {
+  void refresh();
+});
+const stopReconnect = onReconnect(() => {
+  void refresh();
+});
+onUnmounted(() => {
+  stopListening();
+  stopReconnect();
 });
 </script>

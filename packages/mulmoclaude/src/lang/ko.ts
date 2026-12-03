@@ -341,22 +341,22 @@ const koMessages = {
     },
     installedPluginsTab: {
       intro:
-        "이 워크스페이스의 plugins/plugins.json 에 설치된 플러그인입니다. MulmoTerminal 도 같은 목록을 읽습니다. 설치 중에는 플러그인 코드가 실행되지 않으며, MulmoClaude 가 다음 시작 시 불러옵니다.",
+        "이 워크스페이스의 plugins/plugins.json 에 설치된 플러그인입니다. MulmoTerminal 도 같은 목록을 읽습니다. 설치 중에는 플러그인 코드가 실행되지 않으며, 실행 중인 MulmoClaude 가 잠시 후 불러와 다음 메시지부터 모든 역할에서 제공합니다.",
       noSource: "출처 기록 없음",
       offers: "도구 {tool} 제공",
-      notLoaded: "불러오지 않음 — MulmoClaude 를 다시 시작하세요. 그래도 안 되면 서버 로그를 확인하세요",
+      notLoaded: "아직 불러오지 않음 — 설치 후 잠시 뒤 제공됩니다. 계속 이 상태면 서버 로그를 확인하세요",
       none: "설치된 플러그인이 없습니다.",
       add: "플러그인 추가",
       addHint: () =>
         "npm 이름(@scope/name, name@1.2.0) 또는 GitHub 릴리스(github:owner/repo#tag). 로컬 패키지 파일은 npx mulmoclaude plugin add ./x.tgz 로 설치하세요.",
       check: "확인",
       replaces: "설치된 {version} 을(를) 대체합니다",
-      notRunNow: "지금은 코드를 실행하지 않습니다. MulmoClaude 가 다음 시작 시 플러그인을 불러올 때 실행합니다.",
+      notRunNow: "지금은 코드를 실행하지 않습니다. 설치 후 잠시 뒤 MulmoClaude 가 플러그인을 불러올 때 실행합니다.",
       install: "설치",
       cancel: "취소",
       remove: "제거",
       working: "처리 중…",
-      restart: "변경 사항을 반영하려면 MulmoClaude 를 다시 시작하세요.",
+      restart: "다음 메시지부터 사용할 수 있습니다. 새 플러그인의 카드를 보려면 페이지를 새로고침하세요.",
       confirmRemove: "{name} 을(를) 목록에서 제거할까요? 패키지 파일과 데이터는 그대로 남습니다.",
     },
     photosTab: {
