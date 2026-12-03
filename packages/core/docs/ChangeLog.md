@@ -2,11 +2,13 @@
 
 Newest first. Each entry corresponds to a tagged release. Written in English.
 
-## @mulmoclaude/core@7.9.0 — unreleased
+## @mulmoclaude/core@7.9.0 — 2026-12-03
 
 **`plugin add` takes a GitHub URL** (#3769, PR #3770). `parseInstallSource` now reads the URL a browser shows for a repository or one of its releases: `https://github.com/<owner>/<repo>` (the latest release) and `…/releases/tag/<tag>` mean the same as `github:<owner>/<repo>` and `github:<owner>/<repo>#<tag>`. Only `https` on `github.com` / `www.github.com` is accepted, with no credentials and no port other than the https default; owner, repo and tag are checked on their own, so a percent-encoded `/` or `#` cannot move a boundary. Any other URL is refused with the shapes that are accepted, instead of "not an npm package name". The ledger still records the `github:` form.
 
 Every workspace consumer's core range moves to `^7.9.0` with this release.
+
+📦 **npm**: [`@mulmoclaude/core@7.9.0`](https://www.npmjs.com/package/@mulmoclaude/core/v/7.9.0)
 
 ## @mulmoclaude/core@7.8.1 — 2026-12-03
 
