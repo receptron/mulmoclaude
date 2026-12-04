@@ -1,6 +1,6 @@
 {
   "name": "@mulmoclaude/x-plugin",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "X (Twitter) API tools for MulmoClaude and MulmoTerminal — readXPost + searchX as MCP tools. Server-only; no Vue View.",
   "type": "module",
   "main": "./dist/index.js",
@@ -27,7 +27,7 @@
     "lint": "eslint src test"
   },
   "peerDependencies": {
-    "@mulmoclaude/common": "^1.6.0"
+    "@mulmoclaude/common": "^1.6.1"
   },
   "peerDependenciesMeta": {
     "@mulmoclaude/common": {
@@ -35,7 +35,7 @@
     }
   },
   "devDependencies": {
-    "@mulmoclaude/common": "^1.6.0",
+    "@mulmoclaude/common": "^1.6.1",
     "@types/node": "^26.6.11",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
