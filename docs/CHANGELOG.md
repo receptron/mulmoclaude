@@ -8,7 +8,52 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
+## [2.19.0] - 2026-12-05
+
+**A fresh workspace opens with a welcome, a setup check and sample data to try; the top bar gets a help menu.**
+
 Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.9.1`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@7.1.1`, `@mulmoclaude/markdown-utils@3.0.5`, `@mulmoclaude/mulmoscript-plugin@7.1.1`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`.
+
+### Added
+
+#### A first-run welcome, once per workspace (#1037, #3785)
+
+A fresh workspace opens with a welcome: what MulmoClaude is, every role with a line on what it is for, and what is
+not set up yet. It offers **Get started**, **Read the help** and, when something is missing, **Open Settings**. It is
+shown once per workspace (`welcomeShown` in `config/settings.json`) and can be reopened from the **?** menu.
+
+#### Sample data and starter questions in the welcome (#1037, #3786)
+
+**Add sample data** writes a few ordinary files to edit or delete: a **Sample todos** collection, a wiki page and a
+document. It never overwrites an existing file and never writes outside the workspace; files already there are
+reported as skipped. A **Try asking** row offers up to three of the current role's starter questions; one click
+closes the welcome and asks it, starting a chat in that role when you are not on the chat page.
+
+#### A setup check in the top bar (#1037, #3784)
+
+A mark in the top bar shows whether anything is not set up: a green check, a warning or an error. Clicking it lists
+each check — whether the workspace folder appears writable, which MCP servers are left out for a missing setting or
+an unreadable `mcp.json`, whether a Gemini key is set — and offers **Open Settings**. Backed by `GET /api/preflight`.
+
+#### A **?** menu opens the workspace help (#1037, #3782)
+
+The top bar's **?** opens a small menu: **Welcome**, and **Help pages**, which opens `config/helps/index.md` in the
+Files page.
+
+#### Each role says what it is for (#1037, #3783)
+
+Pointing at a role in the role list, or at the selector button, shows one line on what the role is for, also read
+out to screen readers. Built-in roles have the line in all 8 locales; a custom role can carry its own
+`description`, which the role forms and the `manageRoles` tool can set.
+
+### Changed
+
+#### Plugins no longer bundle what the host provides (#3275, #3787, #3788)
+
+`@mulmoclaude/mulmoscript-plugin@7.1.1` leaves `@mulmocast/deck` to the host instead of bundling its own copy. The
+loader plugins that bundle `zod` (bookmarks, debug, edgar, email, google, recipe-book, spotify) now declare it as an
+optional peer, so npm no longer installs or warns about it for a host without one; the scaffold from
+`create-mulmoclaude-plugin@0.2.1` does the same. A plugin build in this repo now fails if it bundles a required peer.
 
 ## [2.18.0] - 2026-12-03
 
