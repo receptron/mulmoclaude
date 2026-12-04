@@ -224,6 +224,11 @@ const esMessages = {
     setupOk: "Todo está configurado. La marca de arriba avisa si algo cambia.",
     start: "Empezar",
     openHelp: "Leer la ayuda",
+    demoTitle: "Datos de ejemplo",
+    demoHint: "Añade una lista de tareas, una página de la wiki y un documento de ejemplo para probar. Son archivos normales que puedes editar o borrar.",
+    demoButton: "Añadir datos de ejemplo",
+    demoAdded: 'Añadido: "Sample todos" en Colecciones, una página en la Wiki y un documento en Archivos.',
+    demoAlreadyThere: "Los datos de ejemplo ya están.",
   },
   sidebarHeader: {
     newMessages: "Mensajes nuevos",

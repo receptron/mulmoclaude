@@ -219,6 +219,11 @@ const zhMessages = {
     setupOk: "一切就绪。如有变化，顶部的标记会显示出来。",
     start: "开始使用",
     openHelp: "阅读帮助",
+    demoTitle: "示例数据",
+    demoHint: "添加示例待办列表、Wiki 页面和文档来试用。它们是普通文件，可以编辑或删除。",
+    demoButton: "添加示例数据",
+    demoAdded: "已添加：集合里的“Sample todos”、Wiki 中的页面，以及文件中的文档。",
+    demoAlreadyThere: "示例数据已经存在。",
   },
   sidebarHeader: {
     newMessages: "新消息",

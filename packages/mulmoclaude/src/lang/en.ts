@@ -239,6 +239,11 @@ const enMessages = {
     setupOk: "Everything is set up. The mark at the top shows it if something changes.",
     start: "Get started",
     openHelp: "Read the help",
+    demoTitle: "Sample data",
+    demoHint: "Add a sample todo list, a wiki page and a document to try things out. They are ordinary files you can edit or delete.",
+    demoButton: "Add sample data",
+    demoAdded: 'Added: "Sample todos" in Collections, a page in the Wiki, and a document in Files.',
+    demoAlreadyThere: "The sample data is already there.",
   },
   sidebarHeader: {
     newMessages: "New messages",

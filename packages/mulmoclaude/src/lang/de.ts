@@ -221,6 +221,12 @@ const deMessages = {
     setupOk: "Alles ist eingerichtet. Das Zeichen oben zeigt es an, wenn sich etwas ändert.",
     start: "Los geht’s",
     openHelp: "Hilfe lesen",
+    demoTitle: "Beispieldaten",
+    demoHint:
+      "Füge eine Beispiel-Aufgabenliste, eine Wiki-Seite und ein Dokument zum Ausprobieren hinzu. Es sind normale Dateien, die du bearbeiten oder löschen kannst.",
+    demoButton: "Beispieldaten hinzufügen",
+    demoAdded: "Hinzugefügt: „Sample todos“ in Sammlungen, eine Seite im Wiki und ein Dokument in Dateien.",
+    demoAlreadyThere: "Die Beispieldaten sind schon da.",
   },
   sidebarHeader: {
     newMessages: "Neue Nachrichten",

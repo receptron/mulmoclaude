@@ -29,6 +29,8 @@ const OWNER_ONLY_PREFIXES: readonly string[] = [
   "/diagnostics",
   // Names the configured MCP servers and how the config stands.
   "/preflight",
+  // Writes demo files into the workspace.
+  "/welcome",
   "/sandbox",
   "/shortcuts",
   "/collections-registry",

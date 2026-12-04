@@ -224,6 +224,11 @@ const jaMessages = {
     setupOk: "すべて整っています。変化があれば、上のバーの印に出ます。",
     start: "始める",
     openHelp: "ヘルプを読む",
+    demoTitle: "サンプルデータ",
+    demoHint: "試しに使えるよう、やることの一覧・Wiki のページ・文書の見本を入れます。普通のファイルなので、編集も削除もできます。",
+    demoButton: "サンプルを入れる",
+    demoAdded: "入れました：コレクションに「Sample todos」、Wiki にページ、ファイルに文書。",
+    demoAlreadyThere: "サンプルデータは既に入っています。",
   },
   sidebarHeader: {
     newMessages: "新着",

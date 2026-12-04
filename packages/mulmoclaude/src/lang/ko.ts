@@ -224,6 +224,11 @@ const koMessages = {
     setupOk: "모두 준비되었습니다. 바뀌는 것이 있으면 위쪽 표시에 나타납니다.",
     start: "시작하기",
     openHelp: "도움말 읽기",
+    demoTitle: "샘플 데이터",
+    demoHint: "써 볼 수 있도록 할 일 목록, 위키 페이지, 문서 샘플을 넣습니다. 일반 파일이라 수정하거나 지울 수 있습니다.",
+    demoButton: "샘플 넣기",
+    demoAdded: '넣었습니다: 컬렉션의 "Sample todos", 위키 페이지, 파일의 문서.',
+    demoAlreadyThere: "샘플 데이터가 이미 있습니다.",
   },
   sidebarHeader: {
     newMessages: "새 메시지",

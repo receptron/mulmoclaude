@@ -37,6 +37,23 @@
         </ul>
       </section>
 
+      <section>
+        <h3 class="text-sm font-semibold text-gray-900">{{ t("welcome.demoTitle") }}</h3>
+        <p class="text-xs text-gray-600">{{ t("welcome.demoHint") }}</p>
+        <button
+          class="mt-1.5 h-8 px-3 rounded border border-gray-300 text-sm text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+          data-testid="welcome-demo"
+          :disabled="demo.state === 'adding'"
+          @click="addDemo"
+        >
+          {{ t("welcome.demoButton") }}
+        </button>
+        <p v-if="demo.state === 'added'" class="mt-1 text-xs text-gray-700" role="status" data-testid="welcome-demo-result">
+          {{ demo.created > 0 ? t("welcome.demoAdded") : t("welcome.demoAlreadyThere") }}
+        </p>
+        <p v-if="demo.state === 'failed'" class="mt-1 text-xs text-red-700" role="alert" data-testid="welcome-demo-error">{{ demo.error }}</p>
+      </section>
+
       <div class="flex flex-wrap items-center gap-2 pt-1">
         <button ref="startRef" class="h-8 px-3 rounded bg-blue-600 text-sm text-white hover:bg-blue-700" data-testid="welcome-start" @click="emit('close')">
           {{ t("welcome.start") }}
@@ -66,6 +83,9 @@ import type { Role } from "../config/roles";
 import { ROLE_ICON_CONTAINMENT } from "../utils/role/icon";
 import { roleDescription } from "../utils/role/description";
 import { usePreflight } from "../composables/usePreflight";
+import { API_ROUTES } from "../config/apiRoutes";
+import { apiPost } from "../utils/api";
+import { isRecord } from "../utils/types";
 
 const props = defineProps<{ open: boolean; roles: Role[] }>();
 const emit = defineEmits<{ close: []; openHelp: []; openSettings: [] }>();
@@ -76,6 +96,19 @@ const describe = (role: Role): string => roleDescription(role, { has: (key) => t
 
 const { checks, loaded: setupLoaded, level: setupLevel, refresh } = usePreflight();
 const setupProblems = computed(() => checks.value.filter((check) => check.level !== "ok"));
+
+// Demo data: ordinary files the user can edit or delete; adding twice changes nothing.
+const demo = ref<{ state: "idle" | "adding" | "added" | "failed"; created: number; error: string }>({ state: "idle", created: 0, error: "" });
+async function addDemo(): Promise<void> {
+  demo.value = { state: "adding", created: 0, error: "" };
+  const answer = await apiPost<unknown>(API_ROUTES.welcome.demo);
+  if (!answer.ok) {
+    demo.value = { state: "failed", created: 0, error: answer.error };
+    return;
+  }
+  const created = isRecord(answer.data) && Array.isArray(answer.data.created) ? answer.data.created.length : 0;
+  demo.value = { state: "added", created, error: "" };
+}
 
 // A modal dialog: focus moves in on open, stays inside while open, and returns where it was on close.
 const dialogRef = ref<HTMLDivElement | null>(null);

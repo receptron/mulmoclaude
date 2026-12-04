@@ -219,6 +219,12 @@ const ptBRMessages = {
     setupOk: "Tudo está configurado. A marca no topo avisa se algo mudar.",
     start: "Começar",
     openHelp: "Ler a ajuda",
+    demoTitle: "Dados de exemplo",
+    demoHint:
+      "Adicione uma lista de tarefas, uma página da wiki e um documento de exemplo para experimentar. São arquivos comuns que você pode editar ou apagar.",
+    demoButton: "Adicionar dados de exemplo",
+    demoAdded: 'Adicionado: "Sample todos" em Coleções, uma página na Wiki e um documento em Arquivos.',
+    demoAlreadyThere: "Os dados de exemplo já estão lá.",
   },
   sidebarHeader: {
     newMessages: "Novas mensagens",

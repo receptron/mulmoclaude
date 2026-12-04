@@ -219,6 +219,12 @@ const frMessages = {
     setupOk: "Tout est configuré. La marque en haut le signale si quelque chose change.",
     start: "Commencer",
     openHelp: "Lire l’aide",
+    demoTitle: "Données d’exemple",
+    demoHint:
+      "Ajoutez une liste de tâches, une page de wiki et un document d’exemple pour essayer. Ce sont des fichiers ordinaires que vous pouvez modifier ou supprimer.",
+    demoButton: "Ajouter des données d’exemple",
+    demoAdded: "Ajouté : « Sample todos » dans Collections, une page dans le Wiki et un document dans Fichiers.",
+    demoAlreadyThere: "Les données d’exemple sont déjà là.",
   },
   sidebarHeader: {
     newMessages: "Nouveaux messages",
