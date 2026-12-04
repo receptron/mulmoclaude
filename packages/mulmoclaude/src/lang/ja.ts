@@ -174,6 +174,31 @@ const jaMessages = {
     unknown: "不明",
     inherited: "{model}（継承）",
   },
+  // The top bar's setup check: each check's line per level, and the button's label per level.
+  preflight: {
+    title: "設定の確認",
+    openSettings: "設定を開く",
+    level: {
+      ok: "設定の確認：すべて整っています",
+      warn: "設定の確認：任意の項目が未設定です",
+      error: "設定の確認：直すべき項目があります",
+    },
+    workspace: {
+      ok: "ワークスペースのフォルダーに書き込めるようです。",
+      warn: "ワークスペースのフォルダーに書き込めるようです。",
+      error: "ワークスペースのフォルダーに書き込めないようです。保存に失敗するかもしれません。",
+    },
+    mcp: {
+      ok: "設定済みの MCP サーバーはすべて必要な設定があります。",
+      warn: "設定が足りず起動しない MCP サーバー：{items}",
+      error: "MCP サーバーの設定（mcp.json）を読めませんでした。",
+    },
+    gemini: {
+      ok: "Gemini の API キーが設定されています。",
+      warn: "Gemini の API キーがありません。画像の生成といくつかの道具が使えません。",
+      error: "Gemini の API キーがありません。",
+    },
+  },
   // Shown when the user points at a built-in role in the role list.
   roleDescriptions: {
     general: "日々の手伝い役：タスク、予定、Wiki、マインドマップ、一般的な質問。",

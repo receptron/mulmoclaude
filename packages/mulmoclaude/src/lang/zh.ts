@@ -170,6 +170,31 @@ const zhMessages = {
     unknown: "未知",
     inherited: "{model}(继承)",
   },
+  // The top bar's setup check: each check's line per level, and the button's label per level.
+  preflight: {
+    title: "设置检查",
+    openSettings: "打开设置",
+    level: {
+      ok: "设置检查：一切就绪",
+      warn: "设置检查：有可选项未设置",
+      error: "设置检查：有需要处理的项",
+    },
+    workspace: {
+      ok: "工作区文件夹看起来可以写入。",
+      warn: "工作区文件夹看起来可以写入。",
+      error: "工作区文件夹看起来无法写入，保存可能会失败。",
+    },
+    mcp: {
+      ok: "所有已配置的 MCP 服务器都有所需设置。",
+      warn: "因缺少设置而未启动的 MCP 服务器：{items}",
+      error: "无法读取 MCP 服务器设置（mcp.json）。",
+    },
+    gemini: {
+      ok: "已设置 Gemini API 密钥。",
+      warn: "没有 Gemini API 密钥：图像生成和部分工具不可用。",
+      error: "没有 Gemini API 密钥。",
+    },
+  },
   // Shown when the user points at a built-in role in the role list.
   roleDescriptions: {
     general: "日常助手：任务、日程、Wiki、思维导图和一般问题。",

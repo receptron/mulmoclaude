@@ -174,6 +174,31 @@ const esMessages = {
     unknown: "desconocido",
     inherited: "{model} (heredado)",
   },
+  // The top bar's setup check: each check's line per level, and the button's label per level.
+  preflight: {
+    title: "Revisión de la configuración",
+    openSettings: "Abrir Ajustes",
+    level: {
+      ok: "Revisión: todo está configurado",
+      warn: "Revisión: falta algo opcional",
+      error: "Revisión: hay algo que atender",
+    },
+    workspace: {
+      ok: "Parece que se puede escribir en la carpeta del espacio de trabajo.",
+      warn: "Parece que se puede escribir en la carpeta del espacio de trabajo.",
+      error: "Parece que no se puede escribir en la carpeta del espacio de trabajo; guardar podría fallar.",
+    },
+    mcp: {
+      ok: "Todos los servidores MCP configurados tienen sus ajustes.",
+      warn: "Servidores MCP omitidos por falta de un ajuste: {items}",
+      error: "No se pudieron leer los ajustes de los servidores MCP (mcp.json).",
+    },
+    gemini: {
+      ok: "Hay una clave de API de Gemini.",
+      warn: "No hay clave de API de Gemini: la generación de imágenes y algunas herramientas están desactivadas.",
+      error: "No hay clave de API de Gemini.",
+    },
+  },
   // Shown when the user points at a built-in role in the role list.
   roleDescriptions: {
     general: "Asistente para el día a día: tareas, agenda, la wiki, mapas mentales y preguntas generales.",

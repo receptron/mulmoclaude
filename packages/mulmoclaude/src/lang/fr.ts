@@ -169,6 +169,31 @@ const frMessages = {
     unknown: "inconnu",
     inherited: "{model} (hérité)",
   },
+  // The top bar's setup check: each check's line per level, and the button's label per level.
+  preflight: {
+    title: "Vérification de la configuration",
+    openSettings: "Ouvrir les réglages",
+    level: {
+      ok: "Vérification : tout est configuré",
+      warn: "Vérification : un élément facultatif n’est pas configuré",
+      error: "Vérification : un élément demande votre attention",
+    },
+    workspace: {
+      ok: "Le dossier de l’espace de travail semble accessible en écriture.",
+      warn: "Le dossier de l’espace de travail semble accessible en écriture.",
+      error: "Le dossier de l’espace de travail ne semble pas accessible en écriture : l’enregistrement peut échouer.",
+    },
+    mcp: {
+      ok: "Chaque serveur MCP configuré a ses réglages.",
+      warn: "Serveurs MCP écartés faute d’un réglage : {items}",
+      error: "Les réglages des serveurs MCP (mcp.json) n’ont pas pu être lus.",
+    },
+    gemini: {
+      ok: "Une clé d’API Gemini est définie.",
+      warn: "Pas de clé d’API Gemini : la génération d’images et quelques outils sont désactivés.",
+      error: "Pas de clé d’API Gemini.",
+    },
+  },
   // Shown when the user points at a built-in role in the role list.
   roleDescriptions: {
     general: "Assistant du quotidien : tâches, agenda, wiki, cartes mentales et questions générales.",

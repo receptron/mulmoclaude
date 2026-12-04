@@ -9,13 +9,13 @@
 // defaults. Writers perform an atomic replace (tmp + rename) so a
 // reader never observes a half-written file.
 
-import { mkdirSync } from "fs";
+import { lstatSync, mkdirSync } from "fs";
 import path from "path";
 import { log } from "./logger/index.js";
 import { WORKSPACE_PATHS } from "../workspace/paths.js";
 import { writeFileAtomicSync } from "../utils/files/atomic.js";
 import { readTextSafeSync } from "../utils/files/safe.js";
-import { isOptionalBoolean, isOptionalString, isRecord, isStringArray, isStringRecord } from "../utils/types.js";
+import { isErrorWithCode, isOptionalBoolean, isOptionalString, isRecord, isStringArray, isStringRecord } from "../utils/types.js";
 import { CHAT_MODELS, EFFORT_LEVELS, type ChatModel, type EffortLevel } from "../../src/config/models.js";
 
 // Chat-index summarizer setting (#1944). "off" disables the whole
@@ -639,6 +639,35 @@ export function loadMcpConfig(): McpConfigFile {
     return { mcpServers: {} };
   }
   return parsed;
+}
+
+/** Why mcp.json's text cannot be used as written, or null when it can. A missing file (null) is fine:
+ *  it means the defaults. `loadMcpConfig` falls back to no servers on either problem, so this is how
+ *  the setup check tells "nothing configured" from "the file is broken". */
+export function mcpConfigProblem(raw: string | null): string | null {
+  if (raw === null) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return "mcp.json is not valid JSON";
+  }
+  return isMcpConfigFile(parsed) ? null : "mcp.json does not match the expected shape";
+}
+
+/** `mcpConfigProblem` for the file on disk now. A file that is there but cannot be read is a problem
+ *  too: `readTextSafeSync` answers null for any read error, not only a missing file. */
+export function currentMcpConfigProblem(): string | null {
+  const file = mcpConfigPath();
+  // Only a name that is not there means the defaults: a folder that cannot be searched, or a link to
+  // nothing, is not "missing" (lstat looks at the name; the read below then fails for a dangling link).
+  try {
+    lstatSync(file);
+  } catch (err) {
+    return isErrorWithCode(err) && err.code === "ENOENT" ? null : "mcp.json could not be read";
+  }
+  const raw = readTextSafeSync(file);
+  return raw === null ? "mcp.json could not be read" : mcpConfigProblem(raw);
 }
 
 export function saveMcpConfig(cfg: McpConfigFile): void {

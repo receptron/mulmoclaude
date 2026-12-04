@@ -171,6 +171,31 @@ const deMessages = {
     unknown: "unbekannt",
     inherited: "{model} (geerbt)",
   },
+  // The top bar's setup check: each check's line per level, and the button's label per level.
+  preflight: {
+    title: "Einrichtungsprüfung",
+    openSettings: "Einstellungen öffnen",
+    level: {
+      ok: "Einrichtungsprüfung: alles eingerichtet",
+      warn: "Einrichtungsprüfung: etwas Optionales fehlt",
+      error: "Einrichtungsprüfung: etwas braucht Aufmerksamkeit",
+    },
+    workspace: {
+      ok: "Der Arbeitsbereich-Ordner scheint beschreibbar.",
+      warn: "Der Arbeitsbereich-Ordner scheint beschreibbar.",
+      error: "Der Arbeitsbereich-Ordner scheint nicht beschreibbar; Speichern kann fehlschlagen.",
+    },
+    mcp: {
+      ok: "Jeder eingerichtete MCP-Server hat seine Einstellungen.",
+      warn: "MCP-Server, die wegen einer fehlenden Einstellung weggelassen werden: {items}",
+      error: "Die MCP-Server-Einstellungen (mcp.json) konnten nicht gelesen werden.",
+    },
+    gemini: {
+      ok: "Ein Gemini-API-Schlüssel ist gesetzt.",
+      warn: "Kein Gemini-API-Schlüssel: Bilderzeugung und einige Werkzeuge sind aus.",
+      error: "Kein Gemini-API-Schlüssel.",
+    },
+  },
   // Shown when the user points at a built-in role in the role list.
   roleDescriptions: {
     general: "Alltagsassistent: Aufgaben, Termine, Wiki, Mindmaps und allgemeine Fragen.",

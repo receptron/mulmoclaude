@@ -27,6 +27,8 @@ const OWNER_ONLY_PREFIXES: readonly string[] = [
   "/remote-host",
   "/google",
   "/diagnostics",
+  // Names the configured MCP servers and how the config stands.
+  "/preflight",
   "/sandbox",
   "/shortcuts",
   "/collections-registry",

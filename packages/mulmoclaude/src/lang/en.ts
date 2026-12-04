@@ -189,6 +189,31 @@ const enMessages = {
     unknown: "unknown",
     inherited: "{model} (inherited)",
   },
+  // The top bar's setup check: each check's line per level, and the button's label per level.
+  preflight: {
+    title: "Setup check",
+    openSettings: "Open Settings",
+    level: {
+      ok: "Setup check: everything is set up",
+      warn: "Setup check: something optional is not set up",
+      error: "Setup check: something needs attention",
+    },
+    workspace: {
+      ok: "The workspace folder appears writable.",
+      warn: "The workspace folder appears writable.",
+      error: "The workspace folder does not appear writable, so saving may fail.",
+    },
+    mcp: {
+      ok: "Every configured MCP server has its settings.",
+      warn: "MCP servers left out because a setting is missing: {items}",
+      error: "The MCP server settings (mcp.json) could not be read.",
+    },
+    gemini: {
+      ok: "A Gemini API key is set.",
+      warn: "No Gemini API key: image generation and a few tools are off.",
+      error: "No Gemini API key.",
+    },
+  },
   // Shown when the user points at a built-in role in the role list.
   roleDescriptions: {
     general: "Everyday assistant: tasks, scheduling, the wiki, mind maps and general questions.",

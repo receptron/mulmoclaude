@@ -175,6 +175,31 @@ const koMessages = {
     unknown: "알 수 없음",
     inherited: "{model} (상속)",
   },
+  // The top bar's setup check: each check's line per level, and the button's label per level.
+  preflight: {
+    title: "설정 점검",
+    openSettings: "설정 열기",
+    level: {
+      ok: "설정 점검: 모두 준비됨",
+      warn: "설정 점검: 선택 항목이 설정되지 않음",
+      error: "설정 점검: 확인이 필요한 항목이 있음",
+    },
+    workspace: {
+      ok: "워크스페이스 폴더에 쓸 수 있는 것으로 보입니다.",
+      warn: "워크스페이스 폴더에 쓸 수 있는 것으로 보입니다.",
+      error: "워크스페이스 폴더에 쓸 수 없는 것으로 보입니다. 저장이 실패할 수 있습니다.",
+    },
+    mcp: {
+      ok: "설정된 MCP 서버에 필요한 설정이 모두 있습니다.",
+      warn: "설정이 부족해 시작되지 않은 MCP 서버: {items}",
+      error: "MCP 서버 설정(mcp.json)을 읽을 수 없습니다.",
+    },
+    gemini: {
+      ok: "Gemini API 키가 설정되어 있습니다.",
+      warn: "Gemini API 키가 없습니다. 이미지 생성과 일부 도구를 쓸 수 없습니다.",
+      error: "Gemini API 키가 없습니다.",
+    },
+  },
   // Shown when the user points at a built-in role in the role list.
   roleDescriptions: {
     general: "일상 도우미: 할 일, 일정, 위키, 마인드맵, 일반 질문.",

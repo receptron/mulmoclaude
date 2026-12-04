@@ -201,6 +201,19 @@ export async function mockAllApis(page: Page, opts: MockApiOptions = {}): Promis
     }),
   );
 
+  // The top bar's setup check: nothing to report unless a spec says otherwise.
+  await page.route(urlEndsWith("/api/preflight"), (route) =>
+    route.fulfill({
+      json: {
+        checks: [
+          { id: "workspace", level: "ok", items: [] },
+          { id: "mcp", level: "ok", items: [] },
+          { id: "gemini", level: "ok", items: [] },
+        ],
+      },
+    }),
+  );
+
   // Default agent mock — returns 202 (fire-and-forget). Tests that
   // need to deliver events should register their own route + WS mock
   // AFTER calling mockAllApis.

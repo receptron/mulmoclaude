@@ -169,6 +169,31 @@ const ptBRMessages = {
     unknown: "desconhecido",
     inherited: "{model} (herdado)",
   },
+  // The top bar's setup check: each check's line per level, and the button's label per level.
+  preflight: {
+    title: "Verificação da configuração",
+    openSettings: "Abrir Configurações",
+    level: {
+      ok: "Verificação: tudo configurado",
+      warn: "Verificação: algo opcional não está configurado",
+      error: "Verificação: algo precisa de atenção",
+    },
+    workspace: {
+      ok: "A pasta do espaço de trabalho parece gravável.",
+      warn: "A pasta do espaço de trabalho parece gravável.",
+      error: "A pasta do espaço de trabalho não parece gravável; salvar pode falhar.",
+    },
+    mcp: {
+      ok: "Todos os servidores MCP configurados têm suas configurações.",
+      warn: "Servidores MCP deixados de fora por falta de uma configuração: {items}",
+      error: "Não foi possível ler as configurações dos servidores MCP (mcp.json).",
+    },
+    gemini: {
+      ok: "Há uma chave de API do Gemini.",
+      warn: "Sem chave de API do Gemini: a geração de imagens e algumas ferramentas estão desligadas.",
+      error: "Sem chave de API do Gemini.",
+    },
+  },
   // Shown when the user points at a built-in role in the role list.
   roleDescriptions: {
     general: "Assistente do dia a dia: tarefas, agenda, a wiki, mapas mentais e perguntas gerais.",
