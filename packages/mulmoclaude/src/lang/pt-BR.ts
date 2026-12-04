@@ -208,11 +208,25 @@ const ptBRMessages = {
     investor: "Pesquisa empresas de capital aberto com relatórios da SEC e dados de mercado.",
     debug: "Um assistente simples para testar o próprio MulmoClaude.",
   },
+  // The first-run welcome.
+  welcome: {
+    title: "Boas-vindas ao MulmoClaude",
+    intro:
+      "Converse com o Claude Code em um chat e ele responde com documentos, gráficos, imagens, apps e mais na tela. Tudo o que ele cria é um arquivo no seu espaço de trabalho.",
+    rolesTitle: "Papéis",
+    rolesHint: "Um papel define o foco do assistente. Escolha no topo do chat; dá para trocar a qualquer momento.",
+    setupTitle: "Configuração",
+    setupOk: "Tudo está configurado. A marca no topo avisa se algo mudar.",
+    start: "Começar",
+    openHelp: "Ler a ajuda",
+  },
   sidebarHeader: {
     newMessages: "Novas mensagens",
     home: "Ir para o chat mais recente",
     toolCallHistory: "Histórico de chamadas de ferramentas",
     help: "Ajuda",
+    helpWelcome: "Boas-vindas",
+    helpPages: "Páginas de ajuda",
     settings: "Configurações",
     settingsGeminiMissing: "Configurações — Chave da API Gemini ausente",
     todayJournal: "Resumo de hoje",

@@ -12,12 +12,15 @@ A quick visual reference so chat instructions about UI ("the bell at the top rig
 
 ## Top-level chrome (every route)
 
+`[welcome-modal]` (App.vue) overlays everything once per workspace (until `welcomeShown` in settings) and from the ? menu: roles `[welcome-roles]`, setup `[welcome-setup]`, `[welcome-start]` / `[welcome-help]` / `[welcome-settings]`.
+
 ```
 ┌─[App.vue root]────────────────────────────────────────────────────────┐
 │ ┌─[#header]────────────────────────────────────────────────────────┐  │
 │ │  ⌂[Go to latest chat / brand]  🔓lock_open  🔔[notification-bell]│  │
 │ │  ✓/⚠/✕[preflight-btn] (setup check → [preflight-popup])          │  │
-│ │      ?[help-btn] (→ /files/config/helps/index.md)                │  │
+│ │      ?[help-btn] → [help-menu]: [help-menu-welcome] (→ welcome)   │  │
+│ │                     [help-menu-pages] (→ /files/config/helps/index.md)│  │
 │ │                          ⚙ settings (→ Skills / Roles tabs)      │  │
 │ └──────────────────────────────────────────────────────────────────┘  │
 │ ┌─<PluginLauncher> [plugin-launcher]──────────────────────────────────┐│

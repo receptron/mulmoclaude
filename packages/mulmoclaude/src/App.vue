@@ -29,6 +29,7 @@
           :title-style="debugTitleStyle"
           @test-query="(q) => sendMessage(q)"
           @open-settings="showSettings = true"
+          @open-welcome="welcome.show()"
           @home="handleHomeClick"
         />
         <div class="flex-1 min-w-0">
@@ -326,6 +327,13 @@
     </div>
 
     <!-- Global settings modal -->
+    <WelcomeModal
+      :open="welcome.open.value"
+      :roles="roles"
+      @close="welcome.finish()"
+      @open-help="openHelpFromWelcome"
+      @open-settings="openSettingsFromWelcome"
+    />
     <SettingsModal
       :open="showSettings"
       :docker-mode="sandboxEnabled"
@@ -423,6 +431,9 @@ import { useLayoutMode } from "./composables/useLayoutMode";
 import { useSidePanelVisible } from "./composables/useSidePanelVisible";
 import { useMcpTools } from "./composables/useMcpTools";
 import { useRoles } from "./composables/useRoles";
+import { useWelcome } from "./composables/useWelcome";
+import WelcomeModal from "./components/WelcomeModal.vue";
+import { HELP_INDEX_PATH } from "./config/workspaceHelp";
 import { useCurrentRole } from "./composables/useCurrentRole";
 import { useShortcuts } from "./composables/useShortcuts";
 import type { Shortcut } from "./types/shortcuts";
@@ -492,6 +503,18 @@ const router = useRouter();
 // Code that needs "the role of the conversation in progress" reads
 // `sessionRole` below, which derives from the active session.
 const { roles, refreshRoles } = useRoles();
+
+// The first-run welcome: once per workspace, and from the ? menu.
+const welcome = useWelcome();
+onMounted(() => void welcome.showIfDue());
+function openHelpFromWelcome(): void {
+  void welcome.finish();
+  router.push(`/files/${HELP_INDEX_PATH}`).catch((err: unknown) => console.warn("[welcome] help navigation failed", err));
+}
+function openSettingsFromWelcome(): void {
+  void welcome.finish();
+  showSettings.value = true;
+}
 const { currentRoleId } = useCurrentRole(roles);
 
 // Pinned launcher shortcuts (collections / feeds). The host owns the

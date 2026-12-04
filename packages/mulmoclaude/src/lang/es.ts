@@ -213,11 +213,25 @@ const esMessages = {
     investor: "Investiga empresas cotizadas con informes de la SEC y datos de mercado.",
     debug: "Un asistente sencillo para probar MulmoClaude.",
   },
+  // The first-run welcome.
+  welcome: {
+    title: "Bienvenido a MulmoClaude",
+    intro:
+      "Habla con Claude Code en un chat y te responde con documentos, gráficos, imágenes, apps y más en el lienzo. Todo lo que crea es un archivo en tu espacio de trabajo.",
+    rolesTitle: "Roles",
+    rolesHint: "Un rol define en qué se centra el asistente. Elígelo arriba del chat; puedes cambiarlo cuando quieras.",
+    setupTitle: "Configuración",
+    setupOk: "Todo está configurado. La marca de arriba avisa si algo cambia.",
+    start: "Empezar",
+    openHelp: "Leer la ayuda",
+  },
   sidebarHeader: {
     newMessages: "Mensajes nuevos",
     home: "Ir al chat más reciente",
     toolCallHistory: "Historial de llamadas a herramientas",
     help: "Ayuda",
+    helpWelcome: "Bienvenida",
+    helpPages: "Páginas de ayuda",
     settings: "Ajustes",
     settingsGeminiMissing: "Ajustes — Falta la clave API de Gemini",
     todayJournal: "Resumen de hoy",
