@@ -1,5 +1,6 @@
 import dts from "vite-plugin-dts";
 import { createServerPluginConfig, SERVER_DTS_OPTIONS } from "../../../scripts/lib/pluginViteConfig.ts";
+import { noBundledPeers } from "../../../scripts/lib/noBundledPeers.ts";
 
 // Server-only plugin: one entry, no Vue. Mirrors the externals
 // strategy from packages/plugins/bookmarks-plugin/vite.config.ts —
@@ -8,6 +9,6 @@ import { createServerPluginConfig, SERVER_DTS_OPTIONS } from "../../../scripts/l
 // cleanly when the runtime loader extracts the tarball into a
 // cache dir without node_modules.
 export default createServerPluginConfig({
-  plugins: [dts(SERVER_DTS_OPTIONS)],
+  plugins: [noBundledPeers({ bundled: ["gui-chat-protocol"] }), dts(SERVER_DTS_OPTIONS)],
   external: ["node:os", "node:url"],
 });

@@ -39,6 +39,9 @@
   "peerDependenciesMeta": {
     "zod": {
       "optional": true
+    },
+    "@mulmoclaude/common": {
+      "optional": true
     }
   },
   "devDependencies": {

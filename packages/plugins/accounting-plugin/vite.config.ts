@@ -1,6 +1,7 @@
 import vue from "@vitejs/plugin-vue";
 import tailwindcss from "@tailwindcss/vite";
 import { createVuePluginConfig } from "../../../scripts/lib/pluginViteConfig.ts";
+import { noBundledPeers } from "../../../scripts/lib/noBundledPeers.ts";
 
 // Three-surface package built as a multi-entry library:
 //   · ./shared — isomorphic enums/meta (browser-safe; no node:*, no vue)
@@ -13,7 +14,7 @@ import { createVuePluginConfig } from "../../../scripts/lib/pluginViteConfig.ts"
 // type SFCs. Dual ESM + CJS so `require(...)` works under the host's
 // Docker CJS mode (package.json `require` condition → .cjs artifact).
 export default createVuePluginConfig({
-  plugins: [vue(), tailwindcss()],
+  plugins: [noBundledPeers(), vue(), tailwindcss()],
   entry: { shared: "src/shared/index.ts", vue: "src/vue/index.ts", server: "src/server/index.ts" },
   // node built-ins + peer libs stay external (resolved from node_modules
   // at runtime); only the package's own modules are bundled.

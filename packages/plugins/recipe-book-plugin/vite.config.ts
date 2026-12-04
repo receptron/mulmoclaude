@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import dts from "vite-plugin-dts";
+import { noBundledPeers } from "../../../scripts/lib/noBundledPeers.ts";
 
 // Two bundles, two externals strategies (#1110 / mirror of bookmarks-plugin):
 //
@@ -27,6 +28,7 @@ export default defineConfig({
   // aligns with the package.json exports. Meanwhile, `compilerOptions.rootDir: "../.."`
   // ensures the correct absolute root mapping is maintained for high-fidelity type generation.
   plugins: [
+    noBundledPeers({ bundled: ["gui-chat-protocol"] }),
     vue(),
     dts({
       include: ["src/**/*.{ts,vue}"],
