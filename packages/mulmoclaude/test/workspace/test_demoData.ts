@@ -1,12 +1,16 @@
 import "../../server/workspace/collections/configure.js"; // configure @mulmoclaude/core/collection host binding for tests
 import { describe, it, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { discoverCollections } from "@mulmoclaude/core/collection/server";
-import { DEMO_COLLECTION_SLUG, DEMO_FILES } from "../../server/workspace/demo/demoFiles.js";
-import { seedDemoFiles } from "../../server/utils/files/demo-io.js";
+import { DEMO_COLLECTION_SLUG, demoFiles } from "../../server/workspace/demo/demoFiles.js";
+import { demoFileTarget, seedDemoFiles } from "../../server/utils/files/demo-io.js";
+
+const DATE = "2026-12-04";
+const FILES = demoFiles(DATE);
+const paths = FILES.map((file) => file.path);
 
 function workspace(context: TestContext): string {
   const dir = mkdtempSync(path.join(tmpdir(), "demo-data-"));
@@ -14,35 +18,65 @@ function workspace(context: TestContext): string {
   return dir;
 }
 
+const contentOf = (relativePath: string): string => FILES.find((file) => file.path === relativePath)?.content ?? "";
+
 describe("demo files", () => {
-  it("are workspace-relative and stay inside it", () => {
-    for (const file of DEMO_FILES) {
-      assert.equal(path.isAbsolute(file.path), false, file.path);
-      assert.equal(file.path.split("/").includes(".."), false, file.path);
+  it("are workspace-relative, unique and stay inside it", () => {
+    for (const file of FILES) {
+      assert.notEqual(demoFileTarget("/ws", file.path), null, file.path);
       assert.ok(file.content.length > 0, file.path);
     }
-    assert.equal(new Set(DEMO_FILES.map((file) => file.path)).size, DEMO_FILES.length);
+    assert.equal(new Set(paths).size, FILES.length);
+  });
+
+  it("hold todo items the schema accepts", () => {
+    const schema = JSON.parse(contentOf(`.claude/skills/${DEMO_COLLECTION_SLUG}/schema.json`));
+    const items = paths.filter((item) => item.startsWith("data/sample-todos/items/")).map((item) => JSON.parse(contentOf(item)));
+    assert.equal(items.length, 3);
+    for (const item of items) {
+      assert.equal(typeof item.text, "string");
+      assert.ok(schema.fields.status.values.includes(item.status), item.status);
+      assert.equal(paths.includes(`data/sample-todos/items/${item.id}.json`), true, item.id);
+    }
+  });
+
+  it("date the wiki page's frontmatter and the index line, with matching tags", () => {
+    const page = contentOf("data/wiki/pages/welcome-to-mulmoclaude.md");
+    assert.match(page, /^---\ntitle: Welcome to MulmoClaude\ncreated: 2026-12-04\nupdated: 2026-12-04\ntags: \[sample, getting-started\]\n---\n/);
+    assert.match(contentOf("data/wiki/index.md"), /\(pages\/welcome-to-mulmoclaude\.md\) — .* #sample #getting-started \(2026-12-04\)/);
+  });
+});
+
+describe("demoFileTarget", () => {
+  it("refuses a path that leaves the workspace or is not relative", () => {
+    for (const bad of ["../x.md", "a/../../x.md", "/etc/x.md", "a//b.md", ""]) assert.equal(demoFileTarget("/ws", bad), null, bad);
+    assert.equal(demoFileTarget("/ws", "data/x.md"), path.join("/ws", "data", "x.md"));
   });
 });
 
 describe("seedDemoFiles", () => {
-  it("writes every file into a fresh workspace, and the sample collection is discovered with its items", async (context) => {
+  it("writes every file into a fresh workspace, and the sample collection is discovered", async (context) => {
     const root = workspace(context);
-    const result = await seedDemoFiles(root, DEMO_FILES);
-    assert.deepEqual(result, { created: DEMO_FILES.map((file) => file.path), skipped: [] });
-    const collections = await discoverCollections({ workspaceRoot: root, userSkillsDir: null });
-    const sample = collections.find((collection) => collection.slug === DEMO_COLLECTION_SLUG);
-    assert.ok(sample, `discovered: ${JSON.stringify(collections.map((collection) => collection.slug))}`);
+    const result = await seedDemoFiles(root, FILES);
+    assert.deepEqual(result, { created: paths, skipped: [] });
+    const collections = await discoverCollections({ workspaceRoot: realpathSync(root), userSkillsDir: null });
+    assert.ok(collections.some((collection) => collection.slug === DEMO_COLLECTION_SLUG));
   });
 
   it("adds nothing the second time, and never overwrites a file already there", async (context) => {
     const root = workspace(context);
     mkdirSync(path.join(root, "data", "wiki"), { recursive: true });
     writeFileSync(path.join(root, "data", "wiki", "index.md"), "# My own index\n");
-    const first = await seedDemoFiles(root, DEMO_FILES);
+    const first = await seedDemoFiles(root, FILES);
     assert.deepEqual(first.skipped, ["data/wiki/index.md"]);
     assert.equal(readFileSync(path.join(root, "data", "wiki", "index.md"), "utf8"), "# My own index\n");
-    const second = await seedDemoFiles(root, DEMO_FILES);
-    assert.deepEqual(second, { created: [], skipped: DEMO_FILES.map((file) => file.path) });
+    assert.deepEqual(await seedDemoFiles(root, FILES), { created: [], skipped: paths });
+  });
+
+  it("creates each file once when two runs race, and overwrites nothing", async (context) => {
+    const root = workspace(context);
+    const [left, right] = await Promise.all([seedDemoFiles(root, FILES), seedDemoFiles(root, FILES)]);
+    assert.deepEqual([...left.created, ...right.created].sort(), [...paths].sort());
+    assert.deepEqual([...left.skipped, ...right.skipped].sort(), [...paths].sort());
   });
 });

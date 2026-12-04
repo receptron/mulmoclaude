@@ -51,7 +51,14 @@ const TODOS = [
 
 const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 
-const WIKI_PAGE = `# Welcome to MulmoClaude
+const wikiPage = (date: string): string => `---
+title: Welcome to MulmoClaude
+created: ${date}
+updated: ${date}
+tags: [sample, getting-started]
+---
+
+# Welcome to MulmoClaude
 
 A sample wiki page. The wiki is a set of Markdown pages that Claude writes and keeps linked as you
 add sources and ask questions.
@@ -62,9 +69,10 @@ add sources and ask questions.
 Edit or delete this page whenever you like.
 `;
 
-const WIKI_INDEX = `# Wiki index
+// The catalog line format of config/helps/wiki.md: link, summary, tags matching the page's frontmatter, date.
+const wikiIndex = (date: string): string => `# Wiki Index
 
-- [Welcome to MulmoClaude](pages/welcome-to-mulmoclaude.md) — a sample page
+- [Welcome to MulmoClaude](pages/welcome-to-mulmoclaude.md) — a sample page #sample #getting-started (${date})
 `;
 
 const DOCUMENT = `# A sample document
@@ -75,8 +83,9 @@ Ask for a summary, a plan or a report, and it arrives as a file you can keep, ed
 Edit or delete this document whenever you like.
 `;
 
-/** Every demo file. Those already in the workspace are left as they are, so adding twice changes nothing. */
-export const DEMO_FILES: readonly DemoFile[] = [
+/** Every demo file, dated `date` (YYYY-MM-DD) where a file carries a date. Those already in the workspace
+ *  are left as they are, so adding twice changes nothing. */
+export const demoFiles = (date: string): readonly DemoFile[] => [
   { path: `data/skills/${DEMO_COLLECTION_SLUG}/SKILL.md`, content: TODO_SKILL },
   { path: `data/skills/${DEMO_COLLECTION_SLUG}/schema.json`, content: json(TODO_SCHEMA) },
   // The host discovers collections in .claude/skills; the agent's bridge hook mirrors staging there, and
@@ -84,7 +93,7 @@ export const DEMO_FILES: readonly DemoFile[] = [
   { path: `.claude/skills/${DEMO_COLLECTION_SLUG}/SKILL.md`, content: TODO_SKILL },
   { path: `.claude/skills/${DEMO_COLLECTION_SLUG}/schema.json`, content: json(TODO_SCHEMA) },
   ...TODOS.map((item) => ({ path: `data/sample-todos/items/${item.id}.json`, content: json(item) })),
-  { path: "data/wiki/pages/welcome-to-mulmoclaude.md", content: WIKI_PAGE },
-  { path: "data/wiki/index.md", content: WIKI_INDEX },
+  { path: "data/wiki/pages/welcome-to-mulmoclaude.md", content: wikiPage(date) },
+  { path: "data/wiki/index.md", content: wikiIndex(date) },
   { path: "artifacts/documents/welcome-sample.md", content: DOCUMENT },
 ];
