@@ -1361,7 +1361,7 @@ function askFromWelcome(query: string): void {
   void welcome.finish();
   sidePanelExpanded.value = false;
   if (isChatPage.value && currentSessionId.value) void sendMessage(query);
-  else startNewChat(query);
+  else startNewChat(query, sessionRole.value.id);
 }
 
 function startChatFromSettings(message: string): void {
