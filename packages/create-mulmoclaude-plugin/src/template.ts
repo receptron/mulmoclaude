@@ -61,6 +61,11 @@ const PACKAGE_JSON = `{
     "vue": "^3.5.0",
     "zod": "^4.3.6"
   },
+  "peerDependenciesMeta": {
+    "zod": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.1.1",
     "eslint": "^9.0.0",

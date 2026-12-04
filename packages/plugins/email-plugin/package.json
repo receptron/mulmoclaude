@@ -29,6 +29,11 @@
     "gui-chat-protocol": "^2.3.0",
     "zod": "^4.3.6"
   },
+  "peerDependenciesMeta": {
+    "zod": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@types/mailparser": "^3.9.0",
     "@types/node": "^26.6.11",
