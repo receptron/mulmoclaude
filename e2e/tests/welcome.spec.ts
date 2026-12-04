@@ -59,5 +59,6 @@ test.describe("welcome", () => {
     await expect(page.getByTestId("welcome-modal").locator("button").last()).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("welcome-modal")).toHaveCount(0);
+    await expect(page.getByTestId("help-btn")).toBeFocused();
   });
 });

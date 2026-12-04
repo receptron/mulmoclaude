@@ -167,6 +167,8 @@ function openHelp(): void {
 
 function openWelcome(): void {
   helpMenuOpen.value = false;
+  // The menu item is about to go away: hand focus to the ? button so the welcome returns it there.
+  helpButtonRef.value?.focus();
   emit("openWelcome");
 }
 
