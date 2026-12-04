@@ -330,7 +330,9 @@
     <WelcomeModal
       :open="welcome.open.value"
       :roles="roles"
+      :queries="sessionRoleQueries"
       @close="welcome.finish()"
+      @ask="askFromWelcome"
       @open-help="openHelpFromWelcome"
       @open-settings="openSettingsFromWelcome"
     />
@@ -680,6 +682,10 @@ onMounted(() => void welcome.showIfDue());
 function openHelpFromWelcome(): void {
   void welcome.finish();
   router.push(`/files/${HELP_INDEX_PATH}`).catch((err: unknown) => console.warn("[welcome] help navigation failed", err));
+}
+function askFromWelcome(query: string): void {
+  void welcome.finish();
+  void sendMessage(query);
 }
 function openSettingsFromWelcome(): void {
   void welcome.finish();

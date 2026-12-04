@@ -27,6 +27,20 @@
         </ul>
       </section>
 
+      <section v-if="tryQueries.length > 0">
+        <h3 class="text-sm font-semibold text-gray-900">{{ t("welcome.tryTitle") }}</h3>
+        <div class="mt-1.5 flex flex-wrap gap-1.5" data-testid="welcome-queries">
+          <button
+            v-for="query in tryQueries"
+            :key="query"
+            class="text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-full px-3 py-1 border border-gray-300"
+            @click="emit('ask', query)"
+          >
+            {{ query }}
+          </button>
+        </div>
+      </section>
+
       <section v-if="setupLoaded">
         <h3 class="text-sm font-semibold text-gray-900">{{ t("welcome.setupTitle") }}</h3>
         <p v-if="setupLevel === 'ok'" class="text-xs text-gray-600" data-testid="welcome-setup-ok">{{ t("welcome.setupOk") }}</p>
@@ -49,7 +63,7 @@
           {{ t("welcome.demoButton") }}
         </button>
         <p v-if="demo.state === 'added'" class="mt-1 text-xs text-gray-700" role="status" data-testid="welcome-demo-result">
-          {{ demo.created > 0 ? t("welcome.demoAdded") : t("welcome.demoAlreadyThere") }}
+          {{ demoMessage }}
         </p>
         <p v-if="demo.state === 'failed'" class="mt-1 text-xs text-red-700" role="alert" data-testid="welcome-demo-error">{{ demo.error }}</p>
       </section>
@@ -87,27 +101,41 @@ import { API_ROUTES } from "../config/apiRoutes";
 import { apiPost } from "../utils/api";
 import { isRecord } from "../utils/types";
 
-const props = defineProps<{ open: boolean; roles: Role[] }>();
-const emit = defineEmits<{ close: []; openHelp: []; openSettings: [] }>();
+const props = defineProps<{ open: boolean; roles: Role[]; queries: string[] }>();
+const emit = defineEmits<{ close: []; openHelp: []; openSettings: []; ask: [query: string] }>();
 const { t, te } = useI18n();
 
 const shownRoles = computed(() => props.roles.filter((role) => !role.isDebugRole));
+// A few of the current role's starter questions; clicking one closes the welcome and asks it.
+const TRY_QUERY_COUNT = 3;
+const tryQueries = computed(() => props.queries.slice(0, TRY_QUERY_COUNT));
 const describe = (role: Role): string => roleDescription(role, { has: (key) => te(key), translate: (key) => t(key) });
 
 const { checks, loaded: setupLoaded, level: setupLevel, refresh } = usePreflight();
 const setupProblems = computed(() => checks.value.filter((check) => check.level !== "ok"));
 
 // Demo data: ordinary files the user can edit or delete; adding twice changes nothing.
-const demo = ref<{ state: "idle" | "adding" | "added" | "failed"; created: number; error: string }>({ state: "idle", created: 0, error: "" });
+const demo = ref<{ state: "idle" | "adding" | "added" | "failed"; created: number; skipped: number; error: string }>({
+  state: "idle",
+  created: 0,
+  skipped: 0,
+  error: "",
+});
+// All added, some added beside files already there, or nothing to add.
+const demoMessage = computed(() => {
+  const { created, skipped } = demo.value;
+  if (created === 0) return t("welcome.demoAlreadyThere");
+  return skipped === 0 ? t("welcome.demoAdded") : t("welcome.demoPartly", { created, skipped });
+});
 async function addDemo(): Promise<void> {
-  demo.value = { state: "adding", created: 0, error: "" };
+  demo.value = { state: "adding", created: 0, skipped: 0, error: "" };
   const answer = await apiPost<unknown>(API_ROUTES.welcome.demo);
   if (!answer.ok) {
-    demo.value = { state: "failed", created: 0, error: answer.error };
+    demo.value = { state: "failed", created: 0, skipped: 0, error: answer.error };
     return;
   }
-  const created = isRecord(answer.data) && Array.isArray(answer.data.created) ? answer.data.created.length : 0;
-  demo.value = { state: "added", created, error: "" };
+  const count = (key: string): number => (isRecord(answer.data) && Array.isArray(answer.data[key]) ? answer.data[key].length : 0);
+  demo.value = { state: "added", created: count("created"), skipped: count("skipped"), error: "" };
 }
 
 // A modal dialog: focus moves in on open, stays inside while open, and returns where it was on close.

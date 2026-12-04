@@ -80,3 +80,30 @@ describe("seedDemoFiles", () => {
     assert.deepEqual([...left.skipped, ...right.skipped].sort(), [...paths].sort());
   });
 });
+
+describe("seedDemoFiles — staying inside", () => {
+  it(
+    "creates nothing through a folder that links out of the workspace, and leaves no temp files",
+    { skip: process.platform === "win32" ? "symlinks need privileges on Windows" : false },
+    async (context) => {
+      const root = workspace(context);
+      const outside = workspace(context);
+      const { symlinkSync, readdirSync } = await import("node:fs");
+      symlinkSync(outside, path.join(root, "data"));
+      await assert.rejects(seedDemoFiles(root, FILES), /leaves the workspace/);
+      assert.deepEqual(readdirSync(outside), []);
+    },
+  );
+
+  it("leaves no temp file next to what it wrote", async (context) => {
+    const root = workspace(context);
+    await seedDemoFiles(root, FILES);
+    const { readdirSync } = await import("node:fs");
+    const all = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? all(path.join(dir, entry.name)) : [entry.name]));
+    assert.deepEqual(
+      all(root).filter((name) => name.endsWith(".demo-tmp")),
+      [],
+    );
+  });
+});

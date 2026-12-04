@@ -220,6 +220,7 @@ const esMessages = {
       "Habla con Claude Code en un chat y te responde con documentos, gráficos, imágenes, apps y más en el lienzo. Todo lo que crea es un archivo en tu espacio de trabajo.",
     rolesTitle: "Roles",
     rolesHint: "Un rol define en qué se centra el asistente. Elígelo arriba del chat; puedes cambiarlo cuando quieras.",
+    tryTitle: "Prueba a preguntar",
     setupTitle: "Configuración",
     setupOk: "Todo está configurado. La marca de arriba avisa si algo cambia.",
     start: "Empezar",
@@ -228,6 +229,7 @@ const esMessages = {
     demoHint: "Añade una lista de tareas, una página de la wiki y un documento de ejemplo para probar. Son archivos normales que puedes editar o borrar.",
     demoButton: "Añadir datos de ejemplo",
     demoAdded: 'Añadido: "Sample todos" en Colecciones, una página en la Wiki y un documento en Archivos.',
+    demoPartly: "Se añadieron {created} archivos de ejemplo; {skipped} ya estaban y se dejaron como estaban.",
     demoAlreadyThere: "Los datos de ejemplo ya están.",
   },
   sidebarHeader: {

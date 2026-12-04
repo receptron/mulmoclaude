@@ -215,6 +215,7 @@ const frMessages = {
       "Discutez avec Claude Code dans un chat : il répond avec des documents, des graphiques, des images, des applis et plus encore sur le canevas. Tout ce qu’il crée est un fichier de votre espace de travail.",
     rolesTitle: "Rôles",
     rolesHint: "Un rôle définit ce sur quoi l’assistant se concentre. Choisissez-le en haut du chat ; vous pouvez en changer à tout moment.",
+    tryTitle: "Essayez de demander",
     setupTitle: "Configuration",
     setupOk: "Tout est configuré. La marque en haut le signale si quelque chose change.",
     start: "Commencer",
@@ -224,6 +225,7 @@ const frMessages = {
       "Ajoutez une liste de tâches, une page de wiki et un document d’exemple pour essayer. Ce sont des fichiers ordinaires que vous pouvez modifier ou supprimer.",
     demoButton: "Ajouter des données d’exemple",
     demoAdded: "Ajouté : « Sample todos » dans Collections, une page dans le Wiki et un document dans Fichiers.",
+    demoPartly: "{created} fichiers d’exemple ajoutés ; {skipped} existaient déjà et ont été laissés tels quels.",
     demoAlreadyThere: "Les données d’exemple sont déjà là.",
   },
   sidebarHeader: {

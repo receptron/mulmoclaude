@@ -215,6 +215,7 @@ const ptBRMessages = {
       "Converse com o Claude Code em um chat e ele responde com documentos, gráficos, imagens, apps e mais na tela. Tudo o que ele cria é um arquivo no seu espaço de trabalho.",
     rolesTitle: "Papéis",
     rolesHint: "Um papel define o foco do assistente. Escolha no topo do chat; dá para trocar a qualquer momento.",
+    tryTitle: "Experimente perguntar",
     setupTitle: "Configuração",
     setupOk: "Tudo está configurado. A marca no topo avisa se algo mudar.",
     start: "Começar",
@@ -224,6 +225,7 @@ const ptBRMessages = {
       "Adicione uma lista de tarefas, uma página da wiki e um documento de exemplo para experimentar. São arquivos comuns que você pode editar ou apagar.",
     demoButton: "Adicionar dados de exemplo",
     demoAdded: 'Adicionado: "Sample todos" em Coleções, uma página na Wiki e um documento em Arquivos.',
+    demoPartly: "Foram adicionados {created} arquivos de exemplo; {skipped} já existiam e foram mantidos.",
     demoAlreadyThere: "Os dados de exemplo já estão lá.",
   },
   sidebarHeader: {

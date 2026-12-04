@@ -29,6 +29,7 @@ test.describe("welcome", () => {
     await expect(modal).toBeVisible();
     await expect(page.getByTestId("welcome-roles")).toContainText("Office");
     await expect(page.getByTestId("welcome-roles")).toContainText("Documents, spreadsheets, presentations and slideshows.");
+    await expect(page.getByTestId("welcome-queries").locator("button")).not.toHaveCount(0);
     await page.getByTestId("welcome-start").click();
     await expect(modal).toHaveCount(0);
     // The dialog closes before the save is sent; wait for the request itself.
@@ -73,11 +74,27 @@ test.describe("welcome", () => {
   });
 });
 
+test.describe("welcome — try asking", () => {
+  test("a starter question closes the welcome and asks it", async ({ page }) => {
+    await mockAllApis(page);
+    await page.goto("/chat");
+    await page.getByTestId("help-btn").click();
+    await page.getByTestId("help-menu-welcome").click();
+    const first = page.getByTestId("welcome-queries").locator("button").first();
+    const question = (await first.innerText()).trim();
+    const agentPost = page.waitForRequest((request) => request.url().endsWith("/api/agent") && request.method() === "POST");
+    await first.click();
+    expect((await agentPost).postDataJSON().message).toBe(question);
+    await expect(page.getByTestId("welcome-modal")).toHaveCount(0);
+  });
+});
+
 test.describe("welcome — sample data", () => {
   test("adds the sample data and says where it is, or that it is already there", async ({ page }) => {
     await mockAllApis(page);
     const answers = [
       { created: ["data/wiki/pages/welcome-to-mulmoclaude.md"], skipped: [] },
+      { created: ["artifacts/documents/welcome-sample.md"], skipped: ["data/wiki/pages/welcome-to-mulmoclaude.md", "data/wiki/index.md"] },
       { created: [], skipped: ["data/wiki/pages/welcome-to-mulmoclaude.md"] },
     ];
     const posts = { count: 0 };
@@ -91,8 +108,10 @@ test.describe("welcome — sample data", () => {
     await page.getByTestId("welcome-demo").click();
     await expect(page.getByTestId("welcome-demo-result")).toContainText("Sample todos");
     await page.getByTestId("welcome-demo").click();
+    await expect(page.getByTestId("welcome-demo-result")).toHaveText("Added 1 sample files; 2 were already there and were left as they are.");
+    await page.getByTestId("welcome-demo").click();
     await expect(page.getByTestId("welcome-demo-result")).toHaveText("The sample data is already there.");
-    expect(posts.count).toBe(2);
+    expect(posts.count).toBe(3);
   });
 
   test("shows the server's error when the sample data cannot be added", async ({ page }) => {

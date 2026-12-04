@@ -41,7 +41,7 @@ A collection added from MulmoClaude's welcome to show what a collection is. Reco
 The user may edit or delete this collection like any other.
 `;
 
-const todo = (id: string, text: string, status: string) => ({ id, text, status });
+const todo = (itemId: string, text: string, status: string) => ({ id: itemId, text, status });
 
 const TODOS = [
   todo("try-a-role", "Pick a role at the top of the chat and ask it something", "todo"),

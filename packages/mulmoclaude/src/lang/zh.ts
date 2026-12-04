@@ -215,6 +215,7 @@ const zhMessages = {
     intro: "在聊天中与 Claude Code 对话，它会在画布上用文档、图表、图片、应用等来回答。它生成的一切都是你工作区里的文件。",
     rolesTitle: "角色",
     rolesHint: "角色决定助手的侧重点。在聊天上方选择，随时可以切换。",
+    tryTitle: "试着问问",
     setupTitle: "设置",
     setupOk: "一切就绪。如有变化，顶部的标记会显示出来。",
     start: "开始使用",
@@ -223,6 +224,7 @@ const zhMessages = {
     demoHint: "添加示例待办列表、Wiki 页面和文档来试用。它们是普通文件，可以编辑或删除。",
     demoButton: "添加示例数据",
     demoAdded: "已添加：集合里的“Sample todos”、Wiki 中的页面，以及文件中的文档。",
+    demoPartly: "已添加 {created} 个示例文件；{skipped} 个已存在，保持不变。",
     demoAlreadyThere: "示例数据已经存在。",
   },
   sidebarHeader: {

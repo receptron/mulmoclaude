@@ -220,6 +220,7 @@ const jaMessages = {
       "チャットで Claude Code と話すと、文書・グラフ・画像・アプリなどをキャンバスに出して答えます。作ったものはすべて、ワークスペースのファイルになります。",
     rolesTitle: "役割",
     rolesHint: "役割で、手伝いの得意分野が決まります。チャットの上で選べて、いつでも切り替えられます。",
+    tryTitle: "試しに聞いてみる",
     setupTitle: "設定",
     setupOk: "すべて整っています。変化があれば、上のバーの印に出ます。",
     start: "始める",
@@ -228,6 +229,7 @@ const jaMessages = {
     demoHint: "試しに使えるよう、やることの一覧・Wiki のページ・文書の見本を入れます。普通のファイルなので、編集も削除もできます。",
     demoButton: "サンプルを入れる",
     demoAdded: "入れました：コレクションに「Sample todos」、Wiki にページ、ファイルに文書。",
+    demoPartly: "サンプルのファイルを {created} 個入れました。{skipped} 個は既にあったので、そのままにしました。",
     demoAlreadyThere: "サンプルデータは既に入っています。",
   },
   sidebarHeader: {

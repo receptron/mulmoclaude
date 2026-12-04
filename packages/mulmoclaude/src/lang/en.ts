@@ -235,6 +235,7 @@ const enMessages = {
       "Talk to Claude Code in a chat, and it answers with documents, charts, images, apps and more on the canvas. Everything it makes is a file in your workspace.",
     rolesTitle: "Roles",
     rolesHint: "A role sets what the assistant focuses on. Pick one at the top of the chat; you can switch any time.",
+    tryTitle: "Try asking",
     setupTitle: "Setup",
     setupOk: "Everything is set up. The mark at the top shows it if something changes.",
     start: "Get started",
@@ -243,6 +244,7 @@ const enMessages = {
     demoHint: "Add a sample todo list, a wiki page and a document to try things out. They are ordinary files you can edit or delete.",
     demoButton: "Add sample data",
     demoAdded: 'Added: "Sample todos" in Collections, a page in the Wiki, and a document in Files.',
+    demoPartly: "Added {created} sample files; {skipped} were already there and were left as they are.",
     demoAlreadyThere: "The sample data is already there.",
   },
   sidebarHeader: {

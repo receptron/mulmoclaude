@@ -220,6 +220,7 @@ const koMessages = {
     intro: "채팅으로 Claude Code와 이야기하면 문서, 차트, 이미지, 앱 등을 캔버스에 띄워 답합니다. 만든 것은 모두 워크스페이스의 파일이 됩니다.",
     rolesTitle: "역할",
     rolesHint: "역할에 따라 도우미가 집중하는 분야가 정해집니다. 채팅 위에서 고르고 언제든 바꿀 수 있습니다.",
+    tryTitle: "이렇게 물어보세요",
     setupTitle: "설정",
     setupOk: "모두 준비되었습니다. 바뀌는 것이 있으면 위쪽 표시에 나타납니다.",
     start: "시작하기",
@@ -228,6 +229,7 @@ const koMessages = {
     demoHint: "써 볼 수 있도록 할 일 목록, 위키 페이지, 문서 샘플을 넣습니다. 일반 파일이라 수정하거나 지울 수 있습니다.",
     demoButton: "샘플 넣기",
     demoAdded: '넣었습니다: 컬렉션의 "Sample todos", 위키 페이지, 파일의 문서.',
+    demoPartly: "샘플 파일 {created}개를 넣었습니다. {skipped}개는 이미 있어서 그대로 두었습니다.",
     demoAlreadyThere: "샘플 데이터가 이미 있습니다.",
   },
   sidebarHeader: {
