@@ -9,7 +9,7 @@
 // defaults. Writers perform an atomic replace (tmp + rename) so a
 // reader never observes a half-written file.
 
-import { mkdirSync, statSync } from "fs";
+import { lstatSync, mkdirSync } from "fs";
 import path from "path";
 import { log } from "./logger/index.js";
 import { WORKSPACE_PATHS } from "../workspace/paths.js";
@@ -659,9 +659,10 @@ export function mcpConfigProblem(raw: string | null): string | null {
  *  too: `readTextSafeSync` answers null for any read error, not only a missing file. */
 export function currentMcpConfigProblem(): string | null {
   const file = mcpConfigPath();
-  // Only a file that is not there means the defaults: a folder that cannot be searched is not "missing".
+  // Only a name that is not there means the defaults: a folder that cannot be searched, or a link to
+  // nothing, is not "missing" (lstat looks at the name; the read below then fails for a dangling link).
   try {
-    statSync(file);
+    lstatSync(file);
   } catch (err) {
     return isErrorWithCode(err) && err.code === "ENOENT" ? null : "mcp.json could not be read";
   }
