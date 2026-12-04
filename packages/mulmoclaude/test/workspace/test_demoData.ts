@@ -49,7 +49,8 @@ describe("demo files", () => {
 
 describe("demoFileTarget", () => {
   it("refuses a path that leaves the workspace or is not relative", () => {
-    for (const bad of ["../x.md", "a/../../x.md", "/etc/x.md", "a//b.md", ""]) assert.equal(demoFileTarget("/ws", bad), null, bad);
+    for (const bad of ["../x.md", "a/../../x.md", "/etc/x.md", "a//b.md", "", "..\\outside.md", "data\\..\\..\\x.md"])
+      assert.equal(demoFileTarget("/ws", bad), null, bad);
     assert.equal(demoFileTarget("/ws", "data/x.md"), path.join("/ws", "data", "x.md"));
   });
 });
@@ -90,6 +91,20 @@ describe("seedDemoFiles — staying inside", () => {
       const outside = workspace(context);
       const { symlinkSync, readdirSync } = await import("node:fs");
       symlinkSync(outside, path.join(root, "data"));
+      await assert.rejects(seedDemoFiles(root, FILES), /leaves the workspace/);
+      assert.deepEqual(readdirSync(outside), []);
+    },
+  );
+
+  it(
+    "makes no folder at the far end of a link found deeper down, nor a link where a folder is expected",
+    { skip: process.platform === "win32" ? "symlinks need privileges on Windows" : false },
+    async (context) => {
+      const root = workspace(context);
+      const outside = workspace(context);
+      const { symlinkSync, readdirSync } = await import("node:fs");
+      mkdirSync(path.join(root, "data"));
+      symlinkSync(outside, path.join(root, "data", "wiki"));
       await assert.rejects(seedDemoFiles(root, FILES), /leaves the workspace/);
       assert.deepEqual(readdirSync(outside), []);
     },
