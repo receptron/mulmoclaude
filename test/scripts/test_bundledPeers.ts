@@ -57,6 +57,18 @@ describe("bundledPeerModules", () => {
     assert.deepEqual(bundledPeerModules(ids, [peer("gui-chat-protocol"), peer("@mulmocast/beat-editor")], ["gui-chat-protocol"]), []);
   });
 
+  it("allows only the named file when an allowed entry is a path inside the peer", () => {
+    const ids = [
+      "/r/node_modules/gui-chat-protocol/dist/index.js",
+      "/r/node_modules/gui-chat-protocol/dist/vue.js",
+      "/r/node_modules/gui-chat-protocol/dist/index.js.extra",
+    ];
+    assert.deepEqual(bundledPeerModules(ids, [peer("gui-chat-protocol")], ["gui-chat-protocol/dist/index.js"]), [
+      { peer: "gui-chat-protocol", moduleId: ids[1] },
+      { peer: "gui-chat-protocol", moduleId: ids[2] },
+    ]);
+  });
+
   it("finds nothing with no peers or no modules", () => {
     assert.deepEqual(bundledPeerModules([], [peer("vue")]), []);
     assert.deepEqual(bundledPeerModules(["/r/node_modules/vue/x.js"], []), []);

@@ -28,7 +28,7 @@ export default defineConfig({
   // aligns with the package.json exports. Meanwhile, `compilerOptions.rootDir: "../.."`
   // ensures the correct absolute root mapping is maintained for high-fidelity type generation.
   plugins: [
-    noBundledPeers({ bundled: ["gui-chat-protocol"] }),
+    noBundledPeers({ bundled: ["gui-chat-protocol/dist/index.js"] }),
     vue(),
     dts({
       include: ["src/**/*.{ts,vue}"],

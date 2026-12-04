@@ -9,6 +9,6 @@ import { noBundledPeers } from "../../../scripts/lib/noBundledPeers.ts";
 // cleanly when the runtime loader extracts the tarball into a
 // cache dir without node_modules.
 export default createServerPluginConfig({
-  plugins: [noBundledPeers({ bundled: ["gui-chat-protocol"] }), dts(SERVER_DTS_OPTIONS)],
+  plugins: [noBundledPeers({ bundled: ["gui-chat-protocol/dist/index.js"] }), dts(SERVER_DTS_OPTIONS)],
   external: ["node:os", "node:url"],
 });

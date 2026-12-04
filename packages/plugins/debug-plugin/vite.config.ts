@@ -17,7 +17,7 @@ export default defineConfig({
   // paths so `dist/index.d.ts` matches the package.json `exports`
   // map (would otherwise emit to `dist/src/index.d.ts`).
   plugins: [
-    noBundledPeers({ bundled: ["gui-chat-protocol"] }),
+    noBundledPeers({ bundled: ["gui-chat-protocol/dist/index.js"] }),
     vue(),
     dts({
       include: ["src/**/*.{ts,vue}"],

@@ -6,7 +6,8 @@ import type { Plugin } from "vite";
 import { bundledPeerModules, describeBundledPeers, requiredPeers, type PeerLocation } from "./bundledPeers.ts";
 
 export interface NoBundledPeersOptions {
-  /** Required peers this build bundles on purpose; the vite config says why next to the list. */
+  /** What this build bundles on purpose: a required peer's name, or a path inside it such as
+   *  `gui-chat-protocol/dist/index.js`. The vite config says why next to the list. */
   bundled?: string[];
 }
 

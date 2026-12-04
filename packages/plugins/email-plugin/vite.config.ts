@@ -19,6 +19,6 @@ import { noBundledPeers } from "../../../scripts/lib/noBundledPeers.ts";
 // (npm install hoists them at the consumer) or as a future
 // bundled build once the CJS interop is properly solved.
 export default createServerPluginConfig({
-  plugins: [noBundledPeers({ bundled: ["gui-chat-protocol"] }), dts(SERVER_DTS_OPTIONS)],
+  plugins: [noBundledPeers({ bundled: ["gui-chat-protocol/dist/index.js"] }), dts(SERVER_DTS_OPTIONS)],
   external: [/^node:/, "imapflow", "nodemailer", "mailparser"],
 });

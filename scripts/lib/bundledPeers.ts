@@ -40,12 +40,25 @@ function belongsTo(moduleId: string, peer: PeerLocation): boolean {
   return moduleId.startsWith(dir.endsWith("/") ? dir : `${dir}/`);
 }
 
-/** Every bundled module that belongs to a required peer not listed in `allowed`. */
+/** Whether `moduleId` is one of the files an `allowed` entry names: `<package>/<path>` under node_modules,
+ *  the file itself or a folder above it. */
+function isAllowedFile(moduleId: string, allowed: readonly string[]): boolean {
+  return allowed.some((entry) => {
+    const at = moduleId.lastIndexOf(`/node_modules/${entry}`);
+    if (at === -1) return false;
+    const rest = moduleId.slice(at + `/node_modules/${entry}`.length);
+    return rest === "" || rest.startsWith("/");
+  });
+}
+
+/** Every bundled module that belongs to a required peer and is not allowed. An `allowed` entry is a peer's
+ *  name (the whole package) or a path inside it, such as `gui-chat-protocol/dist/index.js`, so a package's
+ *  stateless root can be inlined while its shared entry stays checked. */
 export function bundledPeerModules(moduleIds: readonly string[], peers: readonly PeerLocation[], allowed: readonly string[] = []): BundledPeer[] {
   const checked = peers.filter((peer) => !allowed.includes(peer.name));
   return moduleIds
     .map(normalizeModuleId)
-    .filter((moduleId) => !STYLESHEET.test(moduleId))
+    .filter((moduleId) => !STYLESHEET.test(moduleId) && !isAllowedFile(moduleId, allowed))
     .flatMap((moduleId) => checked.filter((peer) => belongsTo(moduleId, peer)).map((peer) => ({ peer: peer.name, moduleId })));
 }
 

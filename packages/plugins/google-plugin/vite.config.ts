@@ -9,6 +9,6 @@ import { noBundledPeers } from "../../../scripts/lib/noBundledPeers.ts";
 // real dependency the host always ships, and inlining it would fork
 // the token-store state away from the host's copy.
 export default createServerPluginConfig({
-  plugins: [noBundledPeers({ bundled: ["gui-chat-protocol"] }), dts(SERVER_DTS_OPTIONS)],
+  plugins: [noBundledPeers({ bundled: ["gui-chat-protocol/dist/index.js"] }), dts(SERVER_DTS_OPTIONS)],
   external: [/^node:/, /^@mulmoclaude\/core/],
 });
