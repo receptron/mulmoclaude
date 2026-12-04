@@ -14,15 +14,21 @@ export const welcomeIsDue = (config: unknown, automated: boolean): boolean =>
 
 export function useWelcome(): { open: Ref<boolean>; showIfDue: () => Promise<void>; show: () => void; finish: () => Promise<void> } {
   const open = ref(false);
+  // Set once the user opens or closes the welcome themselves: a first-run read that answers after that
+  // must not open it again.
+  const decided = { byUser: false };
   async function showIfDue(): Promise<void> {
     const answer = await apiGet<unknown>(API_ROUTES.config.base);
+    if (decided.byUser) return;
     if (answer.ok && welcomeIsDue(answer.data, navigator.webdriver === true)) open.value = true;
   }
   const show = (): void => {
+    decided.byUser = true;
     open.value = true;
   };
   // Closes at once; the flag is saved in the background, and a failed save only means it shows again.
   async function finish(): Promise<void> {
+    decided.byUser = true;
     open.value = false;
     const saved = await apiPut<unknown>(API_ROUTES.config.settings, { welcomeShown: true });
     if (!saved.ok) console.warn("[welcome] could not save welcomeShown:", saved.error);

@@ -115,6 +115,7 @@ describe("optional AppSettings fields", () => {
       pushEnabled: [true, false],
       macosRemindersEnabled: [true, false],
       loadClaudeUserSettings: [true, false],
+      welcomeShown: [true, false],
     } as Record<string, unknown[]>,
     invalid: {
       googleMapsApiKey: [42, null, {}, [], true],
@@ -127,6 +128,7 @@ describe("optional AppSettings fields", () => {
       pushEnabled: ["true", null, 0, 1, {}, []],
       macosRemindersEnabled: ["false", null, 0, 1, {}, []],
       loadClaudeUserSettings: ["false", null, 0, 1, {}, []],
+      welcomeShown: ["true", null, 0, 1, {}, []],
     } as Record<string, unknown[]>,
   });
 

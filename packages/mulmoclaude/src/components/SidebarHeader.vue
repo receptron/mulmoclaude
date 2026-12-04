@@ -43,7 +43,7 @@
           :aria-label="t('sidebarHeader.help')"
           :aria-expanded="helpMenuOpen"
           aria-haspopup="menu"
-          @click="helpMenuOpen = !helpMenuOpen"
+          @click="toggleHelpMenu"
         >
           <span class="material-icons">help_outline</span>
         </button>
@@ -53,6 +53,7 @@
           role="menu"
           class="absolute right-0 top-full mt-1 z-50 w-48 bg-white border border-gray-200 rounded-lg shadow-lg py-1"
           data-testid="help-menu"
+          @keydown="onHelpMenuKeydown"
         >
           <button
             role="menuitem"
@@ -87,7 +88,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, type CSSProperties } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, type CSSProperties } from "vue";
 import { useI18n } from "vue-i18n";
 import LockStatusPopup from "./LockStatusPopup.vue";
 import NotificationBell from "./NotificationBell.vue";
@@ -127,13 +128,37 @@ const settingsLabel = computed(() => (props.geminiAvailable ? t("sidebarHeader.s
 const { openLatestDaily, loading: todayJournalLoading } = useLatestDaily();
 
 const router = useRouter();
-// The ? menu: the welcome again, or the help pages in the Files page.
+// The ? menu: the welcome again, or the help pages in the Files page. Focus moves to its first item on
+// open; arrows move between items; Escape closes it and returns focus to the button.
 const helpMenuOpen = ref(false);
 const helpButtonRef = ref<HTMLButtonElement | null>(null);
 const helpMenuRef = ref<HTMLDivElement | null>(null);
 const { handler: helpMenuOutside } = useClickOutside({ isOpen: helpMenuOpen, buttonRef: helpButtonRef, popupRef: helpMenuRef });
 onMounted(() => document.addEventListener("mousedown", helpMenuOutside));
 onBeforeUnmount(() => document.removeEventListener("mousedown", helpMenuOutside));
+
+const helpMenuItems = (): HTMLElement[] => [...(helpMenuRef.value?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
+
+function toggleHelpMenu(): void {
+  helpMenuOpen.value = !helpMenuOpen.value;
+  if (helpMenuOpen.value) void nextTick(() => helpMenuItems()[0]?.focus());
+}
+
+function moveInHelpMenu(step: number): void {
+  const items = helpMenuItems();
+  const at = items.findIndex((item) => item === document.activeElement);
+  items[(at + step + items.length) % items.length]?.focus();
+}
+
+function onHelpMenuKeydown(event: KeyboardEvent): void {
+  if (event.key === "Escape" || event.key === "Tab") {
+    helpMenuOpen.value = false;
+    if (event.key === "Escape") helpButtonRef.value?.focus();
+  } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    moveInHelpMenu(event.key === "ArrowDown" ? 1 : -1);
+  }
+}
 
 function openHelp(): void {
   helpMenuOpen.value = false;

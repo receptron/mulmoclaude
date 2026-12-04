@@ -1,10 +1,12 @@
 <template>
   <div v-if="open" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" data-testid="welcome-modal" @click.self="emit('close')">
     <div
+      ref="dialogRef"
       class="w-full max-w-xl max-h-full overflow-y-auto rounded-lg bg-white shadow-xl p-5 space-y-4"
       role="dialog"
       aria-modal="true"
       :aria-label="t('welcome.title')"
+      @keydown="onKeydown"
     >
       <div>
         <h2 class="text-lg font-semibold text-gray-900">{{ t("welcome.title") }}</h2>
@@ -36,7 +38,7 @@
       </section>
 
       <div class="flex flex-wrap items-center gap-2 pt-1">
-        <button class="h-8 px-3 rounded bg-blue-600 text-sm text-white hover:bg-blue-700" data-testid="welcome-start" @click="emit('close')">
+        <button ref="startRef" class="h-8 px-3 rounded bg-blue-600 text-sm text-white hover:bg-blue-700" data-testid="welcome-start" @click="emit('close')">
           {{ t("welcome.start") }}
         </button>
         <button class="h-8 px-3 rounded border border-gray-300 text-sm text-gray-700 hover:bg-gray-100" data-testid="welcome-help" @click="emit('openHelp')">
@@ -58,7 +60,7 @@
 <script setup lang="ts">
 // The first-run welcome (#1037 A-1): what MulmoClaude is, what each role is for, what is not set up
 // yet, and where the help is. Shown by App.vue through useWelcome.
-import { computed, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { Role } from "../config/roles";
 import { ROLE_ICON_CONTAINMENT } from "../utils/role/icon";
@@ -74,11 +76,47 @@ const describe = (role: Role): string => roleDescription(role, { has: (key) => t
 
 const { checks, loaded: setupLoaded, level: setupLevel, refresh } = usePreflight();
 const setupProblems = computed(() => checks.value.filter((check) => check.level !== "ok"));
+
+// A modal dialog: focus moves in on open, stays inside while open, and returns where it was on close.
+const dialogRef = ref<HTMLDivElement | null>(null);
+const startRef = ref<HTMLButtonElement | null>(null);
+const returnFocus: { to: HTMLElement | null } = { to: null };
+
 watch(
   () => props.open,
   (isOpen) => {
-    if (isOpen) void refresh();
+    if (isOpen) {
+      void refresh();
+      returnFocus.to = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      void nextTick(() => startRef.value?.focus());
+    } else {
+      returnFocus.to?.focus();
+      returnFocus.to = null;
+    }
   },
   { immediate: true },
 );
+
+const focusables = (): HTMLElement[] => [...(dialogRef.value?.querySelectorAll<HTMLElement>("button:not([disabled]), a[href]") ?? [])];
+
+function keepTabInside(event: KeyboardEvent): void {
+  const items = focusables();
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (!first || !last) return;
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    emit("close");
+  } else if (event.key === "Tab") keepTabInside(event);
+}
 </script>

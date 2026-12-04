@@ -43,12 +43,21 @@ test.describe("welcome", () => {
     await expect(page.getByTestId("welcome-modal")).toHaveCount(0);
   });
 
-  test("opens again from the ? menu", async ({ page }) => {
+  test("opens again from the ? menu, by keyboard too, and closes on Escape with focus back", async ({ page }) => {
     await mockAllApis(page);
     await page.goto("/chat");
     await expect(page.getByTestId("welcome-modal")).toHaveCount(0);
     await page.getByTestId("help-btn").click();
-    await page.getByTestId("help-menu-welcome").click();
+    await expect(page.getByTestId("help-menu-welcome")).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByTestId("help-menu-pages")).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Enter");
     await expect(page.getByTestId("welcome-modal")).toBeVisible();
+    await expect(page.getByTestId("welcome-start")).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(page.getByTestId("welcome-modal").locator("button").last()).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("welcome-modal")).toHaveCount(0);
   });
 });
