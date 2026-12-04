@@ -13,7 +13,7 @@ claude              # one-time OAuth — completes the CLI setup
 npx mulmoclaude@latest
 ```
 
-Your browser opens to `http://localhost:3001`. That's it.
+Your browser opens to `http://localhost:3001`. That's it. A fresh workspace opens with a welcome that lists the roles, shows what is not set up yet, and can add sample data to try; the **?** in the top bar brings it back and opens the help pages.
 
 > Closing the terminal stops the server. Run inside `tmux` / `screen` (macOS / Linux) or a Task Scheduler task (Windows) to keep it up.
 
@@ -164,7 +164,7 @@ lists them with when each was last used, and revokes one without a terminal.
 
 ## Roles, skills, and collections
 
-- **Roles** (sidebar selector): General, Simple (a much smaller prompt for light conversation), Office, Guide & Planner, Artist, Tutor, Storyteller, Settings. Each one biases Claude toward a workflow and surfaces its sample prompts. With `TYPESAFE_API_KEY` set, Tutor can quiz you with a [KenteiScript](https://www.npmjs.com/package/kenteiscript) test you answer in your own words, graded on the server.
+- **Roles** (sidebar selector): General, Simple (a much smaller prompt for light conversation), Office, Guide & Planner, Artist, Tutor, Storyteller, Settings. Each one biases Claude toward a workflow and surfaces its sample prompts; point at a role to see what it is for. With `TYPESAFE_API_KEY` set, Tutor can quiz you with a [KenteiScript](https://www.npmjs.com/package/kenteiscript) test you answer in your own words, graded on the server.
 - **Skills** (`~/.claude/skills/<name>/SKILL.md`): personal skills shared across every project, plus project skills under `<workspace>/.claude/skills/`. Bundled "preset" skills (`mc-*`) re-seed on each boot. If installed Claude Code plugins carry so many skills that every request gets heavy, **Settings → Model** shows the count from the last turn and can stop loading `~/.claude` skills and plugins (the workspace's own keep working).
 - **Collections**: schema-driven data apps. Author your own (`data/skills/<slug>/schema.json` declares the model + UI), or use the Discover tab on `/collections` to import community collections from the official registry — or your own org / community registry by dropping `config/collections-registries.json` in the workspace. The Map tab draws the ontology graph across your collections, so you can see how their records reference each other, and the view header has a pulldown to jump straight to a related collection. A custom HTML view can put buttons on your records; give its `views[]` entry `"allowSendChat": true` and a press starts the work instead of leaving the prompt in the composer for you to send.
 
