@@ -14,10 +14,13 @@ test.describe("welcome", () => {
     await mockAllApis(page);
     await asAPerson(page);
     const saved: unknown[] = [];
+    const gate: { saved: () => void } = { saved: () => undefined };
+    const savedOnce = new Promise<void>((resolve) => (gate.saved = resolve));
     await page.route(
       (url) => url.pathname === "/api/config/settings",
       async (route) => {
         saved.push(route.request().postDataJSON());
+        gate.saved();
         await route.fulfill({ json: { settings: { extraAllowedTools: [], welcomeShown: true }, mcp: { servers: [] } } });
       },
     );
@@ -28,6 +31,8 @@ test.describe("welcome", () => {
     await expect(page.getByTestId("welcome-roles")).toContainText("Documents, spreadsheets, presentations and slideshows.");
     await page.getByTestId("welcome-start").click();
     await expect(modal).toHaveCount(0);
+    // The dialog closes before the save is sent; wait for the request itself.
+    await savedOnce;
     expect(saved).toEqual([{ welcomeShown: true }]);
   });
 

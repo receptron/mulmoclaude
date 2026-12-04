@@ -146,8 +146,8 @@ function toggleHelpMenu(): void {
 
 function moveInHelpMenu(step: number): void {
   const items = helpMenuItems();
-  const at = items.findIndex((item) => item === document.activeElement);
-  items[(at + step + items.length) % items.length]?.focus();
+  const current = items.findIndex((item) => item === document.activeElement);
+  items[(current + step + items.length) % items.length]?.focus();
 }
 
 function onHelpMenuKeydown(event: KeyboardEvent): void {

@@ -504,17 +504,6 @@ const router = useRouter();
 // `sessionRole` below, which derives from the active session.
 const { roles, refreshRoles } = useRoles();
 
-// The first-run welcome: once per workspace, and from the ? menu.
-const welcome = useWelcome();
-onMounted(() => void welcome.showIfDue());
-function openHelpFromWelcome(): void {
-  void welcome.finish();
-  router.push(`/files/${HELP_INDEX_PATH}`).catch((err: unknown) => console.warn("[welcome] help navigation failed", err));
-}
-function openSettingsFromWelcome(): void {
-  void welcome.finish();
-  showSettings.value = true;
-}
 const { currentRoleId } = useCurrentRole(roles);
 
 // Pinned launcher shortcuts (collections / feeds). The host owns the
@@ -684,6 +673,18 @@ const {
 
 const { showRightSidebar, toggleRightSidebar } = useRightSidebar();
 const showSettings = ref(false);
+
+// The first-run welcome: once per workspace, and from the ? menu.
+const welcome = useWelcome();
+onMounted(() => void welcome.showIfDue());
+function openHelpFromWelcome(): void {
+  void welcome.finish();
+  router.push(`/files/${HELP_INDEX_PATH}`).catch((err: unknown) => console.warn("[welcome] help navigation failed", err));
+}
+function openSettingsFromWelcome(): void {
+  void welcome.finish();
+  showSettings.value = true;
+}
 // Set when the server acknowledged POST /api/shutdown. One-way: nothing
 // can clear it, because there is no server left to talk to (#2616).
 const serverStopped = ref(false);
@@ -1232,7 +1233,8 @@ watch([activeSessionRunning, currentSessionId], () => {
   if (queued.length === 0) return;
   userInput.value = mergeBufferedIntoDraft(queued, userInput.value);
   currentBufferedMessages.value = [];
-  focusChatInput();
+  // Not behind an open welcome: focus there would leave the dialog's keys unhandled.
+  if (!welcome.open.value) focusChatInput();
 });
 
 // Stop the in-flight agent run for the displayed session. The server's

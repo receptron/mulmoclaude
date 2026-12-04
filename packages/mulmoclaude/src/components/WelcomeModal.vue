@@ -21,7 +21,7 @@
             <span class="material-icons text-base text-gray-500" :class="ROLE_ICON_CONTAINMENT" aria-hidden="true">{{ role.icon }}</span>
             <span>
               <span class="font-medium text-gray-900">{{ role.name }}</span>
-              <span v-if="describe(role)" class="text-gray-600"> — {{ describe(role) }}</span>
+              <span v-if="describe(role)" class="block text-gray-600">{{ describe(role) }}</span>
             </span>
           </li>
         </ul>
