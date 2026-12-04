@@ -87,6 +87,19 @@ test.describe("welcome — try asking", () => {
     expect((await agentPost).postDataJSON().message).toBe(question);
     await expect(page.getByTestId("welcome-modal")).toHaveCount(0);
   });
+
+  test("off the chat page, a starter question opens a chat and asks it there", async ({ page }) => {
+    await mockAllApis(page);
+    await page.goto("/files");
+    await page.getByTestId("help-btn").click();
+    await page.getByTestId("help-menu-welcome").click();
+    const first = page.getByTestId("welcome-queries").locator("button").first();
+    const question = (await first.innerText()).trim();
+    const agentPost = page.waitForRequest((request) => request.url().endsWith("/api/agent") && request.method() === "POST");
+    await first.click();
+    expect((await agentPost).postDataJSON().message).toBe(question);
+    await expect(page).toHaveURL(/\/chat/);
+  });
 });
 
 test.describe("welcome — sample data", () => {
