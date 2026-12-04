@@ -101,8 +101,8 @@ const focusables = (): HTMLElement[] => [...(dialogRef.value?.querySelectorAll<H
 
 function keepTabInside(event: KeyboardEvent): void {
   const items = focusables();
-  const first = items[0];
-  const last = items[items.length - 1];
+  const [first] = items;
+  const last = items.at(-1);
   if (!first || !last) return;
   if (event.shiftKey && document.activeElement === first) {
     event.preventDefault();
