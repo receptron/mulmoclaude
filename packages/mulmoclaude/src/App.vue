@@ -685,6 +685,11 @@ function openSettingsFromWelcome(): void {
   void welcome.finish();
   showSettings.value = true;
 }
+// Focus moves to the chat input from several lifecycles (a new session, a drained queue); never behind
+// an open welcome, where the dialog's keys would go unhandled.
+function focusChatInputUnlessWelcome(): void {
+  if (!welcome.open.value) focusChatInput();
+}
 // Set when the server acknowledged POST /api/shutdown. One-way: nothing
 // can clear it, because there is no server left to talk to (#2616).
 const serverStopped = ref(false);
@@ -737,7 +742,7 @@ const { removeCurrentIfEmpty, createNewSession, onRoleChange, loadSession, refre
   sessions,
   mergedSessions,
   ensureSessionSubscription,
-  focusChatInput,
+  focusChatInput: focusChatInputUnlessWelcome,
   collapseChatSuggestions: () => chatInputRef.value?.collapseSuggestions(),
   dropSessionDraft,
 });
@@ -1233,8 +1238,7 @@ watch([activeSessionRunning, currentSessionId], () => {
   if (queued.length === 0) return;
   userInput.value = mergeBufferedIntoDraft(queued, userInput.value);
   currentBufferedMessages.value = [];
-  // Not behind an open welcome: focus there would leave the dialog's keys unhandled.
-  if (!welcome.open.value) focusChatInput();
+  focusChatInputUnlessWelcome();
 });
 
 // Stop the in-flight agent run for the displayed session. The server's
