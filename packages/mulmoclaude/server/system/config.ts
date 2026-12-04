@@ -9,13 +9,13 @@
 // defaults. Writers perform an atomic replace (tmp + rename) so a
 // reader never observes a half-written file.
 
-import { existsSync, mkdirSync } from "fs";
+import { mkdirSync, statSync } from "fs";
 import path from "path";
 import { log } from "./logger/index.js";
 import { WORKSPACE_PATHS } from "../workspace/paths.js";
 import { writeFileAtomicSync } from "../utils/files/atomic.js";
 import { readTextSafeSync } from "../utils/files/safe.js";
-import { isOptionalBoolean, isOptionalString, isRecord, isStringArray, isStringRecord } from "../utils/types.js";
+import { isErrorWithCode, isOptionalBoolean, isOptionalString, isRecord, isStringArray, isStringRecord } from "../utils/types.js";
 import { CHAT_MODELS, EFFORT_LEVELS, type ChatModel, type EffortLevel } from "../../src/config/models.js";
 
 // Chat-index summarizer setting (#1944). "off" disables the whole
@@ -659,7 +659,12 @@ export function mcpConfigProblem(raw: string | null): string | null {
  *  too: `readTextSafeSync` answers null for any read error, not only a missing file. */
 export function currentMcpConfigProblem(): string | null {
   const file = mcpConfigPath();
-  if (!existsSync(file)) return null;
+  // Only a file that is not there means the defaults: a folder that cannot be searched is not "missing".
+  try {
+    statSync(file);
+  } catch (err) {
+    return isErrorWithCode(err) && err.code === "ENOENT" ? null : "mcp.json could not be read";
+  }
   const raw = readTextSafeSync(file);
   return raw === null ? "mcp.json could not be read" : mcpConfigProblem(raw);
 }

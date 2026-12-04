@@ -69,6 +69,7 @@ describe("preflight wire", () => {
 describe("GET /api/preflight", () => {
   async function get(deps: Parameters<typeof createPreflightRouter>[0]): Promise<unknown> {
     const app = express();
+    app.disable("x-powered-by");
     app.use(createPreflightRouter(deps));
     const server = app.listen(0);
     try {
