@@ -1,6 +1,6 @@
 {
   "name": "@mulmoclaude/edgar-plugin",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "SEC EDGAR runtime plugin for MulmoClaude — wraps the public EDGAR API as one tool with kind-discriminated dispatch. Server-only; no Vue View.",
   "mulmoclaude": {
     "loader": true
