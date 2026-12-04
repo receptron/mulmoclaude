@@ -228,11 +228,25 @@ const enMessages = {
     investor: "Researches public companies from SEC filings and market data.",
     debug: "A plain assistant for testing MulmoClaude itself.",
   },
+  // The first-run welcome.
+  welcome: {
+    title: "Welcome to MulmoClaude",
+    intro:
+      "Talk to Claude Code in a chat, and it answers with documents, charts, images, apps and more on the canvas. Everything it makes is a file in your workspace.",
+    rolesTitle: "Roles",
+    rolesHint: "A role sets what the assistant focuses on. Pick one at the top of the chat; you can switch any time.",
+    setupTitle: "Setup",
+    setupOk: "Everything is set up. The mark at the top shows it if something changes.",
+    start: "Get started",
+    openHelp: "Read the help",
+  },
   sidebarHeader: {
     newMessages: "New messages",
     home: "Go to latest chat",
     toolCallHistory: "Tool call history",
     help: "Help",
+    helpWelcome: "Welcome",
+    helpPages: "Help pages",
     settings: "Settings",
     settingsGeminiMissing: "Settings — Gemini API key missing",
     todayJournal: "Today's journal",

@@ -34,15 +34,40 @@
         <span class="material-icons">today</span>
       </button>
       <PreflightIndicator @open-settings="emit('openSettings')" />
-      <button
-        class="h-8 w-8 flex items-center justify-center rounded text-gray-400 hover:text-gray-700"
-        data-testid="help-btn"
-        :title="t('sidebarHeader.help')"
-        :aria-label="t('sidebarHeader.help')"
-        @click="openHelp"
-      >
-        <span class="material-icons">help_outline</span>
-      </button>
+      <div class="relative">
+        <button
+          ref="helpButtonRef"
+          class="h-8 w-8 flex items-center justify-center rounded text-gray-400 hover:text-gray-700"
+          data-testid="help-btn"
+          :title="t('sidebarHeader.help')"
+          :aria-label="t('sidebarHeader.help')"
+          :aria-expanded="helpMenuOpen"
+          aria-haspopup="menu"
+          @click="toggleHelpMenu"
+        >
+          <span class="material-icons">help_outline</span>
+        </button>
+        <div
+          v-if="helpMenuOpen"
+          ref="helpMenuRef"
+          role="menu"
+          class="absolute right-0 top-full mt-1 z-50 w-48 bg-white border border-gray-200 rounded-lg shadow-lg py-1"
+          data-testid="help-menu"
+          @keydown="onHelpMenuKeydown"
+        >
+          <button
+            role="menuitem"
+            class="w-full px-3 py-1.5 text-left text-sm text-gray-800 hover:bg-gray-50"
+            data-testid="help-menu-welcome"
+            @click="openWelcome"
+          >
+            {{ t("sidebarHeader.helpWelcome") }}
+          </button>
+          <button role="menuitem" class="w-full px-3 py-1.5 text-left text-sm text-gray-800 hover:bg-gray-50" data-testid="help-menu-pages" @click="openHelp">
+            {{ t("sidebarHeader.helpPages") }}
+          </button>
+        </div>
+      </div>
       <button
         class="relative h-8 w-8 flex items-center justify-center rounded text-gray-400 hover:text-gray-700"
         data-testid="settings-btn"
@@ -63,7 +88,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, type CSSProperties } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, type CSSProperties } from "vue";
 import { useI18n } from "vue-i18n";
 import LockStatusPopup from "./LockStatusPopup.vue";
 import NotificationBell from "./NotificationBell.vue";
@@ -89,6 +114,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   testQuery: [query: string];
   openSettings: [];
+  openWelcome: [];
   home: [];
 }>();
 
@@ -102,8 +128,48 @@ const settingsLabel = computed(() => (props.geminiAvailable ? t("sidebarHeader.s
 const { openLatestDaily, loading: todayJournalLoading } = useLatestDaily();
 
 const router = useRouter();
+// The ? menu: the welcome again, or the help pages in the Files page. Focus moves to its first item on
+// open; arrows move between items; Escape closes it and returns focus to the button.
+const helpMenuOpen = ref(false);
+const helpButtonRef = ref<HTMLButtonElement | null>(null);
+const helpMenuRef = ref<HTMLDivElement | null>(null);
+const { handler: helpMenuOutside } = useClickOutside({ isOpen: helpMenuOpen, buttonRef: helpButtonRef, popupRef: helpMenuRef });
+onMounted(() => document.addEventListener("mousedown", helpMenuOutside));
+onBeforeUnmount(() => document.removeEventListener("mousedown", helpMenuOutside));
+
+const helpMenuItems = (): HTMLElement[] => [...(helpMenuRef.value?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
+
+function toggleHelpMenu(): void {
+  helpMenuOpen.value = !helpMenuOpen.value;
+  if (helpMenuOpen.value) void nextTick(() => helpMenuItems()[0]?.focus());
+}
+
+function moveInHelpMenu(step: number): void {
+  const items = helpMenuItems();
+  const current = items.findIndex((item) => item === document.activeElement);
+  items[(current + step + items.length) % items.length]?.focus();
+}
+
+function onHelpMenuKeydown(event: KeyboardEvent): void {
+  if (event.key === "Escape" || event.key === "Tab") {
+    helpMenuOpen.value = false;
+    if (event.key === "Escape") helpButtonRef.value?.focus();
+  } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    moveInHelpMenu(event.key === "ArrowDown" ? 1 : -1);
+  }
+}
+
 function openHelp(): void {
+  helpMenuOpen.value = false;
   router.push(`/files/${HELP_INDEX_PATH}`).catch((err: unknown) => console.warn("[help] navigation failed", err));
+}
+
+function openWelcome(): void {
+  helpMenuOpen.value = false;
+  // The menu item is about to go away: hand focus to the ? button so the welcome returns it there.
+  helpButtonRef.value?.focus();
+  emit("openWelcome");
 }
 
 const lockPopupOpen = ref(false);

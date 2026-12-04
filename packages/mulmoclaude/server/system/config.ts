@@ -124,6 +124,10 @@ export interface AppSettings {
   // `--setting-sources project,local`, for a user whose plugins carry so many
   // skills that their listing dominates every request.
   loadClaudeUserSettings?: boolean;
+
+  // Whether the first-run welcome has been shown in this workspace. Absent means not
+  // yet: the page shows it once and sets this when the user closes it.
+  welcomeShown?: boolean;
 }
 
 const DEFAULT_SETTINGS: AppSettings = { extraAllowedTools: [] };
@@ -145,6 +149,7 @@ export const APP_SETTINGS_KEYS = [
   "pushEnabled",
   "macosRemindersEnabled",
   "loadClaudeUserSettings",
+  "welcomeShown",
 ] as const satisfies readonly (keyof AppSettings)[];
 
 export type AppSettingsKey = (typeof APP_SETTINGS_KEYS)[number];
@@ -164,6 +169,7 @@ export const SAFE_SETTINGS_KEYS = [
   "pushEnabled",
   "macosRemindersEnabled",
   "loadClaudeUserSettings",
+  "welcomeShown",
 ] as const satisfies readonly AppSettingsKey[];
 
 export type SafeSettingsKey = (typeof SAFE_SETTINGS_KEYS)[number];
@@ -246,6 +252,7 @@ const OPTIONAL_SETTING_VALIDATORS: Record<OptionalAppSettingsKey, (value: unknow
   pushEnabled: isOptionalBoolean,
   macosRemindersEnabled: isOptionalBoolean,
   loadClaudeUserSettings: isOptionalBoolean,
+  welcomeShown: isOptionalBoolean,
 };
 
 function hasValidOptionalAppSettings(value: Record<string, unknown>): boolean {
@@ -311,7 +318,7 @@ const isOptionalNullableChatModel = (value: unknown): boolean => value === undef
 const isOptionalNullableChatIndexMode = (value: unknown): boolean => value === undefined || value === null || isChatIndexMode(value);
 const isOptionalNullableJournalMode = (value: unknown): boolean => value === undefined || value === null || isJournalMode(value);
 
-const PATCH_BOOLEAN_KEYS = ["pushEnabled", "macosRemindersEnabled", "loadClaudeUserSettings"] as const satisfies readonly AppSettingsKey[];
+const PATCH_BOOLEAN_KEYS = ["pushEnabled", "macosRemindersEnabled", "loadClaudeUserSettings", "welcomeShown"] as const satisfies readonly AppSettingsKey[];
 
 export function isAppSettingsPatch(value: unknown): value is AppSettingsPatch {
   if (!isRecord(value)) return false;
@@ -373,6 +380,9 @@ function cloneAppSettings(settings: AppSettings): AppSettings {
   }
   if (settings.loadClaudeUserSettings !== undefined) {
     copy.loadClaudeUserSettings = settings.loadClaudeUserSettings;
+  }
+  if (settings.welcomeShown !== undefined) {
+    copy.welcomeShown = settings.welcomeShown;
   }
   return copy;
 }
@@ -479,6 +489,9 @@ export function saveSettings(settings: AppSettings): void {
   }
   if (settings.loadClaudeUserSettings !== undefined) {
     payload.loadClaudeUserSettings = settings.loadClaudeUserSettings;
+  }
+  if (settings.welcomeShown !== undefined) {
+    payload.welcomeShown = settings.welcomeShown;
   }
   const serialised = JSON.stringify(payload, null, 2);
   writeFileAtomicSync(settingsPath(), `${serialised}\n`, { mode: 0o600 });

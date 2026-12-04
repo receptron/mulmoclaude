@@ -213,11 +213,25 @@ const jaMessages = {
     investor: "SEC の提出書類と市場のデータから上場企業を調べる。",
     debug: "MulmoClaude 自体を試すための素の手伝い役。",
   },
+  // The first-run welcome.
+  welcome: {
+    title: "MulmoClaude へようこそ",
+    intro:
+      "チャットで Claude Code と話すと、文書・グラフ・画像・アプリなどをキャンバスに出して答えます。作ったものはすべて、ワークスペースのファイルになります。",
+    rolesTitle: "役割",
+    rolesHint: "役割で、手伝いの得意分野が決まります。チャットの上で選べて、いつでも切り替えられます。",
+    setupTitle: "設定",
+    setupOk: "すべて整っています。変化があれば、上のバーの印に出ます。",
+    start: "始める",
+    openHelp: "ヘルプを読む",
+  },
   sidebarHeader: {
     newMessages: "新着",
     home: "最新のチャットに移動",
     toolCallHistory: "ツール呼び出し履歴",
     help: "ヘルプ",
+    helpWelcome: "はじめに",
+    helpPages: "ヘルプのページ",
     settings: "設定",
     settingsGeminiMissing: "設定 — Gemini API キー未設定",
     todayJournal: "今日のまとめ",

@@ -29,6 +29,7 @@
           :title-style="debugTitleStyle"
           @test-query="(q) => sendMessage(q)"
           @open-settings="showSettings = true"
+          @open-welcome="welcome.show()"
           @home="handleHomeClick"
         />
         <div class="flex-1 min-w-0">
@@ -326,6 +327,13 @@
     </div>
 
     <!-- Global settings modal -->
+    <WelcomeModal
+      :open="welcome.open.value"
+      :roles="roles"
+      @close="welcome.finish()"
+      @open-help="openHelpFromWelcome"
+      @open-settings="openSettingsFromWelcome"
+    />
     <SettingsModal
       :open="showSettings"
       :docker-mode="sandboxEnabled"
@@ -423,6 +431,9 @@ import { useLayoutMode } from "./composables/useLayoutMode";
 import { useSidePanelVisible } from "./composables/useSidePanelVisible";
 import { useMcpTools } from "./composables/useMcpTools";
 import { useRoles } from "./composables/useRoles";
+import { useWelcome } from "./composables/useWelcome";
+import WelcomeModal from "./components/WelcomeModal.vue";
+import { HELP_INDEX_PATH } from "./config/workspaceHelp";
 import { useCurrentRole } from "./composables/useCurrentRole";
 import { useShortcuts } from "./composables/useShortcuts";
 import type { Shortcut } from "./types/shortcuts";
@@ -492,6 +503,7 @@ const router = useRouter();
 // Code that needs "the role of the conversation in progress" reads
 // `sessionRole` below, which derives from the active session.
 const { roles, refreshRoles } = useRoles();
+
 const { currentRoleId } = useCurrentRole(roles);
 
 // Pinned launcher shortcuts (collections / feeds). The host owns the
@@ -661,6 +673,23 @@ const {
 
 const { showRightSidebar, toggleRightSidebar } = useRightSidebar();
 const showSettings = ref(false);
+
+// The first-run welcome: once per workspace, and from the ? menu.
+const welcome = useWelcome();
+onMounted(() => void welcome.showIfDue());
+function openHelpFromWelcome(): void {
+  void welcome.finish();
+  router.push(`/files/${HELP_INDEX_PATH}`).catch((err: unknown) => console.warn("[welcome] help navigation failed", err));
+}
+function openSettingsFromWelcome(): void {
+  void welcome.finish();
+  showSettings.value = true;
+}
+// Focus moves to the chat input from several lifecycles (a new session, a drained queue); never behind
+// an open welcome, where the dialog's keys would go unhandled.
+function focusChatInputUnlessWelcome(): void {
+  if (!welcome.open.value) focusChatInput();
+}
 // Set when the server acknowledged POST /api/shutdown. One-way: nothing
 // can clear it, because there is no server left to talk to (#2616).
 const serverStopped = ref(false);
@@ -713,7 +742,7 @@ const { removeCurrentIfEmpty, createNewSession, onRoleChange, loadSession, refre
   sessions,
   mergedSessions,
   ensureSessionSubscription,
-  focusChatInput,
+  focusChatInput: focusChatInputUnlessWelcome,
   collapseChatSuggestions: () => chatInputRef.value?.collapseSuggestions(),
   dropSessionDraft,
 });
@@ -1209,7 +1238,7 @@ watch([activeSessionRunning, currentSessionId], () => {
   if (queued.length === 0) return;
   userInput.value = mergeBufferedIntoDraft(queued, userInput.value);
   currentBufferedMessages.value = [];
-  focusChatInput();
+  focusChatInputUnlessWelcome();
 });
 
 // Stop the in-flight agent run for the displayed session. The server's
