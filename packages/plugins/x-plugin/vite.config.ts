@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import dts from "vite-plugin-dts";
+import { noBundledPeers } from "../../../scripts/lib/noBundledPeers.ts";
 
 // Server-only plugin: one entry, no Vue. Mirrors edgar-plugin's build.
 // Unlike sandboxed runtime plugins, this package is imported directly by
@@ -9,6 +10,7 @@ import dts from "vite-plugin-dts";
 // leaf) is inlined — the same convention as markdown/accounting-plugin.
 export default defineConfig({
   plugins: [
+    noBundledPeers(),
     dts({
       include: ["src/**/*.ts"],
       outDir: "dist",

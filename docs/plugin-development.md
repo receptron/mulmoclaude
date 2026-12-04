@@ -184,8 +184,9 @@ The canonical example is [`plans/done/refactor-shared-core.md`](../plans/done/re
 3. If you need shared infra: import from `@mulmoclaude/core/<subpath>` — DO NOT import from another `*-plugin`.
 4. Add to a role's `availablePlugins` in `packages/mulmoclaude/src/config/roles.ts` if you want it gated to a specific role.
 5. Mark it `"mulmoclaude": { "loader": true }` in its `package.json`. `yarn check:loader-imports` (CI, after the build) then fails if its built View imports anything the host's import map in `index.html` does not provide, or its server side (`dist/index.js`, its chunks, and any literal `require()`) loads anything but Node's built-ins (#3275). A plugin installed from the ledger is unpacked under the workspace's `plugins/.cache/` with no `node_modules` above it, and the browser loads its View by itself, so any other bare import works in `yarn dev` and breaks only for someone who installed the plugin. Bundle such a module into the plugin instead of leaving it external. A plugin that is only ever a preset, loaded from `node_modules` (`google`, `email`), is also marked `"presetOnly": true`: its server side may import packages, and installed from the ledger it fails to load.
-6. `yarn build:packages` confirms tier 4 auto-discovers your new workspace.
-7. Smoke-test: `yarn dev`, switch to the role, dispatch the tool from the chat.
+6. Put `noBundledPeers()` (from `scripts/lib/noBundledPeers.ts`) first in its `vite.config.ts` `plugins` list; `test_bundledPeers.ts` fails for a plugin config without it. The build then fails when it bundles a **required** peer, which the consumer provides, so a bundled copy is a second instance (#3275). Leave such a peer external. If the plugin must inline it, as a ledger plugin inlines `zod`, mark the peer optional in `peerDependenciesMeta`, or name it in `noBundledPeers({ bundled: [...] })` with the reason beside it. Stylesheets are not checked.
+7. `yarn build:packages` confirms tier 4 auto-discovers your new workspace.
+8. Smoke-test: `yarn dev`, switch to the role, dispatch the tool from the chat.
 
 ## Quick checklist when creating a built-in Mulmo App
 

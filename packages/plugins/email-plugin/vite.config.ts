@@ -1,5 +1,6 @@
 import dts from "vite-plugin-dts";
 import { createServerPluginConfig, SERVER_DTS_OPTIONS } from "../../../scripts/lib/pluginViteConfig.ts";
+import { noBundledPeers } from "../../../scripts/lib/noBundledPeers.ts";
 
 // Server-only plugin (v1): one entry, no Vue View yet. Mirrors
 // the externals strategy from edgar-plugin / bookmarks-plugin —
@@ -18,6 +19,6 @@ import { createServerPluginConfig, SERVER_DTS_OPTIONS } from "../../../scripts/l
 // (npm install hoists them at the consumer) or as a future
 // bundled build once the CJS interop is properly solved.
 export default createServerPluginConfig({
-  plugins: [dts(SERVER_DTS_OPTIONS)],
+  plugins: [noBundledPeers({ bundled: ["gui-chat-protocol/dist/index.js"] }), dts(SERVER_DTS_OPTIONS)],
   external: [/^node:/, "imapflow", "nodemailer", "mailparser"],
 });

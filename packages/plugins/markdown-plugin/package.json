@@ -48,6 +48,11 @@
     "gui-chat-protocol": "^2.3.0",
     "vue": "^3.5.0"
   },
+  "peerDependenciesMeta": {
+    "@mulmoclaude/common": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@mulmoclaude/common": "^1.6.0",

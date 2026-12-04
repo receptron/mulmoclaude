@@ -29,6 +29,11 @@
   "peerDependencies": {
     "@mulmoclaude/common": "^1.6.0"
   },
+  "peerDependenciesMeta": {
+    "@mulmoclaude/common": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@mulmoclaude/common": "^1.6.0",
     "@types/node": "^26.6.11",

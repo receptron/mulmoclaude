@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import dts from "vite-plugin-dts";
+import { noBundledPeers } from "../../../scripts/lib/noBundledPeers.ts";
 
 // Two bundles, two externals strategies (mirroring bookmarks-plugin):
 //
@@ -24,6 +25,7 @@ export default defineConfig({
   // paths so `dist/index.d.ts` matches the package.json `exports`
   // map (would otherwise emit to `dist/src/index.d.ts`).
   plugins: [
+    noBundledPeers({ bundled: ["gui-chat-protocol/dist/index.js"] }),
     vue(),
     dts({
       include: ["src/**/*.{ts,vue}"],
