@@ -20,6 +20,7 @@ const form = (over: Partial<RoleForm> = {}): RoleForm => ({
   prompt: "You are an analyst.",
   selectedPlugins: ["chart"],
   queriesText: "",
+  description: "",
   model: "",
   excludedAlwaysActiveTools: [],
   ...over,
@@ -80,8 +81,15 @@ describe("roleToForm / round-trip", () => {
   });
 
   it("round-trips a role back to itself", () => {
-    const role = { id: "a", name: "A", icon: "x", prompt: "p", availablePlugins: ["chart"], queries: ["q1"] };
+    const role = { id: "a", name: "A", icon: "x", prompt: "p", availablePlugins: ["chart"], queries: ["q1"], description: "D." };
     assert.deepEqual(formToRole(roleToForm(role)), role);
+  });
+
+  // The form always sends a description, "" when there is none, so the server can tell "cleared" from
+  // "not sent"; the server stores no field for "".
+  it("sends an empty description for a role that has none", () => {
+    const role = { id: "a", name: "A", icon: "x", prompt: "p", availablePlugins: ["chart"], queries: ["q1"] };
+    assert.deepEqual(formToRole(roleToForm(role)), { ...role, description: "" });
   });
 });
 
@@ -260,5 +268,32 @@ describe("role excludedAlwaysActiveTools round-trip", () => {
     assert.equal("excludedAlwaysActiveTools" in formToRole(form()), false);
     assert.deepEqual(emptyRoleForm().excludedAlwaysActiveTools, []);
     assert.deepEqual(roleToForm(base).excludedAlwaysActiveTools, []);
+  });
+});
+
+describe("role description", () => {
+  it("is sent trimmed, and as an empty string when blank (so the server clears it)", () => {
+    assert.equal(formToRole(form({ description: "  Reads charts.  " })).description, "Reads charts.");
+    assert.equal(formToRole(form({ description: "   " })).description, "");
+  });
+
+  it("survives a round trip through the form and the parsed role list", () => {
+    const role = formToRole(form({ description: "Reads charts." }));
+    assert.equal(roleToForm(role).description, "Reads charts.");
+    assert.equal(parseCustomRoles([role])?.[0]?.description, "Reads charts.");
+    assert.equal(emptyRoleForm().description, "");
+  });
+
+  it("drops a description that is not a non-empty string, keeping the role", () => {
+    const parsed = parseCustomRoles([
+      { ...formToRole(form()), description: 3 },
+      { ...formToRole(form({ id: "b" })), description: "" },
+      { ...formToRole(form({ id: "c" })), description: "   " },
+    ]);
+    assert.equal(parsed?.length, 3);
+    assert.equal(
+      parsed?.every((role) => !("description" in role)),
+      true,
+    );
   });
 });

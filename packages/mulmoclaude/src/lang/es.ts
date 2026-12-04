@@ -199,6 +199,20 @@ const esMessages = {
       error: "No hay clave de API de Gemini.",
     },
   },
+  // Shown when the user points at a built-in role in the role list.
+  roleDescriptions: {
+    general: "Asistente para el día a día: tareas, agenda, la wiki, mapas mentales y preguntas generales.",
+    simple: "Conversación ligera con un prompt corto: solo formularios y colecciones.",
+    personal: "Tu vida diaria: calendario, pendientes, marcadores, música, lugares y avisos.",
+    office: "Documentos, hojas de cálculo, presentaciones y diapositivas.",
+    guide: "Pregunta lo que necesitas con un formulario y crea una guía o un plan ilustrado.",
+    artist: "Genera y edita imágenes, abre un lienzo de dibujo y crea escenas 3D.",
+    tutor: "Comprueba lo que sabes y enseña un tema con documentos y elementos visuales.",
+    storyteller: "Escribe historias ilustradas como una presentación.",
+    accounting: "Lleva una contabilidad limpia y lista para auditoría en el espacio de trabajo.",
+    investor: "Investiga empresas cotizadas con informes de la SEC y datos de mercado.",
+    debug: "Un asistente sencillo para probar MulmoClaude.",
+  },
   sidebarHeader: {
     newMessages: "Mensajes nuevos",
     home: "Ir al chat más reciente",
@@ -1102,6 +1116,7 @@ const esMessages = {
     errCatalogRepoInvalidUrl: "Introduce una URL de repositorio de GitHub.",
   },
   pluginManageRoles: {
+    fieldDescription: "Descripción (se muestra al elegir el rol)",
     heading: "Roles personalizados",
     roleCount: "{count} rol | {count} roles",
     addButton: "+ Añadir",

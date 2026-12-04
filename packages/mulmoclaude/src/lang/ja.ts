@@ -199,6 +199,20 @@ const jaMessages = {
       error: "Gemini の API キーがありません。",
     },
   },
+  // Shown when the user points at a built-in role in the role list.
+  roleDescriptions: {
+    general: "日々の手伝い役：タスク、予定、Wiki、マインドマップ、一般的な質問。",
+    simple: "短い指示で軽く話す役：フォームとコレクションだけを使う。",
+    personal: "日々の暮らし：予定、やること、ブックマーク、音楽、場所、通知。",
+    office: "文書、表計算、プレゼン、スライドショーを作る。",
+    guide: "フォームで要望を聞き、図入りのガイドや計画を作る。",
+    artist: "画像を作って直し、お絵かきキャンバスを開き、3D の場面を作る。",
+    tutor: "理解度を確かめてから、文書と図で教える。",
+    storyteller: "図入りの物語をスライドショーとして書く。",
+    accounting: "ワークスペースの帳簿を、監査に耐える形で付ける。",
+    investor: "SEC の提出書類と市場のデータから上場企業を調べる。",
+    debug: "MulmoClaude 自体を試すための素の手伝い役。",
+  },
   sidebarHeader: {
     newMessages: "新着",
     home: "最新のチャットに移動",
@@ -1087,6 +1101,7 @@ const jaMessages = {
     errCatalogRepoInvalidUrl: "GitHub リポジトリの URL を入力してください。",
   },
   pluginManageRoles: {
+    fieldDescription: "説明（役割を選ぶときに表示）",
     heading: "カスタムロール",
     roleCount: "{count} 件",
     addButton: "+ 追加",

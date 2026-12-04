@@ -195,6 +195,20 @@ const zhMessages = {
       error: "没有 Gemini API 密钥。",
     },
   },
+  // Shown when the user points at a built-in role in the role list.
+  roleDescriptions: {
+    general: "日常助手：任务、日程、Wiki、思维导图和一般问题。",
+    simple: "精简提示的轻量对话：只用表单和集合。",
+    personal: "你的日常生活：日历、待办、书签、音乐、地点和通知。",
+    office: "制作文档、表格、演示文稿和幻灯片。",
+    guide: "用表单了解需求，然后制作带插图的指南或计划。",
+    artist: "生成和编辑图片，打开画布，构建 3D 场景。",
+    tutor: "先了解你的水平，再用文档和图示讲解。",
+    storyteller: "把带插图的故事写成幻灯片。",
+    accounting: "在工作区里记一套清晰、经得起审计的账。",
+    investor: "根据 SEC 文件和市场数据研究上市公司。",
+    debug: "用于测试 MulmoClaude 本身的普通助手。",
+  },
   sidebarHeader: {
     newMessages: "新消息",
     home: "前往最新对话",
@@ -1069,6 +1083,7 @@ const zhMessages = {
     errCatalogRepoInvalidUrl: "请输入 GitHub 仓库 URL。",
   },
   pluginManageRoles: {
+    fieldDescription: "说明（选择角色时显示）",
     heading: "自定义角色",
     roleCount: "{count} 个角色",
     addButton: "+ 添加",

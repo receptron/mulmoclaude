@@ -34,6 +34,7 @@ const toolDefinition: ToolDefinition = {
           prompt: { type: "string" },
           availablePlugins: { type: "array", items: { type: "string" } },
           queries: { type: "array", items: { type: "string" } },
+          description: { type: "string", description: "One or two lines on what the role is for, shown when the user points at it in the role list." },
           model: {
             type: "string",
             // Deliberately does NOT list the aliases. This file is a static

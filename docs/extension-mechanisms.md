@@ -319,7 +319,7 @@ const skills = await discoverSkills({ workspaceRoot: workspacePath });
 
 ### 3.6 Role
 
-**何**: agent ペルソナ。`prompt` (system prompt 断片) + `availablePlugins` (静的 plugin gate) + `queries` (おすすめクエリ) のパッケージ。
+**何**: agent ペルソナ。`prompt` (system prompt 断片) + `availablePlugins` (静的 plugin gate) + `queries` (おすすめクエリ) + `description` (役割一覧で指したときの説明。組み込みの役割は各言語ファイルの `roleDescriptions.<id>`) のパッケージ。
 `alwaysActive` の道具（`manageCollection` / `spawnBackgroundChat` / `installWorkspacePlugin`）は `availablePlugins` に関係なく全 role に入る。要らない role は `excludedAlwaysActiveTools` に名前を書いて外せる（例: `simple` は `spawnBackgroundChat` を外す）。
 
 **例 (built-in)**: `general`, `simple`, `office`, `guide`, `artist`, `tutor`, `storyteller`, `settings`, `accounting`, `cookingCoach`, `debug`
@@ -346,6 +346,7 @@ export const RoleSchema = z.object({
   prompt: z.string(),
   availablePlugins: availablePluginsSchema,
   queries: z.array(z.string()).optional(),
+  description: z.string().optional(),
   isDebugRole: z.boolean().optional(),
 });
 ```
