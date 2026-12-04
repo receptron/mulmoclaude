@@ -61,4 +61,13 @@ describe("template peerDependencies — synced with bookmarks-plugin", () => {
     assert.ok(canonical["gui-chat-protocol"], "bookmarks-plugin has no gui-chat-protocol peer");
     assert.equal(template["gui-chat-protocol"], canonical["gui-chat-protocol"]);
   });
+
+  it("marks the same peers optional (zod is bundled, so only its types reach consumers)", async () => {
+    const templatePackage = TEMPLATE_FILES.find((entry) => entry.path === "package.json");
+    assert.ok(templatePackage);
+    const metaOf = (text: string): unknown => Reflect.get(JSON.parse(text), "peerDependenciesMeta");
+    const canonicalMeta = metaOf(await readFile(CANONICAL_MANIFEST_PATH, "utf8"));
+    assert.deepEqual(canonicalMeta, { zod: { optional: true } });
+    assert.deepEqual(metaOf(templatePackage.content), canonicalMeta);
+  });
 });

@@ -28,6 +28,11 @@
     "gui-chat-protocol": "^2.3.0",
     "zod": "^4.3.6"
   },
+  "peerDependenciesMeta": {
+    "zod": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "gui-chat-protocol": "^2.3.0",
