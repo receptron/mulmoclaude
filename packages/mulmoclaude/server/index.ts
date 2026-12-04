@@ -51,6 +51,7 @@ import { startCollectionWatchers } from "./workspace/collections/watcher.js";
 import runtimePluginRoutes from "./api/routes/runtime-plugin.js";
 import { createRuntimePluginInstallRouter } from "./api/routes/runtime-plugin-install.js";
 import { createPreflightRouter } from "./api/routes/preflight.js";
+import { createWelcomeRouter } from "./api/routes/welcome.js";
 import { githubTokenFrom } from "./utils/github-token.mjs";
 // Side-effect: registers the built-in "markdown" dispatch handler so the
 // markdown View's useRuntime().dispatch({ kind }) resolves (task #6).
@@ -665,6 +666,7 @@ app.use(skillsRoutes);
 app.use(collectionsRoutes);
 app.use(collectionsRegistryRoutes);
 app.use(runtimePluginRoutes);
+app.use(createWelcomeRouter({ workspacePath }));
 app.use(
   createPreflightRouter({
     workspacePath,

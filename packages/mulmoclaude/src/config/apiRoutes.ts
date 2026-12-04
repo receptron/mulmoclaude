@@ -58,6 +58,10 @@ const HOST_API_ROUTES = {
   health: "/api/health",
   /** GET → { checks: PreflightCheck[] }: what is not set up yet, for the top bar's status indicator. */
   preflight: "/api/preflight",
+  welcome: {
+    /** POST → { created, skipped }: add the welcome's demo files; files already there are kept. */
+    demo: "/api/welcome/demo",
+  },
   sandbox: "/api/sandbox",
 
   // Environment report for a bug report, as markdown. Secret values are

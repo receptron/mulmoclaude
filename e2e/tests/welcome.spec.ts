@@ -29,6 +29,7 @@ test.describe("welcome", () => {
     await expect(modal).toBeVisible();
     await expect(page.getByTestId("welcome-roles")).toContainText("Office");
     await expect(page.getByTestId("welcome-roles")).toContainText("Documents, spreadsheets, presentations and slideshows.");
+    await expect(page.getByTestId("welcome-queries").locator("button")).not.toHaveCount(0);
     await page.getByTestId("welcome-start").click();
     await expect(modal).toHaveCount(0);
     // The dialog closes before the save is sent; wait for the request itself.
@@ -60,10 +61,82 @@ test.describe("welcome", () => {
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("welcome-modal")).toBeVisible();
     await expect(page.getByTestId("welcome-start")).toBeFocused();
+    // Tab stays inside the dialog, both ways round.
+    const buttons = page.getByTestId("welcome-modal").locator("button");
+    await buttons.last().focus();
+    await page.keyboard.press("Tab");
+    await expect(buttons.first()).toBeFocused();
     await page.keyboard.press("Shift+Tab");
-    await expect(page.getByTestId("welcome-modal").locator("button").last()).toBeFocused();
+    await expect(buttons.last()).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("welcome-modal")).toHaveCount(0);
     await expect(page.getByTestId("help-btn")).toBeFocused();
+  });
+});
+
+test.describe("welcome — try asking", () => {
+  test("a starter question closes the welcome and asks it", async ({ page }) => {
+    await mockAllApis(page);
+    await page.goto("/chat");
+    await page.getByTestId("help-btn").click();
+    await page.getByTestId("help-menu-welcome").click();
+    const first = page.getByTestId("welcome-queries").locator("button").first();
+    const question = (await first.innerText()).trim();
+    const agentPost = page.waitForRequest((request) => request.url().endsWith("/api/agent") && request.method() === "POST");
+    await first.click();
+    expect((await agentPost).postDataJSON().message).toBe(question);
+    await expect(page.getByTestId("welcome-modal")).toHaveCount(0);
+  });
+
+  test("off the chat page, a starter question opens a chat and asks it there", async ({ page }) => {
+    await mockAllApis(page);
+    await page.goto("/files");
+    await page.getByTestId("help-btn").click();
+    await page.getByTestId("help-menu-welcome").click();
+    const first = page.getByTestId("welcome-queries").locator("button").first();
+    const question = (await first.innerText()).trim();
+    const agentPost = page.waitForRequest((request) => request.url().endsWith("/api/agent") && request.method() === "POST");
+    await first.click();
+    expect((await agentPost).postDataJSON().message).toBe(question);
+    await expect(page).toHaveURL(/\/chat/);
+  });
+});
+
+test.describe("welcome — sample data", () => {
+  test("adds the sample data and says where it is, or that it is already there", async ({ page }) => {
+    await mockAllApis(page);
+    const answers = [
+      { created: ["data/wiki/pages/welcome-to-mulmoclaude.md"], skipped: [] },
+      { created: ["artifacts/documents/welcome-sample.md"], skipped: ["data/wiki/pages/welcome-to-mulmoclaude.md", "data/wiki/index.md"] },
+      { created: [], skipped: ["data/wiki/pages/welcome-to-mulmoclaude.md"] },
+    ];
+    const posts = { count: 0 };
+    await page.route(
+      (url) => url.pathname === "/api/welcome/demo",
+      (route) => route.fulfill({ json: answers[Math.min(posts.count++, answers.length - 1)] }),
+    );
+    await page.goto("/chat");
+    await page.getByTestId("help-btn").click();
+    await page.getByTestId("help-menu-welcome").click();
+    await page.getByTestId("welcome-demo").click();
+    await expect(page.getByTestId("welcome-demo-result")).toContainText("Sample todos");
+    await page.getByTestId("welcome-demo").click();
+    await expect(page.getByTestId("welcome-demo-result")).toHaveText("Added 1 sample files; 2 were already there and were left as they are.");
+    await page.getByTestId("welcome-demo").click();
+    await expect(page.getByTestId("welcome-demo-result")).toHaveText("The sample data is already there.");
+    expect(posts.count).toBe(3);
+  });
+
+  test("shows the server's error when the sample data cannot be added", async ({ page }) => {
+    await mockAllApis(page);
+    await page.route(
+      (url) => url.pathname === "/api/welcome/demo",
+      (route) => route.fulfill({ status: 500, json: { error: "demo data could not be added: disk full" } }),
+    );
+    await page.goto("/chat");
+    await page.getByTestId("help-btn").click();
+    await page.getByTestId("help-menu-welcome").click();
+    await page.getByTestId("welcome-demo").click();
+    await expect(page.getByTestId("welcome-demo-error")).toContainText("disk full");
   });
 });

@@ -330,7 +330,9 @@
     <WelcomeModal
       :open="welcome.open.value"
       :roles="roles"
+      :queries="sessionRoleQueries"
       @close="welcome.finish()"
+      @ask="askFromWelcome"
       @open-help="openHelpFromWelcome"
       @open-settings="openSettingsFromWelcome"
     />
@@ -1353,6 +1355,15 @@ function startNewChatDraft(message: string, roleId?: string): void {
 }
 
 // From Settings: collapse the history panel first, as a new session does, so the chat is in view.
+// Off the chat page there is no session to send into, so the question starts one; the history panel
+// would hide the conversation either way.
+function askFromWelcome(query: string): void {
+  void welcome.finish();
+  sidePanelExpanded.value = false;
+  if (isChatPage.value && currentSessionId.value) void sendMessage(query);
+  else startNewChat(query, sessionRole.value.id);
+}
+
 function startChatFromSettings(message: string): void {
   sidePanelExpanded.value = false;
   startNewChat(message, BUILTIN_ROLE_IDS.general);

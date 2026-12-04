@@ -217,10 +217,18 @@ const deMessages = {
       "Sprich im Chat mit Claude Code – es antwortet mit Dokumenten, Diagrammen, Bildern, Apps und mehr auf der Arbeitsfläche. Alles, was es erstellt, ist eine Datei in deinem Arbeitsbereich.",
     rolesTitle: "Rollen",
     rolesHint: "Eine Rolle legt fest, worauf sich der Assistent konzentriert. Wähle sie oben im Chat; du kannst jederzeit wechseln.",
+    tryTitle: "Frag zum Beispiel",
     setupTitle: "Einrichtung",
     setupOk: "Alles ist eingerichtet. Das Zeichen oben zeigt es an, wenn sich etwas ändert.",
     start: "Los geht’s",
     openHelp: "Hilfe lesen",
+    demoTitle: "Beispieldaten",
+    demoHint:
+      "Füge eine Beispiel-Aufgabenliste, eine Wiki-Seite und ein Dokument zum Ausprobieren hinzu. Es sind normale Dateien, die du bearbeiten oder löschen kannst.",
+    demoButton: "Beispieldaten hinzufügen",
+    demoAdded: "Hinzugefügt: „Sample todos“ in Sammlungen, eine Seite im Wiki und ein Dokument in Dateien.",
+    demoPartly: "{created} Beispieldateien hinzugefügt; {skipped} waren schon da und blieben unverändert.",
+    demoAlreadyThere: "Die Beispieldaten sind schon da.",
   },
   sidebarHeader: {
     newMessages: "Neue Nachrichten",
