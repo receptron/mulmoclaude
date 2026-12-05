@@ -1983,19 +1983,12 @@
   resolved "https://registry.yarnpkg.com/@mozilla/readability/-/readability-0.6.0.tgz#134e3ce3ff1676716e550de0b8de957bcc59208b"
   integrity sha512-juG5VWh4qAivzTAeMzvY9xs9HY5rAcr2E4I7tiSSCokRFi7XIZCAu92ZkSTsIj1OPceCifL3cpfteP3pDT9/QQ==
 
-"@mulmocast/beat-editor@^1.1.1":
-  version "1.1.1"
-  resolved "https://registry.yarnpkg.com/@mulmocast/beat-editor/-/beat-editor-1.1.1.tgz#c849d796c6a6a7f8fef71aca95051947795fa2bb"
-  integrity sha512-soHUueTQIAUrVztgPVilvnUrClewAYeHExdL4ikeUzUiE5+wyO6qnKJ7DuLgj6u986aFCD/YxaunJ0gIK/2usw==
+"@mulmocast/beat-editor@^2.0.0":
+  version "2.0.0"
+  resolved "https://registry.yarnpkg.com/@mulmocast/beat-editor/-/beat-editor-2.0.0.tgz#c8ab4879ae2ac2b98d5f90e6bb796a1bdf66dc4c"
+  integrity sha512-g/ZTzyvzEg+8bvOj/y3OwOHeNCY6s9/pqP2Do8WS02AY2o4F4vHdjMtOJPTifJnKxQDduG8bsf66toN5CB0tdg==
   dependencies:
-    dompurify "^3.4.14"
-
-"@mulmocast/deck@^2.1.0":
-  version "2.1.0"
-  resolved "https://registry.yarnpkg.com/@mulmocast/deck/-/deck-2.1.0.tgz#e90a8ae033fff62abf6fb17b90498b38d288ad90"
-  integrity sha512-iT3iCodNafOmXeBvE7lBEzOcQETPCplujKsFcoibeNWhx9QWJy3TUHukJd5f9S96a6nZabgh+0WcnvnhXemKeg==
-  dependencies:
-    zod "^4.6.5"
+    dompurify "^3.5.1"
 
 "@mulmocast/deck@^3.0.0":
   version "3.0.0"
@@ -2004,7 +1997,7 @@
   dependencies:
     zod "^4.6.7"
 
-"@mulmocast/types@^2.24.0", "@mulmocast/types@^2.25.0":
+"@mulmocast/types@^2.25.0":
   version "2.25.0"
   resolved "https://registry.yarnpkg.com/@mulmocast/types/-/types-2.25.0.tgz#4ca5e7f5cdd0c0115582b48704c58976546c21e8"
   integrity sha512-G75mKZQoGcw+D0bVtaAYyj/tJp4ULpZA+lNKWMgBSXNQLnsVwFjL4StzLkPME5ztUuWiiSi7PUC+YXCXIUWqtw==
@@ -5400,7 +5393,7 @@ domhandler@^5.0.2, domhandler@^5.0.3, domhandler@~5.0.3:
   dependencies:
     domelementtype "^2.3.0"
 
-dompurify@^3.3.1, dompurify@^3.4.14, dompurify@^3.4.17, dompurify@^3.4.18, dompurify@^3.5.1:
+dompurify@^3.3.1, dompurify@^3.4.17, dompurify@^3.4.18, dompurify@^3.5.1:
   version "3.5.1"
   resolved "https://registry.yarnpkg.com/dompurify/-/dompurify-3.5.1.tgz#554f0ec067e61a0952c4d922e4a89b0809331558"
   integrity sha512-9fRTM0QJhaSDzR2y4Ym59AW3J3wvNIsQrFQmDilCsExEA/Daks2t5UXh75tE38PB7v8S2/3+JP1UT89Zo9YvEg==
@@ -8344,7 +8337,7 @@ mulmocast-vision@^2.0.0:
     puppeteer "^26.0.0"
     yauzl "^3.4.0"
 
-mulmocast@^2.24.0, mulmocast@^2.25.0:
+mulmocast@^2.25.0:
   version "2.25.0"
   resolved "https://registry.yarnpkg.com/mulmocast/-/mulmocast-2.25.0.tgz#063bf3b5eabc96d04024f835ea663fbd67ecafe9"
   integrity sha512-sQW9l812JzcVvgoiV+VLlmBdXmglzaYbW6+E6DxRaPXhkOGJgSEeSzJC3xQ8Px0/KgJ35dmxpZK9p9uNjXq5QQ==
