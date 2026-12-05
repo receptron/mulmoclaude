@@ -74,7 +74,7 @@ const PACKAGE_JSON = `{
     "typescript-eslint": "^8.0.0",
     "vite": "^8.4.1",
     "vite-plugin-dts": "^5.1.2",
-    "vue": "^3.5.45",
+    "vue": "^3.5.47",
     "vue-eslint-parser": "^10.0.0",
     "vue-tsc": "^3.3.14",
     "zod": "^4.6.7"
