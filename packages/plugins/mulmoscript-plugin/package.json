@@ -43,7 +43,7 @@
     "test": "tsx --test test/test_*.ts"
   },
   "peerDependencies": {
-    "@mulmocast/beat-editor": "^2.0.1",
+    "@mulmocast/beat-editor": "^2.0.0",
     "@mulmocast/deck": "^3.0.0",
     "@mulmocast/types": "^2.25.0",
     "@mulmoclaude/common": "^1.6.1",
