@@ -43,14 +43,14 @@
     "test": "tsx --test test/test_*.ts"
   },
   "peerDependencies": {
-    "@mulmocast/beat-editor": "^1.1.1",
-    "@mulmocast/deck": "^2.1.0",
-    "@mulmocast/types": "^2.21.0",
+    "@mulmocast/beat-editor": "^2.0.0",
+    "@mulmocast/deck": "^3.0.0",
+    "@mulmocast/types": "^2.25.0",
     "@mulmoclaude/common": "^1.6.1",
     "@mulmoclaude/core": "^7.9.1",
     "graphai": "^2.0.18",
     "gui-chat-protocol": "^2.3.0",
-    "mulmocast": "^2.23.0",
+    "mulmocast": "^2.25.0",
     "vue": "^3.5.0"
   },
   "peerDependenciesMeta": {
@@ -60,8 +60,8 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@mulmocast/beat-editor": "^1.1.1",
-    "@mulmocast/deck": "^2.1.0",
+    "@mulmocast/beat-editor": "^2.0.0",
+    "@mulmocast/deck": "^3.0.0",
     "@mulmocast/types": "^2.25.0",
     "@mulmoclaude/common": "^1.6.1",
     "@mulmoclaude/core": "^7.9.1",
