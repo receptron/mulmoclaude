@@ -8,7 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
-Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.9.1`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@7.1.1`, `@mulmoclaude/markdown-utils@3.0.5`, `@mulmoclaude/mulmoscript-plugin@8.0.0`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`.
+Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.9.1`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@7.1.1`, `@mulmoclaude/markdown-utils@3.0.5`, `@mulmoclaude/mulmoscript-plugin@8.0.1`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`.
 
 ### Changed
 
@@ -19,6 +19,15 @@ Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`,
 its peers. MulmoClaude moves to the same versions. Slides take deck 3's look: card rows in `columns` and
 `comparison` are equal-height and centred, content text is a step larger, and the timeline axis runs through its
 dots.
+
+### Fixed
+
+#### MulmoScript's Edit tab is readable on a dark theme (#3794)
+
+`@mulmoclaude/mulmoscript-plugin@8.0.1` is built against `@mulmocast/beat-editor` 2.0.1. On a dark theme the
+deck editor's fields and Inspector labels took the host's light text onto their white background and could hardly
+be read; they now keep the editor's own dark text. The rule ships in the plugin's `style.css` and the class in
+beat-editor 2.0.1, so a host needs both. The peer range stays `^2.0.0`. MulmoClaude moves to both.
 
 ## [2.19.0] - 2026-12-05
 
