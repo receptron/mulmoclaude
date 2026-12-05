@@ -24,9 +24,9 @@
     "lint": "eslint src test"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261201.1",
+    "@cloudflare/workers-types": "^5.20261203.1",
     "typescript": "^6.0.3",
-    "wrangler": "^4.159.0"
+    "wrangler": "^4.171.0"
   },
   "engines": {
     "node": ">=20"

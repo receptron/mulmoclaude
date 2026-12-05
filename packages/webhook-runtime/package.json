@@ -29,10 +29,10 @@
   "dependencies": {
     "@mulmoclaude/common": "^1.6.1",
     "express": "^5.3.0",
-    "express-rate-limit": "^8.7.4"
+    "express-rate-limit": "^8.7.5"
   },
   "devDependencies": {
-    "@types/express": "^5.0.0",
+    "@types/express": "^5.0.6",
     "@types/node": "^26.6.11",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3"
