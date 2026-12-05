@@ -1983,10 +1983,10 @@
   resolved "https://registry.yarnpkg.com/@mozilla/readability/-/readability-0.6.0.tgz#134e3ce3ff1676716e550de0b8de957bcc59208b"
   integrity sha512-juG5VWh4qAivzTAeMzvY9xs9HY5rAcr2E4I7tiSSCokRFi7XIZCAu92ZkSTsIj1OPceCifL3cpfteP3pDT9/QQ==
 
-"@mulmocast/beat-editor@^2.0.0":
-  version "2.0.0"
-  resolved "https://registry.yarnpkg.com/@mulmocast/beat-editor/-/beat-editor-2.0.0.tgz#c8ab4879ae2ac2b98d5f90e6bb796a1bdf66dc4c"
-  integrity sha512-g/ZTzyvzEg+8bvOj/y3OwOHeNCY6s9/pqP2Do8WS02AY2o4F4vHdjMtOJPTifJnKxQDduG8bsf66toN5CB0tdg==
+"@mulmocast/beat-editor@^2.0.1":
+  version "2.0.1"
+  resolved "https://registry.yarnpkg.com/@mulmocast/beat-editor/-/beat-editor-2.0.1.tgz#011eb9bbf58bac03cfd83e51278e17107a282455"
+  integrity sha512-QAWCoITLZBB/fgfR8dznQhfNGwEGqmQP842MIKG9TArBHFcYqKZPBZtbZDYxh/4pG9O/t2WQ11qadHBgNFPPjw==
   dependencies:
     dompurify "^3.5.1"
 

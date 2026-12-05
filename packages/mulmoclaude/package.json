@@ -104,7 +104,7 @@
     "@codemirror/lint": "^6.9.8",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.2",
-    "@mulmocast/beat-editor": "^2.0.0",
+    "@mulmocast/beat-editor": "^2.0.1",
     "diff": "^9.0.0",
     "dompurify": "^3.5.1",
     "echarts": "^6.1.0",
