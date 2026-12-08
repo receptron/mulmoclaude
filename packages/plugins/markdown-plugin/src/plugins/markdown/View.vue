@@ -124,8 +124,9 @@
       </div>
       <!-- Viewer + source panel. Stacked (`display: contents`, so the two
            children stay direct flex items of `.markdown-container` and the
-           layout is exactly what it was) until the editor opens on a pane
-           wider than tall — then this becomes the 50/50 split: editor left,
+           layout is exactly what it was) until the editor opens on a pane wider
+           than the split height (`splitPaneHeightCss`) — then this becomes the
+           50/50 split: editor left,
            viewer right, same hand as `MarpSplitEditor`. -->
       <div class="editor-layout" :class="{ 'editor-layout--split': splitEditing }" :style="splitEditing ? { height: splitPaneHeightCss } : undefined">
         <div v-show="!narrowShowsEditor" ref="previewScrollRef" class="markdown-content-wrapper">
@@ -200,8 +201,8 @@
               </div>
               <div class="editor-actions">
                 <div class="toggle-group">
-                  <!-- A pane taller than wide has no room for both side by side,
-                     so it shows one at a time; a wide pane splits instead. -->
+                  <!-- A pane too narrow to split (see `splitEditing`) shows one at
+                     a time instead of squeezing both into half its width. -->
                   <button v-if="narrowEditing" class="pane-toggle" data-testid="markdown-pane-toggle" @click="toggleNarrowPane">
                     <span class="material-icons" aria-hidden="true">{{ narrowShowsDocument ? "edit" : "visibility" }}</span>
                     {{ narrowShowsDocument ? t("pluginMarkdown.showSource") : t("pluginMarkdown.showDocument") }}
@@ -429,8 +430,8 @@ const editing = ref(false);
 
 // ── Landscape split editing (non-Marp branch) ────────────────────
 //
-// When the source panel opens on a pane that is wider than tall, it
-// moves BESIDE the document instead of under it: editor left, viewer
+// When the source panel opens on a pane wider than the split pane's own
+// height (`min(80vh, 720px)`, see below), it moves BESIDE the document: editor left, viewer
 // right — the same hand as `MarpSplitEditor`, so the two source
 // editors in this plugin don't mirror each other.
 //
@@ -458,7 +459,7 @@ function measureSplitGeometry(): void {
 
 const splitEditing = computed(() => editing.value && containerWidth.value > 0 && containerWidth.value > splitPaneHeight.value);
 
-// A pane taller than wide shows the editor OR the rendered document, never
+// A pane too narrow to split shows the editor OR the rendered document, never
 // both stacked: stacked, each got half a narrow card. Reset to the editor on
 // every open, since opening is asking for the source.
 const narrowEditing = computed(() => editing.value && !splitEditing.value);

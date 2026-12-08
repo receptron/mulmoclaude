@@ -19,7 +19,10 @@ Part 1 of #3796: the editor itself. Not in this PR:
    because MulmoTerminal renders this View inside one.
 2. **⌘S / Ctrl+S saves without closing the editor.** "Apply Changes" keeps its meaning
    (save and close). An unsaved-changes dot shows while the buffer differs from disk.
-3. **Narrow pane (taller than wide): switch, don't stack.** While editing, the card shows
+3. **A pane too narrow to split: switch, don't stack.** "Too narrow" is the existing split
+   rule, unchanged: the card splits when its width exceeds `min(80vh, 720px)` (the split
+   pane's own height — the card's real height is not usable under StackView). Otherwise,
+   while editing, the card shows
    either the editor or the rendered document, with a toggle between them. The rendered
    side shows the buffer, so edits are visible before saving. Wide panes keep the existing
    side-by-side split.

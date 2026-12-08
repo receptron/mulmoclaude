@@ -1,6 +1,6 @@
 // E2E for the presentDocument source editor (#3796): a code editor inside the
 // card, with the usual editor keys, save-and-stay on ⌘S / Ctrl+S, and — in a
-// pane taller than wide — a switch between the editor and the rendered view.
+// pane too narrow to split — a switch between the editor and the rendered view.
 
 import { test, expect, type Page } from "@playwright/test";
 import { ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
@@ -147,7 +147,7 @@ test.describe("presentDocument — source editor", () => {
     await expect(sourceEditor(page).locator(".cm-search")).toBeVisible();
   });
 
-  test("a pane taller than wide switches between editor and document", async ({ page }) => {
+  test("a pane too narrow to split switches between editor and document", async ({ page }) => {
     await page.setViewportSize({ width: 600, height: 1000 });
     await mockPresentDocument(page, { content: DOC_CONTENT });
     await openSourceEditor(page);
