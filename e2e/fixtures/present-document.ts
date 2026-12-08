@@ -20,6 +20,10 @@ export interface PresentDocumentMockOpts {
    *  (the View falls back to its default); `"fail"` = a host that does not know
    *  the dispatch kind at all. */
   pattern?: string | "fail" | undefined;
+  /** Present the content inline (`data.markdown` is the text, no file). */
+  inline?: boolean | undefined;
+  /** Hold each `saveDoc` response this long, to keep a write in flight. */
+  saveDelayMs?: number | undefined;
 }
 
 /** What the mocked host saw. `saves` collects every `saveDoc` body's text. */
@@ -27,7 +31,11 @@ export interface PresentDocumentMock {
   saves: string[];
 }
 
-function sessionEntries(): unknown[] {
+function presentedData(opts: PresentDocumentMockOpts): Record<string, string> {
+  return opts.inline ? { markdown: opts.content } : { markdown: DOC_PATH, docPath: DOC_PATH };
+}
+
+function sessionEntries(opts: PresentDocumentMockOpts): unknown[] {
   return [
     { type: "session_meta", roleId: "general", sessionId: PRESENT_DOCUMENT_SESSION_ID },
     { type: "text", source: "user", message: "Show me the document" },
@@ -38,13 +46,13 @@ function sessionEntries(): unknown[] {
         uuid: "markdown-result-1",
         toolName: "presentDocument",
         message: "Presented existing document",
-        data: { markdown: DOC_PATH, docPath: DOC_PATH },
+        data: presentedData(opts),
       },
     },
   ];
 }
 
-async function mockSession(page: Page): Promise<void> {
+async function mockSession(page: Page, opts: PresentDocumentMockOpts): Promise<void> {
   await mockAllApis(page, {
     sessions: [
       {
@@ -58,7 +66,7 @@ async function mockSession(page: Page): Promise<void> {
   });
   await page.route(
     (url) => url.pathname.startsWith("/api/sessions/") && url.pathname !== "/api/sessions",
-    (route) => route.fulfill({ json: sessionEntries() }),
+    (route) => route.fulfill({ json: sessionEntries(opts) }),
   );
 }
 
@@ -68,7 +76,10 @@ async function mockDispatch(page: Page, opts: PresentDocumentMockOpts, mock: Pre
     async (route) => {
       const body = (route.request().postDataJSON() ?? {}) as { kind?: string; markdown?: string };
       if (body.kind === "loadDoc") return route.fulfill({ json: { content: opts.content } });
-      if (body.kind === "saveDoc") mock.saves.push(body.markdown ?? "");
+      if (body.kind === "saveDoc") {
+        mock.saves.push(body.markdown ?? "");
+        if (opts.saveDelayMs) await new Promise((resolve) => setTimeout(resolve, opts.saveDelayMs));
+      }
       if (body.kind === "bookmarkPattern") {
         if (opts.pattern === "fail") return route.fulfill({ status: 400, json: { error: "unrecognised dispatch payload" } });
         return route.fulfill({ json: { pattern: opts.pattern ?? null } });
@@ -80,7 +91,7 @@ async function mockDispatch(page: Page, opts: PresentDocumentMockOpts, mock: Pre
 
 export async function mockPresentDocument(page: Page, opts: PresentDocumentMockOpts): Promise<PresentDocumentMock> {
   const mock: PresentDocumentMock = { saves: [] };
-  await mockSession(page);
+  await mockSession(page, opts);
   await mockDispatch(page, opts, mock);
   return mock;
 }

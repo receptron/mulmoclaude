@@ -6,7 +6,7 @@
     <div v-else-if="loadError && !markdownContent" class="min-h-full p-8 flex items-center justify-center">
       <div class="load-error-banner" role="alert">{{ t("pluginMarkdown.loadFailed", { error: loadError }) }}</div>
     </div>
-    <div v-else-if="!markdownContent" class="min-h-full p-8 flex items-center justify-center">
+    <div v-else-if="!markdownContent && !editing" class="min-h-full p-8 flex items-center justify-center">
       <div class="text-[var(--text-muted,var(--color-gray-500))]">{{ t("pluginMarkdown.noContent") }}</div>
     </div>
     <template v-else-if="marpMode">
@@ -579,7 +579,10 @@ const autoSaver = createAutoSaver<string | null>({
   // asked to stop persisting by unticking a box. The path check covers the
   // other half: the user may have selected a different document meanwhile.
   isWanted: (path) => autoSaveActive.value && documentPathOf(props.selectedResult.data) === path,
-  write: (text) => persistMarkdown(text),
+  // Through the view's one write queue, so it cannot overtake — or be overtaken
+  // by — a Cmd+S or Apply issued meanwhile. Re-checked once more when its turn
+  // comes, since it may have waited behind those.
+  write: (text, path) => queueWrite(text, () => autoSaveActive.value && documentPathOf(props.selectedResult.data) === path),
 });
 
 watch([editableMarkdown, autoSaveActive], () => {
@@ -1014,14 +1017,30 @@ async function persistMarkdown(text: string): Promise<boolean> {
 
 // ⌘S / Ctrl+S: write and stay in the editor. Apply is "save and close"; this
 // is the save a user presses every few edits without leaving the source.
+// Every write of the buffer — Apply, Cmd+S, auto save — goes through this one
+// FIFO, so a later save never lands before an earlier one and none is dropped
+// for arriving while another is in flight. Each write is bound to the document
+// it was asked for: one still queued when the user selects another document is
+// skipped rather than written over the new one.
+let writeChain: Promise<unknown> = Promise.resolve();
+
+function queueWrite(text: string, isStillWanted?: () => boolean): Promise<boolean> {
+  const queuedFor = documentPathOf(props.selectedResult.data);
+  const wanted = isStillWanted ?? (() => documentPathOf(props.selectedResult.data) === queuedFor);
+  const run = async (): Promise<boolean> => (wanted() ? persistMarkdown(text) : false);
+  const result = writeChain.then(run, run);
+  writeChain = result.catch(() => undefined);
+  return result;
+}
+
 async function saveDraft(): Promise<void> {
-  if (!hasChanges.value || saving.value) return;
+  if (!hasChanges.value) return;
   autoSaver.cancel();
-  await persistMarkdown(editableMarkdown.value);
+  await queueWrite(editableMarkdown.value);
 }
 
 async function applyMarkdown() {
-  if (await persistMarkdown(editableMarkdown.value)) {
+  if (await queueWrite(editableMarkdown.value)) {
     // Close the edit panel
     closeEditor();
   }
@@ -1159,7 +1178,11 @@ function onMarkdownClick(event: MouseEvent): void {
 // Watch for external changes to selectedResult (when user clicks different result)
 watch(
   () => props.selectedResult.data?.markdown,
-  () => {
+  (next) => {
+    // An inline document's own save comes back through here: the parent stores
+    // the emitted result and hands the same text back. That is not a new
+    // document, and resetting would close the editor Cmd+S promised to keep.
+    if (next === markdownContent.value) return;
     // Reset split mode so navigating from one Marp doc to another
     // doesn't carry the editor pane across (split mode is a
     // per-document opt-in; "状態の永続化: なし").

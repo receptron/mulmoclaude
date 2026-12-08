@@ -3,10 +3,14 @@
 // pane taller than wide — a switch between the editor and the rendered view.
 
 import { test, expect, type Page } from "@playwright/test";
+import { ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 import { mockPresentDocument, openSourceEditor, sourceEditor } from "../fixtures/present-document";
 
 const DOC_CONTENT = ["# Bookmarked document", "", "First paragraph.", ""].join("\n");
 const ADDED_TEXT = "Typed in the editor";
+// Long enough that the second ⌘S is pressed while the first write is in flight.
+const SLOW_SAVE_MS = 1.5 * ONE_SECOND_MS;
+const QUEUED_SAVES_TIMEOUT_MS = 10 * ONE_SECOND_MS;
 
 const unsavedDot = (page: Page) => page.getByTestId("markdown-unsaved");
 const renderedDocument = (page: Page) => page.locator(".markdown-content-wrapper");
@@ -48,6 +52,50 @@ test.describe("presentDocument — source editor", () => {
     expect(host.saves[0]).toContain(ADDED_TEXT);
     await expect(unsavedDot(page)).toHaveCount(0);
     await expect(sourceEditor(page)).toBeVisible();
+  });
+
+  test("⌘S keeps the editor open on an inline document too", async ({ page }) => {
+    // An inline save comes back as a new `data.markdown` from the parent, which
+    // used to look like a different document and close the editor.
+    const host = await mockPresentDocument(page, { content: DOC_CONTENT, inline: true });
+    await openSourceEditor(page);
+
+    await typeAtEnd(page, ADDED_TEXT);
+    await page.keyboard.press("ControlOrMeta+s");
+
+    await expect(unsavedDot(page)).toHaveCount(0);
+    await expect(sourceEditor(page)).toBeVisible();
+    expect(host.saves).toEqual([]);
+  });
+
+  test("a save pressed while another is in flight is queued, not dropped", async ({ page }) => {
+    const host = await mockPresentDocument(page, { content: DOC_CONTENT, saveDelayMs: SLOW_SAVE_MS });
+    await openSourceEditor(page);
+
+    await typeAtEnd(page, "first");
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect.poll(() => host.saves.length).toBe(1);
+    await page.keyboard.type(" second");
+    await page.keyboard.press("ControlOrMeta+s");
+
+    await expect.poll(() => host.saves.length, { timeout: QUEUED_SAVES_TIMEOUT_MS }).toBe(2);
+    expect(host.saves[1]).toContain("first second");
+    await expect(unsavedDot(page)).toHaveCount(0);
+  });
+
+  test("saving an emptied document keeps the editor open", async ({ page }) => {
+    const host = await mockPresentDocument(page, { content: DOC_CONTENT });
+    await openSourceEditor(page);
+
+    await sourceEditor(page).locator(".cm-content").click();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("ControlOrMeta+s");
+
+    await expect.poll(() => host.saves).toEqual([""]);
+    await expect(sourceEditor(page)).toBeVisible();
+    await page.keyboard.type("back again");
+    await expect(sourceEditor(page)).toContainText("back again");
   });
 
   test("undo takes an edit back, and the document is clean again", async ({ page }) => {
