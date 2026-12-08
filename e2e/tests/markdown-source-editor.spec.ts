@@ -147,5 +147,11 @@ test.describe("presentDocument — source editor", () => {
 
     await expect(renderedDocument(page)).toBeVisible();
     await expect(page.getByTestId("markdown-pane-toggle")).toHaveCount(0);
+    // Side by side, editor on the left: both visible is also true of a stack.
+    const editorBox = await sourceEditor(page).boundingBox();
+    const documentBox = await renderedDocument(page).boundingBox();
+    expect(editorBox).not.toBeNull();
+    expect(documentBox).not.toBeNull();
+    expect((editorBox?.x ?? 0) + (editorBox?.width ?? 0)).toBeLessThanOrEqual(documentBox?.x ?? 0);
   });
 });
