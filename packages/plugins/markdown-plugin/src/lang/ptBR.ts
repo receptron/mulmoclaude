@@ -36,6 +36,10 @@ const ptBR: Messages = {
   showDocument: "Ver documento",
   showSource: "Ver código-fonte",
   unsavedChanges: "Alterações não salvas",
+  chat: "Chat",
+  chatTitle: "Coloca na caixa de mensagem o que você mudou desde a última vez que o agente viu este documento",
+  chatLeadFile: "Editei {path}. Aqui está o que mudou desde a última vez que você viu:",
+  chatLeadInline: "Editei o documento que você apresentou. Aqui está o que mudou desde a última vez que você viu:",
 };
 
 export default ptBR;

@@ -39,4 +39,8 @@ export interface Messages {
   showDocument: string;
   showSource: string;
   unsavedChanges: string;
+  chat: string;
+  chatTitle: string;
+  chatLeadFile: string;
+  chatLeadInline: string;
 }

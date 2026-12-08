@@ -37,6 +37,10 @@ const de: Messages = {
   showDocument: "Dokument anzeigen",
   showSource: "Quelltext anzeigen",
   unsavedChanges: "Ungespeicherte Änderungen",
+  chat: "Chat",
+  chatTitle: "Fügt deine Änderungen seit der letzten Version, die der Agent gesehen hat, in das Eingabefeld ein",
+  chatLeadFile: "Ich habe {path} bearbeitet. Das hat sich geändert, seit du es zuletzt gesehen hast:",
+  chatLeadInline: "Ich habe das von dir präsentierte Dokument bearbeitet. Das hat sich geändert, seit du es zuletzt gesehen hast:",
 };
 
 export default de;

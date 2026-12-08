@@ -99,6 +99,17 @@
     <template v-else>
       <div class="flex items-center justify-end gap-2 px-3 py-2 border-b border-[var(--border,var(--color-gray-100))] shrink-0">
         <button
+          v-if="canChat"
+          class="h-8 px-2.5 flex items-center gap-1 rounded bg-[var(--bg-elevated,var(--color-gray-100))] hover:bg-[var(--bg-hover,var(--color-gray-200))] text-[var(--text-secondary,var(--color-gray-700))] text-sm disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+          :disabled="!hasUnsentEdits || saving"
+          :title="t('pluginMarkdown.chatTitle')"
+          data-testid="markdown-chat"
+          @click="chatAboutEdits"
+        >
+          <span class="material-icons text-base" aria-hidden="true">chat</span>
+          {{ t("pluginMarkdown.chat") }}
+        </button>
+        <button
           v-if="isFileBacked"
           class="h-8 px-2.5 flex items-center rounded bg-[var(--bg-elevated,var(--color-gray-100))] hover:bg-[var(--bg-hover,var(--color-gray-200))] text-[var(--text-secondary,var(--color-gray-700))] disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
           :disabled="!canReload"
@@ -254,6 +265,9 @@ import type { ToolResult } from "gui-chat-protocol";
 import { documentPathOf, type MarkdownToolData } from "./definition";
 import { createAutoSaver } from "./autoSaver";
 import { createWriteQueue, documentKeyOf } from "./writeQueue";
+import { buildChatDraft } from "./chatDraft";
+import { createBaselineStore, type BaselineStorage } from "./chatBaseline";
+import { toLf } from "./lineEndings";
 import { rewriteMarkdownImageRefs } from "@mulmoclaude/markdown-utils/image/rewriteMarkdownImageRefs";
 import { findTaskLines, makeTasksInteractive, toggleTaskAt } from "@mulmoclaude/markdown-utils/markdown/taskList";
 import { mermaidExtension } from "@mulmoclaude/markdown-utils/markdown/mermaidExtension";
@@ -301,6 +315,10 @@ const { dispatch } = useRuntime();
 
 const props = defineProps<{
   selectedResult: ToolResult<MarkdownToolData>;
+  /** The host puts `text` into its chat composer as an unsent draft (the
+   *  parent writes `@draft-message`). Declared as a prop rather than an emit
+   *  so the Chat button can hide in a host that does not listen. */
+  onDraftMessage?: (text: string) => void;
 }>();
 
 const emit = defineEmits<{
@@ -326,7 +344,32 @@ const editableMarkdown = ref("");
 // commit below is gated on still being the latest request.
 let loadRequestId = 0;
 
-async function fetchMarkdownContent(): Promise<void> {
+function browserStorage(): BaselineStorage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+// What the agent last saw of this document — the Chat button sends the
+// difference from it. Declared before the first load: an inline document
+// loads synchronously during setup.
+const baselineStore = createBaselineStore(browserStorage());
+const chatBaseline = ref<string | null>(null);
+const chatDocumentKey = (): string => documentKeyOf(props.selectedResult.uuid, documentPathOf(props.selectedResult.data));
+
+/** After a load: keep the stored baseline, or start one from what loaded. A
+ *  remote write is something the agent (or another writer) put there, so
+ *  `adopt` makes the loaded text the new baseline. */
+function seedChatBaseline(adopt: boolean): void {
+  const key = chatDocumentKey();
+  const stored = adopt ? null : baselineStore.get(key);
+  if (stored === null) baselineStore.set(key, markdownContent.value);
+  chatBaseline.value = stored ?? markdownContent.value;
+}
+
+async function fetchMarkdownContent(adoptAsBaseline = false): Promise<void> {
   const requestId = ++loadRequestId;
   loadError.value = null;
   const raw = props.selectedResult.data?.markdown;
@@ -365,6 +408,7 @@ async function fetchMarkdownContent(): Promise<void> {
     markdownContent.value = raw ?? "";
   }
   editableMarkdown.value = markdownContent.value;
+  seedChatBaseline(adoptAsBaseline);
 }
 
 // Fetch on mount
@@ -515,7 +559,7 @@ watch(fileVersion, (current, previous) => {
   if (marpSplitMode.value) {
     marpSplitMode.value = false;
   }
-  void fetchMarkdownContent();
+  void fetchMarkdownContent(true);
 });
 
 // Frontmatter-aware view of the loaded content — separates the
@@ -1031,10 +1075,35 @@ function queueWrite(text: string, isStillWanted?: () => boolean): Promise<boolea
   return writeQueue.enqueue(() => persistMarkdown(text), isStillWanted ?? (() => currentDocumentKey() === queuedFor));
 }
 
-async function saveDraft(): Promise<void> {
-  if (!hasChanges.value) return;
+async function saveDraft(): Promise<boolean> {
+  if (!hasChanges.value) return true;
   autoSaver.cancel();
-  await queueWrite(editableMarkdown.value);
+  return queueWrite(editableMarkdown.value);
+}
+
+// The diff headers need a name; an inline document has no path.
+const INLINE_DOCUMENT_NAME = "document.md";
+const canChat = computed(() => props.onDraftMessage !== undefined);
+const hasUnsentEdits = computed(() => chatBaseline.value !== null && toLf(editableMarkdown.value) !== toLf(chatBaseline.value));
+
+function chatLead(): string {
+  const path = documentPathOf(props.selectedResult.data);
+  return path === null ? t("pluginMarkdown.chatLeadInline") : t("pluginMarkdown.chatLeadFile", { path });
+}
+
+// Saves first, so the agent is never told about text that is not on disk.
+async function chatAboutEdits(): Promise<void> {
+  const key = chatDocumentKey();
+  const text = editableMarkdown.value;
+  if (!(await saveDraft()) || chatDocumentKey() !== key) return;
+  const baseline = chatBaseline.value;
+  if (baseline === null || !props.onDraftMessage) return;
+  const fileName = documentPathOf(props.selectedResult.data) ?? INLINE_DOCUMENT_NAME;
+  const draft = buildChatDraft({ lead: chatLead(), fileName, baseline, current: text });
+  if (draft === null) return;
+  props.onDraftMessage(draft);
+  chatBaseline.value = text;
+  baselineStore.set(key, text);
 }
 
 async function applyMarkdown() {

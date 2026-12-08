@@ -86,13 +86,16 @@ function readDispatchBody(raw: unknown): DispatchBody {
 }
 
 async function mockDispatch(page: Page, opts: PresentDocumentMockOpts, mock: PresentDocumentMock): Promise<void> {
+  // A load after a save reads what was saved, as a real host would.
+  let served = opts.content;
   await page.route(
     (url) => url.pathname === API_ROUTES.plugins.runtimeDispatch.replace(":pkg", "markdown"),
     async (route) => {
       const body = readDispatchBody(route.request().postDataJSON());
-      if (body.kind === "loadDoc") return route.fulfill({ json: { content: opts.content } });
+      if (body.kind === "loadDoc") return route.fulfill({ json: { content: served } });
       if (body.kind === "saveDoc") {
-        mock.saves.push(body.markdown ?? "");
+        served = body.markdown ?? "";
+        mock.saves.push(served);
         if (opts.saveDelayMs) await new Promise((resolve) => setTimeout(resolve, opts.saveDelayMs));
       }
       if (body.kind === "bookmarkPattern") {

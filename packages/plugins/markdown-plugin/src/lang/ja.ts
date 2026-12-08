@@ -36,6 +36,10 @@ const ja: Messages = {
   showDocument: "ドキュメントを表示",
   showSource: "ソースを表示",
   unsavedChanges: "未保存の変更があります",
+  chat: "チャット",
+  chatTitle: "エージェントが最後に見た版からの変更を入力欄に入れます",
+  chatLeadFile: "{path} を編集しました。前回あなたが見た版からの変更点です:",
+  chatLeadInline: "提示してもらったドキュメントを編集しました。前回あなたが見た版からの変更点です:",
 };
 
 export default ja;
