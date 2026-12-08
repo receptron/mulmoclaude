@@ -1,0 +1,103 @@
+// Spec-local Playwright helpers for the presentDocument source editor.
+//
+// Mounted the way the canvas mounts it: a `presentDocument` tool_result in a
+// session's entries, with the plugin's dispatch route mocked (there is no
+// backend in the mock e2e suite).
+
+import { expect, type Locator, type Page } from "@playwright/test";
+import { mockAllApis } from "./api";
+import { API_ROUTES } from "../../packages/mulmoclaude/src/config/apiRoutes";
+import { ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
+
+export const PRESENT_DOCUMENT_SESSION_ID = "present-document-session";
+export const PRESENT_DOCUMENT_TITLE = "Bookmarked document";
+const DOC_PATH = "artifacts/documents/2026/08/bookmarked.md";
+
+export interface PresentDocumentMockOpts {
+  /** The served document. */
+  content: string;
+  /** What the host reports for `bookmarkPattern`. `undefined` = not configured
+   *  (the View falls back to its default); `"fail"` = a host that does not know
+   *  the dispatch kind at all. */
+  pattern?: string | "fail" | undefined;
+}
+
+/** What the mocked host saw. `saves` collects every `saveDoc` body's text. */
+export interface PresentDocumentMock {
+  saves: string[];
+}
+
+function sessionEntries(): unknown[] {
+  return [
+    { type: "session_meta", roleId: "general", sessionId: PRESENT_DOCUMENT_SESSION_ID },
+    { type: "text", source: "user", message: "Show me the document" },
+    {
+      type: "tool_result",
+      source: "tool",
+      result: {
+        uuid: "markdown-result-1",
+        toolName: "presentDocument",
+        message: "Presented existing document",
+        data: { markdown: DOC_PATH, docPath: DOC_PATH },
+      },
+    },
+  ];
+}
+
+async function mockSession(page: Page): Promise<void> {
+  await mockAllApis(page, {
+    sessions: [
+      {
+        id: PRESENT_DOCUMENT_SESSION_ID,
+        title: PRESENT_DOCUMENT_TITLE,
+        roleId: "general",
+        startedAt: "2026-08-05T10:00:00Z",
+        updatedAt: "2026-08-05T10:05:00Z",
+      },
+    ],
+  });
+  await page.route(
+    (url) => url.pathname.startsWith("/api/sessions/") && url.pathname !== "/api/sessions",
+    (route) => route.fulfill({ json: sessionEntries() }),
+  );
+}
+
+async function mockDispatch(page: Page, opts: PresentDocumentMockOpts, mock: PresentDocumentMock): Promise<void> {
+  await page.route(
+    (url) => url.pathname === API_ROUTES.plugins.runtimeDispatch.replace(":pkg", "markdown"),
+    async (route) => {
+      const body = (route.request().postDataJSON() ?? {}) as { kind?: string; markdown?: string };
+      if (body.kind === "loadDoc") return route.fulfill({ json: { content: opts.content } });
+      if (body.kind === "saveDoc") mock.saves.push(body.markdown ?? "");
+      if (body.kind === "bookmarkPattern") {
+        if (opts.pattern === "fail") return route.fulfill({ status: 400, json: { error: "unrecognised dispatch payload" } });
+        return route.fulfill({ json: { pattern: opts.pattern ?? null } });
+      }
+      return route.fulfill({ json: {} });
+    },
+  );
+}
+
+export async function mockPresentDocument(page: Page, opts: PresentDocumentMockOpts): Promise<PresentDocumentMock> {
+  const mock: PresentDocumentMock = { saves: [] };
+  await mockSession(page);
+  await mockDispatch(page, opts, mock);
+  return mock;
+}
+
+export const sourceEditor = (page: Page): Locator => page.getByTestId("markdown-source-editor");
+export const editorScroller = (page: Page): Locator => sourceEditor(page).locator(".cm-scroller");
+/** The line holding the caret — CodeMirror marks it `.cm-activeLine`. */
+export const caretLine = (page: Page): Locator => sourceEditor(page).locator(".cm-activeLine");
+
+export async function openSession(page: Page): Promise<void> {
+  await page.goto(`/?session=${PRESENT_DOCUMENT_SESSION_ID}`);
+  await expect(page.getByText(PRESENT_DOCUMENT_TITLE).first()).toBeVisible({ timeout: 10 * ONE_SECOND_MS });
+}
+
+/** Open the session and the markdown source editor inside it. */
+export async function openSourceEditor(page: Page): Promise<void> {
+  await openSession(page);
+  await page.getByRole("button", { name: "Edit Markdown Source" }).click();
+  await expect(sourceEditor(page).locator(".cm-content")).toBeVisible();
+}

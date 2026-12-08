@@ -34,6 +34,9 @@ const de: Messages = {
   mathRenderFailed: "⚠ Formel-Rendering fehlgeschlagen: {error}",
   bookmarkRailLabel: "Lesezeichen",
   bookmarkJump: "Zum Lesezeichen springen: {label}",
+  showDocument: "Dokument anzeigen",
+  showSource: "Quelltext anzeigen",
+  unsavedChanges: "Ungespeicherte Änderungen",
 };
 
 export default de;

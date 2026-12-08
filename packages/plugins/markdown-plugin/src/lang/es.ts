@@ -33,6 +33,9 @@ const es: Messages = {
   mathRenderFailed: "⚠ Error al renderizar la fórmula: {error}",
   bookmarkRailLabel: "Marcadores",
   bookmarkJump: "Ir al marcador: {label}",
+  showDocument: "Ver documento",
+  showSource: "Ver código fuente",
+  unsavedChanges: "Cambios sin guardar",
 };
 
 export default es;

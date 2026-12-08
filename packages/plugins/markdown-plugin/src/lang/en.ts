@@ -33,6 +33,9 @@ const en: Messages = {
   mathRenderFailed: "⚠ Math render failed: {error}",
   bookmarkRailLabel: "Bookmarks",
   bookmarkJump: "Jump to bookmark: {label}",
+  showDocument: "Show document",
+  showSource: "Show source",
+  unsavedChanges: "Unsaved changes",
 };
 
 export default en;

@@ -33,6 +33,9 @@ const ja: Messages = {
   mathRenderFailed: "⚠ 数式の描画に失敗しました: {error}",
   bookmarkRailLabel: "ブックマーク",
   bookmarkJump: "ブックマークへ移動: {label}",
+  showDocument: "ドキュメントを表示",
+  showSource: "ソースを表示",
+  unsavedChanges: "未保存の変更があります",
 };
 
 export default ja;
