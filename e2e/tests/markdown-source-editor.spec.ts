@@ -11,6 +11,11 @@ const ADDED_TEXT = "Typed in the editor";
 // Long enough that the second ⌘S is pressed while the first write is in flight.
 const SLOW_SAVE_MS = 1.5 * ONE_SECOND_MS;
 const QUEUED_SAVES_TIMEOUT_MS = 10 * ONE_SECOND_MS;
+// Real time the mocked host holds each write: long enough that the fake-clock
+// steps below all happen while auto save A is still in flight.
+const SLOWER_THAN_AUTO_SAVE_MS = 4 * ONE_SECOND_MS;
+// Fake-clock step past the View's auto-save debounce.
+const PAST_AUTO_SAVE_DEBOUNCE_MS = 2 * ONE_SECOND_MS;
 
 const unsavedDot = (page: Page) => page.getByTestId("markdown-unsaved");
 const renderedDocument = (page: Page) => page.locator(".markdown-content-wrapper");
@@ -81,6 +86,28 @@ test.describe("presentDocument — source editor", () => {
     await expect.poll(() => host.saves.length, { timeout: QUEUED_SAVES_TIMEOUT_MS }).toBe(2);
     expect(host.saves[1]).toContain("first second");
     await expect(unsavedDot(page)).toHaveCount(0);
+  });
+
+  test("an older auto save never lands after a later ⌘S", async ({ page }) => {
+    // Auto save A is in flight, auto save B has finished its debounce and waits
+    // behind it, then ⌘S saves C. B must not be written after C.
+    // The debounces run on a fake clock, so each fires exactly when stepped.
+    await page.clock.install();
+    const host = await mockPresentDocument(page, { content: DOC_CONTENT, saveDelayMs: SLOWER_THAN_AUTO_SAVE_MS });
+    await openSourceEditor(page);
+    await page.getByLabel("Live preview").check();
+    await page.getByLabel("Auto save").check();
+
+    await typeAtEnd(page, "A");
+    await page.clock.runFor(PAST_AUTO_SAVE_DEBOUNCE_MS);
+    await expect.poll(() => host.saves.length).toBe(1);
+    await page.keyboard.type("B");
+    await page.clock.runFor(PAST_AUTO_SAVE_DEBOUNCE_MS);
+    await page.keyboard.type("C");
+    await page.keyboard.press("ControlOrMeta+s");
+
+    await expect(unsavedDot(page)).toHaveCount(0, { timeout: 3 * QUEUED_SAVES_TIMEOUT_MS });
+    expect(host.saves.at(-1)).toContain("ABC");
   });
 
   test("saving an emptied document keeps the editor open", async ({ page }) => {

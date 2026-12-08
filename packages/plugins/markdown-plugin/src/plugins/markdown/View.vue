@@ -580,10 +580,11 @@ const autoSaver = createAutoSaver<string | null>({
   // asked to stop persisting by unticking a box. The path check covers the
   // other half: the user may have selected a different document meanwhile.
   isWanted: (path) => autoSaveActive.value && documentPathOf(props.selectedResult.data) === path,
-  // Through the view's one write queue, so it cannot overtake — or be overtaken
-  // by — a Cmd+S or Apply issued meanwhile. Re-checked once more when its turn
-  // comes, since it may have waited behind those.
-  write: (text, path) => queueWrite(text, () => autoSaveActive.value && documentPathOf(props.selectedResult.data) === path),
+  // Through the view's one write queue. An auto save reaches that queue only
+  // after waiting out its own chain, so a Cmd+S pressed meanwhile can be queued
+  // ahead of it; it is therefore written only while it is still the buffer. A
+  // newer buffer always has its own pending auto save or manual save.
+  write: (text, path) => queueWrite(text, () => autoSaveActive.value && documentPathOf(props.selectedResult.data) === path && text === editableMarkdown.value),
 });
 
 watch([editableMarkdown, autoSaveActive], () => {
