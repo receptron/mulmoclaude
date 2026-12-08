@@ -1265,12 +1265,15 @@ function onMarkdownClick(event: MouseEvent): void {
 
 // Watch for external changes to selectedResult (when user clicks different result)
 watch(
-  () => props.selectedResult.data?.markdown,
-  (next) => {
-    // An inline document's own save comes back through here: the parent stores
-    // the emitted result and hands the same text back. That is not a new
+  () => [props.selectedResult.uuid, props.selectedResult.data?.markdown] as const,
+  ([nextUuid, next], [previousUuid, previous]) => {
+    // The tuple is new on every run, so this fires whenever the parent replaces
+    // the result object — after every save — with neither value changed.
+    // An inline document's own save also comes back through here: the parent
+    // stores the emitted result and hands the same text back. Neither is a new
     // document, and resetting would close the editor Cmd+S promised to keep.
-    if (next === markdownContent.value) return;
+    // A different result with the same text is a new document all the same.
+    if (nextUuid === previousUuid && (next === previous || next === markdownContent.value)) return;
     // Reset split mode so navigating from one Marp doc to another
     // doesn't carry the editor pane across (split mode is a
     // per-document opt-in; "状態の永続化: なし").

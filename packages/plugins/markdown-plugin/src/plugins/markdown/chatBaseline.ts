@@ -85,7 +85,13 @@ function persist(storage: BaselineStorage, key: string, text: string, limits: Ba
   const othersOldestFirst = plan.index.filter((indexed) => indexed !== key);
   const removed = writeMakingRoom(storage, key, text, [...plan.evicted, ...othersOldestFirst]);
   plan.evicted.forEach((oldKey) => removeEntry(storage, oldKey));
-  storage.setItem(BASELINE_INDEX_KEY, JSON.stringify(plan.index.filter((indexed) => !removed.includes(indexed))));
+  try {
+    storage.setItem(BASELINE_INDEX_KEY, JSON.stringify(plan.index.filter((indexed) => !removed.includes(indexed))));
+  } catch (error) {
+    // An entry the index does not list is never counted or evicted again.
+    removeEntry(storage, key);
+    throw error;
+  }
 }
 
 function readStored(storage: BaselineStorage | null, key: string): string | null {

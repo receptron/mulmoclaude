@@ -118,6 +118,22 @@ describe("createBaselineStore", () => {
     assert.equal(store.get("doc"), "far too long to fit in this quota at all");
   });
 
+  it("leaves no unindexed entry behind when the index write is refused", () => {
+    const storage = memoryStorage();
+    const indexRefusing: BaselineStorage = {
+      getItem: storage.getItem,
+      removeItem: storage.removeItem,
+      setItem: (key, value) => {
+        if (key === BASELINE_INDEX_KEY) throw new Error("QuotaExceededError");
+        storage.setItem(key, value);
+      },
+    };
+    const store = createBaselineStore(indexRefusing);
+    store.set("doc", "text");
+    assert.equal(storage.items.has(BASELINE_KEY_PREFIX + "doc"), false);
+    assert.equal(store.get("doc"), "text");
+  });
+
   it("recovers from a corrupt index", () => {
     const storage = memoryStorage();
     storage.setItem(BASELINE_INDEX_KEY, "{not json");
