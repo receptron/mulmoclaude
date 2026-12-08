@@ -36,4 +36,7 @@ export interface Messages {
   mathRenderFailed: string;
   bookmarkRailLabel: string;
   bookmarkJump: string;
+  showDocument: string;
+  showSource: string;
+  unsavedChanges: string;
 }

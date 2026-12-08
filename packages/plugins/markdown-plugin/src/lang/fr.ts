@@ -33,6 +33,9 @@ const fr: Messages = {
   mathRenderFailed: "⚠ Échec du rendu de la formule : {error}",
   bookmarkRailLabel: "Signets",
   bookmarkJump: "Aller au signet : {label}",
+  showDocument: "Afficher le document",
+  showSource: "Afficher la source",
+  unsavedChanges: "Modifications non enregistrées",
 };
 
 export default fr;

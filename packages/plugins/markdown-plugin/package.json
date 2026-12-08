@@ -43,6 +43,12 @@
     "mermaid": "^12.4.1"
   },
   "peerDependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
     "@mulmoclaude/common": "^1.6.1",
     "@mulmoclaude/core": "^7.9.1",
     "gui-chat-protocol": "^2.3.0",
@@ -54,6 +60,12 @@
     }
   },
   "devDependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
     "@eslint/js": "^10.0.1",
     "@mulmoclaude/common": "^1.6.1",
     "@mulmoclaude/core": "^7.9.1",

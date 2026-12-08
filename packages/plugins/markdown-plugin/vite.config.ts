@@ -26,5 +26,8 @@ export default createVuePluginConfig({
     "marked",
     "js-yaml",
     "@marp-team/marp-core",
+    // CodeMirror keeps identity in module state (facets, the state field
+    // registry), so a host that also uses it must resolve one copy.
+    /^@codemirror\//,
   ],
 });

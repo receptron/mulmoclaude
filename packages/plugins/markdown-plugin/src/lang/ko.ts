@@ -33,6 +33,9 @@ const ko: Messages = {
   mathRenderFailed: "⚠ 수식 렌더링 실패: {error}",
   bookmarkRailLabel: "북마크",
   bookmarkJump: "북마크로 이동: {label}",
+  showDocument: "문서 보기",
+  showSource: "소스 보기",
+  unsavedChanges: "저장되지 않은 변경 사항",
 };
 
 export default ko;

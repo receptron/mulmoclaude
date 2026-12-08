@@ -33,6 +33,9 @@ const ptBR: Messages = {
   mathRenderFailed: "⚠ Falha ao renderizar a fórmula: {error}",
   bookmarkRailLabel: "Marcadores",
   bookmarkJump: "Ir para o marcador: {label}",
+  showDocument: "Ver documento",
+  showSource: "Ver código-fonte",
+  unsavedChanges: "Alterações não salvas",
 };
 
 export default ptBR;

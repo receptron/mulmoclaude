@@ -33,6 +33,9 @@ const zh: Messages = {
   mathRenderFailed: "⚠ 公式渲染失败: {error}",
   bookmarkRailLabel: "书签",
   bookmarkJump: "跳转到书签：{label}",
+  showDocument: "显示文档",
+  showSource: "显示源码",
+  unsavedChanges: "有未保存的更改",
 };
 
 export default zh;

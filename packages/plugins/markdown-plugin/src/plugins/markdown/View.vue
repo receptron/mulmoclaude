@@ -6,7 +6,7 @@
     <div v-else-if="loadError && !markdownContent" class="min-h-full p-8 flex items-center justify-center">
       <div class="load-error-banner" role="alert">{{ t("pluginMarkdown.loadFailed", { error: loadError }) }}</div>
     </div>
-    <div v-else-if="!markdownContent" class="min-h-full p-8 flex items-center justify-center">
+    <div v-else-if="!markdownContent && !editing" class="min-h-full p-8 flex items-center justify-center">
       <div class="text-[var(--text-muted,var(--color-gray-500))]">{{ t("pluginMarkdown.noContent") }}</div>
     </div>
     <template v-else-if="marpMode">
@@ -124,11 +124,12 @@
       </div>
       <!-- Viewer + source panel. Stacked (`display: contents`, so the two
            children stay direct flex items of `.markdown-container` and the
-           layout is exactly what it was) until the editor opens on a pane
-           wider than tall — then this becomes the 50/50 split: editor left,
+           layout is exactly what it was) until the editor opens on a pane wider
+           than the split height (`splitPaneHeightCss`) — then this becomes the
+           50/50 split: editor left,
            viewer right, same hand as `MarpSplitEditor`. -->
       <div class="editor-layout" :class="{ 'editor-layout--split': splitEditing }" :style="splitEditing ? { height: splitPaneHeightCss } : undefined">
-        <div ref="previewScrollRef" class="markdown-content-wrapper">
+        <div v-show="!narrowShowsEditor" ref="previewScrollRef" class="markdown-content-wrapper">
           <div class="p-4">
             <!-- Frontmatter properties panel (FileContentRenderer-style)
                — only rendered when the file has a `---\n...\n---`
@@ -165,7 +166,7 @@
 
         <div class="bottom-bar-wrapper">
           <!-- A plain div rather than <details>: a <summary> must be the first
-             child, which forces a header row above the textarea, and this panel
+             child, which forces a header row above the editor, and this panel
              spends its one row on the toolbar UNDER the editor instead — where
              Apply / Cancel already are. `editing` is the open state. -->
           <div class="markdown-source">
@@ -175,7 +176,7 @@
                  gutter rather than an overlay so it never sits on top of the
                  text; it is rendered only when there is something to mark, so
                  a document with no bookmarks looks exactly as it did. -->
-              <div class="editor-with-rail">
+              <div v-show="!narrowShowsDocument" class="editor-with-rail" :style="narrowEditing ? { height: splitPaneHeightCss } : undefined">
                 <div v-if="bookmarkMarkers.length > 0" class="bookmark-rail" :aria-label="t('pluginMarkdown.bookmarkRailLabel')" role="group">
                   <button
                     v-for="bookmark in bookmarkMarkers"
@@ -189,10 +190,23 @@
                     <span class="material-icons" aria-hidden="true">play_arrow</span>
                   </button>
                 </div>
-                <textarea ref="editorRef" v-model="editableMarkdown" class="markdown-editor" spellcheck="false" @scroll="onEditorScroll"></textarea>
+                <SourceEditor
+                  ref="editorRef"
+                  v-model="editableMarkdown"
+                  class="markdown-code-editor"
+                  :editor-label="t('pluginMarkdown.editSource')"
+                  @save="saveDraft"
+                  @scroll="onEditorScroll"
+                />
               </div>
               <div class="editor-actions">
                 <div class="toggle-group">
+                  <!-- A pane too narrow to split (see `splitEditing`) shows one at
+                     a time instead of squeezing both into half its width. -->
+                  <button v-if="narrowEditing" class="pane-toggle" data-testid="markdown-pane-toggle" @click="toggleNarrowPane">
+                    <span class="material-icons" aria-hidden="true">{{ narrowShowsDocument ? "edit" : "visibility" }}</span>
+                    {{ narrowShowsDocument ? t("pluginMarkdown.showSource") : t("pluginMarkdown.showDocument") }}
+                  </button>
                   <label class="live-toggle">
                     <input v-model="livePreview" type="checkbox" />
                     {{ t("pluginMarkdown.livePreview") }}
@@ -204,6 +218,9 @@
                     <input v-model="autoSave" type="checkbox" />
                     {{ t("pluginMarkdown.autoSave") }}
                   </label>
+                  <span v-if="hasChanges" class="unsaved-dot" data-testid="markdown-unsaved" :title="t('pluginMarkdown.unsavedChanges')" role="status">
+                    ● <span class="sr-only">{{ t("pluginMarkdown.unsavedChanges") }}</span>
+                  </span>
                 </div>
                 <!-- Grouped so `.editor-actions` still sees two children and its
                    space-between keeps meaning what it does in the marp panel. -->
@@ -231,12 +248,12 @@ import { computed, ref, watch, nextTick, onMounted, onUnmounted } from "vue";
 import { useRuntime } from "gui-chat-protocol/vue";
 import { readBookmarkPattern, readDocContent } from "./contract";
 import { DEFAULT_DOCUMENT_BOOKMARK_PATTERN, compileBookmarkPattern, findDocumentBookmarks } from "./bookmarks";
-import { measureOffsetTops } from "./bookmarkGeometry";
 import { marked } from "marked";
 import { formatScalarField, sanitizeMarkdownHtml, useMarkdownDoc, useClipboardCopy, useFileWatch } from "@mulmoclaude/core/plugin-vue";
 import type { ToolResult } from "gui-chat-protocol";
 import { documentPathOf, type MarkdownToolData } from "./definition";
 import { createAutoSaver } from "./autoSaver";
+import { createWriteQueue, documentKeyOf } from "./writeQueue";
 import { rewriteMarkdownImageRefs } from "@mulmoclaude/markdown-utils/image/rewriteMarkdownImageRefs";
 import { findTaskLines, makeTasksInteractive, toggleTaskAt } from "@mulmoclaude/markdown-utils/markdown/taskList";
 import { mermaidExtension } from "@mulmoclaude/markdown-utils/markdown/mermaidExtension";
@@ -253,6 +270,7 @@ import { isMarpDocument } from "@mulmoclaude/markdown-utils/markdown/marpDetect"
 import { useT } from "../../lang";
 import MarpView from "./MarpView.vue";
 import MarpSplitEditor from "./MarpSplitEditor.vue";
+import SourceEditor from "./SourceEditor.vue";
 
 // Register the mermaid block extension once at module load. `marked`
 // in this plugin is a bundled copy (not the host's global instance),
@@ -412,8 +430,8 @@ const editing = ref(false);
 
 // ── Landscape split editing (non-Marp branch) ────────────────────
 //
-// When the source panel opens on a pane that is wider than tall, it
-// moves BESIDE the document instead of under it: editor left, viewer
+// When the source panel opens on a pane wider than the split pane's own
+// height (`min(80vh, 720px)`, see below), it moves BESIDE the document: editor left, viewer
 // right — the same hand as `MarpSplitEditor`, so the two source
 // editors in this plugin don't mirror each other.
 //
@@ -440,6 +458,18 @@ function measureSplitGeometry(): void {
 }
 
 const splitEditing = computed(() => editing.value && containerWidth.value > 0 && containerWidth.value > splitPaneHeight.value);
+
+// A pane too narrow to split shows the editor OR the rendered document, never
+// both stacked: stacked, each got half a narrow card. Reset to the editor on
+// every open, since opening is asking for the source.
+const narrowEditing = computed(() => editing.value && !splitEditing.value);
+const narrowPane = ref<"editor" | "document">("editor");
+const narrowShowsEditor = computed(() => narrowEditing.value && narrowPane.value === "editor");
+const narrowShowsDocument = computed(() => narrowEditing.value && narrowPane.value === "document");
+
+function toggleNarrowPane(): void {
+  narrowPane.value = narrowPane.value === "editor" ? "document" : "editor";
+}
 
 let containerObserver: ResizeObserver | undefined;
 
@@ -512,13 +542,17 @@ const LIVE_PREVIEW_DEBOUNCE_MS = 200;
 const liveBuffer = ref("");
 let liveTimer: ReturnType<typeof setTimeout> | undefined;
 
-watch([editableMarkdown, livePreview, editing], ([text, live, open], previous) => {
+// A narrow pane follows the buffer regardless of the toggle: its document view
+// is what the user switches to in order to see the edit they just made.
+const previewFollowsBuffer = computed(() => editing.value && (livePreview.value || narrowEditing.value));
+
+watch([editableMarkdown, previewFollowsBuffer], ([text, follows], previous) => {
   clearTimeout(liveTimer);
-  if (!live || !open) return;
-  // Entering live mode (or reopening the editor) publishes at once: waiting out
-  // the debounce here would show a stale — on first use, empty — buffer for
-  // 200ms before the document appeared.
-  if (!previous || previous[1] !== live || previous[2] !== open) {
+  if (!follows) return;
+  // Starting to follow (live mode on, or the editor reopened) publishes at
+  // once: waiting out the debounce here would show a stale — on first use,
+  // empty — buffer for 200ms before the document appeared.
+  if (!previous || previous[1] !== follows) {
     liveBuffer.value = text;
     return;
   }
@@ -547,7 +581,11 @@ const autoSaver = createAutoSaver<string | null>({
   // asked to stop persisting by unticking a box. The path check covers the
   // other half: the user may have selected a different document meanwhile.
   isWanted: (path) => autoSaveActive.value && documentPathOf(props.selectedResult.data) === path,
-  write: (text) => persistMarkdown(text),
+  // Through the view's one write queue. An auto save reaches that queue only
+  // after waiting out its own chain, so a Cmd+S pressed meanwhile can be queued
+  // ahead of it; it is therefore written only while it is still the buffer. A
+  // newer buffer always has its own pending auto save or manual save.
+  write: (text, path) => queueWrite(text, () => autoSaveActive.value && documentPathOf(props.selectedResult.data) === path && text === editableMarkdown.value),
 });
 
 watch([editableMarkdown, autoSaveActive], () => {
@@ -569,10 +607,10 @@ onUnmounted(() => {
 // task-checkbox walker read: those stay on `markdownContent`, so typing marp
 // frontmatter can't flip the whole branch (unmounting the editor mid-keystroke)
 // and a checkbox can never be toggled against a source that isn't on disk.
-const previewSource = computed(() => (livePreview.value && editing.value ? liveBuffer.value : markdownContent.value));
+const previewSource = computed(() => (previewFollowsBuffer.value ? liveBuffer.value : markdownContent.value));
 const previewDoc = useMarkdownDoc(previewSource);
 
-// Scroll sync, live mode only: the viewer follows the textarea's scroll
+// Scroll sync, live mode only: the viewer follows the editor's scroll
 // fraction. Proportional rather than line-accurate — marked hands back no
 // source-line map, and a source line's height in the output is not fixed (one
 // line of fenced mermaid renders half a screen tall). So this keeps the region
@@ -580,9 +618,9 @@ const previewDoc = useMarkdownDoc(previewSource);
 // One-way by design: driving it from both sides needs a re-entrancy guard, and
 // the editor is the side with the cursor in it.
 const previewScrollRef = ref<HTMLElement | null>(null);
-const editorRef = ref<HTMLTextAreaElement | null>(null);
+const editorRef = ref<InstanceType<typeof SourceEditor> | null>(null);
 
-// Whether the textarea has been scrolled since the editor opened. Until it has,
+// Whether the editor has been scrolled since it opened. Until it has,
 // the viewer is left exactly where the reader put it: opening the editor shrinks
 // the viewer, and the browser keeps its absolute scrollTop, so re-deriving that
 // position from the editor's fraction against the new (shorter) range would
@@ -590,7 +628,7 @@ const editorRef = ref<HTMLTextAreaElement | null>(null);
 // moment the editor actually becomes the side being driven.
 const editorScrolled = ref(false);
 
-// Set when we move the textarea ourselves (opening the editor at the viewer's
+// Set when we move the editor ourselves (opening the editor at the viewer's
 // position). The resulting scroll event is indistinguishable from the user's,
 // and taking it as "the editor is being driven now" would trigger the very
 // nudge this flag exists to prevent.
@@ -607,7 +645,7 @@ function onEditorScroll(): void {
 
 function syncPreviewScroll(): void {
   if (!livePreview.value || !editing.value || !editorScrolled.value) return;
-  const editor = editorRef.value;
+  const editor = editorRef.value?.scrollElement();
   const preview = previewScrollRef.value;
   if (!editor || !preview) return;
   const editorRange = editor.scrollHeight - editor.clientHeight;
@@ -625,7 +663,7 @@ function syncPreviewScroll(): void {
 watch([liveBuffer, livePreview, splitEditing], () => void nextTick(syncPreviewScroll));
 
 // The same mapping the other way round, run once when the editor opens: the
-// textarea starts at the viewer's scroll fraction, so opening the source after
+// editor starts at the viewer's scroll fraction, so opening the source after
 // reading halfway down a document lands on the part being read rather than at
 // the top. Same proportional caveat as above — close, not line-accurate.
 // Returns null when the viewer isn't scrollable (or isn't mounted): there is no
@@ -638,7 +676,7 @@ function previewScrollFraction(): number | null {
 }
 
 function applyEditorScrollFraction(fraction: number): void {
-  const editor = editorRef.value;
+  const editor = editorRef.value?.scrollElement();
   if (!editor) return;
   const range = editor.scrollHeight - editor.clientHeight;
   if (range <= 0) return;
@@ -654,7 +692,7 @@ function applyEditorScrollFraction(fraction: number): void {
 //
 // A user-configured regex (`~/.config/mulmo/config.json` →
 // `documentBookmarks.pattern`, shared with MulmoTerminal) marks places in the
-// document; each match gets a triangle in the rail left of the textarea, at
+// document; each match gets a triangle in the rail left of the editor, at
 // that match's position in the WHOLE document. Clicking one scrolls there.
 //
 // The pattern is fetched once per view. A host that predates the
@@ -684,19 +722,16 @@ onMounted(() => void loadBookmarkPattern());
 // typed, which is the whole point of a rail beside the editor. Only computed
 // while the editor is open — nothing renders the rail otherwise.
 // LF-normalised, because every consumer of a bookmark offset indexes the
-// TEXTAREA's value, and a textarea's API value has BOTH `\r\n` and a lone `\r`
-// collapsed to `\n` (HTML's "API value" normalisation). A document loaded from
-// disk with either ending therefore sits in `editableMarkdown` out of step with
-// what `setSelectionRange` and the geometry mirror actually see — one character
-// per line for CRLF — and every offset past the first would land a line early
-// and drift from there. `\r\n?` covers both; matching only `\r\n` would leave
-// old-Mac lone-CR files broken in exactly the way this guards against.
+// EDITOR's document, which CodeMirror joins with `\n` whether the file used
+// `\r\n` or a lone `\r`. A document loaded from disk with either ending sits in
+// `editableMarkdown` out of step with that — one character per line for CRLF —
+// and every offset past the first would land a line early and drift from there.
 const bookmarkSource = computed(() => editableMarkdown.value.replace(/\r\n?/g, "\n"));
 
 const foundBookmarks = computed(() => (editing.value ? findDocumentBookmarks(bookmarkSource.value, bookmarkPattern.value) : []));
 
-// Where each bookmark actually sits, in pixels, measured against a mirror of
-// the textarea (`./bookmarkGeometry`). The scanner's own `fraction` — the
+// Where each bookmark actually sits, in pixels, as the editor lays it out. The
+// scanner's own `fraction` — the
 // character offset over the document length — is only a fallback: a blank line
 // and a wrapped paragraph carry very different numbers of characters per line
 // of height, so in a real markdown document that estimate is systematically off
@@ -704,17 +739,15 @@ const foundBookmarks = computed(() => (editing.value ? findDocumentBookmarks(boo
 const bookmarkTops = ref<readonly number[]>([]);
 const bookmarkContentHeight = ref(0);
 
-// Debounced: the measurement lays out the whole document in a hidden div, which
-// is far too much to redo on every keystroke. Until it catches up the markers
+// Debounced so the rail does not reposition on every keystroke. Until it catches up the markers
 // stay where they were — a marker a few pixels stale for a moment beats a rail
 // that jitters while typing.
 const BOOKMARK_MEASURE_DEBOUNCE_MS = 150;
 let measureTimer: ReturnType<typeof setTimeout> | undefined;
 
 function measureBookmarks(): void {
-  const editor = editorRef.value;
   const offsets = foundBookmarks.value.map((bookmark) => bookmark.offset);
-  const measured = editor ? measureOffsetTops(editor, bookmarkSource.value, offsets) : null;
+  const measured = editorRef.value?.offsetTops(offsets) ?? null;
   if (measured === null) {
     // Nothing to measure (no bookmarks, or the editor is not laid out yet).
     // Clear only when there is genuinely nothing, so a transient unmeasurable
@@ -753,26 +786,13 @@ const bookmarkMarkers = computed(() =>
   }),
 );
 
-// Put the bookmark at the top of the visible box. `top` is measured from the
-// top of the textarea's scrollable content, which is exactly what `scrollTop`
-// counts, so this lands on the line rather than near it.
-//
-// The caret moves too, so typing continues where the user just jumped, and the
-// resulting scroll event drives the live preview through `onEditorScroll`.
-function scrollToBookmark(bookmark: { offset: number; top: number | undefined; railFraction: number }): void {
-  const editor = editorRef.value;
-  if (!editor) return;
-  editor.focus();
-  editor.setSelectionRange(bookmark.offset, bookmark.offset);
-  const range = editor.scrollHeight - editor.clientHeight;
-  if (range <= 0) return;
-  // Measure THIS bookmark fresh rather than trusting the rail's batch: one
-  // offset costs one layout, and it makes the click exact even mid-debounce or
-  // after a resize the batch has not caught up with. The batch value, then the
-  // character-offset estimate, stand in only if the measurement is unavailable.
-  const measured = measureOffsetTops(editor, bookmarkSource.value, [bookmark.offset])?.tops[0];
-  const target = measured ?? bookmark.top ?? bookmark.railFraction * editor.scrollHeight;
-  editor.scrollTop = Math.max(0, Math.min(range, target));
+// Put the bookmark at the top of the visible box and the caret on it, so typing
+// continues where the user just jumped. CodeMirror measures the line itself
+// when it scrolls, so this lands on the line even before the rail's debounced
+// measurement has caught up; the resulting scroll drives the live preview
+// through `onEditorScroll`.
+function scrollToBookmark(bookmark: { offset: number }): void {
+  editorRef.value?.revealOffset(bookmark.offset);
 }
 
 function enterMarpSplitMode(): void {
@@ -897,6 +917,7 @@ function openEditor(): void {
   // viewer, which moves its own scrollTop, so the fraction taken afterwards
   // would be the post-shrink one rather than what the user was looking at.
   const fraction = previewScrollFraction();
+  narrowPane.value = "editor";
   editing.value = true;
   if (fraction === null) return;
   void nextTick(() => applyEditorScrollFraction(fraction));
@@ -997,8 +1018,27 @@ async function persistMarkdown(text: string): Promise<boolean> {
   return true;
 }
 
+// ⌘S / Ctrl+S: write and stay in the editor. Apply is "save and close"; this
+// is the save a user presses every few edits without leaving the source.
+// Apply, Cmd+S and auto save share one FIFO (`./writeQueue`). Each write is
+// bound to the document it was asked for: one still queued when the user
+// selects another document is skipped rather than applied to the new one.
+const writeQueue = createWriteQueue();
+const currentDocumentKey = (): string => documentKeyOf(props.selectedResult.uuid, documentPathOf(props.selectedResult.data));
+
+function queueWrite(text: string, isStillWanted?: () => boolean): Promise<boolean> {
+  const queuedFor = currentDocumentKey();
+  return writeQueue.enqueue(() => persistMarkdown(text), isStillWanted ?? (() => currentDocumentKey() === queuedFor));
+}
+
+async function saveDraft(): Promise<void> {
+  if (!hasChanges.value) return;
+  autoSaver.cancel();
+  await queueWrite(editableMarkdown.value);
+}
+
 async function applyMarkdown() {
-  if (await persistMarkdown(editableMarkdown.value)) {
+  if (await queueWrite(editableMarkdown.value)) {
     // Close the edit panel
     closeEditor();
   }
@@ -1013,7 +1053,7 @@ async function applyMarkdown() {
 //   3. for file-backed docs, queue a PUT through the existing
 //      `/api/markdowns/update` route
 //
-// Skipped while the source editor is open — the textarea has its own
+// Skipped while the source editor is open — the editor has its own
 // edit/apply flow and a checkbox click would race with whatever the
 // user is typing.
 
@@ -1071,7 +1111,7 @@ function onMarkdownClick(event: MouseEvent): void {
   if (target.type !== "checkbox") return;
   if (!target.classList.contains("md-task")) return;
   if (editing.value) {
-    // Edit panel open — let the textarea own the source. Reverting
+    // Edit panel open — let the editor own the source. Reverting
     // here keeps the visual in sync with the still-untouched markdown.
     target.checked = !target.checked;
     return;
@@ -1111,7 +1151,7 @@ function onMarkdownClick(event: MouseEvent): void {
 
   const updated = prefix + updatedBody;
   // Optimistic local update — v-html will re-render and the
-  // textarea (if anyone opens it next) sees the same content.
+  // editor (if anyone opens it next) sees the same content.
   markdownContent.value = updated;
   editableMarkdown.value = updated;
 
@@ -1136,7 +1176,11 @@ function onMarkdownClick(event: MouseEvent): void {
 // Watch for external changes to selectedResult (when user clicks different result)
 watch(
   () => props.selectedResult.data?.markdown,
-  () => {
+  (next) => {
+    // An inline document's own save comes back through here: the parent stores
+    // the emitted result and hands the same text back. That is not a new
+    // document, and resetting would close the editor Cmd+S promised to keep.
+    if (next === markdownContent.value) return;
     // Reset split mode so navigating from one Marp doc to another
     // doesn't carry the editor pane across (split mode is a
     // per-document opt-in; "状態の永続化: なし").
@@ -1222,19 +1266,13 @@ watch(
   border-top: none;
 }
 
-/* The stacked panel caps the textarea at 40vh; here it owns the column and
-   fills whatever the split leaves after the actions row. The growth is on the
-   WRAPPER (`.editor-with-rail`), which is the flex child of the column — the
-   textarea is a child of that row and stretches to it. */
+/* Here the editor owns the column and fills whatever the split leaves after
+   the actions row. The growth is on the WRAPPER (`.editor-with-rail`), which is
+   the flex child of the column — the editor is a child of that row and
+   stretches to it. */
 .editor-layout--split .editor-with-rail {
   flex: 1 1 0;
   min-height: 0;
-}
-
-.editor-layout--split .markdown-editor {
-  height: auto;
-  min-height: 0;
-  resize: none;
 }
 
 /* Body styles for the rendered Markdown.
@@ -1503,22 +1541,48 @@ watch(
 
 /* Editor + bookmark rail. A row rather than an overlay: the triangles get a
    gutter of their own, so they can never cover the first characters of a line,
-   and the textarea keeps its full width for text. */
+   and the editor keeps its full width for text. Its height comes from the
+   split's flex column, or inline from the narrow pane. */
 .editor-with-rail {
   display: flex;
   align-items: stretch;
 }
 
-.editor-with-rail .markdown-editor {
+.markdown-code-editor {
   flex: 1 1 auto;
   min-width: 0;
-  width: auto;
+  margin-bottom: 0.5rem;
+}
+
+.pane-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  background: var(--bg-elevated, #e8e8e8);
+  border: none;
+  border-radius: 4px;
+  font: inherit;
+  color: var(--text-secondary, #333);
+  cursor: pointer;
+}
+
+.pane-toggle:hover {
+  background: var(--bg-hover, #d8d8d8);
+}
+
+.pane-toggle .material-icons {
+  font-size: 1rem;
+}
+
+.unsaved-dot {
+  color: var(--accent, #4caf50);
 }
 
 /* `position: relative` makes this the containing block the markers' percentage
    `top` is resolved against — so the rail's own height IS the 100% that a
    bookmark's position in the document is expressed as. The bottom margin
-   matches the textarea's, keeping the two boxes aligned. */
+   matches the editor's, keeping the two boxes aligned. */
 .bookmark-rail {
   position: relative;
   flex: none;
