@@ -2,9 +2,12 @@
 // since the agent last saw the document into the composer as a diff, unsent.
 
 import { test, expect, type Page } from "@playwright/test";
+import { ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 import { PRESENT_DOCUMENT_PATH, mockPresentDocument, openSession, openSourceEditor, sourceEditor } from "../fixtures/present-document";
 
 const DOC_CONTENT = ["# Bookmarked document", "", "First paragraph.", ""].join("\n");
+// Long enough to type while Chat's save is still in flight.
+const SLOW_SAVE_MS = 1.5 * ONE_SECOND_MS;
 
 const chatButton = (page: Page) => page.getByTestId("markdown-chat");
 const composer = (page: Page) => page.getByTestId("user-input");
@@ -74,6 +77,27 @@ test.describe("presentDocument — Chat button", () => {
     await expect.poll(() => host.saves.length).toBe(1);
     expect(host.saves[0]).toContain("Unsaved line");
     await expect(page.getByTestId("markdown-unsaved")).toHaveCount(0);
+  });
+
+  test("text typed while Chat is saving is drafted next time, not lost", async ({ page }) => {
+    const host = await mockPresentDocument(page, { content: DOC_CONTENT, saveDelayMs: SLOW_SAVE_MS });
+    await openSourceEditor(page);
+    await typeAtEnd(page, "Before the press\n");
+
+    await chatButton(page).click();
+    await expect.poll(() => host.saves.length).toBe(1);
+    await typeAtEnd(page, "During the save");
+
+    // The draft describes exactly what was saved.
+    await expect(composer(page)).toHaveValue(/^\+Before the press$/m);
+    expect(await composer(page).inputValue()).not.toContain("During the save");
+    expect(host.saves[0]).not.toContain("During the save");
+    await composer(page).fill("");
+
+    await chatButton(page).click();
+
+    await expect(composer(page)).toHaveValue(/^\+During the save/m);
+    await expect(composer(page)).not.toHaveValue(/^[+-]Before the press/m);
   });
 
   test("edits saved along the way all reach the agent", async ({ page }) => {
