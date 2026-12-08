@@ -2,7 +2,7 @@
 // since the agent last saw the document into the composer as a diff, unsent.
 
 import { test, expect, type Page } from "@playwright/test";
-import { mockPresentDocument, openSession, openSourceEditor, sourceEditor } from "../fixtures/present-document";
+import { PRESENT_DOCUMENT_PATH, mockPresentDocument, openSession, openSourceEditor, sourceEditor } from "../fixtures/present-document";
 
 const DOC_CONTENT = ["# Bookmarked document", "", "First paragraph.", ""].join("\n");
 
@@ -41,9 +41,27 @@ test.describe("presentDocument — Chat button", () => {
 
     await expect(composer(page)).toHaveValue(/```diff/);
     await expect(composer(page)).toHaveValue(/\+Added line/);
-    await expect(composer(page)).toHaveValue(/artifacts\/documents\/2026\/08\/bookmarked\.md/);
+    expect(await composer(page).inputValue()).toContain(PRESENT_DOCUMENT_PATH);
     await expect(composer(page)).toBeFocused();
     expect(agentRuns()).toBe(0);
+  });
+
+  test("still works on an inline document after it was saved empty", async ({ page }) => {
+    // A saved-empty inline document holds `markdown: ""`, which used to read as
+    // "no document" and refuse every later save — Chat's included.
+    await mockPresentDocument(page, { content: DOC_CONTENT, inline: true });
+    await openSourceEditor(page);
+    await sourceEditor(page).locator(".cm-content").click();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(page.getByTestId("markdown-unsaved")).toHaveCount(0);
+    await page.keyboard.type("Fresh start");
+
+    await chatButton(page).click();
+
+    await expect(composer(page)).toHaveValue(/\+Fresh start/);
+    await expect(page.getByTestId("markdown-unsaved")).toHaveCount(0);
   });
 
   test("saves unsaved edits before drafting", async ({ page }) => {

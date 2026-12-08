@@ -40,6 +40,8 @@ const ja: Messages = {
   chatTitle: "エージェントが最後に見た版からの変更を入力欄に入れます",
   chatLeadFile: "{path} を編集しました。前回あなたが見た版からの変更点です:",
   chatLeadInline: "提示してもらったドキュメントを編集しました。前回あなたが見た版からの変更点です:",
+  chatLeadFileFullText: "{path} を編集しました。変更が多く差分では示しきれないため、現在の全文です:",
+  chatLeadInlineFullText: "提示してもらったドキュメントを編集しました。変更が多く差分では示しきれないため、現在の全文です:",
 };
 
 export default ja;

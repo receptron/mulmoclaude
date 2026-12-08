@@ -1,13 +1,15 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { buildChatDraft, fenceFor } from "../src/plugins/markdown/chatDraft.ts";
+import { MAX_DIFF_EDIT_LENGTH, buildChatDraft, fenceFor } from "../src/plugins/markdown/chatDraft.ts";
 
 const LEAD = "I edited docs/a.md. Here is what changed since you last saw it:";
+const FULL_TEXT_LEAD = "I edited docs/a.md. Here is its full text now:";
 const lastLine = (text: string): string => {
   const lines = text.trimEnd().split("\n");
   return lines[lines.length - 1] ?? "";
 };
-const draftOf = (baseline: string, current: string): string | null => buildChatDraft({ lead: LEAD, fileName: "docs/a.md", baseline, current });
+const draftOf = (baseline: string, current: string): string | null =>
+  buildChatDraft({ leads: { diff: LEAD, fullText: FULL_TEXT_LEAD }, fileName: "docs/a.md", baseline, current });
 
 describe("buildChatDraft", () => {
   it("returns null when nothing changed", () => {
@@ -48,6 +50,36 @@ describe("buildChatDraft", () => {
     const fence = (draft.split("\n")[2] ?? "").replace("diff", "");
     assert.ok(fence.length > 3, fence);
     assert.equal(lastLine(draft), fence);
+  });
+});
+
+describe("buildChatDraft past the diff budget", () => {
+  const linesOf = (prefix: string, count: number): string => Array.from({ length: count }, (_, index) => `${prefix} ${index}`).join("\n");
+  // Every line replaced: one removal and one insertion each.
+  const REWRITTEN_LINES = MAX_DIFF_EDIT_LENGTH;
+
+  it("sends the full new text instead of a diff", () => {
+    const current = linesOf("new", REWRITTEN_LINES);
+    const draft = draftOf(linesOf("old", REWRITTEN_LINES), current);
+    assert.ok(draft);
+    const lines = draft.split("\n");
+    assert.equal(lines[0], FULL_TEXT_LEAD);
+    assert.equal(lines[2], "```markdown");
+    assert.ok(draft.includes(current));
+    assert.equal(draft.includes("+++ docs/a.md"), false);
+  });
+
+  it("still diffs a one-line change in a document of the same size", () => {
+    const baseline = linesOf("line", REWRITTEN_LINES);
+    const draft = draftOf(baseline, baseline.replace("line 7\n", "changed\n"));
+    assert.equal(draft?.split("\n")[0], LEAD);
+    assert.ok(draft?.includes("+changed"));
+  });
+
+  it("fences the full text past its own backtick runs", () => {
+    const current = `${linesOf("new", REWRITTEN_LINES)}\n\`\`\`\`\n`;
+    const draft = draftOf(linesOf("old", REWRITTEN_LINES), current);
+    assert.equal(draft?.split("\n")[2], "`````markdown");
   });
 });
 

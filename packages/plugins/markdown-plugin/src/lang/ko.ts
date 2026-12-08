@@ -40,6 +40,8 @@ const ko: Messages = {
   chatTitle: "에이전트가 마지막으로 본 이후의 변경 사항을 입력란에 넣습니다",
   chatLeadFile: "{path} 파일을 편집했습니다. 마지막으로 보신 이후 변경된 내용입니다:",
   chatLeadInline: "제시해 주신 문서를 편집했습니다. 마지막으로 보신 이후 변경된 내용입니다:",
+  chatLeadFileFullText: "{path} 파일을 편집했습니다. 변경이 많아 차이로 보여 드릴 수 없어 현재 전체 내용입니다:",
+  chatLeadInlineFullText: "제시해 주신 문서를 편집했습니다. 변경이 많아 차이로 보여 드릴 수 없어 현재 전체 내용입니다:",
 };
 
 export default ko;

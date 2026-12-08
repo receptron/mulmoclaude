@@ -40,6 +40,8 @@ const es: Messages = {
   chatTitle: "Coloca en el cuadro de mensaje lo que cambiaste desde la última vez que el agente vio este documento",
   chatLeadFile: "He editado {path}. Esto es lo que cambió desde la última vez que lo viste:",
   chatLeadInline: "He editado el documento que presentaste. Esto es lo que cambió desde la última vez que lo viste:",
+  chatLeadFileFullText: "He editado {path}. Los cambios son demasiados para un diff, así que este es su texto completo ahora:",
+  chatLeadInlineFullText: "He editado el documento que presentaste. Los cambios son demasiados para un diff, así que este es su texto completo ahora:",
 };
 
 export default es;

@@ -41,6 +41,9 @@ const de: Messages = {
   chatTitle: "Fügt deine Änderungen seit der letzten Version, die der Agent gesehen hat, in das Eingabefeld ein",
   chatLeadFile: "Ich habe {path} bearbeitet. Das hat sich geändert, seit du es zuletzt gesehen hast:",
   chatLeadInline: "Ich habe das von dir präsentierte Dokument bearbeitet. Das hat sich geändert, seit du es zuletzt gesehen hast:",
+  chatLeadFileFullText: "Ich habe {path} bearbeitet. Die Änderungen sind zu umfangreich für einen Diff, daher hier der vollständige aktuelle Text:",
+  chatLeadInlineFullText:
+    "Ich habe das von dir präsentierte Dokument bearbeitet. Die Änderungen sind zu umfangreich für einen Diff, daher hier der vollständige aktuelle Text:",
 };
 
 export default de;

@@ -266,7 +266,7 @@ import { documentPathOf, type MarkdownToolData } from "./definition";
 import { createAutoSaver } from "./autoSaver";
 import { createWriteQueue, documentKeyOf } from "./writeQueue";
 import { buildChatDraft } from "./chatDraft";
-import { createBaselineStore, type BaselineStorage } from "./chatBaseline";
+import { pageBaselineStore } from "./pageBaselineStore";
 import { toLf } from "./lineEndings";
 import { rewriteMarkdownImageRefs } from "@mulmoclaude/markdown-utils/image/rewriteMarkdownImageRefs";
 import { findTaskLines, makeTasksInteractive, toggleTaskAt } from "@mulmoclaude/markdown-utils/markdown/taskList";
@@ -344,29 +344,28 @@ const editableMarkdown = ref("");
 // commit below is gated on still being the latest request.
 let loadRequestId = 0;
 
-function browserStorage(): BaselineStorage | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
 // What the agent last saw of this document — the Chat button sends the
-// difference from it. Declared before the first load: an inline document
-// loads synchronously during setup.
-const baselineStore = createBaselineStore(browserStorage());
-const chatBaseline = ref<string | null>(null);
+// difference from it. Keyed, so a baseline left from the previous document (its
+// replacement failed to load) is never diffed against this one. Declared before
+// the first load: an inline document loads synchronously during setup.
+const baselineStore = pageBaselineStore();
+const chatBaseline = ref<{ key: string; text: string } | null>(null);
 const chatDocumentKey = (): string => documentKeyOf(props.selectedResult.uuid, documentPathOf(props.selectedResult.data));
 
-/** After a load: keep the stored baseline, or start one from what loaded. A
- *  remote write is something the agent (or another writer) put there, so
- *  `adopt` makes the loaded text the new baseline. */
+/** After a load: keep the stored baseline, or start one from what loaded.
+ *  `adopt` makes the loaded text the baseline even when one is stored. */
 function seedChatBaseline(adopt: boolean): void {
   const key = chatDocumentKey();
-  const stored = adopt ? null : baselineStore.get(key);
-  if (stored === null) baselineStore.set(key, markdownContent.value);
-  chatBaseline.value = stored ?? markdownContent.value;
+  const stored = baselineStore.get(key);
+  const text = adopt || stored === null ? markdownContent.value : stored;
+  if (text !== stored) baselineStore.set(key, text);
+  chatBaseline.value = { key, text };
+}
+
+/** Nothing the user saved here has been sent yet: what is on disk is what the agent saw. */
+function nothingUnsent(): boolean {
+  const baseline = chatBaseline.value;
+  return baseline !== null && baseline.key === chatDocumentKey() && toLf(markdownContent.value) === toLf(baseline.text);
 }
 
 async function fetchMarkdownContent(adoptAsBaseline = false): Promise<void> {
@@ -374,7 +373,7 @@ async function fetchMarkdownContent(adoptAsBaseline = false): Promise<void> {
   loadError.value = null;
   const raw = props.selectedResult.data?.markdown;
   const filePath = documentPathOf(props.selectedResult.data);
-  if (!raw && !filePath) {
+  if (raw === undefined && !filePath) {
     // Clear `loading` here too: a still-in-flight fetch for the previous
     // (file-backed) document now returns as superseded without touching it,
     // so this branch owns the flag or the view strands on the spinner.
@@ -559,7 +558,10 @@ watch(fileVersion, (current, previous) => {
   if (marpSplitMode.value) {
     marpSplitMode.value = false;
   }
-  void fetchMarkdownContent(true);
+  // The writer is unknown — the agent, or the user in another pane. Moving the
+  // baseline over unsent edits would drop them from the next Chat, so it moves
+  // only when there are none; otherwise the remote change rides along in the diff.
+  void fetchMarkdownContent(nothingUnsent());
 });
 
 // Frontmatter-aware view of the loaded content — separates the
@@ -1044,7 +1046,8 @@ function buildUpdatedResult(filePath: string | null, text: string): ToolResult<M
 async function persistMarkdown(text: string): Promise<boolean> {
   const raw = props.selectedResult.data?.markdown;
   const filePath = documentPathOf(props.selectedResult.data);
-  if (!raw && !filePath) return false;
+  // An empty inline document is still a document: an emptied one must save again.
+  if (raw === undefined && !filePath) return false;
 
   saveError.value = null;
 
@@ -1084,26 +1087,44 @@ async function saveDraft(): Promise<boolean> {
 // The diff headers need a name; an inline document has no path.
 const INLINE_DOCUMENT_NAME = "document.md";
 const canChat = computed(() => props.onDraftMessage !== undefined);
-const hasUnsentEdits = computed(() => chatBaseline.value !== null && toLf(editableMarkdown.value) !== toLf(chatBaseline.value));
+const hasUnsentEdits = computed(() => {
+  const baseline = chatBaseline.value;
+  return baseline !== null && baseline.key === chatDocumentKey() && loadError.value === null && toLf(editableMarkdown.value) !== toLf(baseline.text);
+});
 
-function chatLead(): string {
+function chatLeads(): { diff: string; fullText: string } {
   const path = documentPathOf(props.selectedResult.data);
-  return path === null ? t("pluginMarkdown.chatLeadInline") : t("pluginMarkdown.chatLeadFile", { path });
+  if (path === null) return { diff: t("pluginMarkdown.chatLeadInline"), fullText: t("pluginMarkdown.chatLeadInlineFullText") };
+  return { diff: t("pluginMarkdown.chatLeadFile", { path }), fullText: t("pluginMarkdown.chatLeadFileFullText", { path }) };
 }
 
-// Saves first, so the agent is never told about text that is not on disk.
-async function chatAboutEdits(): Promise<void> {
-  const key = chatDocumentKey();
-  const text = editableMarkdown.value;
-  if (!(await saveDraft()) || chatDocumentKey() !== key) return;
+// A Chat press outlives its card when the user switches session or result
+// mid-save; the draft must not land in whichever conversation is now open.
+let viewMounted = true;
+onUnmounted(() => {
+  viewMounted = false;
+});
+
+function draftChat(key: string, text: string): void {
   const baseline = chatBaseline.value;
-  if (baseline === null || !props.onDraftMessage) return;
+  if (baseline === null || baseline.key !== key || !props.onDraftMessage) return;
   const fileName = documentPathOf(props.selectedResult.data) ?? INLINE_DOCUMENT_NAME;
-  const draft = buildChatDraft({ lead: chatLead(), fileName, baseline, current: text });
+  const draft = buildChatDraft({ leads: chatLeads(), fileName, baseline: baseline.text, current: text });
   if (draft === null) return;
   props.onDraftMessage(draft);
-  chatBaseline.value = text;
+  chatBaseline.value = { key, text };
   baselineStore.set(key, text);
+}
+
+// Saves first, so the agent is never told about text that is not on disk. A
+// task-checkbox write still in flight is waited for: on failure it reloads the
+// buffers from disk, so the text read after it is what the file holds.
+async function chatAboutEdits(): Promise<void> {
+  const key = chatDocumentKey();
+  await taskPersistChain;
+  const text = editableMarkdown.value;
+  if (!(await saveDraft()) || !viewMounted || chatDocumentKey() !== key) return;
+  draftChat(key, text);
 }
 
 async function applyMarkdown() {

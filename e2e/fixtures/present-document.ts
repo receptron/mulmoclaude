@@ -11,7 +11,7 @@ import { ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 
 export const PRESENT_DOCUMENT_SESSION_ID = "present-document-session";
 export const PRESENT_DOCUMENT_TITLE = "Bookmarked document";
-const DOC_PATH = "artifacts/documents/2026/08/bookmarked.md";
+export const PRESENT_DOCUMENT_PATH = "artifacts/documents/2026/08/bookmarked.md";
 
 export interface PresentDocumentMockOpts {
   /** The served document. */
@@ -32,7 +32,7 @@ export interface PresentDocumentMock {
 }
 
 function presentedData(opts: PresentDocumentMockOpts): Record<string, string> {
-  return opts.inline ? { markdown: opts.content } : { markdown: DOC_PATH, docPath: DOC_PATH };
+  return opts.inline ? { markdown: opts.content } : { markdown: PRESENT_DOCUMENT_PATH, docPath: PRESENT_DOCUMENT_PATH };
 }
 
 function sessionEntries(opts: PresentDocumentMockOpts): unknown[] {

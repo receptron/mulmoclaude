@@ -17,20 +17,31 @@ unified diff in a fenced `diff` block, under one line naming the file.
 "Last saw" = the text the card loaded when the document was presented, replaced by:
 
 - the text drafted by the previous Chat press (the agent got that diff);
-- the text loaded after a **remote** write (the agent, or another writer, changed the file).
+- the text loaded after a **remote** write, but only when nothing saved here is unsent. The
+  writer of a remote write is unknown (the agent, or the user in another pane), so moving the
+  baseline over unsent edits would drop them; instead the remote change rides along in the diff.
 
 The user's own saves (Apply, ⌘S, auto save, task toggles) do not move it, so several saves
-between two Chat presses all reach the agent. A manual Reload does not move it either.
+between two Chat presses all reach the agent. A manual Reload or a remount does not move it
+either: the stored baseline wins, so nothing saved-but-unsent is lost (an agent edit made while
+the card was unmounted shows up in the diff instead).
+
+A diff whose edit search would exceed a fixed budget (`MAX_DIFF_EDIT_LENGTH`) is replaced by the
+full new text under a different lead line, so a rewrite never blocks the UI thread.
 
 The baseline is kept per document (result uuid + path) in `localStorage`, so a remount or a
-page reload does not lose it. Oldest entries are pruned past a fixed count; if storage
-throws, an in-memory copy keeps the current page working.
+page reload does not lose it. Storage is bounded by entry count and total size; a refused write
+evicts the oldest entries until it fits, and if nothing makes room the stale entry for that
+document is removed rather than left behind. Storage is read first, so another tab's newer
+baseline wins; a page-scoped in-memory copy serves when storage is missing or refuses.
 
 ## Saving
 
-Pressing Chat with unsaved edits saves first (through the write queue) and drafts only
-after the save succeeded — otherwise the agent is told about text that is not on disk.
-The button is disabled while the buffer equals the baseline.
+Pressing Chat waits for a task-checkbox write still in flight, saves unsaved edits (through
+the write queue), and drafts only after the save succeeded, while the card is still mounted and
+showing the same document — otherwise the agent is told about text that is not on disk, or the
+draft lands in another conversation. The button is disabled while the buffer equals the
+baseline, while the baseline belongs to another document, and after a failed load.
 
 ## Host wiring (MulmoClaude)
 

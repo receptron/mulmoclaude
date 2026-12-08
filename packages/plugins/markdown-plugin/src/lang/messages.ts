@@ -43,4 +43,6 @@ export interface Messages {
   chatTitle: string;
   chatLeadFile: string;
   chatLeadInline: string;
+  chatLeadFileFullText: string;
+  chatLeadInlineFullText: string;
 }
