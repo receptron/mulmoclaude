@@ -20,6 +20,12 @@ export interface ChatDraftInput {
 
 /** A backtick fence longer than any backtick run inside `body`, so a code
  *  block in the document cannot close the block early. */
+// The path sits in prose outside the fence, so a control character in it
+// (a newline above all) could start text the user did not write.
+export function leadSafePath(path: string): string {
+  return path.replace(/\p{Cc}+/gu, " ");
+}
+
 export function fenceFor(body: string): string {
   const longestRun = (body.match(/`+/g) ?? []).reduce((longest, run) => Math.max(longest, run.length), 0);
   return "`".repeat(Math.max(MIN_FENCE_LENGTH, longestRun + 1));

@@ -265,7 +265,7 @@ import type { ToolResult } from "gui-chat-protocol";
 import { documentPathOf, type MarkdownToolData } from "./definition";
 import { createAutoSaver } from "./autoSaver";
 import { createWriteQueue, documentKeyOf } from "./writeQueue";
-import { buildChatDraft } from "./chatDraft";
+import { buildChatDraft, leadSafePath } from "./chatDraft";
 import { pageBaselineStore } from "./pageBaselineStore";
 import { toLf } from "./lineEndings";
 import { rewriteMarkdownImageRefs } from "@mulmoclaude/markdown-utils/image/rewriteMarkdownImageRefs";
@@ -1093,8 +1093,9 @@ const hasUnsentEdits = computed(() => {
 });
 
 function chatLeads(): { diff: string; fullText: string } {
-  const path = documentPathOf(props.selectedResult.data);
-  if (path === null) return { diff: t("pluginMarkdown.chatLeadInline"), fullText: t("pluginMarkdown.chatLeadInlineFullText") };
+  const rawPath = documentPathOf(props.selectedResult.data);
+  if (rawPath === null) return { diff: t("pluginMarkdown.chatLeadInline"), fullText: t("pluginMarkdown.chatLeadInlineFullText") };
+  const path = leadSafePath(rawPath);
   return { diff: t("pluginMarkdown.chatLeadFile", { path }), fullText: t("pluginMarkdown.chatLeadFileFullText", { path }) };
 }
 
