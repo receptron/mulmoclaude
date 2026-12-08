@@ -70,11 +70,26 @@ async function mockSession(page: Page, opts: PresentDocumentMockOpts): Promise<v
   );
 }
 
+interface DispatchBody {
+  kind?: string | undefined;
+  markdown?: string | undefined;
+}
+
+function stringField(raw: object, key: string): string | undefined {
+  const value: unknown = Reflect.get(raw, key);
+  return typeof value === "string" ? value : undefined;
+}
+
+function readDispatchBody(raw: unknown): DispatchBody {
+  if (typeof raw !== "object" || raw === null) return {};
+  return { kind: stringField(raw, "kind"), markdown: stringField(raw, "markdown") };
+}
+
 async function mockDispatch(page: Page, opts: PresentDocumentMockOpts, mock: PresentDocumentMock): Promise<void> {
   await page.route(
     (url) => url.pathname === API_ROUTES.plugins.runtimeDispatch.replace(":pkg", "markdown"),
     async (route) => {
-      const body = (route.request().postDataJSON() ?? {}) as { kind?: string; markdown?: string };
+      const body = readDispatchBody(route.request().postDataJSON());
       if (body.kind === "loadDoc") return route.fulfill({ json: { content: opts.content } });
       if (body.kind === "saveDoc") {
         mock.saves.push(body.markdown ?? "");

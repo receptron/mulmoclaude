@@ -252,6 +252,7 @@ import { formatScalarField, sanitizeMarkdownHtml, useMarkdownDoc, useClipboardCo
 import type { ToolResult } from "gui-chat-protocol";
 import { documentPathOf, type MarkdownToolData } from "./definition";
 import { createAutoSaver } from "./autoSaver";
+import { createWriteQueue, documentKeyOf } from "./writeQueue";
 import { rewriteMarkdownImageRefs } from "@mulmoclaude/markdown-utils/image/rewriteMarkdownImageRefs";
 import { findTaskLines, makeTasksInteractive, toggleTaskAt } from "@mulmoclaude/markdown-utils/markdown/taskList";
 import { mermaidExtension } from "@mulmoclaude/markdown-utils/markdown/mermaidExtension";
@@ -1017,20 +1018,15 @@ async function persistMarkdown(text: string): Promise<boolean> {
 
 // ⌘S / Ctrl+S: write and stay in the editor. Apply is "save and close"; this
 // is the save a user presses every few edits without leaving the source.
-// Every write of the buffer — Apply, Cmd+S, auto save — goes through this one
-// FIFO, so a later save never lands before an earlier one and none is dropped
-// for arriving while another is in flight. Each write is bound to the document
-// it was asked for: one still queued when the user selects another document is
-// skipped rather than written over the new one.
-let writeChain: Promise<unknown> = Promise.resolve();
+// Apply, Cmd+S and auto save share one FIFO (`./writeQueue`). Each write is
+// bound to the document it was asked for: one still queued when the user
+// selects another document is skipped rather than applied to the new one.
+const writeQueue = createWriteQueue();
+const currentDocumentKey = (): string => documentKeyOf(props.selectedResult.uuid, documentPathOf(props.selectedResult.data));
 
 function queueWrite(text: string, isStillWanted?: () => boolean): Promise<boolean> {
-  const queuedFor = documentPathOf(props.selectedResult.data);
-  const wanted = isStillWanted ?? (() => documentPathOf(props.selectedResult.data) === queuedFor);
-  const run = async (): Promise<boolean> => (wanted() ? persistMarkdown(text) : false);
-  const result = writeChain.then(run, run);
-  writeChain = result.catch(() => undefined);
-  return result;
+  const queuedFor = currentDocumentKey();
+  return writeQueue.enqueue(() => persistMarkdown(text), isStillWanted ?? (() => currentDocumentKey() === queuedFor));
 }
 
 async function saveDraft(): Promise<void> {

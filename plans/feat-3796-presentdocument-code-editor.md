@@ -28,6 +28,11 @@ Part 1 of #3796: the editor itself. Not in this PR:
    with `EditorView.scrollIntoView(pos, { y: "start" })`. `bookmarkGeometry.ts` (the hidden
    textarea mirror) becomes unused and is removed.
 
+5. **One write queue** (`writeQueue.ts`): Apply, ⌘S and auto save share a FIFO, so a save
+   pressed while another is in flight is queued rather than dropped, and each write is bound
+   to the document (result uuid + path) it was asked for. Inline saves no longer reset the
+   editor through the result watcher, and saving an emptied buffer keeps the editor mounted.
+
 ## Dependencies
 
 `@codemirror/{state,view,commands,search,language,lang-markdown}` go in the plugin's
