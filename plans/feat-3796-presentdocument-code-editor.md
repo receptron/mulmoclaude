@@ -35,10 +35,12 @@ Part 1 of #3796: the editor itself. Not in this PR:
 
 ## Dependencies
 
-`@codemirror/{state,view,commands,search,language,lang-markdown}` go in the plugin's
-`dependencies` AND in the vite `external` list — the same treatment `marked` / `js-yaml`
-get: the consumer installs them, and a host that already uses CodeMirror (MulmoClaude's
-JsonEditor) resolves one copy.
+`@codemirror/{state,view,commands,search,language,lang-markdown}` are host-provided: the
+plugin declares them as `peerDependencies` + `devDependencies` (CLAUDE.md's rule for
+host-owned packages) and keeps them in the vite `external` list. CodeMirror keeps identity
+in module state, so a nested second copy would break it; a peer fails loudly instead. The
+MulmoClaude launcher declares all six in `devDependencies` (its client is bundled at build
+time, as with `vue`). MulmoTerminal has to declare them too — a separate PR in that repo.
 
 ## Line endings
 
