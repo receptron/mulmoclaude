@@ -41,7 +41,7 @@ Your browser opens to `http://localhost:3001`. That's it. A fresh workspace open
 
 **Choosing the model**: chats run on Claude Fable, Opus, Sonnet or Haiku, resolved in that order of precedence — the per-chat override wins, then the role's own pinned model, then the setting. The override is the model chip in the sidebar's role header, which doubles as a display: once a turn has run it names the model that turn actually used, marked `(inherited)` when nothing overrode it. Before the first turn of a new chat there is no reported model yet, so it reads `unknown` until one comes back.
 
-**Editing what Claude wrote**: a markdown document in the canvas opens a source editor — beside the rendered document on wide panes, below it otherwise — with an optional live preview, optional auto save, and a bookmark rail for navigating long documents. Every fenced code block in a rendered document carries a copy button.
+**Editing what Claude wrote**: a markdown document in the canvas opens a source editor — beside the rendered document on wide panes, below it otherwise — with undo/redo, search and replace, ⌘S, an optional live preview, optional auto save, and a bookmark rail for navigating long documents. **Chat** puts what you changed since Claude last saw the document into the message box as a diff, so you can add a line and send it. Every fenced code block in a rendered document carries a copy button.
 
 ## Options
 
