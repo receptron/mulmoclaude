@@ -12,7 +12,8 @@ export const PR_BASE_OSES = ["ubuntu-latest"];
 
 // What differs per OS in the tarball boot (#3727): spawning npm and the
 // launcher (`.cmd` shims), finding the package's own files by walking up from
-// where it is installed, and finding the claude CLI. The launcher's
+// where it is installed, finding the claude CLI, and the server entry's own
+// per-platform boot branches. The launcher's
 // package.json is left out: nearly every change to it is a version bump or a
 // dep-range sweep, which push-to-main and the daily run still cover. Add an
 // entry when a macOS- or Windows-only failure shows a file belongs here (#3806).
@@ -20,6 +21,7 @@ export const LAUNCH_PATH_PATTERNS = [
   /^scripts\/mulmoclaude\//,
   /^\.github\/workflows\/mulmoclaude_smoke\.yaml$/,
   /^packages\/mulmoclaude\/bin\//,
+  /^packages\/mulmoclaude\/server\/index\.ts$/,
   /^packages\/mulmoclaude\/server\/utils\/[^/]+\.mjs$/,
   /^packages\/mulmoclaude\/server\/utils\/(packageRoot|claudeBin|clientDir)\.ts$/,
   /^packages\/mulmoclaude\/server\/agent\/config\.ts$/,

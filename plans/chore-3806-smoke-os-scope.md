@@ -11,7 +11,7 @@ rarely finish last, but they queue on the org-wide shared macOS pool on busy day
 
 - **ubuntu**: unchanged — every PR the workflow's `paths` already match.
 - **macOS / Windows on a PR**: only when the PR touches the launch path — what differs per OS
-  in the tarball boot (#3727): the smoke scripts, the launcher's `bin/`, the `.mjs`
+  in the tarball boot (#3727): the smoke scripts, the launcher's `bin/`, the server entry `server/index.ts` (darwin-only boot branches), the `.mjs`
   launcher helpers, the package-root walk-up (`packageRoot.ts` and its callers), the claude CLI
   lookup, the client-dir lookup, and this workflow.
 - **push to main, daily schedule, workflow_dispatch**: all three OSes.

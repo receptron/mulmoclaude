@@ -8,6 +8,7 @@ const LAUNCH_PATHS = [
   ".github/workflows/mulmoclaude_smoke.yaml",
   "packages/mulmoclaude/bin/mulmoclaude.js",
   "packages/mulmoclaude/bin/prepare-dist.js",
+  "packages/mulmoclaude/server/index.ts",
   "packages/mulmoclaude/server/utils/port.mjs",
   "packages/mulmoclaude/server/utils/launch-env.mjs",
   "packages/mulmoclaude/server/utils/packageRoot.ts",
@@ -20,6 +21,8 @@ const LAUNCH_PATHS = [
 const OTHER_PATHS = [
   "packages/mulmoclaude/src/App.vue",
   "packages/mulmoclaude/server/utils/time.ts",
+  "packages/mulmoclaude/server/index.test.ts",
+  "packages/mulmoclaude/server/api/index.ts",
   "packages/mulmoclaude/server/utils/files/wiki-io.ts",
   "packages/mulmoclaude/server/utils/launcher/icon.mjs",
   "packages/mulmoclaude/server/agent/config.test.ts",
