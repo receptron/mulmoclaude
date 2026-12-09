@@ -187,6 +187,7 @@
               :key="`${selectedResult.uuid ?? ''}-${googleMapKeyFor(selectedResult.toolName) ?? ''}`"
               :selected-result="selectedResult"
               :send-text-message="sendMessage"
+              :on-draft-message="draftHandlerFor(selectedResult.toolName)"
               :google-map-key="googleMapKeyFor(selectedResult.toolName)"
               @update-result="handleUpdateResult"
             />
@@ -215,6 +216,7 @@
             :selected-result-uuid="selectedResultUuid"
             :result-timestamps="activeSession?.resultTimestamps ?? new Map()"
             :send-text-message="sendMessage"
+            :draft-text-message="draftIntoComposer"
             :queries="sessionRoleQueries"
             :session-role-name="sessionRoleName"
             :session-role-icon="sessionRoleIcon"
@@ -460,6 +462,7 @@ import { apiGet, apiPost } from "./utils/api";
 import { API_ROUTES } from "./config/apiRoutes";
 import type { ChatModel } from "./config/models";
 import { TOOL_NAMES } from "./config/toolNames";
+import { appendToComposer, canDraftIntoComposer } from "./utils/chat/composerDraft";
 import { classifyWorkspacePath } from "./utils/path/workspaceLinkRouter";
 
 const { t, locale } = useI18n();
@@ -1352,6 +1355,18 @@ function startNewChatDraft(message: string, roleId?: string): void {
   chatInputRef.value?.collapseSuggestions();
   nextTick(() => focusChatInput());
   void seedCollectionPresentation(message);
+}
+
+// A card's draft for the current conversation: added to the composer, not sent,
+// so the user can add an instruction before sending.
+function draftIntoComposer(text: string): void {
+  userInput.value = appendToComposer(userInput.value, text);
+  chatInputRef.value?.collapseSuggestions();
+  nextTick(() => focusChatInput());
+}
+
+function draftHandlerFor(toolName: string): ((text: string) => void) | undefined {
+  return canDraftIntoComposer(toolName) ? draftIntoComposer : undefined;
 }
 
 // From Settings: collapse the history panel first, as a new session does, so the chat is in view.

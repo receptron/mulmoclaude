@@ -36,6 +36,12 @@ const zh: Messages = {
   showDocument: "显示文档",
   showSource: "显示源码",
   unsavedChanges: "有未保存的更改",
+  chat: "聊天",
+  chatTitle: "将代理上次看到此文档后的更改放入输入框",
+  chatLeadFile: "我编辑了 {path}。以下是自你上次查看以来的更改:",
+  chatLeadInline: "我编辑了你展示的文档。以下是自你上次查看以来的更改:",
+  chatLeadFileFullText: "我编辑了 {path}。更改过多,无法用差异显示,以下是当前全文:",
+  chatLeadInlineFullText: "我编辑了你展示的文档。更改过多,无法用差异显示,以下是当前全文:",
 };
 
 export default zh;

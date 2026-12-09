@@ -36,6 +36,12 @@ const fr: Messages = {
   showDocument: "Afficher le document",
   showSource: "Afficher la source",
   unsavedChanges: "Modifications non enregistrées",
+  chat: "Chat",
+  chatTitle: "Place dans la zone de message ce que vous avez modifié depuis la dernière fois que l'agent a vu ce document",
+  chatLeadFile: "J'ai modifié {path}. Voici ce qui a changé depuis la dernière fois que tu l'as vu :",
+  chatLeadInline: "J'ai modifié le document que tu as présenté. Voici ce qui a changé depuis la dernière fois que tu l'as vu :",
+  chatLeadFileFullText: "J'ai modifié {path}. Les changements sont trop nombreux pour un diff, voici donc son texte complet actuel :",
+  chatLeadInlineFullText: "J'ai modifié le document que tu as présenté. Les changements sont trop nombreux pour un diff, voici donc son texte complet actuel :",
 };
 
 export default fr;

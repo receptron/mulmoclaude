@@ -98,6 +98,7 @@
             :key="`${item.key}-${googleMapKeyFor(item.head.toolName) ?? ''}`"
             :selected-result="item.head"
             :send-text-message="sendTextMessage"
+            :on-draft-message="draftHandlerFor(item.head.toolName)"
             :google-map-key="googleMapKeyFor(item.head.toolName)"
             @update-result="forwardResultUpdate"
           />
@@ -114,6 +115,7 @@
             :selected-result="item.head"
             :results="item.isGroup ? item.members : undefined"
             :send-text-message="sendTextMessage"
+            :on-draft-message="draftHandlerFor(item.head.toolName)"
             :google-map-key="googleMapKeyFor(item.head.toolName)"
             @update-result="forwardResultUpdate"
           />
@@ -143,6 +145,7 @@ import SessionModelChip from "./SessionModelChip.vue";
 import type { ChatModel } from "../config/models";
 import CopyChatButton from "./CopyChatButton.vue";
 import type { LayoutMode } from "../utils/canvas/layoutMode";
+import { canDraftIntoComposer } from "../utils/chat/composerDraft";
 
 const { t } = useI18n();
 
@@ -206,6 +209,9 @@ const props = defineProps<{
   selectedResultUuid: string | null;
   resultTimestamps: Map<string, number>;
   sendTextMessage?: (text: string) => void;
+  /** Put text into the composer as an unsent draft. Handed only to views
+   *  `canDraftIntoComposer` allows. */
+  draftTextMessage?: (text: string) => void;
   /** Role's sample queries (already translated). Rendered as
    *  click-to-send suggestions in the empty state so a fresh stack
    *  chat matches the single-layout PageChatComposer experience. */
@@ -233,6 +239,10 @@ const props = defineProps<{
 // review on PR #1241 caught this.
 function googleMapKeyFor(toolName: string): string | null {
   return toolName === TOOL_NAMES.mapControl ? (props.googleMapKey ?? null) : null;
+}
+
+function draftHandlerFor(toolName: string): ((text: string) => void) | undefined {
+  return canDraftIntoComposer(toolName) ? props.draftTextMessage : undefined;
 }
 
 const emit = defineEmits<{

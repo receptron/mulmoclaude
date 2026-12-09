@@ -11,7 +11,7 @@ import { ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 
 export const PRESENT_DOCUMENT_SESSION_ID = "present-document-session";
 export const PRESENT_DOCUMENT_TITLE = "Bookmarked document";
-const DOC_PATH = "artifacts/documents/2026/08/bookmarked.md";
+export const PRESENT_DOCUMENT_PATH = "artifacts/documents/2026/08/bookmarked.md";
 
 export interface PresentDocumentMockOpts {
   /** The served document. */
@@ -32,7 +32,7 @@ export interface PresentDocumentMock {
 }
 
 function presentedData(opts: PresentDocumentMockOpts): Record<string, string> {
-  return opts.inline ? { markdown: opts.content } : { markdown: DOC_PATH, docPath: DOC_PATH };
+  return opts.inline ? { markdown: opts.content } : { markdown: PRESENT_DOCUMENT_PATH, docPath: PRESENT_DOCUMENT_PATH };
 }
 
 function sessionEntries(opts: PresentDocumentMockOpts): unknown[] {
@@ -86,13 +86,16 @@ function readDispatchBody(raw: unknown): DispatchBody {
 }
 
 async function mockDispatch(page: Page, opts: PresentDocumentMockOpts, mock: PresentDocumentMock): Promise<void> {
+  // A load after a save reads what was saved, as a real host would.
+  let served = opts.content;
   await page.route(
     (url) => url.pathname === API_ROUTES.plugins.runtimeDispatch.replace(":pkg", "markdown"),
     async (route) => {
       const body = readDispatchBody(route.request().postDataJSON());
-      if (body.kind === "loadDoc") return route.fulfill({ json: { content: opts.content } });
+      if (body.kind === "loadDoc") return route.fulfill({ json: { content: served } });
       if (body.kind === "saveDoc") {
-        mock.saves.push(body.markdown ?? "");
+        served = body.markdown ?? "";
+        mock.saves.push(served);
         if (opts.saveDelayMs) await new Promise((resolve) => setTimeout(resolve, opts.saveDelayMs));
       }
       if (body.kind === "bookmarkPattern") {

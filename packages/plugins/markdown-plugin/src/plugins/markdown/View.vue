@@ -99,6 +99,17 @@
     <template v-else>
       <div class="flex items-center justify-end gap-2 px-3 py-2 border-b border-[var(--border,var(--color-gray-100))] shrink-0">
         <button
+          v-if="canChat"
+          class="h-8 px-2.5 flex items-center gap-1 rounded bg-[var(--bg-elevated,var(--color-gray-100))] hover:bg-[var(--bg-hover,var(--color-gray-200))] text-[var(--text-secondary,var(--color-gray-700))] text-sm disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+          :disabled="!hasUnsentEdits || saving"
+          :title="t('pluginMarkdown.chatTitle')"
+          data-testid="markdown-chat"
+          @click="chatAboutEdits"
+        >
+          <span class="material-icons text-base" aria-hidden="true">chat</span>
+          {{ t("pluginMarkdown.chat") }}
+        </button>
+        <button
           v-if="isFileBacked"
           class="h-8 px-2.5 flex items-center rounded bg-[var(--bg-elevated,var(--color-gray-100))] hover:bg-[var(--bg-hover,var(--color-gray-200))] text-[var(--text-secondary,var(--color-gray-700))] disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
           :disabled="!canReload"
@@ -254,6 +265,9 @@ import type { ToolResult } from "gui-chat-protocol";
 import { documentPathOf, type MarkdownToolData } from "./definition";
 import { createAutoSaver } from "./autoSaver";
 import { createWriteQueue, documentKeyOf } from "./writeQueue";
+import { buildChatDraft, leadSafePath } from "./chatDraft";
+import { pageBaselineStore } from "./pageBaselineStore";
+import { toLf } from "./lineEndings";
 import { rewriteMarkdownImageRefs } from "@mulmoclaude/markdown-utils/image/rewriteMarkdownImageRefs";
 import { findTaskLines, makeTasksInteractive, toggleTaskAt } from "@mulmoclaude/markdown-utils/markdown/taskList";
 import { mermaidExtension } from "@mulmoclaude/markdown-utils/markdown/mermaidExtension";
@@ -301,6 +315,10 @@ const { dispatch } = useRuntime();
 
 const props = defineProps<{
   selectedResult: ToolResult<MarkdownToolData>;
+  /** The host puts `text` into its chat composer as an unsent draft (the
+   *  parent writes `@draft-message`). Declared as a prop rather than an emit
+   *  so the Chat button can hide in a host that does not listen. */
+  onDraftMessage?: (text: string) => void;
 }>();
 
 const emit = defineEmits<{
@@ -326,12 +344,36 @@ const editableMarkdown = ref("");
 // commit below is gated on still being the latest request.
 let loadRequestId = 0;
 
-async function fetchMarkdownContent(): Promise<void> {
+// What the agent last saw of this document — the Chat button sends the
+// difference from it. Keyed, so a baseline left from the previous document (its
+// replacement failed to load) is never diffed against this one. Declared before
+// the first load: an inline document loads synchronously during setup.
+const baselineStore = pageBaselineStore();
+const chatBaseline = ref<{ key: string; text: string } | null>(null);
+const chatDocumentKey = (): string => documentKeyOf(props.selectedResult.uuid, documentPathOf(props.selectedResult.data));
+
+/** After a load: keep the stored baseline, or start one from what loaded.
+ *  `adopt` makes the loaded text the baseline even when one is stored. */
+function seedChatBaseline(adopt: boolean): void {
+  const key = chatDocumentKey();
+  const stored = baselineStore.get(key);
+  const text = adopt || stored === null ? markdownContent.value : stored;
+  if (text !== stored) baselineStore.set(key, text);
+  chatBaseline.value = { key, text };
+}
+
+/** Nothing the user saved here has been sent yet: what is on disk is what the agent saw. */
+function nothingUnsent(): boolean {
+  const baseline = chatBaseline.value;
+  return baseline !== null && baseline.key === chatDocumentKey() && toLf(markdownContent.value) === toLf(baseline.text);
+}
+
+async function fetchMarkdownContent(adoptAsBaseline = false): Promise<void> {
   const requestId = ++loadRequestId;
   loadError.value = null;
   const raw = props.selectedResult.data?.markdown;
   const filePath = documentPathOf(props.selectedResult.data);
-  if (!raw && !filePath) {
+  if (raw === undefined && !filePath) {
     // Clear `loading` here too: a still-in-flight fetch for the previous
     // (file-backed) document now returns as superseded without touching it,
     // so this branch owns the flag or the view strands on the spinner.
@@ -365,6 +407,7 @@ async function fetchMarkdownContent(): Promise<void> {
     markdownContent.value = raw ?? "";
   }
   editableMarkdown.value = markdownContent.value;
+  seedChatBaseline(adoptAsBaseline);
 }
 
 // Fetch on mount
@@ -515,7 +558,10 @@ watch(fileVersion, (current, previous) => {
   if (marpSplitMode.value) {
     marpSplitMode.value = false;
   }
-  void fetchMarkdownContent();
+  // The writer is unknown — the agent, or the user in another pane. Moving the
+  // baseline over unsent edits would drop them from the next Chat, so it moves
+  // only when there are none; otherwise the remote change rides along in the diff.
+  void fetchMarkdownContent(nothingUnsent());
 });
 
 // Frontmatter-aware view of the loaded content — separates the
@@ -1000,7 +1046,8 @@ function buildUpdatedResult(filePath: string | null, text: string): ToolResult<M
 async function persistMarkdown(text: string): Promise<boolean> {
   const raw = props.selectedResult.data?.markdown;
   const filePath = documentPathOf(props.selectedResult.data);
-  if (!raw && !filePath) return false;
+  // An empty inline document is still a document: an emptied one must save again.
+  if (raw === undefined && !filePath) return false;
 
   saveError.value = null;
 
@@ -1031,10 +1078,54 @@ function queueWrite(text: string, isStillWanted?: () => boolean): Promise<boolea
   return writeQueue.enqueue(() => persistMarkdown(text), isStillWanted ?? (() => currentDocumentKey() === queuedFor));
 }
 
-async function saveDraft(): Promise<void> {
-  if (!hasChanges.value) return;
+async function saveDraft(): Promise<boolean> {
+  if (!hasChanges.value) return true;
   autoSaver.cancel();
-  await queueWrite(editableMarkdown.value);
+  return queueWrite(editableMarkdown.value);
+}
+
+// The diff headers need a name; an inline document has no path.
+const INLINE_DOCUMENT_NAME = "document.md";
+const canChat = computed(() => props.onDraftMessage !== undefined);
+const hasUnsentEdits = computed(() => {
+  const baseline = chatBaseline.value;
+  return baseline !== null && baseline.key === chatDocumentKey() && loadError.value === null && toLf(editableMarkdown.value) !== toLf(baseline.text);
+});
+
+function chatLeads(): { diff: string; fullText: string } {
+  const rawPath = documentPathOf(props.selectedResult.data);
+  if (rawPath === null) return { diff: t("pluginMarkdown.chatLeadInline"), fullText: t("pluginMarkdown.chatLeadInlineFullText") };
+  const path = leadSafePath(rawPath);
+  return { diff: t("pluginMarkdown.chatLeadFile", { path }), fullText: t("pluginMarkdown.chatLeadFileFullText", { path }) };
+}
+
+// A Chat press outlives its card when the user switches session or result
+// mid-save; the draft must not land in whichever conversation is now open.
+let viewMounted = true;
+onUnmounted(() => {
+  viewMounted = false;
+});
+
+function draftChat(key: string, text: string): void {
+  const baseline = chatBaseline.value;
+  if (baseline === null || baseline.key !== key || !props.onDraftMessage) return;
+  const fileName = documentPathOf(props.selectedResult.data) ?? INLINE_DOCUMENT_NAME;
+  const draft = buildChatDraft({ leads: chatLeads(), fileName, baseline: baseline.text, current: text });
+  if (draft === null) return;
+  props.onDraftMessage(draft);
+  chatBaseline.value = { key, text };
+  baselineStore.set(key, text);
+}
+
+// Saves first, so the agent is never told about text that is not on disk. A
+// task-checkbox write still in flight is waited for: on failure it reloads the
+// buffers from disk, so the text read after it is what the file holds.
+async function chatAboutEdits(): Promise<void> {
+  const key = chatDocumentKey();
+  await taskPersistChain;
+  const text = editableMarkdown.value;
+  if (!(await saveDraft()) || !viewMounted || chatDocumentKey() !== key) return;
+  draftChat(key, text);
 }
 
 async function applyMarkdown() {
@@ -1175,12 +1266,15 @@ function onMarkdownClick(event: MouseEvent): void {
 
 // Watch for external changes to selectedResult (when user clicks different result)
 watch(
-  () => props.selectedResult.data?.markdown,
-  (next) => {
-    // An inline document's own save comes back through here: the parent stores
-    // the emitted result and hands the same text back. That is not a new
+  () => [props.selectedResult.uuid, props.selectedResult.data?.markdown] as const,
+  ([nextUuid, next], [previousUuid, previous]) => {
+    // The tuple is new on every run, so this fires whenever the parent replaces
+    // the result object — after every save — with neither value changed.
+    // An inline document's own save also comes back through here: the parent
+    // stores the emitted result and hands the same text back. Neither is a new
     // document, and resetting would close the editor Cmd+S promised to keep.
-    if (next === markdownContent.value) return;
+    // A different result with the same text is a new document all the same.
+    if (nextUuid === previousUuid && (next === previous || next === markdownContent.value)) return;
     // Reset split mode so navigating from one Marp doc to another
     // doesn't carry the editor pane across (split mode is a
     // per-document opt-in; "状態の永続化: なし").

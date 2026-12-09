@@ -10,6 +10,7 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { defaultHighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { markdown } from "@codemirror/lang-markdown";
+import { toLf } from "./lineEndings";
 
 const props = defineProps<{
   modelValue: string;
@@ -28,11 +29,6 @@ let view: EditorView | null = null;
 // straight back as if the user had typed it.
 let applyingExternal = false;
 const labelCompartment = new Compartment();
-
-// CodeMirror's document joins lines with "\n" whatever the input used, so a
-// CRLF `modelValue` never equals `doc.toString()`; comparing raw strings would
-// replace the document on every prop change.
-const toLf = (text: string): string => text.replace(/\r\n?/g, "\n");
 
 const labelExtension = (label: string): Extension => EditorView.contentAttributes.of({ "aria-label": label });
 
@@ -87,6 +83,7 @@ function onScroll(): void {
 watch(
   () => props.modelValue,
   (next) => {
+    // A CRLF `modelValue` never equals `doc.toString()`; comparing raw strings would replace the document on every prop change.
     if (!view || toLf(next) === view.state.doc.toString()) return;
     applyingExternal = true;
     try {

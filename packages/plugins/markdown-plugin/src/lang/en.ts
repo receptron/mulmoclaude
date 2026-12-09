@@ -36,6 +36,12 @@ const en: Messages = {
   showDocument: "Show document",
   showSource: "Show source",
   unsavedChanges: "Unsaved changes",
+  chat: "Chat",
+  chatTitle: "Put what you changed since the agent last saw this document into the message box",
+  chatLeadFile: "I edited {path}. Here is what changed since you last saw it:",
+  chatLeadInline: "I edited the document you presented. Here is what changed since you last saw it:",
+  chatLeadFileFullText: "I edited {path}. The changes are too extensive for a diff, so here is its full text now:",
+  chatLeadInlineFullText: "I edited the document you presented. The changes are too extensive for a diff, so here is its full text now:",
 };
 
 export default en;
