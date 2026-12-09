@@ -15,6 +15,13 @@
 # once per OS: the package ships the server compiled to JS and finds its
 # own files by walking up from where it is installed (#3694, #3695), and
 # Windows paths and `.cmd` shims are where that breaks (#3727).
+#
+# OS cadence (#3806) — macOS runners are scarce and shared org-wide, and
+# #3730 cut a PR's macOS share to one cell:
+#   - PR: ubuntu always; macOS / Windows only when the PR touches the launch
+#     path (`scripts/mulmoclaude/smokeOs.mjs` holds the list)
+#   - push to main, daily schedule, workflow_dispatch: all three
+#   - a failed non-PR run files or comments on one tracking issue
 
 name: MulmoClaude publish smoke
 
@@ -45,6 +52,8 @@ on:
       - "scripts/lib/**"
   push:
     branches: [main]
+  schedule:
+    - cron: "0 18 * * *" # Daily 18:00 UTC = 03:00 JST (matches lint_test_windows)
   workflow_dispatch: {}
 
 concurrency:
@@ -59,12 +68,39 @@ permissions:
   contents: read
 
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      oses: ${{ steps.oses.outputs.oses }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false  # no git push; zizmor artipacked
+      - id: oses
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
+          else
+            changed=""
+          fi
+          oses="$(printf '%s\n' "$changed" | node scripts/mulmoclaude/smokeOs.mjs "$EVENT_NAME")"
+          echo "oses=$oses" >> "$GITHUB_OUTPUT"
+          echo "smoke OSes: $oses"
+
   smoke:
     name: smoke (${{ matrix.os }})
+    needs: scope
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(needs.scope.outputs.oses) }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -193,3 +229,32 @@ jobs:
           path: ${{ runner.temp }}/mc-smoke-*/launcher.log
           if-no-files-found: ignore
           retention-days: 7
+
+  # Outside a PR nobody is watching the run, so a macOS- or Windows-only
+  # regression found after merge needs somewhere to land (#3806).
+  report-failure:
+    needs: [scope, smoke]
+    if: failure() && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EVENT_NAME: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          title="ci: publish smoke failed outside a PR (mulmoclaude_smoke.yaml)"
+          body="$(printf 'Run: %s\nEvent: %s\nCommit: %s\n' "$RUN_URL" "$EVENT_NAME" "$SHA")"
+          existing="$(gh issue list --repo "$REPO" --state open --search "in:title \"$title\"" \
+            --json number,title --jq "map(select(.title == \"$title\")) | first | .number // empty")"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$REPO" --body "$body"
+          else
+            gh issue create --repo "$REPO" --title "$title" \
+              --body "$(printf '%s\n\nmacOS / Windows run on PRs only when the launch path changes (#3806), so this may be the first run to see the change. Fix it, then close this issue.\n' "$body")"
+          fi
