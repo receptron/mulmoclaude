@@ -265,6 +265,7 @@ import type { ToolResult } from "gui-chat-protocol";
 import { documentPathOf, type MarkdownToolData } from "./definition";
 import { createAutoSaver } from "./autoSaver";
 import { createWriteQueue, documentKeyOf } from "./writeQueue";
+import { createOwnWrites } from "./ownWrites";
 import { buildChatDraft, leadSafePath } from "./chatDraft";
 import { pageBaselineStore } from "./pageBaselineStore";
 import { toLf } from "./lineEndings";
@@ -428,7 +429,7 @@ const isFileBacked = computed(() => documentPathOf(props.selectedResult.data) !=
 // toggle updates `markdownContent` optimistically — so `hasChanges` reads
 // clean — and a load started before that PUT lands would restore the
 // pre-toggle text, which the self-save watcher then declines to correct.
-const canReload = computed(() => !loading.value && !hasChanges.value && pendingSelfSaves.value === 0);
+const canReload = computed(() => !loading.value && !hasChanges.value && writesInFlight.value === 0);
 
 function reloadFromDisk(): void {
   if (!canReload.value) return;
@@ -442,15 +443,42 @@ function reloadFromDisk(): void {
 const watchedPath = computed(() => documentPathOf(props.selectedResult.data));
 const { version: fileVersion } = useFileWatch(watchedPath);
 
-// Counter of in-flight / very-recent self-saves. Bumped before our
-// own PUT lands, decremented when the resulting fileChange event
-// arrives. The watcher below uses it to distinguish "the user just
-// clicked Apply (same tab)" from "another tab / agent / browser
-// rewrote the file". Without this, `useFileChange` would feed our
-// own save back through the watcher and tear down split mode (and
-// the bottom <details> editor) every time the user presses Apply
-// (Codex review on PR #1658).
-const pendingSelfSaves = ref(0);
+// Our own saves come back through `fileVersion` too, and must not tear down
+// split mode or the editor. An event can be lost — the socket has no replay
+// buffer — so they are recognised by the text on disk, not by counting
+// events. `writesInFlight` is balanced by each write itself.
+const ownWrites = createOwnWrites();
+const writesInFlight = ref(0);
+
+interface WriteTracking {
+  /** Bumped on a document switch: work started before it belongs to the old one. */
+  generation: number;
+  /** Bumped as each write lands, so a read that overlapped one can tell. */
+  settled: number;
+  /** A remote verdict is waiting for the writes in flight to land. */
+  recheck: boolean;
+}
+const tracking: WriteTracking = { generation: 0, settled: 0, recheck: false };
+
+async function dispatchOwnWrite(filePath: string, text: string): Promise<void> {
+  const { generation } = tracking;
+  // Recorded before sending: the change event can beat the response.
+  const write = ownWrites.record(text);
+  writesInFlight.value += 1;
+  try {
+    await dispatch({ kind: "saveDoc", path: filePath, markdown: text });
+    write.settle();
+  } catch (err) {
+    write.forget();
+    throw err;
+  } finally {
+    // A document switch reset the count; this write no longer belongs to it.
+    if (generation === tracking.generation) {
+      tracking.settled += 1;
+      writesInFlight.value -= 1;
+    }
+  }
+}
 
 // Declared early so the `fileVersion` watcher below can reach into the
 // `<details>` element to close the editor when a remote write lands.
@@ -544,12 +572,53 @@ onUnmounted(() => {
 // see plans/done/feat-file-change-pubsub.md.
 watch(fileVersion, (current, previous) => {
   if (current === 0 || current === previous) return;
-  // Self-save: our own Apply / task-checkbox write feeds back here
-  // through pubsub. Don't tear down the editor for our own writes.
-  if (pendingSelfSaves.value > 0) {
-    pendingSelfSaves.value -= 1;
+  void onFileChanged();
+});
+
+// A remote verdict reached while one of our writes is in flight is checked
+// again once they settle: our write may land after the remote one, and then
+// the file holds our text again.
+watch(writesInFlight, (count) => {
+  if (count > 0 || !tracking.recheck) return;
+  tracking.recheck = false;
+  void onFileChanged();
+});
+
+async function onFileChanged(): Promise<void> {
+  const filePath = documentPathOf(props.selectedResult.data);
+  if (filePath === null) return;
+  const { generation, settled } = tracking;
+  const text = await readDisk(filePath);
+  if (generation !== tracking.generation) return;
+  if (text === null) return onUnreadable();
+  if (ownWrites.claim(text)) return;
+  if (writesInFlight.value > 0) {
+    tracking.recheck = true;
     return;
   }
+  // One of our writes landed while the file was being read: the text predates it.
+  if (tracking.settled !== settled) return onFileChanged();
+  applyRemoteWrite();
+}
+
+async function readDisk(filePath: string): Promise<string | null> {
+  try {
+    const { content } = await dispatch({ kind: "loadDoc", path: filePath }, readDocContent);
+    return content ?? "";
+  } catch {
+    return null;
+  }
+}
+
+// Whose write it was is unknown, so the editor and its draft stay. With
+// nothing unsaved, a refetch puts the error on screen and keeps the text.
+function onUnreadable(): void {
+  if (!hasChanges.value) void fetchMarkdownContent();
+}
+
+function applyRemoteWrite(): void {
+  // Every write of ours is behind this one: none is in flight to land after it.
+  ownWrites.clear();
   if (editing.value) {
     closeEditor();
   }
@@ -562,7 +631,7 @@ watch(fileVersion, (current, previous) => {
   // baseline over unsent edits would drop them from the next Chat, so it moves
   // only when there are none; otherwise the remote change rides along in the diff.
   void fetchMarkdownContent(nothingUnsent());
-});
+}
 
 // Frontmatter-aware view of the loaded content — separates the
 // `---\n...\n---` header (rendered as a properties panel) from the
@@ -1012,15 +1081,10 @@ async function downloadPdf() {
 // an absolute path), and the host is the layer that decides what it will write.
 async function writeDoc(filePath: string, text: string): Promise<boolean> {
   saving.value = true;
-  pendingSelfSaves.value += 1;
   try {
-    await dispatch({ kind: "saveDoc", path: filePath, markdown: text });
+    await dispatchOwnWrite(filePath, text);
     return true;
   } catch (err) {
-    // Roll back the self-save expectation — no pubsub event will
-    // arrive for a failed save, so the counter would otherwise stay
-    // high and silently absorb the next *remote* write.
-    pendingSelfSaves.value = Math.max(0, pendingSelfSaves.value - 1);
     // Store the raw error; the template formats it via t() so locale
     // switches re-render without double-translating.
     saveError.value = err instanceof Error ? err.message : String(err);
@@ -1156,11 +1220,10 @@ async function persistTaskMarkdown(relativePath: string, markdown: string): Prom
   // on screen, and persisting it would clobber unrelated state.
   if (documentPathOf(props.selectedResult.data) !== relativePath) return;
 
-  pendingSelfSaves.value += 1;
   let saveOk = true;
   let saveErrMsg = "";
   try {
-    await dispatch({ kind: "saveDoc", path: relativePath, markdown });
+    await dispatchOwnWrite(relativePath, markdown);
   } catch (err) {
     saveOk = false;
     saveErrMsg = err instanceof Error ? err.message : String(err);
@@ -1175,10 +1238,6 @@ async function persistTaskMarkdown(relativePath: string, markdown: string): Prom
   if (documentPathOf(props.selectedResult.data) !== relativePath) return;
 
   if (!saveOk) {
-    // Failed write — no pubsub event will land for it, so roll the
-    // self-save counter back to keep the next genuine remote write
-    // visible to the fileVersion watcher.
-    pendingSelfSaves.value = Math.max(0, pendingSelfSaves.value - 1);
     saveError.value = saveErrMsg;
     // Refetch synchronously inside the chain so subsequent queued
     // clicks observe the canonical (server-side) markdown before
@@ -1286,13 +1345,11 @@ watch(
     // <details> was never closed here either; the comment that claimed
     // `fetchMarkdownContent` did it was describing the buffer resync.)
     closeEditor();
-    // Drop any in-flight self-save expectation: `useFileChange`
-    // rebinds to the new path and resets `version` to 0, so any
-    // pubsub event we were waiting on for the *old* file will never
-    // reach our watcher. Leaving the counter positive would let it
-    // absorb the next genuine remote write on the new doc (Codex
-    // review on PR #1658).
-    pendingSelfSaves.value = 0;
+    // The old document's writes and reads say nothing about the new one's file.
+    tracking.generation += 1;
+    tracking.recheck = false;
+    writesInFlight.value = 0;
+    ownWrites.clear();
     fetchMarkdownContent();
   },
 );

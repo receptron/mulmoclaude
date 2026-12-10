@@ -4,8 +4,9 @@
 // session's entries, with the plugin's dispatch route mocked (there is no
 // backend in the mock e2e suite).
 
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page, type Route, type WebSocketRoute } from "@playwright/test";
 import { mockAllApis } from "./api";
+import { ackSocketIoConnect, ENGINE_IO_OPEN_PACKET, parseEventPacket } from "./pubsub";
 import { API_ROUTES } from "../../packages/mulmoclaude/src/config/apiRoutes";
 import { ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 
@@ -26,14 +27,37 @@ export interface PresentDocumentMockOpts {
   inline?: boolean | undefined;
   /** Hold each `saveDoc` response this long, to keep a write in flight. */
   saveDelayMs?: number | undefined;
+  /** Hold each `saveDoc` this long before it writes, so another writer can land first. */
+  writeDelayMs?: number | undefined;
 }
+
+const wait = (delayMs: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, delayMs));
 
 /** What the mocked host saw. `saves` collects every `saveDoc` body's text when the
  *  request arrives; `savesAnswered` counts the replies sent, so a test can tell a
- *  write still in flight from one that has landed. */
+ *  write still in flight from one that has landed. `served` is the file on disk:
+ *  a save sets it, and a test sets it to stand in for another writer (the agent).
+ *  The rest a test may set at any time. */
 export interface PresentDocumentMock {
   saves: string[];
   savesAnswered: number;
+  served: string;
+  /** How many `loadDoc` requests arrived, and how many have been answered. */
+  loads: number;
+  answered: number;
+  /** Answer `loadDoc` with an HTTP error. */
+  failLoads: boolean;
+  /** Answer `loadDoc` this late, with the file as it was when the read arrived. */
+  loadDelayMs: number;
+}
+
+async function answerLoad(route: Route, mock: PresentDocumentMock): Promise<void> {
+  mock.loads += 1;
+  const content = mock.served;
+  if (mock.loadDelayMs) await wait(mock.loadDelayMs);
+  if (mock.failLoads) await route.fulfill({ status: 500, json: { error: "load failed" } });
+  else await route.fulfill({ json: { content } });
+  mock.answered += 1;
 }
 
 function presentedData(opts: PresentDocumentMockOpts): Record<string, string> {
@@ -107,16 +131,16 @@ function readDispatchBody(raw: unknown): DispatchBody {
 
 async function mockDispatch(page: Page, opts: PresentDocumentMockOpts, mock: PresentDocumentMock): Promise<void> {
   // A load after a save reads what was saved, as a real host would.
-  let served = opts.content;
   await page.route(
     (url) => url.pathname === API_ROUTES.plugins.runtimeDispatch.replace(":pkg", "markdown"),
     async (route) => {
       const body = readDispatchBody(route.request().postDataJSON());
-      if (body.kind === "loadDoc") return route.fulfill({ json: { content: served } });
+      if (body.kind === "loadDoc") return answerLoad(route, mock);
       if (body.kind === "saveDoc") {
-        served = body.markdown ?? "";
-        mock.saves.push(served);
-        if (opts.saveDelayMs) await new Promise((resolve) => setTimeout(resolve, opts.saveDelayMs));
+        if (opts.writeDelayMs) await wait(opts.writeDelayMs);
+        mock.served = body.markdown ?? "";
+        mock.saves.push(mock.served);
+        if (opts.saveDelayMs) await wait(opts.saveDelayMs);
         await route.fulfill({ json: {} });
         mock.savesAnswered += 1;
         return undefined;
@@ -131,7 +155,7 @@ async function mockDispatch(page: Page, opts: PresentDocumentMockOpts, mock: Pre
 }
 
 export async function mockPresentDocument(page: Page, opts: PresentDocumentMockOpts): Promise<PresentDocumentMock> {
-  const mock: PresentDocumentMock = { saves: [], savesAnswered: 0 };
+  const mock: PresentDocumentMock = { saves: [], savesAnswered: 0, served: opts.content, loads: 0, answered: 0, failLoads: false, loadDelayMs: 0 };
   await mockSession(page, opts);
   await mockDispatch(page, opts, mock);
   return mock;
@@ -160,4 +184,46 @@ export async function openSourceEditor(page: Page): Promise<void> {
   await openSession(page);
   await page.getByRole("button", { name: "Edit Markdown Source" }).click();
   await expect(sourceEditor(page).locator(".cm-content")).toBeVisible();
+}
+
+/** The document's file-change channel on the pub/sub socket. Without this mock
+ *  the socket never connects, so every save's change event is lost. */
+export interface FileChannelMock {
+  /** Send the event the host publishes after any write of the document. */
+  publish: (mtimeMs: number) => Promise<void>;
+}
+
+interface FileChannelSubscription {
+  deliver: ((mtimeMs: number) => void) | null;
+}
+
+function documentChannelOf(text: string): string | null {
+  const packet = parseEventPacket(text);
+  if (packet === null || packet.name !== "subscribe" || typeof packet.arg !== "string") return null;
+  return packet.arg.endsWith(`file:${PRESENT_DOCUMENT_PATH}`) ? packet.arg : null;
+}
+
+function serveFileChannel(webSocket: WebSocketRoute, subscription: FileChannelSubscription): void {
+  webSocket.send(ENGINE_IO_OPEN_PACKET);
+  webSocket.onMessage((message) => {
+    const text = String(message);
+    if (ackSocketIoConnect(text, webSocket)) return;
+    const channel = documentChannelOf(text);
+    if (channel === null) return;
+    subscription.deliver = (mtimeMs) => webSocket.send(`42${JSON.stringify(["data", { channel, data: { path: PRESENT_DOCUMENT_PATH, mtimeMs } }])}`);
+  });
+}
+
+export async function mockFileChannel(page: Page): Promise<FileChannelMock> {
+  const subscription: FileChannelSubscription = { deliver: null };
+  await page.routeWebSocket(
+    (url) => url.pathname.startsWith("/ws/pubsub"),
+    (webSocket) => serveFileChannel(webSocket, subscription),
+  );
+  return {
+    async publish(mtimeMs) {
+      await expect.poll(() => subscription.deliver !== null).toBe(true);
+      subscription.deliver?.(mtimeMs);
+    },
+  };
 }
