@@ -8,6 +8,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
+Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.9.1`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@8.0.2`, `@mulmoclaude/markdown-utils@3.0.5`, `@mulmoclaude/mulmoscript-plugin@8.0.1`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`.
+
+### Changed
+
+#### The presentDocument card's save tracking is unit-tested (#3815, #3816)
+
+`@mulmoclaude/markdown-plugin@8.0.2` moves the rules that tie the card's own saves and reads to the document they
+started on into a module of their own, with tests. No change in behaviour.
+
 ## [2.20.1] - 2026-12-10
 
 **The presentDocument card shows the agent's edit again after a lost save event.**
