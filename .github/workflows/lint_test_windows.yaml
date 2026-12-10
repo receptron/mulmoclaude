@@ -58,9 +58,11 @@ on:
 permissions:
   contents: read
 
+# Cancel only on a PR: a cancelled main run leaves its commit with no Windows
+# result. Main still keeps just the newest waiting push, so some commits skip (#3805).
 concurrency:
   group: lint-test-windows-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   lint_test_windows:
