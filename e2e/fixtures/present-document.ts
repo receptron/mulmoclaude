@@ -12,6 +12,8 @@ import { ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 export const PRESENT_DOCUMENT_SESSION_ID = "present-document-session";
 export const PRESENT_DOCUMENT_TITLE = "Bookmarked document";
 export const PRESENT_DOCUMENT_PATH = "artifacts/documents/2026/08/bookmarked.md";
+/** A second session with no document in it, to switch to from the sidebar. */
+export const OTHER_SESSION_ID = "other-session";
 
 export interface PresentDocumentMockOpts {
   /** The served document. */
@@ -26,13 +28,23 @@ export interface PresentDocumentMockOpts {
   saveDelayMs?: number | undefined;
 }
 
-/** What the mocked host saw. `saves` collects every `saveDoc` body's text. */
+/** What the mocked host saw. `saves` collects every `saveDoc` body's text when the
+ *  request arrives; `savesAnswered` counts the replies sent, so a test can tell a
+ *  write still in flight from one that has landed. */
 export interface PresentDocumentMock {
   saves: string[];
+  savesAnswered: number;
 }
 
 function presentedData(opts: PresentDocumentMockOpts): Record<string, string> {
   return opts.inline ? { markdown: opts.content } : { markdown: PRESENT_DOCUMENT_PATH, docPath: PRESENT_DOCUMENT_PATH };
+}
+
+function otherSessionEntries(): unknown[] {
+  return [
+    { type: "session_meta", roleId: "general", sessionId: OTHER_SESSION_ID },
+    { type: "text", source: "user", message: "Something else" },
+  ];
 }
 
 function sessionEntries(opts: PresentDocumentMockOpts): unknown[] {
@@ -62,11 +74,19 @@ async function mockSession(page: Page, opts: PresentDocumentMockOpts): Promise<v
         startedAt: "2026-08-05T10:00:00Z",
         updatedAt: "2026-08-05T10:05:00Z",
       },
+      {
+        id: OTHER_SESSION_ID,
+        title: "Another conversation",
+        roleId: "general",
+        startedAt: "2026-08-04T10:00:00Z",
+        updatedAt: "2026-08-04T10:05:00Z",
+      },
     ],
   });
   await page.route(
     (url) => url.pathname.startsWith("/api/sessions/") && url.pathname !== "/api/sessions",
-    (route) => route.fulfill({ json: sessionEntries(opts) }),
+    (route, request) =>
+      route.fulfill({ json: new URL(request.url()).pathname.endsWith(`/${OTHER_SESSION_ID}`) ? otherSessionEntries() : sessionEntries(opts) }),
   );
 }
 
@@ -97,6 +117,9 @@ async function mockDispatch(page: Page, opts: PresentDocumentMockOpts, mock: Pre
         served = body.markdown ?? "";
         mock.saves.push(served);
         if (opts.saveDelayMs) await new Promise((resolve) => setTimeout(resolve, opts.saveDelayMs));
+        await route.fulfill({ json: {} });
+        mock.savesAnswered += 1;
+        return undefined;
       }
       if (body.kind === "bookmarkPattern") {
         if (opts.pattern === "fail") return route.fulfill({ status: 400, json: { error: "unrecognised dispatch payload" } });
@@ -108,7 +131,7 @@ async function mockDispatch(page: Page, opts: PresentDocumentMockOpts, mock: Pre
 }
 
 export async function mockPresentDocument(page: Page, opts: PresentDocumentMockOpts): Promise<PresentDocumentMock> {
-  const mock: PresentDocumentMock = { saves: [] };
+  const mock: PresentDocumentMock = { saves: [], savesAnswered: 0 };
   await mockSession(page, opts);
   await mockDispatch(page, opts, mock);
   return mock;
@@ -122,6 +145,14 @@ export const caretLine = (page: Page): Locator => sourceEditor(page).locator(".c
 export async function openSession(page: Page): Promise<void> {
   await page.goto(`/?session=${PRESENT_DOCUMENT_SESSION_ID}`);
   await expect(page.getByText(PRESENT_DOCUMENT_TITLE).first()).toBeVisible({ timeout: 10 * ONE_SECOND_MS });
+}
+
+/** Switch to the other session from the sidebar, without reloading the page. */
+export async function switchToOtherSession(page: Page): Promise<void> {
+  const toggle = page.getByTestId("session-history-toggle-off");
+  if (await toggle.isVisible()) await toggle.click();
+  await page.getByTestId(`session-item-${OTHER_SESSION_ID}`).click();
+  await expect(page).toHaveURL(new RegExp(OTHER_SESSION_ID));
 }
 
 /** Open the session and the markdown source editor inside it. */

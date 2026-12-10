@@ -3,11 +3,17 @@
 
 import { test, expect, type Page } from "@playwright/test";
 import { ONE_SECOND_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
-import { PRESENT_DOCUMENT_PATH, mockPresentDocument, openSession, openSourceEditor, sourceEditor } from "../fixtures/present-document";
+import { PRESENT_DOCUMENT_PATH, mockPresentDocument, openSession, openSourceEditor, sourceEditor, switchToOtherSession } from "../fixtures/present-document";
 
 const DOC_CONTENT = ["# Bookmarked document", "", "First paragraph.", ""].join("\n");
 // Long enough to type while Chat's save is still in flight.
 const SLOW_SAVE_MS = 1.5 * ONE_SECOND_MS;
+const TASK_DOC = ["# Bookmarked document", "", "- [ ] Buy milk", ""].join("\n");
+
+/** Let a reply that just arrived run its continuation and reach the DOM. */
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
 
 const chatButton = (page: Page) => page.getByTestId("markdown-chat");
 const composer = (page: Page) => page.getByTestId("user-input");
@@ -162,5 +168,34 @@ test.describe("presentDocument — Chat button", () => {
 
     await expect(composer(page)).toHaveValue(/^\+Saved before reloadAfter reload/m);
     await expect(composer(page)).not.toHaveValue(/^-Saved before reload/m);
+  });
+
+  test("waits for a task checkbox's write before drafting", async ({ page }) => {
+    const host = await mockPresentDocument(page, { content: TASK_DOC, saveDelayMs: SLOW_SAVE_MS });
+    await openSession(page);
+    await page.locator(".markdown-content input.md-task").first().click();
+
+    await chatButton(page).click();
+    await expect.poll(() => host.saves.length).toBe(1);
+
+    // Read the composer first: if the write had not landed by then, nothing may be drafted yet.
+    const draftedEarly = await composer(page).inputValue();
+    if (host.savesAnswered === 0) expect(draftedEarly).toBe("");
+    await expect(composer(page)).toHaveValue(/^\+- \[x\] Buy milk$/m);
+    expect(host.savesAnswered).toBe(1);
+  });
+
+  test("drops the draft when the user switches session while Chat is saving", async ({ page }) => {
+    const host = await mockPresentDocument(page, { content: DOC_CONTENT, saveDelayMs: SLOW_SAVE_MS });
+    await openSourceEditor(page);
+    await typeAtEnd(page, "Unsaved line");
+
+    await chatButton(page).click();
+    await expect.poll(() => host.saves.length).toBe(1);
+    await switchToOtherSession(page);
+    await expect.poll(() => host.savesAnswered).toBe(1);
+    await settle(page);
+
+    await expect(composer(page)).toHaveValue("");
   });
 });
