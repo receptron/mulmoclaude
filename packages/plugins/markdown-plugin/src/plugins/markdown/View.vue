@@ -266,6 +266,7 @@ import { documentPathOf, type MarkdownToolData } from "./definition";
 import { createAutoSaver } from "./autoSaver";
 import { createWriteQueue, documentKeyOf } from "./writeQueue";
 import { createOwnWrites } from "./ownWrites";
+import { createWriteTracking } from "./writeTracking";
 import { buildChatDraft, leadSafePath } from "./chatDraft";
 import { pageBaselineStore } from "./pageBaselineStore";
 import { toLf } from "./lineEndings";
@@ -449,22 +450,12 @@ const { version: fileVersion } = useFileWatch(watchedPath);
 // events. `writesInFlight` is balanced by each write itself.
 const ownWrites = createOwnWrites();
 const writesInFlight = ref(0);
-
-interface WriteTracking {
-  /** Bumped on a document switch: work started before it belongs to the old one. */
-  generation: number;
-  /** Bumped as each write lands, so a read that overlapped one can tell. */
-  settled: number;
-  /** A remote verdict is waiting for the writes in flight to land. */
-  recheck: boolean;
-}
-const tracking: WriteTracking = { generation: 0, settled: 0, recheck: false };
+const tracking = createWriteTracking(ownWrites, writesInFlight);
 
 async function dispatchOwnWrite(filePath: string, text: string): Promise<void> {
-  const { generation } = tracking;
+  const finishWrite = tracking.beginWrite();
   // Recorded before sending: the change event can beat the response.
   const write = ownWrites.record(text);
-  writesInFlight.value += 1;
   try {
     await dispatch({ kind: "saveDoc", path: filePath, markdown: text });
     write.settle();
@@ -472,11 +463,7 @@ async function dispatchOwnWrite(filePath: string, text: string): Promise<void> {
     write.forget();
     throw err;
   } finally {
-    // A document switch reset the count; this write no longer belongs to it.
-    if (generation === tracking.generation) {
-      tracking.settled += 1;
-      writesInFlight.value -= 1;
-    }
+    finishWrite();
   }
 }
 
@@ -578,27 +565,19 @@ watch(fileVersion, (current, previous) => {
 // A remote verdict reached while one of our writes is in flight is checked
 // again once they settle: our write may land after the remote one, and then
 // the file holds our text again.
-watch(writesInFlight, (count) => {
-  if (count > 0 || !tracking.recheck) return;
-  tracking.recheck = false;
-  void onFileChanged();
+watch(writesInFlight, () => {
+  if (tracking.takeRecheck()) void onFileChanged();
 });
 
 async function onFileChanged(): Promise<void> {
   const filePath = documentPathOf(props.selectedResult.data);
   if (filePath === null) return;
-  const { generation, settled } = tracking;
+  const start = tracking.beginRead();
   const text = await readDisk(filePath);
-  if (generation !== tracking.generation) return;
-  if (text === null) return onUnreadable();
-  if (ownWrites.claim(text)) return;
-  if (writesInFlight.value > 0) {
-    tracking.recheck = true;
-    return;
-  }
-  // One of our writes landed while the file was being read: the text predates it.
-  if (tracking.settled !== settled) return onFileChanged();
-  applyRemoteWrite();
+  const verdict = tracking.judgeRead(start, text);
+  if (verdict === "unreadable") return onUnreadable();
+  if (verdict === "reread") return onFileChanged();
+  if (verdict === "remote") applyRemoteWrite();
 }
 
 async function readDisk(filePath: string): Promise<string | null> {
@@ -1346,10 +1325,7 @@ watch(
     // `fetchMarkdownContent` did it was describing the buffer resync.)
     closeEditor();
     // The old document's writes and reads say nothing about the new one's file.
-    tracking.generation += 1;
-    tracking.recheck = false;
-    writesInFlight.value = 0;
-    ownWrites.clear();
+    tracking.switchDocument();
     fetchMarkdownContent();
   },
 );
