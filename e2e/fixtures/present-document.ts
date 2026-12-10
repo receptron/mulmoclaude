@@ -4,7 +4,7 @@
 // session's entries, with the plugin's dispatch route mocked (there is no
 // backend in the mock e2e suite).
 
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page, type Route, type WebSocketRoute } from "@playwright/test";
 import { mockAllApis } from "./api";
 import { ackSocketIoConnect, ENGINE_IO_OPEN_PACKET, parseEventPacket } from "./pubsub";
 import { API_ROUTES } from "../../packages/mulmoclaude/src/config/apiRoutes";
@@ -33,10 +33,26 @@ const wait = (delayMs: number): Promise<void> => new Promise((resolve) => setTim
 
 /** What the mocked host saw. `saves` collects every `saveDoc` body's text.
  *  `served` is the file on disk: a save sets it, and a test sets it to stand
- *  in for another writer (the agent). */
+ *  in for another writer (the agent). The rest a test may set at any time. */
 export interface PresentDocumentMock {
   saves: string[];
   served: string;
+  /** How many `loadDoc` requests arrived, and how many have been answered. */
+  loads: number;
+  answered: number;
+  /** Answer `loadDoc` with an HTTP error. */
+  failLoads: boolean;
+  /** Answer `loadDoc` this late, with the file as it was when the read arrived. */
+  loadDelayMs: number;
+}
+
+async function answerLoad(route: Route, mock: PresentDocumentMock): Promise<void> {
+  mock.loads += 1;
+  const content = mock.served;
+  if (mock.loadDelayMs) await wait(mock.loadDelayMs);
+  if (mock.failLoads) await route.fulfill({ status: 500, json: { error: "load failed" } });
+  else await route.fulfill({ json: { content } });
+  mock.answered += 1;
 }
 
 function presentedData(opts: PresentDocumentMockOpts): Record<string, string> {
@@ -99,7 +115,7 @@ async function mockDispatch(page: Page, opts: PresentDocumentMockOpts, mock: Pre
     (url) => url.pathname === API_ROUTES.plugins.runtimeDispatch.replace(":pkg", "markdown"),
     async (route) => {
       const body = readDispatchBody(route.request().postDataJSON());
-      if (body.kind === "loadDoc") return route.fulfill({ json: { content: mock.served } });
+      if (body.kind === "loadDoc") return answerLoad(route, mock);
       if (body.kind === "saveDoc") {
         if (opts.writeDelayMs) await wait(opts.writeDelayMs);
         mock.served = body.markdown ?? "";
@@ -116,7 +132,7 @@ async function mockDispatch(page: Page, opts: PresentDocumentMockOpts, mock: Pre
 }
 
 export async function mockPresentDocument(page: Page, opts: PresentDocumentMockOpts): Promise<PresentDocumentMock> {
-  const mock: PresentDocumentMock = { saves: [], served: opts.content };
+  const mock: PresentDocumentMock = { saves: [], served: opts.content, loads: 0, answered: 0, failLoads: false, loadDelayMs: 0 };
   await mockSession(page, opts);
   await mockDispatch(page, opts, mock);
   return mock;
@@ -156,20 +172,22 @@ function documentChannelOf(text: string): string | null {
   return packet.arg.endsWith(`file:${PRESENT_DOCUMENT_PATH}`) ? packet.arg : null;
 }
 
+function serveFileChannel(webSocket: WebSocketRoute, subscription: FileChannelSubscription): void {
+  webSocket.send(ENGINE_IO_OPEN_PACKET);
+  webSocket.onMessage((message) => {
+    const text = String(message);
+    if (ackSocketIoConnect(text, webSocket)) return;
+    const channel = documentChannelOf(text);
+    if (channel === null) return;
+    subscription.deliver = (mtimeMs) => webSocket.send(`42${JSON.stringify(["data", { channel, data: { path: PRESENT_DOCUMENT_PATH, mtimeMs } }])}`);
+  });
+}
+
 export async function mockFileChannel(page: Page): Promise<FileChannelMock> {
   const subscription: FileChannelSubscription = { deliver: null };
   await page.routeWebSocket(
     (url) => url.pathname.startsWith("/ws/pubsub"),
-    (webSocket) => {
-      webSocket.send(ENGINE_IO_OPEN_PACKET);
-      webSocket.onMessage((message) => {
-        const text = String(message);
-        if (ackSocketIoConnect(text, webSocket)) return;
-        const channel = documentChannelOf(text);
-        if (channel === null) return;
-        subscription.deliver = (mtimeMs) => webSocket.send(`42${JSON.stringify(["data", { channel, data: { path: PRESENT_DOCUMENT_PATH, mtimeMs } }])}`);
-      });
-    },
+    (webSocket) => serveFileChannel(webSocket, subscription),
   );
   return {
     async publish(mtimeMs) {

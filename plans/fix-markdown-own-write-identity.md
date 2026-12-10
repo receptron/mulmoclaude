@@ -15,23 +15,34 @@ or reconnecting never gets its event. The count then stays up, and:
 ## Fix (plugin only, no host contract change)
 
 - `writesInFlight`: a count each write raises before `saveDoc` and lowers in
-  `finally`. It is what `canReload` waits for. Nothing else moves it.
+  `finally`. It is what `canReload` waits for. A document switch resets it,
+  and writes started before the switch no longer lower it.
 - `ownWrites.ts` (pure, unit-tested): the texts this View wrote. A text is
-  recorded before the write is sent (its event may beat the response) and
-  forgotten if the write fails. On a `fileVersion` change the View reads the
-  file; if the text is one it wrote, the change is ours. A match forgets older
-  writes, so the agent writing back an old text of ours is seen as remote.
-- A remote verdict that arrives while one of our writes is still in flight is
-  checked again once the writes settle: our write may land after the remote
-  one, and then the file is ours again.
-- Switching documents clears the remembered writes.
+  recorded before the write is sent (its event may beat the response),
+  settled when the write lands, and forgotten if it fails. On a `fileVersion`
+  change the View reads the file; if the text is one it wrote, the change is
+  ours. A match forgets the SETTLED writes older than it — a write still in
+  flight can land after a newer one, so it stays claimable.
+- The read is scoped: work started before a document switch is discarded
+  (`tracking.generation`).
+- A remote verdict is not acted on while one of our writes is in flight; it is
+  checked again once the writes settle. If a write landed while the file was
+  being read, the text read is out of date and the file is read again.
+- An unreadable file is not a remote write: the editor and its draft stay, and
+  with nothing unsaved a refetch shows the error.
+- Adopting a remote write forgets every remembered write, so the agent writing
+  back an earlier text of ours is shown.
 
 ## Tests
 
-- `test/test_ownWrites.ts`: claim / forget / older-write pruning / line endings / cap.
-- `e2e/tests/markdown-remote-write.spec.ts`, using a new file-channel socket
-  mock in `e2e/fixtures/present-document.ts`: a save whose event is lost does
-  not hide the next remote write; Reload is enabled once the save finished;
-  a remote write that our in-flight save then overwrites does not replace the
-  saved text (`writeDelayMs` holds the save before it writes); the event of its
-  own save leaves the editor open.
+- `test/test_ownWrites.ts`: claim / forget / settle / older-write pruning /
+  pending writes kept / line endings / cap.
+- `e2e/tests/markdown-remote-write.spec.ts`, with a file-channel socket mock
+  and a `loadDoc` counter in `e2e/fixtures/present-document.ts`: a lost event
+  does not hide the next remote write; Reload is enabled once the save
+  finished; its own save's event leaves the editor open; an unreadable file
+  keeps the draft; a remote write our in-flight save overwrites; a read our
+  save lands in the middle of; the agent writing back our earlier text. Each
+  test waits for the reads it expects and checks no refetch followed.
+- Not covered by a test: the document-switch scoping (the fixture serves one
+  document).
