@@ -453,9 +453,9 @@ const writesInFlight = ref(0);
 const tracking = createWriteTracking(ownWrites, writesInFlight);
 
 async function dispatchOwnWrite(filePath: string, text: string): Promise<void> {
-  const finishWrite = tracking.beginWrite();
   // Recorded before sending: the change event can beat the response.
   const write = ownWrites.record(text);
+  const finishWrite = tracking.beginWrite();
   try {
     await dispatch({ kind: "saveDoc", path: filePath, markdown: text });
     write.settle();

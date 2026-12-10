@@ -8,8 +8,8 @@ function setup() {
   const inFlight = { value: 0 };
   const tracking = createWriteTracking(ownWrites, inFlight);
   const startWrite = (text: string) => {
-    const finish = tracking.beginWrite();
     const write = ownWrites.record(text);
+    const finish = tracking.beginWrite();
     return {
       land: () => {
         write.settle();
