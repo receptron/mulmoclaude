@@ -8,6 +8,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
+Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.9.1`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@8.0.1`, `@mulmoclaude/markdown-utils@3.0.5`, `@mulmoclaude/mulmoscript-plugin@8.0.1`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`.
+
+### Fixed
+
+#### The presentDocument card no longer misses the agent's edit after a lost save event (#3802, #3808)
+
+`@mulmoclaude/markdown-plugin@8.0.1` recognises its own saves by the text on disk instead of by counting file-change
+events. Before, a save whose event was lost (the socket has no replay) left the card treating the agent's next
+write as its own, so the old text stayed on screen and **Reload from disk** stayed disabled.
+
 ## [2.20.0] - 2026-12-09
 
 **Edit a document in the presentDocument card with a real editor, and hand your edits to Claude with one button.**
