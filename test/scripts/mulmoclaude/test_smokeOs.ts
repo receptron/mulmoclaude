@@ -47,7 +47,7 @@ describe("touchesLaunchPath", () => {
   }
   it("is false for no files", () => assert.equal(touchesLaunchPath([]), false));
   it("is true when one launch path sits among others", () => {
-    assert.equal(touchesLaunchPath([...OTHER_PATHS, LAUNCH_PATHS[0]]), true);
+    assert.equal(touchesLaunchPath([...OTHER_PATHS, ...LAUNCH_PATHS.slice(0, 1)]), true);
   });
   it("does not match a Windows-separated path (git always prints /)", () => {
     assert.equal(touchesLaunchPath(["scripts\\mulmoclaude\\tarball.mjs"]), false);
