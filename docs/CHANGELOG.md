@@ -8,6 +8,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
+### Added
+
+#### Repeat a collection record on a weekday of the month (#3819)
+
+A recurring record can now repeat on "the first and third Friday" or "the last Friday": `spawn.every` takes `weekOfMonth` (`[1, 3]`, `[-1]`) and an optional `weekday`, taken from the record's date when omitted. Unlike "every two weeks", it does not drift a week when a month has five of that weekday; a month without the requested week is skipped.
+
 ## [2.20.2] - 2026-12-11
 
 **The presentDocument card's save tracking is now covered by unit tests; nothing changes for users.**

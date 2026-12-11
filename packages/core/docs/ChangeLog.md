@@ -2,6 +2,12 @@
 
 Newest first. Each entry corresponds to a tagged release. Written in English.
 
+## @mulmoclaude/core@7.10.0 — unreleased
+
+**Recurrence on a weekday of the month** (#3819, PR #3823). `spawn.every` takes `weekOfMonth` — `[1, 3]` for the first and third, `[-1]` for the last — with an optional `weekday` (`sun` … `sat`); without one, the record's own date decides the weekday. Month and year units only, instead of `dayOfMonth`. The next date is the next match later in the same month, else the first match `interval` months on; a month without the week (no fifth Friday) is skipped. New exports from `collection/server`: `nextWeekdayOfMonth`, `nthWeekdayOfMonth`, `weekdayOf`. `advanceTriggerDate` now returns `CivilDate | null` (null only when a weekday rule matches no date). `assets/helps/collection-skills.md` documents the keys.
+
+Every workspace consumer's core range moves to `^7.10.0` with this release.
+
 ## @mulmoclaude/core@7.9.1 — 2026-12-03
 
 **A bundled skill that builds a plugin with the user** (#3729, PRs #3760 and #3763). `assets/skills-preset/mc-mulmoclaude-plugin-create/` asks what the tool is for, scaffolds it with `create-mulmoclaude-plugin` under the workspace's `plugins/src/`, builds, packs and installs it, and tries it — again after every change. MulmoClaude's Settings → Installed plugins → Make a plugin starts it. It landed just after 7.9.0 was published, so 7.9.0 does not contain it; this entry had been listed under 7.9.0 by mistake. Its page step says that an open page now loads a new or changed card by itself (#3773).
