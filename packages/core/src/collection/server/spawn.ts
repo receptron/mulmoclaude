@@ -29,13 +29,8 @@ import type { LoadedCollection } from "./discoveredCollection";
 import { isFieldDrivenEvery } from "../core/schema";
 import { itemIsDone } from "../core/completion";
 import type { CollectionEvery, CollectionItem, CollectionSchema, CollectionSpawnEvery, CollectionWhen } from "../core/schema";
-
-/** A timezone-free calendar date. `m` is 1-12. */
-export interface CivilDate {
-  y: number;
-  m: number;
-  d: number;
-}
+import { daysInMonth, type CivilDate } from "./civilDate";
+import { nextWeekdayOfMonth } from "./weekdayOfMonth";
 
 const YMD_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -45,13 +40,6 @@ function pad2(value: number): string {
 
 function pad4(value: number): string {
   return String(value).padStart(4, "0");
-}
-
-/** Days in `month` (1-12) of `year`, leap-year-aware. `new Date(y, m, 0)`
- *  is day 0 of the *next* month = the last day of `month`; `.getDate()`
- *  reads the civil day regardless of timezone. */
-export function daysInMonth(year: number, month: number): number {
-  return new Date(year, month, 0).getDate();
 }
 
 /** Parse a `YYYY-MM-DD` string into a CivilDate, or null when the value
@@ -88,13 +76,18 @@ function addDays(date: CivilDate, days: number): CivilDate {
 
 /** Advance a civil date by one `every` step. Month/year units preserve
  *  the rule's day-of-month anchor, clamped to the target month's length
- *  (no drift); day/week units do civil day arithmetic. */
-export function advanceTriggerDate(source: CivilDate, every: CollectionEvery): CivilDate {
+ *  (no drift), or go to the rule's next weekday of the month; day/week
+ *  units do civil day arithmetic. Null only when a weekday-of-month rule
+ *  has no matching date at all. */
+export function advanceTriggerDate(source: CivilDate, every: CollectionEvery): CivilDate | null {
   const { unit, interval } = every;
   if (unit === "day") return addDays(source, interval);
   if (unit === "week") return addDays(source, interval * 7);
   // month / year
   const monthsToAdd = interval * (unit === "year" ? 12 : 1);
+  if (every.weekOfMonth !== undefined) {
+    return nextWeekdayOfMonth(source, { weeks: every.weekOfMonth, weekday: every.weekday, intervalMonths: monthsToAdd });
+  }
   const total = source.y * 12 + (source.m - 1) + monthsToAdd;
   const nextYear = Math.floor(total / 12);
   const nextMonth = (total % 12) + 1;
@@ -180,6 +173,7 @@ export function computeSuccessor(schema: CollectionSchema, sourceItem: Collectio
   const every = resolveEvery(spawn.every, sourceItem);
   if (every === null) return null;
   const next = advanceTriggerDate(srcDate, every);
+  if (next === null) return null;
   const nextId = successorId(sourceId, next);
   const record: CollectionItem = {};
   for (const field of spawn.carry ?? []) {
@@ -191,13 +185,19 @@ export function computeSuccessor(schema: CollectionSchema, sourceItem: Collectio
   return { id: nextId, record };
 }
 
-/** Warn precisely about which of `computeSuccessor`'s two null causes fired
- *  (plan §5): an unparseable source trigger date (the original cause), or a
+/** Warn precisely about which of `computeSuccessor`'s null causes fired
+ *  (plan §5): an unparseable source trigger date (the original cause), a
  *  field-driven `every` whose record value has no `map` entry (a record that
- *  predates a map/enum edit — discovery rejects this statically otherwise). */
+ *  predates a map/enum edit — discovery rejects this statically otherwise),
+ *  or a weekday-of-month rule that no date satisfies. */
 function logSpawnSkip(slug: string, triggerField: string, every: CollectionSpawnEvery, sourceItem: CollectionItem, sourceId: string): void {
   if (parseCivil(sourceItem[triggerField]) === null) {
     log.warn("collections", "spawn skipped: source trigger date unparseable", { slug, sourceId, triggerField });
+    return;
+  }
+  const resolved = resolveEvery(every, sourceItem);
+  if (resolved !== null) {
+    log.warn("collections", "spawn skipped: no date matches `weekOfMonth`", { slug, sourceId, weekOfMonth: resolved.weekOfMonth });
     return;
   }
   const fromField = isFieldDrivenEvery(every) ? every.fromField : undefined;

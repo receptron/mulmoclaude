@@ -1359,6 +1359,28 @@ describe("discoverCollections — triggerField + spawn validation", () => {
     assert.equal((await listCollections()).length, 1);
   });
 
+  it("accepts weekOfMonth with and without an explicit weekday", async () => {
+    writeSkill("test-spawn-wom", recurringSchema({ spawn: { every: { unit: "month", interval: 1, weekOfMonth: [1, 3] } } }));
+    writeSkill("test-spawn-wom-day", recurringSchema({ spawn: { every: { unit: "year", interval: 1, weekOfMonth: [-1], weekday: "fri" } } }));
+    assert.equal((await listCollections()).length, 2);
+  });
+
+  const BAD_WEEK_OF_MONTH: [string, Record<string, unknown>][] = [
+    ["a week unit", { unit: "week", interval: 2, weekOfMonth: [1] }],
+    ["dayOfMonth alongside it", { unit: "month", interval: 1, weekOfMonth: [1], dayOfMonth: 10 }],
+    ["a weekday without it", { unit: "month", interval: 1, weekday: "fri" }],
+    ["an empty list", { unit: "month", interval: 1, weekOfMonth: [] }],
+    ["week 6", { unit: "month", interval: 1, weekOfMonth: [6] }],
+    ["week 0", { unit: "month", interval: 1, weekOfMonth: [0] }],
+    ["an unknown weekday", { unit: "month", interval: 1, weekOfMonth: [1], weekday: "friday" }],
+  ];
+  BAD_WEEK_OF_MONTH.forEach(([label, every]) => {
+    it(`rejects weekOfMonth with ${label}`, async () => {
+      writeSkill("test-spawn-bad-wom", recurringSchema({ spawn: { every } }));
+      assert.equal((await listCollections()).length, 0);
+    });
+  });
+
   it("rejects a default-when spawn that `set`s the completion field to a done value (would respawn forever)", async () => {
     writeSkill("test-spawn-respawn-set", recurringSchema({ spawn: { every: { unit: "month", interval: 1 }, set: { status: "paid" } } }));
     assert.equal((await listCollections()).length, 0);

@@ -672,6 +672,22 @@ month's rent `paid`, and next month's pending record appears on its own.
     short months don't cause drift — "31st of every month" yields
     31 → 28/29 → 31 → 30 … correctly. Omit it for days ≤ 28 and the source
     date's day is preserved.
+  - `weekOfMonth` (month/year only, instead of `dayOfMonth`): repeat on a
+    **weekday of the month** — `[1, 3]` = the first and third, `[-1]` = the
+    last. The weekday is `weekday` (`sun` · `mon` · `tue` · `wed` · `thu` ·
+    `fri` · `sat`) when given, else the record's own date's weekday — so one
+    rule serves a Thursday chore and a Friday chore alike. The next date is
+    the next match later in the same month, else the first match `interval`
+    months on (`unit: "year"` = the same month next year: `weekOfMonth: [4],
+    weekday: "thu"` is the fourth Thursday of November when the record is in
+    November). A month without the week (no fifth Friday) is **skipped**,
+    not moved to the last Friday. Use this — never `unit: "week", interval:
+    2` — for "the first and third Friday": two-weekly drifts a week whenever
+    a month has five of that weekday.
+
+    ```json
+    "every": { "unit": "month", "interval": 1, "weekOfMonth": [1, 3] }
+    ```
   - **Field-driven interval** (one list, mixed cadences): instead of a single
     `{ unit, interval }`, `every` may select the interval **per record** from
     an `enum` field. Use `{ "fromField": "<enum field>", "map": { <value>:
@@ -695,7 +711,7 @@ month's rent `paid`, and next month's pending record appears on its own.
     (no missing or extra keys); and `fromField` must be in `carry` (or written
     by `set`) so the successor keeps its frequency and the chain keeps
     recurring. Each `map` value is a literal `every` (same `unit` / `interval`
-    / `dayOfMonth` rules as above).
+    / `dayOfMonth` / `weekOfMonth` rules as above).
 
 - **`carry`** — record fields copied verbatim onto the successor (must name
   real fields). Fields not in `carry` / `set` / the trigger+primary keys start
