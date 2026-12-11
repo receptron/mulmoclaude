@@ -8,6 +8,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
+## [2.20.3] - 2026-12-11
+
+**Recurring records can repeat on a weekday of the month, such as the first and third Friday.**
+
 Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.10.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@8.0.2`, `@mulmoclaude/markdown-utils@3.0.5`, `@mulmoclaude/mulmoscript-plugin@8.0.1`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`.
 
 ### Added
@@ -15,6 +19,21 @@ Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`,
 #### Repeat a collection record on a weekday of the month (#3819)
 
 A recurring record can now repeat on "the first and third Friday" or "the last Friday": `spawn.every` takes `weekOfMonth` (`[1, 3]`, `[-1]`) and an optional `weekday`, taken from the record's date when omitted. Unlike "every two weeks", it does not drift a week when a month has five of that weekday; a month without the requested week is skipped.
+Ships in `@mulmoclaude/core@7.10.0` (#3823).
+
+### Fixed
+
+#### Wiki page history checks containment before touching the disk (#3821, #3822)
+
+The history directory for a wiki page's snapshots is now rebuilt from the path already checked to stay inside the
+workspace, so nothing on disk is read before that check. A page slug that climbs out of the workspace is refused
+when snapshots are written, listed, read or pruned. Found by code scanning.
+
+### Changed
+
+#### Dependency updates (#3820)
+
+Development tooling to the latest minor and runtime dependencies to the latest patch.
 
 ## [2.20.2] - 2026-12-11
 

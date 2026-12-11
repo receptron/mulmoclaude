@@ -2,7 +2,7 @@
 
 Newest first. Each entry corresponds to a tagged release. Written in English.
 
-## @mulmoclaude/core@7.10.0 — unreleased
+## @mulmoclaude/core@7.10.0 — 2026-12-11
 
 **Recurrence on a weekday of the month** (#3819, PR #3823). `spawn.every` takes `weekOfMonth` — `[1, 3]` for the first and third, `[-1]` for the last — with an optional `weekday` (`sun` … `sat`); without one, the record's own date decides the weekday. Month and year units only, instead of `dayOfMonth`. The next date is the next match later in the same month, else the first match `interval` months on; a month without the week (no fifth Friday) is skipped. New exports from `collection/server`: `nextWeekdayOfMonth`, `nthWeekdayOfMonth`, `weekdayOf`. `advanceTriggerDate` now returns `CivilDate | null` (null only when a weekday rule matches no date). `assets/helps/collection-skills.md` documents the keys.
 
