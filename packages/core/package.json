@@ -244,7 +244,7 @@
     "fast-xml-parser": "^5.12.1",
     "google-auth-library": "^11.3.4",
     "iconv-lite": "^0.7.3",
-    "js-yaml": "^5.5.0",
+    "js-yaml": "^5.5.1",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
@@ -267,14 +267,14 @@
   },
   "devDependencies": {
     "@receptron/task-scheduler": "^1.0.3",
-    "@types/node": "^26.6.11",
-    "gui-chat-protocol": "^2.3.0",
+    "@types/node": "^26.6.12",
+    "gui-chat-protocol": "^2.3.1",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
-    "vite": "^8.4.1",
+    "vite": "^8.4.2",
     "vite-plugin-dts": "^5.1.2",
     "vue": "^3.5.47",
-    "vue-i18n": "^11.4.25"
+    "vue-i18n": "^11.4.28"
   },
   "license": "MIT",
   "keywords": [

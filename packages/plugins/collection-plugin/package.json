@@ -50,16 +50,16 @@
   "devDependencies": {
     "@mulmoclaude/core": "^7.9.1",
     "@tailwindcss/vite": "^4.3.5",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@vitejs/plugin-vue": "^6.1.1",
     "echarts": "^6.1.0",
-    "gui-chat-protocol": "^2.3.0",
+    "gui-chat-protocol": "^2.3.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
-    "vite": "^8.4.1",
+    "vite": "^8.4.2",
     "vue": "^3.5.47",
-    "vue-i18n": "^11.4.25",
-    "vue-tsc": "^3.3.14"
+    "vue-i18n": "^11.4.28",
+    "vue-tsc": "^3.4.1"
   },
   "license": "MIT",
   "keywords": [

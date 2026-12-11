@@ -26,10 +26,10 @@
     "@mulmobridge/protocol": "^1.1.0",
     "@mulmoclaude/common": "^1.6.1",
     "dotenv": "^18.0.10",
-    "ws": "^8.23.1"
+    "ws": "^8.23.2"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/ws": "^8.18.2",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3"
