@@ -122,7 +122,7 @@
     "eslint-plugin-sonarjs": "^4.2.3",
     "eslint-plugin-vue": "^10.13.0",
     "globals": "^17.15.0",
-    "jsdom": "^31.1.0",
+    "jsdom": "^31.2.0",
     "jsonc-eslint-parser": "^3.3.2",
     "knip": "^6.55.0",
     "prettier": "^3.10.2",

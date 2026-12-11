@@ -7551,10 +7551,10 @@ js-yaml@^5.4.1, js-yaml@^5.5.1:
   dependencies:
     argparse "^3.0.3"
 
-jsdom@^31.0.1, jsdom@^31.1.0:
-  version "31.1.0"
-  resolved "https://registry.npmjs.org/jsdom/-/jsdom-31.1.0.tgz#362eb927dad46352f4a6abc978f2f25b9f866023"
-  integrity sha512-as/5l6LvvkNodvftPSSdEC3S5kcM5SUi6YV9fl7DnXaAEninZ/qtTfqRu8t7y/KAafQSzdqoCf0YjucP7UHEvA==
+jsdom@^31.0.1, jsdom@^31.2.0:
+  version "31.2.0"
+  resolved "https://registry.npmjs.org/jsdom/-/jsdom-31.2.0.tgz#d02a884fa86477a8592a21a834124f075283b6c8"
+  integrity sha512-caXr7Roz//+6iDEMOs+qZr0Fs9CPMx2AErFoDQmmGA14mM4iefbbcikeY5odc8OtlqLaObaB/5P1nlgNzkh9RA==
   dependencies:
     "@exodus/bytes" "^1.16.0"
     bcp-47 "^3.0.1"
