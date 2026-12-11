@@ -102,3 +102,21 @@ describe("snapshot history dir confinement", () => {
     assert.deepEqual(readdirSync(bare), []);
   });
 });
+
+describe("snapshot paths for a slug that climbs out of the history folder", () => {
+  // From <workspace>/data/wiki/.history, four levels up is the temp base holding `outside/`.
+  const CLIMBING_SLUG = path.join("..", "..", "..", "..", "outside", "a-file");
+  const options = (): { workspaceRoot: string } => ({ workspaceRoot: workspace });
+
+  beforeEach(() => writeFileSync(path.join(outside, "a-file"), "not a folder\n"));
+
+  it("refuses every operation before looking at the outside path", async () => {
+    const before = outsideTree();
+    await assert.rejects(appendSnapshot(CLIMBING_SLUG, null, "---\n---\n# saved\n", { editor: "user" }, options()), /outside the workspace root/);
+    await assert.rejects(listSnapshots(CLIMBING_SLUG, options()), /outside the workspace root/);
+    await assert.rejects(readSnapshot(CLIMBING_SLUG, OLD_STAMP, options()), /outside the workspace root/);
+    await assert.rejects(gcSnapshots(CLIMBING_SLUG, GC_NOW, options()), /outside the workspace root/);
+    assert.deepEqual(outsideTree(), before);
+    assert.equal(readFileSync(path.join(outside, "a-file"), "utf8"), "not a folder\n");
+  });
+});

@@ -60,10 +60,15 @@ function historyRelPath(slug: string, opts: SnapshotPathOptions): string {
   return rel;
 }
 
+// The history dir rebuilt from the checked relative path, so nothing touches the disk before the containment check.
+function containedHistoryDir(slug: string, opts: SnapshotPathOptions): string {
+  return path.join(workspaceRootOf(opts), historyRelPath(slug, opts));
+}
+
 /** The slug's history dir as a realpath, or null when it is missing, is itself a link, or a folder above it leads
  *  out of the workspace. Every read and the GC go through this, so none of them reach a folder outside. */
 async function historyDirForRead(slug: string, opts: SnapshotPathOptions): Promise<string | null> {
-  if (!(await historyDirIsSafe(historyDir(slug, opts)))) return null;
+  if (!(await historyDirIsSafe(containedHistoryDir(slug, opts)))) return null;
   const workspaceReal = await realpathIfPresent(workspaceRootOf(opts));
   if (workspaceReal === null) return null;
   return resolveExistingWithinRoot(workspaceReal, historyRelPath(slug, opts));
@@ -225,7 +230,7 @@ export async function appendSnapshot(
 // Missing folders are made only after every existing one is checked to stay inside the workspace, and the file
 // itself is verified to sit inside before any byte is written.
 async function writeSnapshotFile(slug: string, fileName: string, content: string, opts: SnapshotPathOptions): Promise<void> {
-  const dir = historyDir(slug, opts);
+  const dir = containedHistoryDir(slug, opts);
   if (!(await historyDirIsSafe(dir))) {
     throw new Error(`refusing to write snapshot: history dir is a symlink or non-directory (${dir})`);
   }
