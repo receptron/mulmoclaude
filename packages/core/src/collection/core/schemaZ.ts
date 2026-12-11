@@ -536,15 +536,36 @@ export const CustomViewZ = z.object({
  *  `dayOfMonth` (month/year only) is the CANONICAL day-of-month anchor
  *  (1-31, read from the rule and clamped per-month at compute time so "31st
  *  of every month" never drifts) or the `"last"` sentinel for end-of-month.
+ *  `weekOfMonth` (month/year only, instead of `dayOfMonth`) repeats on a
+ *  weekday of the month: `[1, 3]` = first and third, `-1` = last; the weekday
+ *  is `weekday`, else the source date's own weekday.
  *  `.strict()` so the union below cleanly rejects an object carrying BOTH
  *  `unit` and `fromField` (it fails this arm on the unknown `fromField`). */
+export const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
+export const LAST_WEEK_OF_MONTH = -1;
+const MAX_WEEK_OF_MONTH = 5;
+
 export const EveryLiteralZ = z
   .object({
     unit: z.enum(["day", "week", "month", "year"]),
     interval: z.number().int().min(1),
     dayOfMonth: z.union([z.number().int().min(1).max(31), z.literal("last")]).optional(),
+    weekOfMonth: z
+      .array(z.union([z.number().int().min(1).max(MAX_WEEK_OF_MONTH), z.literal(LAST_WEEK_OF_MONTH)]))
+      .min(1)
+      .optional(),
+    weekday: z.enum(WEEKDAYS).optional(),
   })
-  .strict();
+  .strict()
+  .refine((every) => every.weekOfMonth === undefined || every.unit === "month" || every.unit === "year", {
+    message: "`weekOfMonth` needs unit `month` or `year`",
+  })
+  .refine((every) => every.weekOfMonth === undefined || every.dayOfMonth === undefined, {
+    message: "`weekOfMonth` and `dayOfMonth` cannot both be set",
+  })
+  .refine((every) => every.weekday === undefined || every.weekOfMonth !== undefined, {
+    message: "`weekday` needs `weekOfMonth`",
+  });
 
 /** Field-driven recurrence: pick the interval per-record by an `enum`
  *  field's value — one collection can mix daily / weekly / monthly

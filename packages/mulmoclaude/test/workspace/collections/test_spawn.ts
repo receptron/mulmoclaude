@@ -17,6 +17,8 @@ import {
   formatCivil,
   isTriggerDue,
   maybeSpawnSuccessor,
+  nthWeekdayOfMonth,
+  weekdayOf,
   parseCivil,
   resolveEvery,
   successorId,
@@ -56,11 +58,17 @@ describe("parseCivil / formatCivil", () => {
   });
 });
 
+function advanceOrFail(source: CivilDate, every: CollectionEvery): CivilDate {
+  const next = advanceTriggerDate(source, every);
+  assert.ok(next, `no successor date for ${formatCivil(source)}`);
+  return next;
+}
+
 function chain(start: CivilDate, every: CollectionEvery, steps: number): string[] {
   const out: string[] = [];
   let cur = start;
   for (let i = 0; i < steps; i++) {
-    cur = advanceTriggerDate(cur, every);
+    cur = advanceOrFail(cur, every);
     out.push(formatCivil(cur));
   }
   return out;
@@ -105,8 +113,113 @@ describe("advanceTriggerDate", () => {
   });
 
   it("week / day units do civil arithmetic across boundaries", () => {
-    assert.equal(formatCivil(advanceTriggerDate({ y: 2026, m: 1, d: 25 }, { unit: "week", interval: 2 })), "2026-02-08");
-    assert.equal(formatCivil(advanceTriggerDate({ y: 2026, m: 12, d: 28 }, { unit: "day", interval: 10 })), "2027-01-07");
+    assert.equal(formatCivil(advanceOrFail({ y: 2026, m: 1, d: 25 }, { unit: "week", interval: 2 })), "2026-02-08");
+    assert.equal(formatCivil(advanceOrFail({ y: 2026, m: 12, d: 28 }, { unit: "day", interval: 10 })), "2027-01-07");
+  });
+});
+
+describe("advanceTriggerDate — weekOfMonth", () => {
+  const FIRST_AND_THIRD: CollectionEvery = { unit: "month", interval: 1, weekOfMonth: [1, 3] };
+  const LAST: CollectionEvery = { unit: "month", interval: 1, weekOfMonth: [-1] };
+
+  it("first and third Friday: the third Friday of December goes to the first Friday of January", () => {
+    assert.equal(formatCivil(advanceOrFail({ y: 2026, m: 12, d: 18 }, FIRST_AND_THIRD)), "2027-01-01");
+  });
+
+  it("first and third Friday never lands on a fifth Friday (January 2027 has five)", () => {
+    assert.deepEqual(chain({ y: 2027, m: 1, d: 1 }, FIRST_AND_THIRD, 4), ["2027-01-15", "2027-02-05", "2027-02-19", "2027-03-05"]);
+  });
+
+  it("the same rule serves a Thursday chore: October 2026 (five Thursdays) does not drift", () => {
+    assert.deepEqual(chain({ y: 2026, m: 10, d: 15 }, FIRST_AND_THIRD, 4), ["2026-11-05", "2026-11-19", "2026-12-03", "2026-12-17"]);
+  });
+
+  it("a record that already drifted returns to the rule (fifth Thursday → next first Thursday)", () => {
+    assert.equal(formatCivil(advanceOrFail({ y: 2026, m: 10, d: 29 }, FIRST_AND_THIRD)), "2026-11-05");
+  });
+
+  it("last Friday", () => {
+    assert.deepEqual(chain({ y: 2027, m: 1, d: 29 }, LAST, 3), ["2027-02-26", "2027-03-26", "2027-04-30"]);
+  });
+
+  it("a month without a fifth Friday is skipped, not moved to the last Friday", () => {
+    const fifth: CollectionEvery = { unit: "month", interval: 1, weekOfMonth: [5] };
+    // Fifth Fridays in 2027: Jan 29, Apr 30, Jul 30, Oct 29, Dec 31.
+    assert.deepEqual(chain({ y: 2027, m: 1, d: 29 }, fifth, 4), ["2027-04-30", "2027-07-30", "2027-10-29", "2027-12-31"]);
+  });
+
+  it("an explicit weekday overrides the source date's own", () => {
+    const fridays: CollectionEvery = { unit: "month", interval: 1, weekOfMonth: [1, 3], weekday: "fri" };
+    // Source is Thursday 2026-12-10; the next first/third Friday after it is Dec 18.
+    assert.equal(formatCivil(advanceOrFail({ y: 2026, m: 12, d: 10 }, fridays)), "2026-12-18");
+  });
+
+  it("interval steps whole months once the source month has no later match", () => {
+    const everyOther: CollectionEvery = { unit: "month", interval: 2, weekOfMonth: [2], weekday: "tue" };
+    assert.deepEqual(chain({ y: 2027, m: 1, d: 12 }, everyOther, 3), ["2027-03-09", "2027-05-11", "2027-07-13"]);
+  });
+
+  it("year unit: the fourth Thursday of November", () => {
+    const yearly: CollectionEvery = { unit: "year", interval: 1, weekOfMonth: [4], weekday: "thu" };
+    assert.deepEqual(chain({ y: 2026, m: 11, d: 26 }, yearly, 3), ["2027-11-25", "2028-11-23", "2029-11-22"]);
+  });
+
+  it("a repeated week counts once", () => {
+    const repeated: CollectionEvery = { unit: "month", interval: 1, weekOfMonth: [1, 1] };
+    assert.deepEqual(chain({ y: 2027, m: 1, d: 1 }, repeated, 2), ["2027-02-05", "2027-03-05"]);
+  });
+
+  it("a fifth week that is also the last counts once", () => {
+    const fifthAndLast: CollectionEvery = { unit: "month", interval: 1, weekOfMonth: [5, -1] };
+    // January 2027: the fifth Friday (29) is the last; February's last is the 26th.
+    assert.deepEqual(chain({ y: 2027, m: 1, d: 22 }, fifthAndLast, 2), ["2027-01-29", "2027-02-26"]);
+  });
+
+  it("returns null when no stepped-to month ever has the week", () => {
+    // Stepping 4800 months (one full calendar cycle) from February 2027 only ever reaches the same
+    // non-leap February layout, which has no fifth Friday.
+    const never: CollectionEvery = { unit: "month", interval: 4800, weekOfMonth: [5] };
+    assert.equal(advanceTriggerDate({ y: 2027, m: 2, d: 5 }, never), null);
+  });
+
+  it("a large interval still finds a match several steps out", () => {
+    // 2399-month steps from January 2020 reach a month with a fifth Sunday only on the third step.
+    const sparse: CollectionEvery = { unit: "month", interval: 2399, weekOfMonth: [5], weekday: "sun" };
+    assert.equal(formatCivil(advanceOrFail({ y: 2020, m: 1, d: 31 }, sparse)), "2619-10-31");
+  });
+
+  it("week order in the rule does not matter", () => {
+    const reversed: CollectionEvery = { unit: "month", interval: 1, weekOfMonth: [3, 1] };
+    assert.deepEqual(chain({ y: 2027, m: 1, d: 1 }, reversed, 2), chain({ y: 2027, m: 1, d: 1 }, FIRST_AND_THIRD, 2));
+  });
+});
+
+describe("nthWeekdayOfMonth", () => {
+  it("finds the nth and the last weekday, and null for a missing fifth", () => {
+    const friday = 5;
+    assert.equal(nthWeekdayOfMonth(2027, 1, 1, friday), 1);
+    assert.equal(nthWeekdayOfMonth(2027, 1, 5, friday), 29);
+    assert.equal(nthWeekdayOfMonth(2027, 2, 5, friday), null);
+    assert.equal(nthWeekdayOfMonth(2027, 2, -1, friday), 26);
+    assert.equal(nthWeekdayOfMonth(2024, 2, 5, 4), 29); // leap February has five Thursdays
+  });
+
+  it("agrees with a day-by-day count for every month, week and weekday over 28 years", () => {
+    const mismatches: string[] = [];
+    for (let year = 2000; year < 2028; year++) {
+      for (let month = 1; month <= 12; month++) {
+        const monthDays = Array.from({ length: daysInMonth(year, month) }, (_, index) => index + 1);
+        const byWeekday = Array.from({ length: 7 }, (_, weekday) => monthDays.filter((day) => weekdayOf({ y: year, m: month, d: day }) === weekday));
+        byWeekday.forEach((days, weekday) => {
+          [1, 2, 3, 4, 5].forEach((week) => {
+            const expected = days[week - 1] ?? null;
+            if (nthWeekdayOfMonth(year, month, week, weekday) !== expected) mismatches.push(`${year}-${month} w${week} d${weekday}`);
+          });
+          if (nthWeekdayOfMonth(year, month, -1, weekday) !== days[days.length - 1]) mismatches.push(`${year}-${month} last d${weekday}`);
+        });
+      }
+    }
+    assert.deepEqual(mismatches, []);
   });
 });
 
@@ -348,6 +461,26 @@ describe("computeSuccessor — field-driven every", () => {
 
   it("returns null when the record's frequency isn't in the map", () => {
     assert.equal(computeSuccessor(freqSchema(), { id: "x", dueOn: "2026-06-10", frequency: "yearly", status: "paid" }, "x"), null);
+  });
+
+  it("a map value can repeat on a weekday of the month", () => {
+    const every: CollectionSpawnEvery = {
+      fromField: "frequency",
+      map: { daily: { unit: "day", interval: 1 }, weekly: { unit: "week", interval: 1 }, monthly: { unit: "month", interval: 1, weekOfMonth: [1, 3] } },
+    };
+    const schema = freqSchema({ spawn: { when: { field: "status", in: ["paid"] }, every, carry: ["frequency"], set: { status: "pending" } } });
+    const result = computeSuccessor(schema, { id: "clean-20261218", dueOn: "2026-12-18", frequency: "monthly", status: "paid" }, "clean-20261218");
+    assert.equal(result?.id, "clean-20270101");
+    assert.equal(result?.record.dueOn, "2027-01-01");
+  });
+
+  it("returns null when a weekday rule matches no date", () => {
+    const every: CollectionSpawnEvery = {
+      fromField: "frequency",
+      map: { daily: { unit: "day", interval: 1 }, weekly: { unit: "week", interval: 1 }, monthly: { unit: "month", interval: 4800, weekOfMonth: [5] } },
+    };
+    const schema = freqSchema({ spawn: { when: { field: "status", in: ["paid"] }, every, carry: ["frequency"], set: { status: "pending" } } });
+    assert.equal(computeSuccessor(schema, { id: "x", dueOn: "2027-02-05", frequency: "monthly", status: "paid" }, "x"), null);
   });
 });
 

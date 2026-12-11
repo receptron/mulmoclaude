@@ -50,7 +50,7 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.2",
     "@mulmoclaude/common": "^1.6.1",
-    "@mulmoclaude/core": "^7.9.1",
+    "@mulmoclaude/core": "^7.10.0",
     "gui-chat-protocol": "^2.3.0",
     "vue": "^3.5.0"
   },
@@ -68,7 +68,7 @@
     "@codemirror/view": "^6.44.3",
     "@eslint/js": "^10.0.1",
     "@mulmoclaude/common": "^1.6.1",
-    "@mulmoclaude/core": "^7.9.1",
+    "@mulmoclaude/core": "^7.10.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
     "@typescript-eslint/eslint-plugin": "^8.75.0",

@@ -37,7 +37,7 @@
     "@mulmoclaude/chart-plugin": "^6.0.3",
     "@mulmoclaude/collection-plugin": "^7.3.1",
     "@mulmoclaude/common": "^1.6.1",
-    "@mulmoclaude/core": "^7.9.1",
+    "@mulmoclaude/core": "^7.10.0",
     "@mulmoclaude/form-plugin": "^2.3.0",
     "@mulmoclaude/google-plugin": "^6.0.3",
     "@mulmoclaude/html-plugin": "^7.1.1",
