@@ -164,6 +164,23 @@ describe("advanceTriggerDate — weekOfMonth", () => {
     assert.deepEqual(chain({ y: 2026, m: 11, d: 26 }, yearly, 3), ["2027-11-25", "2028-11-23", "2029-11-22"]);
   });
 
+  it("a repeated week counts once", () => {
+    const repeated: CollectionEvery = { unit: "month", interval: 1, weekOfMonth: [1, 1] };
+    assert.deepEqual(chain({ y: 2027, m: 1, d: 1 }, repeated, 2), ["2027-02-05", "2027-03-05"]);
+  });
+
+  it("a fifth week that is also the last counts once", () => {
+    const fifthAndLast: CollectionEvery = { unit: "month", interval: 1, weekOfMonth: [5, -1] };
+    // January 2027: the fifth Friday (29) is the last; February's last is the 26th.
+    assert.deepEqual(chain({ y: 2027, m: 1, d: 22 }, fifthAndLast, 2), ["2027-01-29", "2027-02-26"]);
+  });
+
+  it("returns null when no month in the search span has the week", () => {
+    // Stepping 4800 months from February 2027 searches only February 2427, which has no fifth Friday.
+    const never: CollectionEvery = { unit: "month", interval: 4800, weekOfMonth: [5] };
+    assert.equal(advanceTriggerDate({ y: 2027, m: 2, d: 5 }, never), null);
+  });
+
   it("week order in the rule does not matter", () => {
     const reversed: CollectionEvery = { unit: "month", interval: 1, weekOfMonth: [3, 1] };
     assert.deepEqual(chain({ y: 2027, m: 1, d: 1 }, reversed, 2), chain({ y: 2027, m: 1, d: 1 }, FIRST_AND_THIRD, 2));
@@ -437,6 +454,26 @@ describe("computeSuccessor — field-driven every", () => {
 
   it("returns null when the record's frequency isn't in the map", () => {
     assert.equal(computeSuccessor(freqSchema(), { id: "x", dueOn: "2026-06-10", frequency: "yearly", status: "paid" }, "x"), null);
+  });
+
+  it("a map value can repeat on a weekday of the month", () => {
+    const every: CollectionSpawnEvery = {
+      fromField: "frequency",
+      map: { daily: { unit: "day", interval: 1 }, weekly: { unit: "week", interval: 1 }, monthly: { unit: "month", interval: 1, weekOfMonth: [1, 3] } },
+    };
+    const schema = freqSchema({ spawn: { when: { field: "status", in: ["paid"] }, every, carry: ["frequency"], set: { status: "pending" } } });
+    const result = computeSuccessor(schema, { id: "clean-20261218", dueOn: "2026-12-18", frequency: "monthly", status: "paid" }, "clean-20261218");
+    assert.equal(result?.id, "clean-20270101");
+    assert.equal(result?.record.dueOn, "2027-01-01");
+  });
+
+  it("returns null when a weekday rule matches no date", () => {
+    const every: CollectionSpawnEvery = {
+      fromField: "frequency",
+      map: { daily: { unit: "day", interval: 1 }, weekly: { unit: "week", interval: 1 }, monthly: { unit: "month", interval: 4800, weekOfMonth: [5] } },
+    };
+    const schema = freqSchema({ spawn: { when: { field: "status", in: ["paid"] }, every, carry: ["frequency"], set: { status: "pending" } } });
+    assert.equal(computeSuccessor(schema, { id: "x", dueOn: "2027-02-05", frequency: "monthly", status: "paid" }, "x"), null);
   });
 });
 
