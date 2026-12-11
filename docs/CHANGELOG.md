@@ -8,6 +8,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
+Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.10.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@8.0.2`, `@mulmoclaude/markdown-utils@3.0.5`, `@mulmoclaude/mulmoscript-plugin@8.0.1`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`.
+
 ### Added
 
 #### Repeat a collection record on a weekday of the month (#3819)

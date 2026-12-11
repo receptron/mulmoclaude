@@ -6,9 +6,10 @@ import { daysInMonth, type CivilDate } from "./civilDate";
 
 const DAYS_PER_WEEK = 7;
 const MONTHS_PER_YEAR = 12;
-// The Gregorian calendar repeats every 400 years, so a rule with no match in
-// that span (only a week that never exists in the stepped-to months) has none.
-const MAX_MONTHS_SEARCHED = 400 * MONTHS_PER_YEAR;
+// The Gregorian calendar repeats every 400 years (4800 months), so the months
+// reached by any fixed step repeat within 4800 steps: a rule with no match by
+// then (only a week that never exists in the stepped-to months) has none.
+const MAX_STEPS = 400 * MONTHS_PER_YEAR;
 
 type Weekday = (typeof WEEKDAYS)[number];
 
@@ -59,8 +60,7 @@ export function nextWeekdayOfMonth(source: CivilDate, rule: WeekdayOfMonthRule):
   const weekday = rule.weekday === undefined ? weekdayOf(source) : WEEKDAYS.indexOf(rule.weekday);
   const laterThisMonth = matchingDays(source.y, source.m, rule.weeks, weekday).find((day) => day > source.d);
   if (laterThisMonth !== undefined) return { y: source.y, m: source.m, d: laterThisMonth };
-  const steps = Math.floor(MAX_MONTHS_SEARCHED / rule.intervalMonths);
-  for (let step = 1; step <= steps; step++) {
+  for (let step = 1; step <= MAX_STEPS; step++) {
     const target = monthsAfter(source, step * rule.intervalMonths);
     const [first] = matchingDays(target.y, target.m, rule.weeks, weekday);
     if (first !== undefined) return { y: target.y, m: target.m, d: first };

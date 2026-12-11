@@ -175,10 +175,17 @@ describe("advanceTriggerDate — weekOfMonth", () => {
     assert.deepEqual(chain({ y: 2027, m: 1, d: 22 }, fifthAndLast, 2), ["2027-01-29", "2027-02-26"]);
   });
 
-  it("returns null when no month in the search span has the week", () => {
-    // Stepping 4800 months from February 2027 searches only February 2427, which has no fifth Friday.
+  it("returns null when no stepped-to month ever has the week", () => {
+    // Stepping 4800 months (one full calendar cycle) from February 2027 only ever reaches the same
+    // non-leap February layout, which has no fifth Friday.
     const never: CollectionEvery = { unit: "month", interval: 4800, weekOfMonth: [5] };
     assert.equal(advanceTriggerDate({ y: 2027, m: 2, d: 5 }, never), null);
+  });
+
+  it("a large interval still finds a match several steps out", () => {
+    // 2399-month steps from January 2020 reach a month with a fifth Sunday only on the third step.
+    const sparse: CollectionEvery = { unit: "month", interval: 2399, weekOfMonth: [5], weekday: "sun" };
+    assert.equal(formatCivil(advanceOrFail({ y: 2020, m: 1, d: 31 }, sparse)), "2619-10-31");
   });
 
   it("week order in the rule does not matter", () => {
