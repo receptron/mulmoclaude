@@ -75,7 +75,7 @@
     "globals": "^17.15.0",
     "graphai": "^2.0.18",
     "gui-chat-protocol": "^2.3.1",
-    "mulmocast": "^2.27.1",
+    "mulmocast": "^2.28.0",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
