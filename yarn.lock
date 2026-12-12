@@ -8450,10 +8450,10 @@ mulmocast-vision@^2.0.0:
     puppeteer "^26.0.0"
     yauzl "^3.4.0"
 
-mulmocast@^2.27.1:
-  version "2.27.1"
-  resolved "https://registry.yarnpkg.com/mulmocast/-/mulmocast-2.27.1.tgz#56d2cf86de7bba379a599009c5dc55d780961623"
-  integrity sha512-w9dT7zPykkACn+r2VrCAR5VXYoL9ypJlx+jw7aXiVHLqz1K98qgjUBHGYbUqcSko1XmWzKzbK1iwliCDtcmhXA==
+mulmocast@^2.28.0:
+  version "2.28.0"
+  resolved "https://registry.yarnpkg.com/mulmocast/-/mulmocast-2.28.0.tgz#62f953a46a30abeb3e4d1993209045abd3326fe2"
+  integrity sha512-BPWW9Av0j+Lo7Tmo69+boyuvMuJr9zqK23kbghesHfif6XPiH+X/DavVZNvc6bR4NHMwm4B3uJWC+hxA/KvdMw==
   dependencies:
     "@google-cloud/text-to-speech" "^7.3.0"
     "@google/genai" "^3.9.0"
