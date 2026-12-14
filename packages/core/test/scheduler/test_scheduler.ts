@@ -399,7 +399,8 @@ test("a scheduled run executes the task and persists state to the injected works
     ]);
     const runThunk = captured.run;
     assert.ok(runThunk, "task-manager received a run thunk");
-    await runThunk({ taskId: "system:feed", now: new Date() });
+    // The next window: the one init booted in began before the task's starting point and is not run.
+    await runThunk({ taskId: "system:feed", now: new Date(Date.now() + 3_600_000) });
     assert.equal(ran, 1);
     const statePath = path.join(root, "config", "scheduler", "state.json");
     assert.ok(existsSync(statePath));

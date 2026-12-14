@@ -50,6 +50,16 @@ export function runStatePatch(current: TaskExecutionState, run: RunOutcome): Par
   };
 }
 
+/** True when `window` is at or before the recorded cursor — already run, caught up, skipped, or before
+ *  the task's starting point — so a scheduled run for it would repeat or invent one. Unparsable times
+ *  never count, so a run is only held back on a comparison that is sure. */
+export function isAccountedFor(current: TaskExecutionState, window: string): boolean {
+  if (current.lastRunAt === null) return false;
+  const recordedMs = Date.parse(current.lastRunAt);
+  const windowMs = Date.parse(window);
+  return Number.isFinite(recordedMs) && Number.isFinite(windowMs) && windowMs <= recordedMs;
+}
+
 /** A catch-up skip moves the cursor forward only; an older skip changes nothing. */
 export function skipStatePatch(current: TaskExecutionState, lastWindow: string): Partial<TaskExecutionState> {
   return isOlderThanRecorded(current, lastWindow) ? {} : { lastRunAt: lastWindow };

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyState, type TaskExecutionState } from "@receptron/task-scheduler";
-import { isOlderThanRecorded, mergeStateMaps, runStatePatch, skipStatePatch, type RunOutcome } from "../../src/scheduler/state-merge.ts";
+import { isAccountedFor, isOlderThanRecorded, mergeStateMaps, runStatePatch, skipStatePatch, type RunOutcome } from "../../src/scheduler/state-merge.ts";
 
 const EARLY = "2026-12-14T08:00:00.000Z";
 const LATE = "2026-12-14T09:00:00.000Z";
@@ -66,6 +66,15 @@ test("runStatePatch: a current run records its window, result and streak", () =>
 test("runStatePatch: a late run is counted but moves nothing else back, next time included", () => {
   const patch = runStatePatch(stateAt("a", LATE, { totalRuns: 5, consecutiveFailures: 2 }), outcome(EARLY, "boom"));
   assert.deepEqual(patch, { totalRuns: 6 });
+});
+
+test("isAccountedFor: a window at or before a sure cursor is accounted for, and nothing else is", () => {
+  assert.equal(isAccountedFor(stateAt("a", LATE), EARLY), true);
+  assert.equal(isAccountedFor(stateAt("a", LATE), LATE), true);
+  assert.equal(isAccountedFor(stateAt("a", EARLY), LATE), false);
+  assert.equal(isAccountedFor(stateAt("a", null), EARLY), false);
+  assert.equal(isAccountedFor(stateAt("a", "not a date"), EARLY), false);
+  assert.equal(isAccountedFor(stateAt("a", LATE), "not a date"), false);
 });
 
 test("skipStatePatch: moves the cursor forward only", () => {

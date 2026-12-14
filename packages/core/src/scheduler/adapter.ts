@@ -35,7 +35,7 @@ import { latestWindowAtOrBefore, toLibrarySchedule, unfireableScheduleReason, wi
 import { errorMessage } from "../utils/errors.js";
 import { fileLockPath, liveLockClock, withFileLock } from "../utils/fileLock.js";
 import { isErrorWithCode } from "@mulmoclaude/common";
-import { mergeStateMaps, runStatePatch, skipStatePatch, type StatePatchFor } from "./state-merge.js";
+import { isAccountedFor, mergeStateMaps, runStatePatch, skipStatePatch, type StatePatchFor } from "./state-merge.js";
 import { assertPlainDirectories } from "./plain-directories.js";
 
 export const SCHEDULER_CONFIG_DIR = "config/scheduler";
@@ -153,58 +153,54 @@ export async function initScheduler(taskManager: ITaskManager, tasks: SystemTask
     await safeUpdateState(skip.taskId, (current) => skipStatePatch(current, skip.lastWindow));
   }
 
-  // The ticker may already be running, and its first tick looks back over the interval before it:
-  // a boundary crossed while this init ran is due to both. The window caught up here is not run again.
-  const caughtUp = new Map<string, string>();
   if (plan.runs.length > 0) {
     logger().info("catch-up enqueued", { runs: plan.runs.length });
     for (const run of plan.runs) {
       const task = tasks.find((taskDef) => taskDef.id === run.taskId);
       if (!task) continue;
-      caughtUp.set(task.id, run.context.scheduledFor);
       await executeAndLog(task, run.context.scheduledFor, TASK_TRIGGERS.catchUp);
     }
   }
 
-  // Register with task-manager for ongoing ticks
+  // Register with task-manager for ongoing ticks. The first tick looks back over the interval before
+  // it, and the ticker may have started before this init, so it can be handed a window the cursor
+  // already covers — caught up above, or begun before the task's starting point. That is not run.
   for (const task of tasks) {
     taskManager.registerTask({
       id: task.id,
       description: task.description,
       schedule: task.schedule,
-      run: async (ctx) => {
-        const windowIso = computeCurrentWindow(task, ctx.now.getTime());
-        const caughtUpWindow = caughtUp.get(task.id);
-        caughtUp.delete(task.id);
-        if (caughtUpWindow === windowIso) return;
-        await executeAndLog(task, windowIso, TASK_TRIGGERS.scheduled);
-      },
+      run: (ctx) => runScheduled(task, ctx.now.getTime()),
     });
   }
 
   logger().info("initialized", { tasks: tasks.map((taskDef) => taskDef.id), stateEntries: stateMap.size });
 }
 
+async function runScheduled(task: SystemTaskDef, tickMs: number): Promise<void> {
+  const windowIso = computeCurrentWindow(task, tickMs);
+  if (isAccountedFor(stateMap.get(task.id) ?? emptyState(task.id), windowIso)) return;
+  await executeAndLog(task, windowIso, TASK_TRIGGERS.scheduled);
+}
+
 /** A task with no `lastRunAt` reads to the catch-up plan as just registered, so it is owed nothing —
  *  and since nothing is then written, every boot reads it that way and a window the host is never up
- *  for never runs once. Seeding the window the boot falls in starts the accounting, so the boot after
- *  a missed window catches it up. A window, as a run records, so a run in that same window is current
- *  and records its result; the cost is that a schedule shortened before the first run can owe the
- *  window the task registered in. One boot time for every task, so the order they are written in
- *  cannot put a boundary between them. Through the locked merge, decided on the entry re-read there,
- *  so another host's run is kept. No run is claimed. */
+ *  for never runs once. Seeding the boot time starts the accounting, so the boot after a missed window
+ *  catches it up. The time, not its window: a window reaches back before the task existed, which a
+ *  shortened schedule would owe; and a window that began before it is not run (`isAccountedFor`). One time for every task, so
+ *  the order they are written in cannot put a boundary between them. Through the locked merge,
+ *  decided on the entry re-read there, so another host's run is kept. No run is claimed. */
 async function seedStartingPoints(tasks: SystemTaskDef[]): Promise<void> {
-  const bootedMs = Date.now();
-  const unseeded = tasks
-    .filter((task) => unfireableScheduleReason(task.schedule) === null && (stateMap.get(task.id)?.lastRunAt ?? null) === null)
-    .map((task) => ({ task, startingWindow: computeCurrentWindow(task, bootedMs) }));
-  for (const { task, startingWindow } of unseeded) {
+  const bootedAt = new Date().toISOString();
+  const unseeded = tasks.filter((task) => unfireableScheduleReason(task.schedule) === null && (stateMap.get(task.id)?.lastRunAt ?? null) === null);
+  for (const task of unseeded) {
     await safeUpdateState(task.id, (current) =>
-      current.lastRunAt === null ? { lastRunAt: startingWindow, nextScheduledAt: computeNextScheduledFor(task.schedule) } : {},
+      current.lastRunAt === null ? { lastRunAt: bootedAt, nextScheduledAt: computeNextScheduledFor(task.schedule) } : {},
     );
   }
-  const seeded = unseeded.filter(({ task, startingWindow }) => stateMap.get(task.id)?.lastRunAt === startingWindow).map(({ task }) => task.id);
-  if (seeded.length > 0) logger().info("seeded first-run state", { tasks: seeded.join(", ") });
+  // Read back after the writes: a task another host started at the same instant is listed too.
+  const startedHere = unseeded.filter((task) => stateMap.get(task.id)?.lastRunAt === bootedAt).map((task) => task.id);
+  if (startedHere.length > 0) logger().info("first-run starting point set", { tasks: startedHere.join(", ") });
 }
 
 /** The catch-up input, with the tasks that can never fire left out. Their
