@@ -855,3 +855,46 @@ test("a catch-up skip that lands on the cursor another host recorded keeps that 
     },
   );
 });
+
+// The clock is frozen on a minute boundary, and the saved run is one minute before it: with the
+// run being saved counted, catch-up has no window left; without it, exactly one (WINDOW).
+const PREVIOUS_WINDOW = "2026-12-14T09:00:00.000Z";
+const WINDOW = "2026-12-14T09:01:00.000Z";
+
+test("a reload while a run is being saved waits for that save, so the run's window is not caught up again", () =>
+  withRoot(async (root) => {
+    mock.timers.enable({ apis: ["Date"], now: Date.parse(WINDOW) });
+    seedState(root, JSON.stringify({ "system.minutely": { taskId: "system.minutely", lastRunAt: PREVIOUS_WINDOW, totalRuns: 3 } }));
+    const ran: string[] = [];
+    const minutely: SystemTaskDef = {
+      id: "system.minutely",
+      name: "minutely",
+      description: "",
+      schedule: EVERY_MINUTE,
+      missedRunPolicy: MISSED_RUN_POLICIES.runOnce,
+      run: async () => {
+        ran.push(new Date().toISOString());
+      },
+    };
+    const release: { open?: () => void } = {};
+    writer.gate = new Promise<void>((resolve) => (release.open = resolve));
+    const saving = new Promise<void>((resolve) => (writer.onEnter = resolve));
+    const run = recordRun("system.minutely", null, WINDOW);
+    try {
+      await saving;
+      writer.onEnter = null;
+      const reload = initScheduler(stubTm, [minutely]);
+      // Only how likely an unqueued load is to read before the save lands: a queued one waits
+      // whatever the delay, so a correct build passes however slow the machine is.
+      await new Promise((resolve) => setTimeout(resolve, ONE_MINUTE_MS / 600));
+      writer.gate = null;
+      release.open?.();
+      await Promise.all([run, reload]);
+    } finally {
+      writer.gate = null;
+      release.open?.();
+    }
+    assert.deepEqual(ran, []);
+    assert.equal(readStateFile(root)["system.minutely"]?.totalRuns, 4);
+    assert.equal(getSchedulerTaskState("system.minutely").lastRunAt, WINDOW);
+  }));

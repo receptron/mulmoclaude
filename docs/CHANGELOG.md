@@ -8,7 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
-Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.13.2`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@8.0.2`, `@mulmoclaude/markdown-utils@3.0.5`, `@mulmoclaude/mulmoscript-plugin@8.0.1`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
+Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.13.3`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@8.0.2`, `@mulmoclaude/markdown-utils@3.0.5`, `@mulmoclaude/mulmoscript-plugin@8.0.1`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
 
 ### Changed
 
@@ -37,6 +37,10 @@ A built-in scheduled task with no recorded run was treated as just added on ever
 #### A logs folder that cannot be created no longer stops scheduled system tasks (#3829)
 
 If something other than a folder sat at `data/scheduler/logs`, the scheduler failed at boot before reading its run history: system tasks did not run and the task list showed no runs. Now only the run logs are lost (each run warns in the server log), and the history and the tasks carry on. A run recorded before the scheduler has started does not erase other tasks' history either: since the #3835 and #3833 fixes every save re-reads the file first, and a test now pins it.
+
+#### A scheduler reload no longer runs a window that was just run (#3830)
+
+When the scheduler reloaded its run history while a run was still being saved, it could read the history from before that run and run the same window again as catch-up. The reload now waits for saves already under way. Run history saved by the scheduler itself already merged across two hosts sharing a workspace (#3835), and nothing changes for it here.
 
 ## [2.20.5] - 2026-12-12
 

@@ -2,7 +2,13 @@
 
 Newest first. Each entry corresponds to a tagged release. Written in English.
 
-## @mulmoclaude/core@7.13.2 — unreleased
+## @mulmoclaude/core@7.13.3 — unreleased
+
+**A reload no longer overtakes a run that is still being saved** (#3830). A host that calls `initScheduler` again to reload (MulmoTerminal does when the built-in task set changes) loaded `config/scheduler/state.json` outside the queue that state updates go through. A load that read the file before an in-flight save landed planned catch-up without that run and ran its window again, and showed the run as missing until the next save. The load now waits in the same queue, so it reads what every earlier update saved. The other half of the issue, two hosts rolling each other's counters back by saving whole snapshots, was closed for core's writers by #3835: each update re-reads the file and merges its one entry, with the file winning for every task it holds. A host that writes the file itself outside core (MulmoTerminal's first-run seed) is not covered.
+
+Every workspace consumer's core range moves to `^7.13.3` with this release.
+
+## @mulmoclaude/core@7.13.2 — 2026-12-14
 
 **A system task that has never run is caught up after a window it missed** (#3842). A task with no `lastRunAt` read to the catch-up plan as just registered and was owed nothing, and since nothing was written, every boot read it that way: a window the host was never up for never ran once. `initScheduler` now gives each such task the boot time as `lastRunAt` (one clock reading for all of them, and the next window as `nextScheduledAt`; counts stay), skipping a schedule that can never fire, through the same locked re-read-and-merge as every other update, so the boot after a missed window catches it up and a run another host recorded meanwhile is kept. A failed seed is logged and retried on the next boot. The first scheduled tick after start-up no longer runs a window start-up covered — one that began before the process started, or one the start-up catch-up ran or skipped (even if saving that failed). Only what the process knows counts: a run another host saved is not read before a tick. A start-up skip that moves the cursor now also moves the next run time past it. Known limit: two hosts booting either side of a boundary, the later one seeding first, can cost that window once (its run, or its result). MulmoTerminal seeded the same instant itself, outside the lock, and can drop its copy.
 
