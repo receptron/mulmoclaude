@@ -3,8 +3,8 @@ import dts from "vite-plugin-dts";
 
 // Pass 1 — the CJS-safe subsystems, dual ESM+CJS (no import.meta.url in these
 // entries). One package, many subpath entries; each lands under dist/<subpath>/.
-// Node built-ins are externalized; the @receptron/task-scheduler peer is provided
-// by the host. The dts plugin emits declarations for ALL src (including the
+// Node built-ins are externalized, and so is @receptron/task-scheduler, a dependency
+// installed beside core. The dts plugin emits declarations for ALL src (including the
 // ESM-only workspace-setup built by vite.esm.config.ts), so this pass runs first
 // and owns the dist cleanup.
 export default defineConfig({

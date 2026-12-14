@@ -44,8 +44,8 @@ const tasks: CatchUpTask[] = [
   },
 ];
 
-// Load persisted state
-const stateDeps: StateDeps = { readFile, writeFileAtomic, exists };
+// Load persisted state. A missing file is an empty map; a file that cannot be read or parsed rejects.
+const stateDeps: StateDeps = { readFile, writeFileAtomic }; // readFile rejects a missing file with code "ENOENT"
 const stateMap = await loadState("/path/to/state.json", stateDeps);
 
 // Compute catch-up plan after restart

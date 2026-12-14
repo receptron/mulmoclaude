@@ -2,7 +2,15 @@
 
 Newest first. Each entry corresponds to a tagged release. Written in English.
 
-## @mulmoclaude/core@7.12.1 — unreleased
+## @mulmoclaude/core@7.13.0 — unreleased
+
+**An unreadable scheduler state file is refused instead of overwritten** (#3833). `initScheduler` rejects when `config/scheduler/state.json` cannot be read, is not a regular file (a link, even a dangling one, a directory, a FIFO), is not valid UTF-8, or holds anything but well-formed task entries (a `lastRunAt` must be a date); the error names the file, and the parser's excerpt of its text stays in `cause`. Every later state update reads the path again before it saves, so while it stays that way each update is refused and logged, and nothing is saved over history that was not read. Only a missing file starts empty. `assets/helps/error-recovery.md` has the recovery steps.
+
+`@receptron/task-scheduler` moves from a peer dependency to a dependency, at `^2.0.0`, so a host still on task-scheduler 1.x can take this release without a peer conflict and still gets the stricter load.
+
+Every workspace consumer's core range moves to `^7.13.0` with this release.
+
+## @mulmoclaude/core@7.12.1 — 2026-12-14
 
 **Scheduler run state is merged, not overwritten** (#3835). Every update to `config/scheduler/state.json` now takes a cross-process lock, reads the file again, and changes only its own task's entry, so two hosts on one workspace keep each other's run history and their run counts add up. A late run increments only `totalRuns`, and an older catch-up skip changes nothing; an update whose save failed is logged and dropped rather than replayed; updates from one process are queued; the lock is not used through a linked directory or a lock file that is not a regular file. The lock is `withFileLock` in `utils/fileLock.ts`, lifted from the calendar state lock, which now wraps it with unchanged behaviour and messages.
 

@@ -1792,3 +1792,54 @@ Every edit of the plugin ledger holds `plugins/plugins.json.lock` for the few mi
 - **"changed in the ledger while this install ran"** — another host installed, replaced or removed that same plugin between the check and the write. Nothing was written. List the plugins again (`npx mulmoclaude plugin list`, or reopen Settings → Installed plugins) to see what is installed now, then decide whether to install again.
 
 Do not delete the lock while an install or removal is in progress.
+
+## Scheduler run history stopped updating — `[scheduler]` "init failed"
+
+### Symptoms
+
+- The server log has a `[scheduler] init failed (non-fatal)` error whose
+  text names `config/scheduler/state.json`. System tasks (journal, chat
+  index, feeds) do not run; scheduled skills and user tasks still do.
+- Or tasks run but their last run and run count in the scheduler view no
+  longer move, with `state persistence failed` / `state update failed`
+  warnings in the log.
+
+### Cause + fix
+
+Those warnings also come from a failed save (a full disk, a permission on
+the directory), and `init failed` from failing to create
+`config/scheduler/` or `data/scheduler/`. Read the error text first; it is
+this case only when it names `state.json` and says one of:
+
+- `cannot read scheduler state …` — permissions, an I/O error, or bytes
+  that are not UTF-8 (the file was damaged on disk).
+- `scheduler state … is not valid JSON` — the file was cut short or
+  edited by hand.
+- `scheduler state … is not a JSON object` / `has a malformed entry for
+  "<task>"` — valid JSON in the wrong shape, or one field of one task
+  has the wrong type (a `lastRunAt` that is not a date counts).
+- `scheduler state … is not a regular file` — a link, a directory or a
+  special file is where the file should be.
+
+The scheduler refuses rather than starting empty, so the history is not
+overwritten. Do not delete the file to get going again — that is what
+loses it. Instead:
+
+1. Stop MulmoClaude, and MulmoTerminal if it shares the workspace.
+2. Look at what is there without opening it: `ls -l config/scheduler/`.
+   - **Not a regular file** (a link `->`, a directory, a `p` FIFO): do
+     not open or copy it — copying follows a link and opening a FIFO
+     hangs. Move it aside under a name nothing uses yet, without
+     replacing anything (`mv -n config/scheduler/state.json
+     config/scheduler/state.json.aside-$(date +%Y%m%d%H%M%S)`), then
+     check with `ls -l config/scheduler/` that `state.json` is gone and
+     the earlier copies are still there. A missing file starts empty.
+   - **A regular file**: copy it aside first, then fix the permissions
+     or repair the JSON. The message names a task whose entry is
+     malformed; removing only that entry is acceptable when it cannot be
+     repaired.
+3. Start the server again. Skills and user tasks record their next run
+   as soon as the file is readable, but system tasks only start at boot.
+
+MulmoTerminal on an older scheduler reads such a file as empty and can
+overwrite it, which is why step 1 stops it too.
