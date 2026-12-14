@@ -2,7 +2,7 @@
 // is one per process, so the other host is played by writing the file directly, as its save would.
 import { test, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { mkdir, rename, writeFile, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -391,9 +391,12 @@ test("a state.json that is not valid JSON stops the scheduler starting, and is l
   withRoot(async (root) => {
     seedState(root, CORRUPT);
     await assert.rejects(initScheduler(stubTm, []), /is not valid JSON/);
-    await recordRun("user.mine");
+    await recordRun("user.mine", null, new Date().toISOString());
     assert.equal(readFileSync(statePath(root), "utf-8"), CORRUPT);
     assert.ok(warnings.includes("state persistence failed"));
+    // The run itself is still logged: only its state update was refused.
+    const [logged] = await getSchedulerLogs({ taskId: "user.mine" });
+    assert.equal(logged?.taskId, "user.mine");
   }));
 
 test("when only the read after start-up fails, the run is refused and the saved history stays", () =>
@@ -407,6 +410,7 @@ test("when only the read after start-up fails, the run is refused and the saved 
     writeFileSync(statePath(root), JSON.stringify(SAVED));
     await recordRun("user.mine");
     assert.equal(readStateFile(root)["system.saved"]?.totalRuns, 42);
+    assert.equal(readStateFile(root)["user.mine"]?.totalRuns, 1);
   }));
 
 test("when only the read after start-up is denied, the run is refused and the saved history stays", { skip: !modeBitsBlockReads }, () =>
@@ -417,5 +421,25 @@ test("when only the read after start-up is denied, the run is refused and the sa
     await recordRun("user.mine");
     chmodSync(statePath(root), 0o600);
     assert.deepEqual(readStateFile(root), SAVED);
+  }),
+);
+
+test("a directory where state.json should be stops the scheduler starting, and stays", () =>
+  withRoot(async (root) => {
+    mkdirSync(statePath(root), { recursive: true });
+    await assert.rejects(initScheduler(stubTm, []), /is not a regular file/);
+    await recordRun("user.mine");
+    assert.ok(warnings.includes("state persistence failed"));
+    assert.ok(lstatSync(statePath(root)).isDirectory());
+  }));
+
+test("a link at state.json, even a dangling one, is refused rather than read or replaced", { skip: process.platform === "win32" }, () =>
+  withRoot(async (root) => {
+    mkdirSync(path.dirname(statePath(root)), { recursive: true });
+    symlinkSync(path.join(root, "nowhere.json"), statePath(root));
+    await assert.rejects(initScheduler(stubTm, []), /is not a regular file/);
+    await recordRun("user.mine");
+    assert.ok(lstatSync(statePath(root)).isSymbolicLink());
+    assert.equal(existsSync(path.join(root, "nowhere.json")), false);
   }),
 );

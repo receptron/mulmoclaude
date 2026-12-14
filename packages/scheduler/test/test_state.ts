@@ -9,15 +9,19 @@ function inMemoryDeps(): StateDeps & { store: Map<string, string> } {
     store,
     readFile: async (p) => {
       const v = store.get(p);
-      if (v === undefined) throw new Error("ENOENT");
+      if (v === undefined) throw Object.assign(new Error(`ENOENT: no such file, open '${p}'`), { code: "ENOENT" });
       return v;
     },
     writeFileAtomic: async (p, content) => {
       store.set(p, content);
     },
-    exists: (p) => store.has(p),
   };
 }
+
+const failingRead = (code: string, message: string): StateDeps => ({
+  ...inMemoryDeps(),
+  readFile: async () => Promise.reject(Object.assign(new Error(message), { code })),
+});
 
 describe("loadState", () => {
   it("returns empty map when file doesn't exist", async () => {
@@ -44,12 +48,7 @@ describe("loadState", () => {
   });
 
   it("rejects a read that fails for any reason but a missing file", async () => {
-    const deps = {
-      ...inMemoryDeps(),
-      exists: () => true,
-      readFile: async () => Promise.reject(Object.assign(new Error("permission denied"), { code: "EACCES" })),
-    };
-    await assert.rejects(loadState("/state.json", deps), (err: unknown) => {
+    await assert.rejects(loadState("/state.json", failingRead("EACCES", "permission denied")), (err: unknown) => {
       assert.ok(err instanceof Error);
       assert.match(err.message, /cannot read scheduler state \/state\.json: .*permission denied/);
       const cause: unknown = err.cause;
@@ -58,10 +57,16 @@ describe("loadState", () => {
     });
   });
 
-  it("reads a file removed after the existence check as missing", async () => {
-    const deps = { ...inMemoryDeps(), exists: () => true, readFile: async () => Promise.reject(Object.assign(new Error("gone"), { code: "ENOENT" })) };
-    const map = await loadState("/state.json", deps);
-    assert.equal(map.size, 0);
+  for (const code of ["ELOOP", "EIO", "ENOTDIR", "EISDIR"]) {
+    it(`rejects ${code}, which an existence check would have reported as missing`, async () => {
+      await assert.rejects(loadState("/state.json", failingRead(code, code)), /cannot read scheduler state/);
+    });
+  }
+
+  it("reads only an ENOENT read as missing, and an uncoded error as a failure", async () => {
+    assert.equal((await loadState("/state.json", failingRead("ENOENT", "gone"))).size, 0);
+    const uncoded: StateDeps = { ...inMemoryDeps(), readFile: async () => Promise.reject(new Error("ENOENT")) };
+    await assert.rejects(loadState("/state.json", uncoded), /cannot read scheduler state/);
   });
 });
 

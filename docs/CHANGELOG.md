@@ -28,7 +28,7 @@ The scheduler saved its whole in-memory state map after every run, so whichever 
 
 #### An unreadable scheduler state file is no longer replaced with an empty one (#3833)
 
-`config/scheduler/state.json` that exists but cannot be read (permission denied, an I/O error) or is not valid JSON used to load as an empty history, and the next run's save dropped every other task's record. Now only a missing file loads as empty. Otherwise the scheduler does not start and logs why, every run's state update is refused, and the file is left as it is for someone to fix. Run logs are still written. `loadState` in `@receptron/task-scheduler@2.0.0` rejects instead of answering an empty map, so core's peer range moves to `^2.0.0`.
+`config/scheduler/state.json` that existed but could not be read (permission denied, an I/O error) or was not valid JSON used to load as an empty history, and the next run's save dropped every other task's record. Now only a missing file loads as empty. A file that cannot be read, is not a regular file, or holds anything but well-formed task entries stops the scheduler at start-up: no system task, scheduled skill or user task is registered, the server logs why, and the file is left as it is. Fix it and restart (see the scheduler section of `error-recovery.md`). If the file goes bad while the server runs, tasks keep running and logging, but their state updates are refused. `@receptron/task-scheduler` 2.0.0 carries the stricter `loadState`, and core 7.13.0 depends on it directly rather than as a peer.
 
 ## [2.20.5] - 2026-12-12
 

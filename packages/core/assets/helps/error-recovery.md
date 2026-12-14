@@ -1792,3 +1792,42 @@ Every edit of the plugin ledger holds `plugins/plugins.json.lock` for the few mi
 - **"changed in the ledger while this install ran"** — another host installed, replaced or removed that same plugin between the check and the write. Nothing was written. List the plugins again (`npx mulmoclaude plugin list`, or reopen Settings → Installed plugins) to see what is installed now, then decide whether to install again.
 
 Do not delete the lock while an install or removal is in progress.
+
+## Scheduled tasks stopped running — "init failed" from `[scheduler]`
+
+### Symptoms
+
+- No scheduled task, skill or user task runs, and the server log has a
+  `[scheduler]` error starting `init failed — no scheduled task runs`.
+- Or tasks run but their last run and run count in the scheduler view no
+  longer move, with `state persistence failed` / `state update failed`
+  warnings in the log.
+
+### Cause + fix
+
+`config/scheduler/state.json` (every task's run history) exists but
+cannot be used. The error names the file and says which:
+
+- `cannot read scheduler state …` — permissions, or an I/O error.
+- `scheduler state … is not valid JSON` — the file was cut short or
+  edited by hand.
+- `scheduler state … is not a JSON object` / `has a malformed entry for
+  "<task>"` — valid JSON in the wrong shape, or one field of one task
+  has the wrong type.
+- `scheduler state … is not a regular file` — a link, a directory or a
+  special file is where the file should be.
+
+The scheduler refuses rather than starting empty, so the history is not
+overwritten. Do not delete the file to get going again — that is what
+loses it. Instead:
+
+1. Copy the file aside before changing anything.
+2. Fix the cause: restore the permissions, or repair the JSON (the
+   message names the task whose entry is malformed). Removing only that
+   one task's entry is acceptable when it cannot be repaired.
+3. Restart the server: what did not start at boot is only registered at
+   start-up.
+
+Another app on the same workspace (MulmoTerminal) may still be running
+tasks with an older scheduler that reads such a file as empty, so check
+there too.

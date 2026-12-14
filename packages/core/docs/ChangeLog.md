@@ -4,7 +4,9 @@ Newest first. Each entry corresponds to a tagged release. Written in English.
 
 ## @mulmoclaude/core@7.13.0 — unreleased
 
-**An unreadable scheduler state file stops the scheduler instead of being overwritten** (#3833). `initScheduler` rejects when `config/scheduler/state.json` exists but cannot be read or is not a JSON object of task entries, and every later state update re-reads the file and is refused (logged) while it stays that way, so no save replaces history that was never read. Only a missing file starts empty. The behaviour comes from `loadState` in `@receptron/task-scheduler@2.0.0`, which core now needs: its peer range moves to `^2.0.0`.
+**An unreadable scheduler state file is refused instead of overwritten** (#3833). `initScheduler` rejects when `config/scheduler/state.json` cannot be read, is not a regular file (a link, even a dangling one, a directory, a FIFO), or holds anything but well-formed task entries; the error names the file and leaves its content out of the message. Every later state update reads the file again before it saves, so while it stays that way each update is refused and logged, and nothing is saved over history that was not read. Only a missing file starts empty. A host should not register its own scheduled work when `initScheduler` rejects; MulmoClaude's launcher no longer does. `assets/helps/error-recovery.md` has the recovery steps.
+
+`@receptron/task-scheduler` moves from a peer dependency to a dependency, at `^2.0.0`, so a host still on task-scheduler 1.x can take this release without a peer conflict and still gets the stricter load.
 
 Every workspace consumer's core range moves to `^7.13.0` with this release.
 

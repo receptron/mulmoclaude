@@ -86,8 +86,19 @@ function stateDeps(): StateDeps {
   return {
     readFile: (filePath: string) => readFile(filePath, "utf-8"),
     writeFileAtomic: (filePath: string, content: string) => requireConfig().writeFileAtomic(filePath, content, { uniqueTmp: true }),
-    exists: existsSync,
   };
+}
+
+/** `loadState` follows a link and opens whatever is there, so a FIFO would block it and a link —
+ *  dangling ones read as missing — would be replaced by the next save. Only a regular file or
+ *  nothing at all is read; the check runs before every load. */
+async function loadStateFile(statePath: string): Promise<StateMap> {
+  const leaf = await lstat(statePath).catch((err: unknown) => {
+    if (isErrorWithCode(err) && err.code === "ENOENT") return null;
+    throw new Error(`cannot read scheduler state ${statePath}: ${String(err)}`, { cause: err });
+  });
+  if (leaf !== null && !leaf.isFile()) throw new Error(`scheduler state ${statePath} is not a regular file`);
+  return loadState(statePath, stateDeps());
 }
 
 const logDeps: LogDeps = {
@@ -124,7 +135,7 @@ export async function initScheduler(taskManager: ITaskManager, tasks: SystemTask
   await mkdir(path.dirname(stateFilePath()), { recursive: true });
   await mkdir(logsDir(), { recursive: true });
 
-  stateMap = await loadState(stateFilePath(), stateDeps());
+  stateMap = await loadStateFile(stateFilePath());
   systemTasks.length = 0;
   systemTasks.push(...tasks);
   taskManagerRef = taskManager;
@@ -395,7 +406,7 @@ async function lockPathIsPlain(statePath: string): Promise<boolean> {
 }
 
 async function mergeAndSave(statePath: string, taskId: string, patchFor: PatchFor): Promise<void> {
-  stateMap = mergeStateMaps(stateMap, await loadState(statePath, stateDeps()));
+  stateMap = mergeStateMaps(stateMap, await loadStateFile(statePath));
   const current = stateMap.get(taskId) ?? emptyState(taskId);
   const updated: StateMap = new Map(stateMap).set(taskId, { ...current, ...patchFor(current) });
   // Kept only once saved: an update the file never got is dropped (the caller logs it), not replayed.
