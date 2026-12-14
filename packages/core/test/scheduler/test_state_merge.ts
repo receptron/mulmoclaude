@@ -64,13 +64,8 @@ test("runStatePatch: a current run records its window, result and streak", () =>
 });
 
 test("runStatePatch: a late run is counted but moves nothing else back, next time included", () => {
-  const patch = runStatePatch(stateAt("a", LATE, { totalRuns: 5, consecutiveFailures: 2, lastRunResult: "success" }), outcome(EARLY, "boom"));
+  const patch = runStatePatch(stateAt("a", LATE, { totalRuns: 5, consecutiveFailures: 2 }), outcome(EARLY, "boom"));
   assert.deepEqual(patch, { totalRuns: 6 });
-});
-
-test("runStatePatch: a run older than a cursor no run recorded keeps the cursor but records its outcome", () => {
-  const patch = runStatePatch(stateAt("a", LATE, { totalRuns: 0 }), outcome(EARLY, "boom"));
-  assert.deepEqual(patch, { totalRuns: 1, lastRunResult: "error", lastRunDurationMs: 7, lastErrorMessage: "boom", consecutiveFailures: 1 });
 });
 
 test("skipStatePatch: moves the cursor forward only", () => {

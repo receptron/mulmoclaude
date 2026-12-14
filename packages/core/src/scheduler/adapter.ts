@@ -187,20 +187,23 @@ export async function initScheduler(taskManager: ITaskManager, tasks: SystemTask
 
 /** A task with no `lastRunAt` reads to the catch-up plan as just registered, so it is owed nothing —
  *  and since nothing is then written, every boot reads it that way and a window the host is never up
- *  for never runs once. Seeding the boot instant starts the accounting, so the boot after a missed
- *  window catches it up. The instant, not its window: a window reaches back before the task existed,
- *  which a later schedule override would turn into runs owed from then. One instant for every task,
- *  so the order they are written in cannot put a boundary between them. Through the locked merge,
- *  decided on the entry re-read there, so another host's run is kept. No run is claimed. */
+ *  for never runs once. Seeding the window the boot falls in starts the accounting, so the boot after
+ *  a missed window catches it up. A window, as a run records, so a run in that same window is current
+ *  and records its result; the cost is that a schedule shortened before the first run can owe the
+ *  window the task registered in. One boot time for every task, so the order they are written in
+ *  cannot put a boundary between them. Through the locked merge, decided on the entry re-read there,
+ *  so another host's run is kept. No run is claimed. */
 async function seedStartingPoints(tasks: SystemTaskDef[]): Promise<void> {
-  const bootedAt = new Date().toISOString();
-  const unseeded = tasks.filter((task) => unfireableScheduleReason(task.schedule) === null && (stateMap.get(task.id)?.lastRunAt ?? null) === null);
-  for (const task of unseeded) {
+  const bootedMs = Date.now();
+  const unseeded = tasks
+    .filter((task) => unfireableScheduleReason(task.schedule) === null && (stateMap.get(task.id)?.lastRunAt ?? null) === null)
+    .map((task) => ({ task, startingWindow: computeCurrentWindow(task, bootedMs) }));
+  for (const { task, startingWindow } of unseeded) {
     await safeUpdateState(task.id, (current) =>
-      current.lastRunAt === null ? { lastRunAt: bootedAt, nextScheduledAt: computeNextScheduledFor(task.schedule) } : {},
+      current.lastRunAt === null ? { lastRunAt: startingWindow, nextScheduledAt: computeNextScheduledFor(task.schedule) } : {},
     );
   }
-  const seeded = unseeded.filter((task) => stateMap.get(task.id)?.lastRunAt === bootedAt).map((task) => task.id);
+  const seeded = unseeded.filter(({ task, startingWindow }) => stateMap.get(task.id)?.lastRunAt === startingWindow).map(({ task }) => task.id);
   if (seeded.length > 0) logger().info("seeded first-run state", { tasks: seeded.join(", ") });
 }
 

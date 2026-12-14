@@ -529,16 +529,17 @@ const savedEntry = (root: string): SavedEntry | undefined =>
   existsSync(statePath(root)) ? JSON.parse(readFileSync(statePath(root), "utf-8"))[SIX_HOURLY] : undefined;
 /** Mid-window for a six-hourly task (windows at 00/06/12/18 UTC), so no boundary is near. */
 const BOOT = "2026-12-14T04:30:00.000Z";
+const BOOT_WINDOW = "2026-12-14T00:00:00.000Z";
 const SAME_WINDOW = "2026-12-14T04:00:00.000Z";
 const NEXT_WINDOW = "2026-12-14T06:00:00.000Z";
 const bootAt = (iso: string): void => mock.timers.enable({ apis: ["Date"], now: Date.parse(iso) });
 
-test("a system task with no state gets the boot instant as its starting point, under the lock, claiming no run", () => {
+test("a system task with no state gets the window it boots in as its starting point, under the lock, claiming no run", () => {
   bootAt(BOOT);
   return withAdapter(
     async (root) => {
       const entry = savedEntry(root);
-      assert.deepEqual([entry?.lastRunAt, entry?.nextScheduledAt, entry?.totalRuns], [BOOT, NEXT_WINDOW, 0]);
+      assert.deepEqual([entry?.lastRunAt, entry?.nextScheduledAt, entry?.totalRuns], [BOOT_WINDOW, NEXT_WINDOW, 0]);
       assert.deepEqual(writer.sawLock, [true]);
     },
     [sixHourly()],
@@ -550,7 +551,7 @@ test("an entry with no starting point keeps its counts and error history when it
   return withAdapter(
     async (root) => {
       const entry = savedEntry(root);
-      assert.equal(entry?.lastRunAt, BOOT);
+      assert.equal(entry?.lastRunAt, BOOT_WINDOW);
       assert.deepEqual(
         [entry?.totalRuns, entry?.consecutiveFailures, entry?.lastRunResult, entry?.lastErrorMessage, entry?.lastRunDurationMs],
         [3, 2, "error", "boom", 5],
@@ -611,9 +612,9 @@ test("the window missed after the starting point is caught up on the next boot",
     assert.equal(run.mock.callCount(), 1);
   }));
 
-// A schedule override after the first boot must not owe the windows between the old schedule's last
-// boundary and the moment the task first existed.
-test("a shorter schedule after the first boot owes nothing from before the task existed", () =>
+// The starting point is a window, so a schedule shortened before the first run owes the windows
+// between it and the boot — at most one run under runOnce. The accepted cost of a window starting point.
+test("a shorter schedule after the first boot owes at most one run for the window the task registered in", () =>
   withRoot(async (root) => {
     const run = mock.fn(async () => {});
     bootAt(BOOT);
@@ -623,7 +624,36 @@ test("a shorter schedule after the first boot owes nothing from before the task 
     configureFor(root);
     mock.timers.setTime(Date.parse(BOOT) + ONE_MINUTE_MS);
     await initScheduler(stubTm, [sixHourly(run, { type: SCHEDULE_TYPES.interval, intervalMs: ONE_HOUR_MS })]);
-    assert.equal(run.mock.callCount(), 0);
+    assert.equal(run.mock.callCount(), 1);
+  }));
+
+// A null cursor carried with an earlier failure: the first run in the boot's window is current, so its
+// success replaces that failure instead of being counted behind the starting point.
+test("the first run in the boot's window replaces carried history with its own result", () =>
+  withRoot(async (root) => {
+    bootAt(new Date(Date.parse(NEXT_WINDOW) + 500).toISOString());
+    await seedState(
+      root,
+      JSON.stringify({
+        [SIX_HOURLY]: {
+          taskId: SIX_HOURLY,
+          lastRunAt: null,
+          totalRuns: 3,
+          consecutiveFailures: 2,
+          lastRunResult: "error",
+          lastErrorMessage: "boom",
+          lastRunDurationMs: 5,
+        },
+      }),
+    );
+    const { tm, runs } = capturingTm();
+    await initScheduler(tm, [sixHourly()]);
+    await runs.get(SIX_HOURLY)?.({ taskId: SIX_HOURLY, now: new Date(Date.parse(NEXT_WINDOW) + 30_000) });
+    const entry = savedEntry(root);
+    assert.deepEqual(
+      [entry?.lastRunAt, entry?.totalRuns, entry?.lastRunResult, entry?.lastErrorMessage, entry?.consecutiveFailures],
+      [NEXT_WINDOW, 4, "success", null, 0],
+    );
   }));
 
 test("a run another host records while it holds the lock is not overwritten by the starting point", () =>
@@ -659,27 +689,26 @@ test("tasks seeded across a boundary share one starting point, so each is owed t
     assert.deepEqual([runA.mock.callCount(), runB.mock.callCount()], [1, 1]);
 
     // The ticker's first tick looks back over the boundary init just caught up: not run again.
-    await runs.get("system.a")?.({ taskId: "system.a", now: new Date(Date.parse(NEXT_WINDOW) + ONE_MINUTE_MS) });
+    await runs.get("system.a")?.({ taskId: "system.a", now: new Date(Date.parse(NEXT_WINDOW) + 30_000) });
     assert.equal(runA.mock.callCount(), 1);
-    // The next window runs as usual.
-    await runs.get("system.a")?.({ taskId: "system.a", now: new Date(Date.parse(NEXT_WINDOW) + 6 * ONE_HOUR_MS) });
-    assert.equal(runA.mock.callCount(), 2);
+    // A first callback for a LATER window runs: only the caught-up window is held back.
+    await runs.get("system.b")?.({ taskId: "system.b", now: new Date(Date.parse(NEXT_WINDOW) + 6 * ONE_HOUR_MS + 30_000) });
+    assert.equal(runB.mock.callCount(), 2);
   }));
 
 test("a first run whose window began just before the starting point records its outcome", () =>
   withRoot(async (root) => {
-    const bootedAt = Date.parse(NEXT_WINDOW) + 500;
-    bootAt(new Date(bootedAt).toISOString());
+    bootAt(new Date(Date.parse(NEXT_WINDOW) + 500).toISOString());
     const { tm, runs } = capturingTm();
     await initScheduler(tm, [
       sixHourly(async () => {
         throw new Error("boom");
       }),
     ]);
-    await runs.get(SIX_HOURLY)?.({ taskId: SIX_HOURLY, now: new Date(Date.parse(NEXT_WINDOW) + ONE_MINUTE_MS) });
+    await runs.get(SIX_HOURLY)?.({ taskId: SIX_HOURLY, now: new Date(Date.parse(NEXT_WINDOW) + 30_000) });
     const entry = savedEntry(root);
     assert.deepEqual(
       [entry?.lastRunAt, entry?.totalRuns, entry?.lastRunResult, entry?.lastErrorMessage, entry?.consecutiveFailures],
-      [new Date(bootedAt).toISOString(), 1, "error", "boom", 1],
+      [NEXT_WINDOW, 1, "error", "boom", 1],
     );
   }));
