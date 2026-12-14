@@ -129,3 +129,21 @@ test(
     assert.equal(claimNames(root).length, 1);
   }),
 );
+
+test(
+  "prunes each root on its own cadence when one claimer serves the same task under two roots",
+  withRoot(async (first) =>
+    withRoot(async (second) => {
+      const claimer = createWindowClaimer(quiet);
+      const stale = String(NINE_AM_MS - CLAIM_RETENTION_MS - ONE_HOUR_MS);
+      [first, second].forEach((root) => {
+        mkdirSync(taskDir(root), { recursive: true });
+        writeFileSync(path.join(taskDir(root), stale), "");
+      });
+      await claimer.claim(first, TASK, HOURLY, atMs(NINE_AM_MS));
+      await claimer.claim(second, TASK, HOURLY, atMs(NINE_AM_MS));
+      assert.deepEqual(claimNames(first), [String(NINE_AM_MS)]);
+      assert.deepEqual(claimNames(second), [String(NINE_AM_MS)]);
+    })(),
+  ),
+);

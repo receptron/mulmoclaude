@@ -103,12 +103,14 @@ export async function pruneClaims(root: string, taskId: string, newestWindowMs: 
 /** How often one task's old claims are pruned: a prune reads the task's whole claim directory. */
 export const CLAIM_PRUNE_EVERY_MS = ONE_DAY_MS;
 
-/** `pruneClaims` at most once per `CLAIM_PRUNE_EVERY_MS` for a task, by the windows
+/** `pruneClaims` at most once per `CLAIM_PRUNE_EVERY_MS` for a task under a root, by the windows
  *  recorded in `lastPruneMs` (the caller's, one per scheduler). Rejects as `pruneClaims` does. */
 export async function pruneClaimsOccasionally(lastPruneMs: Map<string, number>, root: string, taskId: string, windowMs: number): Promise<void> {
-  const lastMs = lastPruneMs.get(taskId);
+  // Per root as well as per task: one claimer may serve the same id under two roots.
+  const key = JSON.stringify([root, taskId]);
+  const lastMs = lastPruneMs.get(key);
   if (lastMs !== undefined && windowMs - lastMs < CLAIM_PRUNE_EVERY_MS) return;
-  lastPruneMs.set(taskId, windowMs);
+  lastPruneMs.set(key, windowMs);
   await pruneClaims(root, taskId, windowMs);
 }
 

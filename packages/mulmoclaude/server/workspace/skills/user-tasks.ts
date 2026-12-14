@@ -171,7 +171,12 @@ export async function withUserTaskLock<T>(
 const USER_TASK_PREFIX = "user.";
 // The enabled tasks as last registered, by task-manager id: a tick looks its task up here
 // when it runs, since the definition it picked may predate a refresh.
-let liveUserTasks = new Map<string, PersistedUserTask>();
+interface LiveUserTask {
+  task: PersistedUserTask;
+  /** The registration it came from: a tick picked under an earlier one is not run under this. */
+  deps: UserTaskDeps;
+}
+let liveUserTasks = new Map<string, LiveUserTask>();
 // Ticks between "picked this task" and "its chat has started".
 const claiming = new Set<Promise<unknown>>();
 let cachedUserTaskDeps: UserTaskDeps | null = null;
@@ -219,11 +224,9 @@ async function doRegisterUserTasks(deps: UserTaskDeps): Promise<number> {
   while (claiming.size > 0) await Promise.allSettled([...claiming]);
   const tasks = loadUserTasks(deps.workspaceRoot);
 
-  for (const taskId of liveUserTasks.keys()) {
-    taskManager.removeTask(taskId);
-  }
+  liveUserTasks.forEach((live, taskId) => live.deps.taskManager.removeTask(taskId));
   const previousCount = liveUserTasks.size;
-  liveUserTasks = new Map<string, PersistedUserTask>();
+  liveUserTasks = new Map<string, LiveUserTask>();
   let registered = 0;
 
   for (const task of tasks) {
@@ -238,7 +241,7 @@ async function doRegisterUserTasks(deps: UserTaskDeps): Promise<number> {
       run: (ctx) => runLiveUserTask(deps, taskId, picked, ctx.now),
     });
 
-    liveUserTasks.set(taskId, task);
+    liveUserTasks.set(taskId, { task, deps });
     registered++;
   }
 
@@ -254,27 +257,29 @@ async function doRegisterUserTasks(deps: UserTaskDeps): Promise<number> {
 
 // The task as it is now, run only when the tick picked its current schedule: a changed
 // schedule waits for its own window, and a removed task does not run.
+// The claim is released once the chat has STARTED, not when it ends: a chat that waits on a
+// refresh would otherwise wait on itself. So the chat comes back wrapped, not adopted.
 async function runLiveUserTask(deps: UserTaskDeps, taskId: string, picked: LocalTaskSchedule, now: Date): Promise<void> {
   const started = claimAndFire(deps, taskId, picked, now);
   claiming.add(started);
-  const fired = await started.finally(() => claiming.delete(started));
-  if (fired) await fired;
+  const dispatched = await started.finally(() => claiming.delete(started));
+  if (dispatched) await dispatched.fired;
 }
 
-async function claimAndFire(deps: UserTaskDeps, taskId: string, picked: LocalTaskSchedule, now: Date): Promise<Promise<string> | null> {
-  const task = liveUserTasks.get(taskId);
-  if (!task || !isSameSchedule(task.schedule, picked)) return null;
-  if (!(await windowClaims.claim(deps.workspaceRoot, taskId, task.schedule, now))) return null;
-  const fired = fireUserTask(task, TASK_TRIGGERS.scheduled);
+async function claimAndFire(deps: UserTaskDeps, taskId: string, picked: LocalTaskSchedule, now: Date): Promise<{ fired: Promise<string> } | null> {
+  const live = liveUserTasks.get(taskId);
+  if (!live || live.deps !== deps || !isSameSchedule(live.task.schedule, picked)) return null;
+  if (!(await windowClaims.claim(deps.workspaceRoot, taskId, live.task.schedule, now))) return null;
+  const fired = fireUserTask(live.task, TASK_TRIGGERS.scheduled, deps.startChat);
   // Awaited by runLiveUserTask a few microtasks on; marked handled so a fast failure is not reported unhandled first.
   fired.catch(() => undefined);
-  return fired;
+  return { fired };
 }
 
 // Fire one user task: dispatch its prompt as a chat and record the run (history
 // + last/next-run state) so the Automations page reflects it.
-async function fireUserTask(task: PersistedUserTask, trigger: TaskTrigger): Promise<string> {
-  if (!cachedUserTaskDeps) throw new Error("user task scheduler not initialized");
+async function fireUserTask(task: PersistedUserTask, trigger: TaskTrigger, startChat = cachedUserTaskDeps?.startChat): Promise<string> {
+  if (!startChat) throw new Error("user task scheduler not initialized");
   return fireScheduledChat({
     id: userTaskManagerId(task.id),
     name: task.name,
@@ -285,7 +290,7 @@ async function fireUserTask(task: PersistedUserTask, trigger: TaskTrigger): Prom
     trigger,
     logScope: "user-tasks",
     failureLabel: "user task",
-    startChat: cachedUserTaskDeps.startChat,
+    startChat,
   });
 }
 

@@ -11,6 +11,7 @@ import { ONE_HOUR_MS, ONE_SECOND_MS } from "../../server/utils/time.js";
 
 const NINE_AM_MS = Date.UTC(2026, 11, 14, 9, 0);
 const TASK_ID = "user.report";
+const REENTRY_LIMIT_MS = 5 * ONE_SECOND_MS;
 
 function recordingTaskManager(): ITaskManager & { tasks: Map<string, TaskDefinition> } {
   const tasks = new Map<string, TaskDefinition>();
@@ -154,5 +155,57 @@ describe("user tasks: one run per window across hosts (#3836)", () => {
       const refreshed = refreshUserTasks().then((count) => events.push(`refresh ${count}`));
       await Promise.all([running, refreshed]);
       assert.deepEqual(events, ["write the report", "refresh 0"]);
+    }));
+
+  // A chat may itself refresh the task list; a refresh that waited for the whole chat would wait on itself.
+  it("finishes a run whose chat refreshes the task list, and the run still waits for its chat", () =>
+    withWorkspace(async (root) => {
+      const events: string[] = [];
+      const taskManager = recordingTaskManager();
+      await registerUserTasks({
+        taskManager,
+        workspaceRoot: root,
+        startChat: async () => {
+          await refreshUserTasks();
+          events.push("chat done");
+          return { kind: "started" };
+        },
+      });
+      const running = taskManager.tasks.get(TASK_ID)?.run({ taskId: TASK_ID, now: new Date(NINE_AM_MS) });
+      const done = running?.then(() => events.push("run done")).then(() => "finished");
+      let timer: NodeJS.Timeout | undefined;
+      const timedOut = new Promise<string>((resolve) => {
+        timer = setTimeout(() => resolve("timed out"), REENTRY_LIMIT_MS);
+      });
+      const outcome = await Promise.race([done, timedOut]);
+      clearTimeout(timer);
+      assert.equal(outcome, "finished");
+      assert.deepEqual(events, ["chat done", "run done"]);
+    }));
+
+  it("does not run a definition from an earlier registration on another workspace", () =>
+    withWorkspace(async (first) =>
+      withWorkspace(async (second) => {
+        const messages: string[] = [];
+        const stale = await registeredDefinition(first, messages);
+        const current = await registeredDefinition(second, messages);
+        await stale?.({ taskId: TASK_ID, now: new Date(NINE_AM_MS) });
+        assert.deepEqual(messages, []);
+        assert.deepEqual(claimsOf(first), []);
+        await current?.({ taskId: TASK_ID, now: new Date(NINE_AM_MS) });
+        assert.deepEqual(messages, ["write the report"]);
+        assert.deepEqual(claimsOf(second), [String(NINE_AM_MS)]);
+      }),
+    ));
+
+  it("removes the previous registration's tasks from the task manager it was registered on", () =>
+    withWorkspace(async (root) => {
+      const before = recordingTaskManager();
+      const after = recordingTaskManager();
+      const startChat = async (): Promise<{ kind: string }> => ({ kind: "started" });
+      await registerUserTasks({ taskManager: before, workspaceRoot: root, startChat });
+      await registerUserTasks({ taskManager: after, workspaceRoot: root, startChat });
+      assert.equal(before.tasks.has(TASK_ID), false);
+      assert.equal(after.tasks.has(TASK_ID), true);
     }));
 });

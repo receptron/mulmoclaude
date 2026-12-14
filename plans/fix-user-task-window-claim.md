@@ -20,7 +20,14 @@ managed workspace, each fires on its own tick, so a prompt runs twice per window
   it runs them, so a refresh can remove or change a task in between. The tick looks the task up
   when it runs, skips one that is gone or whose schedule changed, and uses the current prompt.
   A refresh waits for every claim in progress to start its chat before it swaps registrations, as
-  the skill scheduler does (`isSameSchedule` moved to `schedule-window.ts` for both).
+  the skill scheduler does (`isSameSchedule` moved to `schedule-window.ts` for both). It waits for
+  the START only: a chat that itself refreshes the list would otherwise wait on itself.
+- **MulmoClaude: a tick belongs to its registration.** Each live task records the registration
+  (workspace, task manager, `startChat`) it came from. A definition picked under an earlier one
+  does not run, the run claims and dispatches through its own registration, and a refresh
+  removes the old tasks from the task manager they were registered on.
+- **Core: the occasional prune is kept per root and task**, so one claimer serving the same id
+  under two roots prunes both.
 - **MulmoClaude: `user-tasks.ts`** claims under the workspace before each scheduled run.
   `UserTaskDeps` takes `workspaceRoot`, which registration also reads `tasks.json` from (the same
   path as before in production). A manual run takes no claim.
