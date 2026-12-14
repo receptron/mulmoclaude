@@ -10,13 +10,6 @@ export const ONE_MINUTE_MS = 60_000;
 export const ONE_HOUR_MS = 3_600_000;
 export const ONE_DAY_MS = 86_400_000;
 
-/** Map time-unit suffixes (s/m/h) to milliseconds. */
-export const TIME_UNIT_MS: Record<string, number> = {
-  s: ONE_SECOND_MS,
-  m: ONE_MINUTE_MS,
-  h: ONE_HOUR_MS,
-};
-
 // ── Common timeout presets ──────────────────────────────────────
 // Named timeouts for recurring patterns. Prefer these over inline
 // `5 * ONE_SECOND_MS` when the same value is used in 3+ places.

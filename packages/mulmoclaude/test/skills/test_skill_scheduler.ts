@@ -7,7 +7,7 @@ import { join, dirname } from "node:path";
 import { configureScheduler, initScheduler, getSchedulerTaskState, resetSchedulerForTesting } from "@mulmoclaude/core/scheduler";
 import { registerScheduledSkills, getScheduledSkills, runScheduledSkillNow } from "../../server/workspace/skills/scheduler.js";
 import { runCompletionHook } from "../../server/agent/backgroundSessions.js";
-import type { ITaskManager } from "../../server/events/task-manager/index.js";
+import type { ITaskManager, TaskDefinition } from "../../server/events/task-manager/index.js";
 
 const stubTm = (over: Partial<ITaskManager> = {}): ITaskManager => ({
   registerTask: () => {},
@@ -183,6 +183,58 @@ describe("skill scheduler visibility + manual run (#2012)", () => {
       const state = getSchedulerTaskState("skill.fast-skill");
       assert.equal(state.totalRuns, 1);
       assert.equal(state.lastRunResult, "success");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("skill scheduler: agents and the cross-host claim (#3831)", () => {
+  async function writeSkill(root: string, name: string, frontmatter: string): Promise<void> {
+    const dir = join(root, ".claude", "skills", name);
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "SKILL.md"), `---\ndescription: ${name}\n${frontmatter}\n---\n\nBody`);
+  }
+
+  it("registers only skills MulmoClaude can run, so another host can claim the rest", async () => {
+    const root = mkdtempSync(join(tmpdir(), "skillsched-agent-"));
+    try {
+      await writeSkill(root, "mine", "schedule: interval 1h");
+      await writeSkill(root, "explicit", "schedule: interval 1h\nagent: claude");
+      await writeSkill(root, "for-codex", "schedule: interval 1h\nagent: codex");
+      await writeSkill(root, "unknown", "schedule: interval 1h\nagent: grok");
+      const registered: string[] = [];
+      await registerScheduledSkills({
+        taskManager: stubTm({ registerTask: (def) => registered.push(def.id) }),
+        workspaceRoot: root,
+        startChat: async () => ({ kind: "started" }),
+      });
+      assert.deepEqual(registered.sort(), ["skill.explicit", "skill.mine"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("a scheduled tick dispatches once per window, and not again once the window is claimed", async () => {
+    const root = mkdtempSync(join(tmpdir(), "skillsched-claim-"));
+    try {
+      await writeSkill(root, "tick", "schedule: interval 1h");
+      const tasks = new Map<string, TaskDefinition>();
+      const messages: string[] = [];
+      await registerScheduledSkills({
+        taskManager: stubTm({ registerTask: (def) => tasks.set(def.id, def) }),
+        workspaceRoot: root,
+        startChat: async (params) => {
+          messages.push(params.message);
+          return { kind: "error", error: "stub" };
+        },
+      });
+      const run = tasks.get("skill.tick")?.run;
+      assert.ok(run);
+      const now = new Date(Date.UTC(2026, 11, 14, 9, 0, 30));
+      await run({ taskId: "skill.tick", now }).catch(() => undefined);
+      await run({ taskId: "skill.tick", now }).catch(() => undefined);
+      assert.deepEqual(messages, ["/tick"]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
