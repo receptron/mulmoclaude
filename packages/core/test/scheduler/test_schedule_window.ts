@@ -199,3 +199,15 @@ test("latestWindowAtOrBefore: an interval that is not whole milliseconds answers
     assert.ok(followingMs !== null && followingMs > nowMs, `${intervalMs} at ${nowMs}: ${followingMs} lies between`);
   });
 });
+
+test("latestWindowAtOrBefore: below a millisecond the window is the instant itself, never one after it", () => {
+  const nowMs = 1_797_239_395_394;
+  [0.75, 0.00001, 9.997475849167381e-297].forEach((intervalMs) => {
+    assert.equal(latestWindowAtOrBefore({ type: SCHEDULE_TYPES.interval, intervalMs }, nowMs), nowMs, String(intervalMs));
+  });
+});
+
+test("latestWindowAtOrBefore: a period that underflows to zero, or an instant that is not finite, has no window", () => {
+  assert.equal(latestWindowAtOrBefore({ type: SCHEDULE_TYPES.interval, intervalMs: Number.MIN_VALUE }, 1_797_239_395_394), null);
+  assert.equal(latestWindowAtOrBefore({ type: SCHEDULE_TYPES.interval, intervalMs: ONE_HOUR_MS }, Number.NaN), null);
+});

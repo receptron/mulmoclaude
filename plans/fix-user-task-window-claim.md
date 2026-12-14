@@ -17,7 +17,8 @@ managed workspace, each fires on its own tick, so a prompt runs twice per window
   keyed by root and task (below).
 - **Core: an interval window is its index times the library's period.** Stepping one period
   back from the next window gave a value one tick off the boundary when the period is not whole
-  milliseconds, so two hosts could claim one window under two names.
+  milliseconds, so two hosts could claim one window under two names. Below a millisecond every instant a
+  `Date` can name starts its own window, so the window is named by that instant.
 - **Core: a claim file is named by whole milliseconds.** An interval that is not whole seconds can
   put a window on a fraction, and only an all-digit name is pruned.
 - **MulmoClaude: a tick runs the task as it is now.** The task manager picks its definitions before

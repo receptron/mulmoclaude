@@ -158,3 +158,14 @@ test(
     assert.equal(claimNames(root).length, 1);
   }),
 );
+
+test(
+  "an interval below a millisecond claims each instant once, and two instants as two windows",
+  withRoot(async (root) => {
+    const tiny: TaskSchedule = { type: SCHEDULE_TYPES.interval, intervalMs: 0.75 };
+    const claimer = createWindowClaimer(quiet);
+    assert.equal(await claimer.claim(root, TASK, tiny, atMs(1_797_239_395_395)), true);
+    assert.equal(await claimer.claim(root, TASK, tiny, atMs(1_797_239_395_396)), true);
+    assert.equal(await claimer.claim(root, TASK, tiny, atMs(1_797_239_395_395)), false);
+  }),
+);

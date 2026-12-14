@@ -34,6 +34,7 @@ function recordingTaskManager(): ITaskManager & { tasks: Map<string, TaskDefinit
 interface TaskEdit {
   prompt?: string;
   intervalMs?: number;
+  enabled?: boolean;
 }
 
 function writeTasksJson(root: string, edit: TaskEdit | null = {}): void {
@@ -48,7 +49,7 @@ function writeTasksJson(root: string, edit: TaskEdit | null = {}): void {
     description: "",
     schedule: { type: SCHEDULE_TYPES.interval, intervalMs: edit.intervalMs ?? ONE_HOUR_MS },
     missedRunPolicy: MISSED_RUN_POLICIES.runOnce,
-    enabled: true,
+    enabled: edit.enabled ?? true,
     roleId: "general",
     prompt: edit.prompt ?? "write the report",
     createdAt: "2026-01-01T00:00:00Z",
@@ -244,5 +245,15 @@ describe("user tasks: one run per window across hosts (#3836)", () => {
       const registering = registerUserTasks({ taskManager, workspaceRoot: root, startChat: spyChat(secondMessages) });
       await Promise.all([running, registering]);
       assert.deepEqual([firstMessages, secondMessages], [["write the report"], []]);
+    }));
+
+  it("does not claim or run a task disabled after the tick picked it", () =>
+    withWorkspace(async (root) => {
+      const messages: string[] = [];
+      const picked = await registeredDefinition(root, messages);
+      writeTasksJson(root, { enabled: false });
+      assert.equal(await refreshUserTasks(), 0);
+      await picked?.({ taskId: TASK_ID, now: new Date(NINE_AM_MS) });
+      assert.deepEqual([messages, claimsOf(root)], [[], []]);
     }));
 });
