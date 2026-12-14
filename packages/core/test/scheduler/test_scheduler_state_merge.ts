@@ -11,6 +11,7 @@ import {
   applyScheduleOverride,
   configureScheduler,
   initScheduler,
+  getSchedulerLogs,
   getSchedulerTaskState,
   recordExternalRun,
   resetSchedulerForTesting,
@@ -19,6 +20,7 @@ import {
   type SystemTaskDef,
 } from "../../src/scheduler/index.ts";
 import { ONE_HOUR_MS, ONE_MINUTE_MS } from "../../src/scheduler/time-units.ts";
+import { liveLockClock } from "../../src/utils/fileLock.ts";
 
 const RUN_AT = "2026-12-14T09:00:00.000Z";
 const EVERY_MINUTE = { type: SCHEDULE_TYPES.interval, intervalMs: ONE_MINUTE_MS } as const;
@@ -37,7 +39,7 @@ const stubTm: ITaskManager = {
 };
 
 /** Hooks into the injected atomic writer, reset after every test. */
-const writer = { failNext: false, sawLock: [] as boolean[], gate: null as Promise<void> | null };
+const writer = { failNext: false, sawLock: [] as boolean[], gate: null as Promise<void> | null, onEnter: null as (() => void) | null };
 const warnings: string[] = [];
 const infoHooks: ((message: string) => void)[] = [];
 
@@ -46,7 +48,9 @@ afterEach(() => {
   writer.failNext = false;
   writer.sawLock = [];
   writer.gate = null;
+  writer.onEnter = null;
   mock.timers.reset();
+  mock.restoreAll();
   warnings.length = 0;
   infoHooks.length = 0;
 });
@@ -61,6 +65,7 @@ function configureFor(root: string): void {
     workspaceRoot: root,
     writeFileAtomic: async (filePath, content) => {
       writer.sawLock.push(existsSync(`${filePath}.lock`));
+      writer.onEnter?.();
       if (writer.gate) await writer.gate;
       if (writer.failNext) {
         writer.failNext = false;
@@ -221,12 +226,18 @@ test("updates from one host wait for each other even with no lock to serialise t
     async () => {
       const release: { open?: () => void } = {};
       writer.gate = new Promise<void>((resolve) => (release.open = resolve));
+      const firstEntered = new Promise<void>((resolve) => (writer.onEnter = resolve));
       const both = Promise.all([recordRun("user.first"), recordRun("user.second")]);
-      await new Promise((resolve) => setTimeout(resolve, ONE_MINUTE_MS / 600));
-      assert.equal(writer.sawLock.length, 1);
-      writer.gate = null;
-      release.open?.();
-      await both;
+      try {
+        await firstEntered;
+        // Give a second, unqueued update every chance to reach the writer too.
+        await new Promise((resolve) => setTimeout(resolve, ONE_MINUTE_MS / 600));
+        assert.equal(writer.sawLock.length, 1);
+      } finally {
+        writer.gate = null;
+        release.open?.();
+        await both;
+      }
       assert.equal(writer.sawLock.length, 2);
     },
     [],
@@ -234,17 +245,26 @@ test("updates from one host wait for each other even with no lock to serialise t
   ),
 );
 
-/** Holds the lock across a daily 02:00 boundary: the update starts at 01:59:59 UTC and gets the
- *  lock at 02:00:01, so a next time computed before the wait would be the 02:00 just gone. */
+/** Holds the lock as another host would and runs `whileHeld` at the waiter's first retry — so it
+ *  happens after the waiter found the lock taken, and before it gets it — then releases it. */
+async function whileAnotherHostHoldsTheLock(root: string, update: () => Promise<unknown>, whileHeld: () => void): Promise<void> {
+  await writeFile(lockPath(root), JSON.stringify({ holder: "another host" }));
+  const retried = { once: false };
+  mock.method(liveLockClock, "sleep", async () => {
+    if (retried.once) return;
+    retried.once = true;
+    whileHeld();
+    await unlink(lockPath(root));
+  });
+  await update();
+  assert.equal(retried.once, true);
+}
+
+/** The update starts at 01:59:59 UTC and gets the lock at 02:00:01, so a next time computed before
+ *  the wait would be the daily 02:00 just gone. */
 async function acrossTheBoundary(root: string, update: () => Promise<unknown>): Promise<void> {
   mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-14T01:59:59.000Z") });
-  await writeFile(lockPath(root), JSON.stringify({ holder: "another host" }));
-  const waiting = update();
-  setTimeout(() => {
-    mock.timers.setTime(Date.parse("2026-12-14T02:00:01.000Z"));
-    void unlink(lockPath(root));
-  }, ONE_MINUTE_MS / 600);
-  await waiting;
+  await whileAnotherHostHoldsTheLock(root, update, () => mock.timers.setTime(Date.parse("2026-12-14T02:00:01.000Z")));
 }
 
 const NEXT_AFTER_BOUNDARY = "2026-12-15T02:00:00.000Z";
@@ -254,6 +274,8 @@ test("a run's next time is computed once the lock is ours, not before the wait",
     await acrossTheBoundary(root, () => recordRun("user.daily", null, "2026-12-14T01:00:00.000Z", dailyAt("02:00")));
     assert.equal(getSchedulerTaskState("user.daily").nextScheduledAt, NEXT_AFTER_BOUNDARY);
     assert.equal(JSON.parse(readFileSync(statePath(root), "utf-8"))["user.daily"].nextScheduledAt, NEXT_AFTER_BOUNDARY);
+    const [logged] = await getSchedulerLogs({ taskId: "user.daily" });
+    assert.equal(logged?.completedAt, "2026-12-14T01:59:59.000Z");
   }));
 
 test("an override's next time is computed once the lock is ours, not before the wait", () =>
@@ -322,12 +344,10 @@ test("an uncontested catch-up skip moves the cursor forward", () => {
 
 test("the file is read only once the lock is ours: a save made while another host held it survives", () =>
   withAdapter(async (root) => {
-    await writeFile(lockPath(root), JSON.stringify({ holder: "another host" }));
-    const waiting = recordRun("user.waiter");
-    setTimeout(() => {
-      writeFileSync(statePath(root), JSON.stringify({ "skill.during": { taskId: "skill.during", totalRuns: 1 } }));
-      void unlink(lockPath(root));
-    }, ONE_MINUTE_MS / 600);
-    await waiting;
+    await whileAnotherHostHoldsTheLock(
+      root,
+      () => recordRun("user.waiter"),
+      () => writeFileSync(statePath(root), JSON.stringify({ "skill.during": { taskId: "skill.during", totalRuns: 1 } })),
+    );
     assert.deepEqual(Object.keys(readStateFile(root)).sort(), ["skill.during", "user.waiter"]);
   }));
