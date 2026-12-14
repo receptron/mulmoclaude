@@ -4,7 +4,7 @@ Newest first. Each entry corresponds to a tagged release. Written in English.
 
 ## @mulmoclaude/core@7.13.1 — unreleased
 
-**A logs path that cannot be created no longer stops the scheduler** (#3829). `initScheduler` created `data/scheduler/logs` before loading `config/scheduler/state.json`, so a regular file at that path rejected start-up: the state was never loaded, system tasks did not start, and the task list served no runs. The directory is now created only when a log entry is appended, as it already was, so a broken logs path costs the run logs (each one warns "log persistence failed") and nothing else. The erasure the issue reported, a save made before the state was loaded replacing every task's history, was already closed by #3835 and #3839: every save reads the file again first. Regression tests now pin both cases.
+**A logs path that cannot be created no longer stops the scheduler** (#3829). `initScheduler` created `data/scheduler/logs` before loading `config/scheduler/state.json`, so a regular file at that path rejected start-up: the state was never loaded, system tasks did not start, and the task list served no runs. The directory is now created only when a log entry is appended, as it already was, so a broken logs path costs the run logs (each one warns "log persistence failed") and nothing else. The erasure the issue reported, a save made before the state was loaded replacing every task's history, was already closed by #3835 and #3839: every save reads the file again first and merges one entry (the cross-process lock around it stays best effort). Regression tests now pin both cases.
 
 Every workspace consumer's core range moves to `^7.13.1` with this release.
 

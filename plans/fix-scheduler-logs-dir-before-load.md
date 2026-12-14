@@ -11,8 +11,11 @@ The issue reported two things:
 
 ## What was already fixed
 
-The erasure is closed on main by #3835 (each update locks, re-reads the file and merges its one
-task) and #3833 (a file that cannot be read refuses the update instead of loading as empty).
+The erasure is closed in core on main by #3835 (each update re-reads the file and merges its one
+task, under a best-effort cross-process lock that is skipped on a linked path or a timeout, with
+updates from one process queued) and #3833 (a file that cannot be read refuses the update instead
+of loading as empty). The library's own `updateAndSave` still writes the map it is given; nothing
+in this repo calls it.
 Reproduced against main before this change: a run recorded before init, and a run recorded after
 the logs `mkdir` rejected init, both kept every other task's record.
 
@@ -35,9 +38,16 @@ how a failed state save is treated: runs continue, the failure is logged.
 
 `packages/core/test/scheduler/test_scheduler_state_merge.ts`:
 
-- a regular file at the logs path: init resolves, the saved count is served, a run warns about
-  logs and merges into the file. Fails on the old adapter.
+- a regular file at the logs path: init resolves, an overdue system task is caught up and
+  registered, the saved count is served, runs warn about logs and merge into the file. Fails on
+  the old adapter.
 - a run recorded before init merges into the saved history.
+
+## Not changed
+
+- A task id of `__proto__` is dropped by the library's `saveState` (it assigns into a plain object).
+  Pre-existing, deferred in #3839 as well; host ids are prefixed, and the fix belongs in
+  `@receptron/task-scheduler` with its own release.
 
 ## Versions
 

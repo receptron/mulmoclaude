@@ -459,15 +459,32 @@ const blockLogsDir = (root: string): void => {
   writeFileSync(path.join(root, "data", "scheduler", "logs"), "not a directory");
 };
 
-test("a logs path that cannot be a directory still lets the state load and the scheduler start", () =>
+test("a logs path that cannot be a directory still lets the state load and system tasks run", () =>
   withRoot(async (root) => {
-    seedState(root, JSON.stringify(SAVED));
+    const lastHour = new Date(Date.now() - ONE_HOUR_MS).toISOString();
+    seedState(root, JSON.stringify({ ...SAVED, "system.hourly": { taskId: "system.hourly", lastRunAt: lastHour, totalRuns: 3 } }));
     blockLogsDir(root);
-    await initScheduler(stubTm, []);
+    const ran: string[] = [];
+    const registered: string[] = [];
+    const recordingTm: ITaskManager = { ...stubTm, registerTask: (task) => registered.push(task.id) };
+    const hourly: SystemTaskDef = {
+      id: "system.hourly",
+      name: "hourly",
+      description: "",
+      schedule: { type: SCHEDULE_TYPES.interval, intervalMs: ONE_MINUTE_MS },
+      missedRunPolicy: MISSED_RUN_POLICIES.runOnce,
+      run: async () => {
+        ran.push("system.hourly");
+      },
+    };
+    await initScheduler(recordingTm, [hourly]);
+    assert.deepEqual(ran, ["system.hourly"]);
+    assert.deepEqual(registered, ["system.hourly"]);
     assert.equal(getSchedulerTaskState("system.saved").totalRuns, 42);
-    await recordRun("user.mine");
     assert.ok(warnings.includes("log persistence failed"));
+    await recordRun("user.mine");
     assert.equal(readStateFile(root)["system.saved"]?.totalRuns, 42);
+    assert.equal(readStateFile(root)["system.hourly"]?.totalRuns, 4);
     assert.equal(readStateFile(root)["user.mine"]?.totalRuns, 1);
   }));
 

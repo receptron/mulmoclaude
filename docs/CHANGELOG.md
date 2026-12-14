@@ -32,7 +32,7 @@ The scheduler saved its whole in-memory state map after every run, so whichever 
 
 #### A logs folder that cannot be created no longer stops scheduled system tasks (#3829)
 
-If something other than a folder sat at `data/scheduler/logs`, the scheduler failed at boot before reading its run history: system tasks did not run and the task list showed no runs. Now only the run logs are lost (each run warns in the server log), and the history and the tasks carry on. A run recorded before the scheduler has started no longer risks erasing other tasks' history either; that was closed by the #3835 and #3833 fixes, and tests now pin it.
+If something other than a folder sat at `data/scheduler/logs`, the scheduler failed at boot before reading its run history: system tasks did not run and the task list showed no runs. Now only the run logs are lost (each run warns in the server log), and the history and the tasks carry on. A run recorded before the scheduler has started does not erase other tasks' history either: since the #3835 and #3833 fixes every save re-reads the file first, and a test now pins it.
 
 ## [2.20.5] - 2026-12-12
 

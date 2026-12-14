@@ -1808,7 +1808,9 @@ Do not delete the lock while an install or removal is in progress.
 
 Those warnings also come from a failed save (a full disk, a permission on
 the directory), and `init failed` from failing to create
-`config/scheduler/` or `data/scheduler/`. Read the error text first; it is
+`config/scheduler/`. (A `log persistence failed` warning is about
+`data/scheduler/logs/` instead: runs go on, only their log lines are
+lost.) Read the error text first; it is
 this case only when it names `state.json` and says one of:
 
 - `cannot read scheduler state …` — permissions, an I/O error, or bytes
