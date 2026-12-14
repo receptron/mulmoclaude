@@ -1,6 +1,6 @@
 // Two hosts on one workspace save the same `config/scheduler/state.json` (#3835). The adapter
 // is one per process, so the other host is played by writing the file directly, as its save would.
-import { test, afterEach } from "node:test";
+import { test, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { mkdir, writeFile, unlink } from "node:fs/promises";
@@ -37,7 +37,7 @@ const stubTm: ITaskManager = {
 };
 
 /** Hooks into the injected atomic writer, reset after every test. */
-const writer = { failNext: false, sawLock: [] as boolean[] };
+const writer = { failNext: false, sawLock: [] as boolean[], gate: null as Promise<void> | null };
 const warnings: string[] = [];
 const infoHooks: ((message: string) => void)[] = [];
 
@@ -45,6 +45,8 @@ afterEach(() => {
   resetSchedulerForTesting();
   writer.failNext = false;
   writer.sawLock = [];
+  writer.gate = null;
+  mock.timers.reset();
   warnings.length = 0;
   infoHooks.length = 0;
 });
@@ -59,6 +61,7 @@ function configureFor(root: string): void {
     workspaceRoot: root,
     writeFileAtomic: async (filePath, content) => {
       writer.sawLock.push(existsSync(`${filePath}.lock`));
+      if (writer.gate) await writer.gate;
       if (writer.failNext) {
         writer.failNext = false;
         throw new Error("disk full");
@@ -206,20 +209,62 @@ test("a schedule override goes through the merge and keeps another host's record
     [skippingTask()],
   ));
 
-test("overrides from one host land in the order they were asked for, even while the lock is held", () =>
+const linkSchedulerDir = (root: string): void => {
+  const elsewhere = path.join(root, "elsewhere");
+  mkdirSync(elsewhere);
+  mkdirSync(path.join(root, "config"));
+  symlinkSync(elsewhere, path.join(root, "config", "scheduler"));
+};
+
+test("updates from one host wait for each other even with no lock to serialise them", { skip: process.platform === "win32" }, () =>
+  withAdapter(
+    async () => {
+      const release: { open?: () => void } = {};
+      writer.gate = new Promise<void>((resolve) => (release.open = resolve));
+      const both = Promise.all([recordRun("user.first"), recordRun("user.second")]);
+      await new Promise((resolve) => setTimeout(resolve, ONE_MINUTE_MS / 600));
+      assert.equal(writer.sawLock.length, 1);
+      writer.gate = null;
+      release.open?.();
+      await both;
+      assert.equal(writer.sawLock.length, 2);
+    },
+    [],
+    linkSchedulerDir,
+  ),
+);
+
+/** Holds the lock across a daily 02:00 boundary: the update starts at 01:59:59 UTC and gets the
+ *  lock at 02:00:01, so a next time computed before the wait would be the 02:00 just gone. */
+async function acrossTheBoundary(root: string, update: () => Promise<unknown>): Promise<void> {
+  mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-14T01:59:59.000Z") });
+  await writeFile(lockPath(root), JSON.stringify({ holder: "another host" }));
+  const waiting = update();
+  setTimeout(() => {
+    mock.timers.setTime(Date.parse("2026-12-14T02:00:01.000Z"));
+    void unlink(lockPath(root));
+  }, ONE_MINUTE_MS / 600);
+  await waiting;
+}
+
+const NEXT_AFTER_BOUNDARY = "2026-12-15T02:00:00.000Z";
+
+test("a run's next time is computed once the lock is ours, not before the wait", () =>
+  withAdapter(async (root) => {
+    await acrossTheBoundary(root, () => recordRun("user.daily", null, "2026-12-14T01:00:00.000Z", dailyAt("02:00")));
+    assert.equal(getSchedulerTaskState("user.daily").nextScheduledAt, NEXT_AFTER_BOUNDARY);
+    assert.equal(JSON.parse(readFileSync(statePath(root), "utf-8"))["user.daily"].nextScheduledAt, NEXT_AFTER_BOUNDARY);
+  }));
+
+test("an override's next time is computed once the lock is ours, not before the wait", () =>
   withAdapter(
     async (root) => {
-      await writeFile(lockPath(root), JSON.stringify({ holder: "another host" }));
-      const first = applyScheduleOverride("system.skipper", { type: SCHEDULE_TYPES.daily, time: "01:00" });
-      const second = applyScheduleOverride("system.skipper", { type: SCHEDULE_TYPES.daily, time: "02:00" });
-      setTimeout(() => void unlink(lockPath(root)), ONE_MINUTE_MS / 600);
-      await Promise.all([first, second]);
-      assert.equal(utcHourOf(getSchedulerTaskState("system.skipper").nextScheduledAt), 2);
-      assert.equal(utcHourOf(JSON.parse(readFileSync(statePath(root), "utf-8"))["system.skipper"].nextScheduledAt), 2);
+      await acrossTheBoundary(root, () => applyScheduleOverride("system.skipper", dailyAt("02:00")));
+      assert.equal(getSchedulerTaskState("system.skipper").nextScheduledAt, NEXT_AFTER_BOUNDARY);
+      assert.equal(JSON.parse(readFileSync(statePath(root), "utf-8"))["system.skipper"].nextScheduledAt, NEXT_AFTER_BOUNDARY);
     },
     [skippingTask()],
   ));
-
 test("a linked scheduler directory is written through without the lock", { skip: process.platform === "win32" }, () =>
   withAdapter(
     async (root) => {
@@ -229,12 +274,7 @@ test("a linked scheduler directory is written through without the lock", { skip:
       assert.equal(readStateFile(root)["user.linked"]?.totalRuns, 1);
     },
     [],
-    (root) => {
-      const elsewhere = path.join(root, "elsewhere");
-      mkdirSync(elsewhere);
-      mkdirSync(path.join(root, "config"));
-      symlinkSync(elsewhere, path.join(root, "config", "scheduler"));
-    },
+    linkSchedulerDir,
   ),
 );
 

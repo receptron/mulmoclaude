@@ -310,28 +310,24 @@ interface RunRecord {
 /** Best-effort persistence — state and log are independent, so one failing
  *  never blocks the other and neither propagates upward. */
 async function persistRun(run: RunRecord): Promise<void> {
+  // Taken before the state write, which can wait on the lock: that wait is not part of the run.
+  const completedAt = new Date().toISOString();
   await writeRunState(run);
-  await writeRunLog(run);
+  await writeRunLog(run, completedAt);
 }
 
 async function writeRunState(run: RunRecord): Promise<void> {
   const { meta, scheduledFor, durationMs, errMsg } = run;
-  const outcome = {
-    scheduledFor,
-    durationMs,
-    errorMessage: errMsg,
-    success: TASK_RESULTS.success,
-    error: TASK_RESULTS.error,
-    nextScheduledAt: computeNextScheduledFor(meta.schedule),
-  };
+  const outcome = { scheduledFor, durationMs, errorMessage: errMsg, success: TASK_RESULTS.success, error: TASK_RESULTS.error };
   try {
-    await mergeTaskState(meta.id, (current) => runStatePatch(current, outcome));
+    // The next time is computed when the update runs, after any wait for the lock, so it is not already past.
+    await mergeTaskState(meta.id, (current) => runStatePatch(current, { ...outcome, nextScheduledAt: computeNextScheduledFor(meta.schedule) }));
   } catch (err) {
     logger().warn("state persistence failed", { taskId: meta.id, error: String(err) });
   }
 }
 
-async function writeRunLog(run: RunRecord): Promise<void> {
+async function writeRunLog(run: RunRecord, completedAt: string): Promise<void> {
   const { meta, scheduledFor, startedAt, durationMs, trigger, errMsg, chatSessionId } = run;
   const isSuccess = errMsg === null;
   try {
@@ -342,7 +338,7 @@ async function writeRunLog(run: RunRecord): Promise<void> {
         taskName: meta.name,
         scheduledFor,
         startedAt,
-        completedAt: new Date().toISOString(),
+        completedAt,
         result: isSuccess ? TASK_RESULTS.success : TASK_RESULTS.error,
         durationMs,
         trigger,
