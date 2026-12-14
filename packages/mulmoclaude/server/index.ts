@@ -1337,7 +1337,7 @@ function registerSystemSchedules(taskManager: ITaskManager): void {
     .catch(logBackgroundError("skills", "failed to register scheduled skills"));
 
   // Register user-created scheduled tasks from tasks.json.
-  registerUserTasks({ taskManager, startChat })
+  registerUserTasks({ taskManager, workspaceRoot: workspacePath, startChat })
     .then((count) => {
       if (count > 0) {
         log.info("user-tasks", "user tasks registered", { count });

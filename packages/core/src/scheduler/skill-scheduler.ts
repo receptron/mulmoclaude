@@ -6,10 +6,9 @@
 
 import { SCHEDULE_TYPES, TASK_TRIGGERS, type TaskTrigger } from "@receptron/task-scheduler";
 import { latestWindowAtOrBefore } from "./schedule-window.js";
-import { claimScheduledWindow, pruneClaims } from "./skill-claim.js";
+import { claimScheduledWindow, pruneClaimsOccasionally } from "./skill-claim.js";
 import { readSkillScheduleMeta, type SkillAgent } from "./skill-schedule.js";
 import type { ITaskManager, SchedulerLogger, TaskRunContext, TaskSchedule } from "./task-manager.js";
-import { ONE_DAY_MS } from "./time-units.js";
 
 /** One skill as the host found it, already in precedence order: the first source
  *  of a `taskId` decides it, whether or not it is scheduled or runnable here. */
@@ -98,9 +97,6 @@ export interface SkillScheduler<DispatchResult = unknown> {
   /** Run a registered skill now, without a claim (a person asked for it). Null when unknown. */
   runNow: (taskId: string) => Promise<DispatchResult | null>;
 }
-
-// A claim prunes its task's old claims at most this often.
-const PRUNE_EVERY_MS = ONE_DAY_MS;
 
 interface SchedulerState {
   registered: Map<string, ScheduledSkillTask>;
@@ -214,10 +210,7 @@ async function pruneOccasionally<DispatchResult>(
   task: ScheduledSkillTask,
   windowMs: number,
 ): Promise<void> {
-  const lastMs = state.lastPruneMs.get(task.id);
-  if (lastMs !== undefined && windowMs - lastMs < PRUNE_EVERY_MS) return;
-  state.lastPruneMs.set(task.id, windowMs);
-  await pruneClaims(task.claimRoot, task.id, windowMs).catch((err: unknown) =>
+  await pruneClaimsOccasionally(state.lastPruneMs, task.claimRoot, task.id, windowMs).catch((err: unknown) =>
     deps.log.warn("skill claim prune failed", { taskId: task.id, error: String(err) }),
   );
 }

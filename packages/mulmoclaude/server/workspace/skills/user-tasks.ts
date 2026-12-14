@@ -18,6 +18,7 @@ import { isRecord } from "../../utils/types.js";
 import { makeUuid } from "../../utils/id.js";
 import { TASK_TRIGGERS, type TaskTrigger } from "../../events/scheduler-adapter.js";
 import { fireScheduledChat } from "./scheduled-run.js";
+import { createWindowClaimer } from "@mulmoclaude/core/scheduler";
 
 // ── Types ───────────────────────────────────────────────────────
 
@@ -171,9 +172,18 @@ const USER_TASK_PREFIX = "user.";
 let registeredUserTaskIds = new Set<string>();
 let cachedUserTaskDeps: UserTaskDeps | null = null;
 let userTaskMutex: Promise<number> = Promise.resolve(0);
+// MulmoTerminal registers the same `tasks.json` under the same ids on a shared workspace.
+const windowClaims = createWindowClaimer({
+  info: (message, data) => log.info("user-tasks", message, data),
+  warn: (message, data) => log.warn("user-tasks", message, data),
+  error: (message, data) => log.error("user-tasks", message, data),
+});
 
 export interface UserTaskDeps {
   taskManager: ITaskManager;
+  /** Where each run's window claim is made: the workspace, which every host reading this
+   *  `tasks.json` shares, so one window runs once between them. */
+  workspaceRoot: string;
   startChat: (params: { message: string; roleId: string; chatSessionId: string; origin?: SessionOrigin }) => Promise<{ kind: string; error?: string }>;
 }
 
@@ -207,7 +217,7 @@ async function doRegisterUserTasks(deps: UserTaskDeps): Promise<number> {
   const previousCount = registeredUserTaskIds.size;
   registeredUserTaskIds = new Set<string>();
 
-  const tasks = loadUserTasks();
+  const tasks = loadUserTasks(deps.workspaceRoot);
   let registered = 0;
 
   for (const task of tasks) {
@@ -218,7 +228,8 @@ async function doRegisterUserTasks(deps: UserTaskDeps): Promise<number> {
       id: taskId,
       description: `User task: ${task.name}`,
       schedule: task.schedule,
-      run: async () => {
+      run: async (ctx) => {
+        if (!(await windowClaims.claim(deps.workspaceRoot, taskId, task.schedule, ctx.now))) return;
         await fireUserTask(task, TASK_TRIGGERS.scheduled);
       },
     });

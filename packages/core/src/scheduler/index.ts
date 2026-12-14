@@ -40,6 +40,7 @@ export {
   type SkillScheduleMeta,
 } from "./skill-schedule.js";
 export { CLAIM_RETENTION_MS, SKILL_CLAIMS_DIR, claimDirName, claimScheduledWindow, pruneClaims, staleClaimNames } from "./skill-claim.js";
+export { createWindowClaimer, type WindowClaimer } from "./window-claim.js";
 export {
   createSkillScheduler,
   planSkillTasks,
