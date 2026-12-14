@@ -32,6 +32,9 @@ const LOG_SCOPE = "skills";
 let scheduler: SkillScheduler<string> | null = null;
 
 export async function registerScheduledSkills(deps: SkillSchedulerDeps): Promise<number> {
+  // A second call replaces the first: its tasks are unregistered before the new
+  // instance registers, or they would be orphaned on the task manager.
+  if (scheduler) await scheduler.clear();
   scheduler = createSkillScheduler({
     taskManager: deps.taskManager,
     listSources: () => listSkillSources(deps.workspaceRoot),

@@ -3,9 +3,7 @@ import assert from "node:assert/strict";
 import { SCHEDULE_TYPES } from "@receptron/task-scheduler";
 import { DEFAULT_SKILL_AGENT, isSkillAgent, parseSkillSchedule, readSkillScheduleMeta } from "../../src/scheduler/skill-schedule.ts";
 
-const ONE_SECOND_MS = 1000;
-const ONE_MINUTE_MS = 60 * ONE_SECOND_MS;
-const ONE_HOUR_MS = 60 * ONE_MINUTE_MS;
+import { ONE_HOUR_MS, ONE_MINUTE_MS, ONE_SECOND_MS } from "../../src/scheduler/time-units.ts";
 
 const skillMd = (frontmatter: string): string => `---\ndescription: d\n${frontmatter}\n---\nbody\n`;
 
@@ -40,6 +38,7 @@ test("parseSkillSchedule: interval rejects no unit, zero, below the floor, negat
     "interval 5 m",
     "every 5m",
     "",
+    `interval ${"9".repeat(400)}s`,
   ]) {
     assert.equal(parseSkillSchedule(raw), null, raw);
   }
@@ -78,7 +77,12 @@ test("readSkillScheduleMeta: agent accepts the listed agents, defaults on empty,
   assert.equal(agentOf("agent: grok"), null);
   assert.equal(agentOf("agent: Codex"), null);
   assert.equal(agentOf("agent: 3"), null);
+  assert.equal(agentOf("agent: [codex]"), null);
+  assert.equal(agentOf("agent: { name: codex }"), null);
+  assert.equal(agentOf("agent:\n  - claude"), null);
   assert.equal(readSkillScheduleMeta(skillMd("schedule: interval 1h\nagent: grok"))?.agentRaw, "grok");
+  assert.equal(readSkillScheduleMeta(skillMd("schedule: interval 1h\nagent: [codex]"))?.agentRaw, '["codex"]');
+  assert.equal(readSkillScheduleMeta(skillMd("schedule: interval 1h"))?.agentRaw, null);
 });
 
 test("readSkillScheduleMeta: roleId is kept, and an empty one is none", () => {

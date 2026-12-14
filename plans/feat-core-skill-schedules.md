@@ -7,14 +7,25 @@ that stops both hosts from running the same window.
 ## What moves into `@mulmoclaude/core/scheduler`
 
 - `skill-schedule.ts` (pure): `parseSkillSchedule` and `readSkillScheduleMeta`.
-  - `parseSkillSchedule` is copied verbatim from `parser.ts`'s `parseScheduleValue`. It was proved
-    identical by running the old and new versions side by side over generated inputs.
-  - `readSkillScheduleMeta` reads `schedule:`, `roleId:`, and the new `agent:`.
+  - `parseSkillSchedule` behaves as `parser.ts`'s `parseScheduleValue` did, checked by running the
+    old and new versions side by side over generated inputs. One deliberate difference: an interval
+    with so many digits that it multiplies to Infinity is now refused (it never fired).
+  - `readSkillScheduleMeta` reads `schedule:`, `roleId:`, and the new `agent:`. An `agent:` that is
+    a list or a map is refused, not read as blank.
 - `skill-claim.ts`: `claimScheduledWindow` is an exclusive create of
-  `config/scheduler/claims/<taskId>/<windowMs>`. Only the creator runs that window. Claims older
-  than the retention window are pruned.
-- `skill-scheduler.ts`: `createSkillScheduler` handles refresh (serialised), list, and runNow, built
-  on the pure `planSkillTasks`.
+  `config/scheduler/claims/<digest of taskId>/<windowMs>`. Only the creator runs that window.
+  - The directory is a digest because a task id is free text (`..`, a long name, a Windows reserved
+    name).
+  - A link anywhere from `config` down is refused, so neither a claim nor a prune leaves the tree.
+  - Claims older than the retention window are pruned, at most once a day per task.
+- `skill-scheduler.ts`: `createSkillScheduler` handles refresh, clear, list, and runNow, built on the
+  pure `planSkillTasks`.
+  - The first source of an id decides it, before agent eligibility, so a host's agents never change
+    which skill owns an id.
+  - A refresh reads and plans first, then waits out any claim in progress and swaps synchronously.
+    A failed read keeps the old set.
+  - A tick looks its task up when it runs, so a definition picked before a refresh never runs the
+    skill as it was.
   - The host supplies the skills (`listSources`), the agents it can start (`canRunAgent`) and the
     dispatch.
 
@@ -28,7 +39,13 @@ that stops both hosts from running the same window.
   claim.
 - Task ids are unchanged (`skill.<name>`), so saved state and history carry over.
 
+## The host owns scanning
+
+Discovery, precedence between scopes (MulmoClaude: workspace over user, plugins excluded), and
+reading each SKILL.md stay in the host. Core takes the sources already in precedence order.
+
 ## Not here
 
 - `tasks.json` user tasks: receptron/mulmoterminal#4022.
 - Catch-up: missed windows stay unrun.
+- Both hosts writing the same scheduler state file: mulmoclaude#3829 and #3830.

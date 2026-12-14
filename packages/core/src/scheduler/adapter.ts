@@ -34,7 +34,7 @@ import type { ITaskManager, TaskDefinition, SchedulerLogger } from "./task-manag
 import { latestWindowAtOrBefore, toLibrarySchedule, unfireableScheduleReason, windowToIso } from "./schedule-window.js";
 import { errorMessage } from "../utils/errors.js";
 
-const SCHEDULER_CONFIG_DIR = "config/scheduler";
+export const SCHEDULER_CONFIG_DIR = "config/scheduler";
 const SCHEDULER_DATA_DIR = "data/scheduler/logs";
 
 // ── Host injection ────────────────────────────────────────────────

@@ -1,0 +1,109 @@
+import { describe, it, after } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { SKILL_CLAIMS_DIR, claimDirName } from "@mulmoclaude/core/scheduler";
+import type { ITaskManager, TaskDefinition } from "../../server/events/task-manager/index.js";
+import { ONE_HOUR_MS, ONE_SECOND_MS } from "../../server/utils/time.js";
+
+// The user skills dir is fixed when paths.ts is first imported, so it is pointed
+// at an empty directory before the scheduler is loaded — otherwise the skills of
+// whoever runs the suite would be registered alongside these.
+const claudeConfigDir = mkdtempSync(join(tmpdir(), "skillsched-claude-"));
+process.env.CLAUDE_CONFIG_DIR = claudeConfigDir;
+const { registerScheduledSkills, runScheduledSkillNow } = await import("../../server/workspace/skills/scheduler.js");
+
+const NINE_AM_MS = Date.UTC(2026, 11, 14, 9, 0);
+
+after(() => rmSync(claudeConfigDir, { recursive: true, force: true }));
+
+function recordingTaskManager(): ITaskManager & { tasks: Map<string, TaskDefinition> } {
+  const tasks = new Map<string, TaskDefinition>();
+  return {
+    tasks,
+    registerTask: (def) => {
+      if (tasks.has(def.id)) throw new Error(`Task "${def.id}" is already registered`);
+      tasks.set(def.id, def);
+    },
+    removeTask: (taskId) => {
+      tasks.delete(taskId);
+    },
+    updateSchedule: () => true,
+    start: () => {},
+    stop: () => {},
+    tick: async () => {},
+    listTasks: () => [],
+  };
+}
+
+async function writeSkill(root: string, name: string, frontmatter: string): Promise<void> {
+  const dir = join(root, ".claude", "skills", name);
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, "SKILL.md"), `---\ndescription: ${name}\n${frontmatter}\n---\n\nBody`);
+}
+
+async function withWorkspace(body: (root: string) => Promise<void>): Promise<void> {
+  const root = mkdtempSync(join(tmpdir(), "skillsched-ws-"));
+  try {
+    await body(root);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+const started = async () => ({ kind: "started" });
+
+describe("skill scheduler: agents and the cross-host claim (#3831)", () => {
+  it("registers only the skills MulmoClaude can run, leaving the rest unclaimed for another host", () =>
+    withWorkspace(async (root) => {
+      await writeSkill(root, "mine", "schedule: interval 1h");
+      await writeSkill(root, "explicit", "schedule: interval 1h\nagent: claude");
+      await writeSkill(root, "for-codex", "schedule: interval 1h\nagent: codex");
+      await writeSkill(root, "listed", "schedule: interval 1h\nagent: [claude]");
+      await writeSkill(root, "unknown", "schedule: interval 1h\nagent: grok");
+      const taskManager = recordingTaskManager();
+      await registerScheduledSkills({ taskManager, workspaceRoot: root, startChat: started });
+      assert.deepEqual([...taskManager.tasks.keys()].sort(), ["skill.explicit", "skill.mine"]);
+    }));
+
+  it("runs a window once across ticks at different moments in it, claiming it in the workspace", () =>
+    withWorkspace(async (root) => {
+      await writeSkill(root, "tick", "schedule: interval 1h");
+      const taskManager = recordingTaskManager();
+      const messages: string[] = [];
+      await registerScheduledSkills({
+        taskManager,
+        workspaceRoot: root,
+        startChat: async (params) => {
+          messages.push(params.message);
+          return { kind: "started" };
+        },
+      });
+      const run = (nowMs: number) => taskManager.tasks.get("skill.tick")?.run({ taskId: "skill.tick", now: new Date(nowMs) });
+      await run(NINE_AM_MS + 5 * ONE_SECOND_MS);
+      await run(NINE_AM_MS + 50 * ONE_SECOND_MS);
+      assert.deepEqual(messages, ["/tick"]);
+      assert.deepEqual(readdirSync(join(root, SKILL_CLAIMS_DIR, claimDirName("skill.tick"))), [String(NINE_AM_MS)]);
+      await run(NINE_AM_MS + ONE_HOUR_MS);
+      assert.deepEqual(messages, ["/tick", "/tick"]);
+    }));
+
+  it("Run now does not claim a window", () =>
+    withWorkspace(async (root) => {
+      await writeSkill(root, "manual", "schedule: interval 1h");
+      await registerScheduledSkills({ taskManager: recordingTaskManager(), workspaceRoot: root, startChat: started });
+      assert.ok(await runScheduledSkillNow("skill.manual"));
+      assert.equal(existsSync(join(root, SKILL_CLAIMS_DIR)), false);
+    }));
+
+  it("registering again replaces the earlier registrations instead of colliding with them", () =>
+    withWorkspace(async (root) => {
+      await writeSkill(root, "again", "schedule: interval 1h");
+      const taskManager = recordingTaskManager();
+      await registerScheduledSkills({ taskManager, workspaceRoot: root, startChat: started });
+      assert.equal(await registerScheduledSkills({ taskManager, workspaceRoot: root, startChat: started }), 1);
+      assert.deepEqual([...taskManager.tasks.keys()], ["skill.again"]);
+    }));
+});

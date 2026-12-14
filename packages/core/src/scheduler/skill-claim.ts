@@ -3,25 +3,50 @@
 // a host runs a window only after it CREATED the window's claim file, and an
 // exclusive create has exactly one winner.
 
-import { mkdir, open, readdir, unlink } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { lstat, mkdir, open, readdir, unlink } from "node:fs/promises";
 import path from "node:path";
 import { isErrorWithCode } from "@mulmoclaude/common";
+import { SCHEDULER_CONFIG_DIR } from "./adapter.js";
+import { ONE_DAY_MS } from "./time-units.js";
 
-export const SKILL_CLAIMS_DIR = path.join("config", "scheduler", "claims");
-const ONE_DAY_MS = 86_400_000;
+export const SKILL_CLAIMS_DIR = path.join(SCHEDULER_CONFIG_DIR, "claims");
 /** How long a claim is kept: well past any window a tick could still be deciding. */
 export const CLAIM_RETENTION_MS = 7 * ONE_DAY_MS;
+const CLAIM_DIR_HEX_LENGTH = 32;
+const DIGITS_ONLY = /^\d+$/;
 
-function claimDir(root: string, taskId: string): string {
-  return path.join(root, SKILL_CLAIMS_DIR, encodeURIComponent(taskId));
+/** A task id as one directory name. A digest, because an id is free text: `..`,
+ *  a name too long for the filesystem, or a Windows reserved name would all
+ *  survive any escaping. */
+export function claimDirName(taskId: string): string {
+  return createHash("sha256").update(taskId).digest("hex").slice(0, CLAIM_DIR_HEX_LENGTH);
+}
+
+// Every directory from the root's `config` down to the task's own.
+function claimDirChain(root: string, taskId: string): string[] {
+  const segments = [...SKILL_CLAIMS_DIR.split(path.sep), claimDirName(taskId)];
+  return segments.map((_segment, index) => path.join(root, ...segments.slice(0, index + 1)));
+}
+
+// A link anywhere in the chain would send the claim — and the prune's unlinks —
+// outside the tree. Checked, not prevented: a link swapped in between this check
+// and the open is out of scope, as the workspace is the user's own.
+async function assertPlainDirectories(dirs: readonly string[]): Promise<void> {
+  const stats = await Promise.all(dirs.map((dir) => lstat(dir)));
+  const linked = dirs.find((_dir, index) => !stats[index]?.isDirectory());
+  if (linked !== undefined) throw new Error(`skill claim directory is not a plain directory: ${linked}`);
 }
 
 /** True when this process now owns `windowMs` for `taskId`; false when another
  *  process (or an earlier tick of this one) already does. The window is named by
- *  its epoch milliseconds, since an ISO time's colons are not a Windows filename. */
+ *  its epoch milliseconds, since an ISO time's colons are not a Windows filename.
+ *  Throws when the claim tree holds a link. */
 export async function claimScheduledWindow(root: string, taskId: string, windowMs: number): Promise<boolean> {
-  const dir = claimDir(root, taskId);
+  const chain = claimDirChain(root, taskId);
+  const dir = chain[chain.length - 1] ?? root;
   await mkdir(dir, { recursive: true });
+  await assertPlainDirectories(chain);
   try {
     const handle = await open(path.join(dir, String(windowMs)), "wx");
     await handle.close();
@@ -35,12 +60,27 @@ export async function claimScheduledWindow(root: string, taskId: string, windowM
 /** Claim file names older than the retention window, given the newest window. */
 export function staleClaimNames(names: readonly string[], newestWindowMs: number, retentionMs: number = CLAIM_RETENTION_MS): string[] {
   const cutoffMs = newestWindowMs - retentionMs;
-  return names.filter((name) => /^\d+$/.test(name) && Number(name) < cutoffMs);
+  return names.filter((name) => DIGITS_ONLY.test(name) && Number(name) < cutoffMs);
 }
 
-/** Remove a task's claims older than the retention window. Best effort. */
+/** Remove a task's claims older than the retention window, one at a time and
+ *  regular files only. Best effort: a tree holding a link is left alone. */
 export async function pruneClaims(root: string, taskId: string, newestWindowMs: number): Promise<void> {
-  const dir = claimDir(root, taskId);
-  const names = await readdir(dir).catch(() => []);
-  await Promise.all(staleClaimNames(names, newestWindowMs).map((name) => unlink(path.join(dir, name)).catch(() => undefined)));
+  const chain = claimDirChain(root, taskId);
+  const dir = chain[chain.length - 1] ?? root;
+  const safe = await assertPlainDirectories(chain).then(
+    () => true,
+    () => false,
+  );
+  if (!safe) return;
+  const names = await readdir(dir).catch((): string[] => []);
+  await staleClaimNames(names, newestWindowMs).reduce<Promise<void>>(
+    (previous, name) => previous.then(() => unlinkRegularFile(path.join(dir, name))),
+    Promise.resolve(),
+  );
+}
+
+async function unlinkRegularFile(file: string): Promise<void> {
+  const stats = await lstat(file).catch(() => null);
+  if (stats?.isFile()) await unlink(file).catch(() => undefined);
 }

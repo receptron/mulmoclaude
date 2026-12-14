@@ -1,16 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { TaskTrigger } from "@receptron/task-scheduler";
 import { createSkillScheduler, planSkillTasks, type ScheduledSkillTask, type SkillScheduleSource } from "../../src/scheduler/skill-scheduler.ts";
+import { CLAIM_RETENTION_MS, SKILL_CLAIMS_DIR, claimDirName } from "../../src/scheduler/skill-claim.ts";
 import type { ITaskManager, TaskDefinition } from "../../src/scheduler/task-manager.ts";
 import type { SkillAgent } from "../../src/scheduler/skill-schedule.ts";
+import { ONE_DAY_MS, ONE_HOUR_MS, ONE_SECOND_MS } from "../../src/scheduler/time-units.ts";
 
 const NOOP_LOG = { info: () => {}, warn: () => {}, error: () => {} };
 const claudeOnly = (agent: SkillAgent): boolean => agent === "claude";
 const anyAgent = (): boolean => true;
+const NINE_AM_MS = Date.UTC(2026, 11, 14, 9, 0);
 
 const skillMd = (frontmatter: string): string => `---\ndescription: d\n${frontmatter}\n---\nbody\n`;
 const source = (taskId: string, frontmatter: string, extra: Partial<SkillScheduleSource> = {}): SkillScheduleSource => ({
@@ -48,6 +51,7 @@ test("planSkillTasks: says why each refused schedule was refused", () => {
     [
       source("skill.bad", "schedule: daily 25:00"),
       source("skill.who", "schedule: interval 1h\nagent: grok"),
+      source("skill.list", "schedule: interval 1h\nagent: [codex]"),
       source("skill.cdx", "schedule: interval 1h\nagent: codex"),
       source("skill.ok", "schedule: interval 1h"),
       source("skill.ok", "schedule: interval 2h"),
@@ -55,30 +59,45 @@ test("planSkillTasks: says why each refused schedule was refused", () => {
     claudeOnly,
   );
   assert.deepEqual(
-    tasks.map((task) => task.id),
-    ["skill.ok"],
+    tasks.map((task) => [task.id, task.schedule]),
+    [["skill.ok", { type: "interval", intervalMs: ONE_HOUR_MS }]],
   );
-  assert.equal(tasks[0]?.schedule.type === "interval" && tasks[0].schedule.intervalMs, 3_600_000);
   assert.deepEqual(
     skipped.map(({ taskId, reason }) => [taskId, reason]),
     [
       ["skill.bad", "invalid-schedule"],
       ["skill.who", "unknown-agent"],
+      ["skill.list", "unknown-agent"],
       ["skill.cdx", "agent-not-runnable"],
-      ["skill.ok", "duplicate-id"],
+      ["skill.ok", "shadowed"],
     ],
   );
 });
 
-test("planSkillTasks: a refused source does not claim its id from a later valid one", () => {
-  const { tasks } = planSkillTasks([source("skill.a", "schedule: daily 99:00"), source("skill.a", "schedule: daily 09:00")], anyAgent);
-  assert.deepEqual(
-    tasks.map((task) => task.schedule),
-    [{ type: "daily", time: "09:00" }],
-  );
+test("planSkillTasks: the first source of an id decides it, refused or unscheduled", () => {
+  const refused = planSkillTasks([source("skill.a", "schedule: daily 99:00"), source("skill.a", "schedule: daily 09:00")], anyAgent);
+  assert.deepEqual(refused.tasks, []);
+  const unscheduled = planSkillTasks([source("skill.a", "roleId: x"), source("skill.a", "schedule: daily 09:00")], anyAgent);
+  assert.deepEqual(unscheduled.tasks, []);
 });
 
-function fakeTaskManager(): ITaskManager & { tasks: Map<string, TaskDefinition> } {
+test("planSkillTasks: which skill owns an id does not depend on the agents a host can run", () => {
+  const sources = [
+    source("skill.a", "schedule: interval 1h\nagent: codex", { cwd: "/workspace" }),
+    source("skill.a", "schedule: interval 1h", { cwd: "/user" }),
+  ];
+  assert.deepEqual(
+    planSkillTasks(sources, anyAgent).tasks.map((task) => task.cwd),
+    ["/workspace"],
+  );
+  assert.deepEqual(planSkillTasks(sources, claudeOnly).tasks, []);
+});
+
+interface FakeTaskManager extends ITaskManager {
+  tasks: Map<string, TaskDefinition>;
+}
+
+function fakeTaskManager(): FakeTaskManager {
   const tasks = new Map<string, TaskDefinition>();
   return {
     tasks,
@@ -97,19 +116,33 @@ function fakeTaskManager(): ITaskManager & { tasks: Map<string, TaskDefinition> 
   };
 }
 
-function harness(sources: () => SkillScheduleSource[]) {
-  const taskManager = fakeTaskManager();
-  const dispatched: [string, TaskTrigger][] = [];
+function harness(sources: () => SkillScheduleSource[], options: { canRunAgent?: (agent: SkillAgent) => boolean; taskManager?: FakeTaskManager } = {}) {
+  const taskManager = options.taskManager ?? fakeTaskManager();
+  const dispatched: [string, SkillAgent, TaskTrigger][] = [];
   const scheduler = createSkillScheduler({
     taskManager,
     listSources: async () => sources(),
-    canRunAgent: anyAgent,
+    canRunAgent: options.canRunAgent ?? anyAgent,
     dispatch: async (task: ScheduledSkillTask, trigger) => {
-      dispatched.push([task.id, trigger]);
+      dispatched.push([task.id, task.agent, trigger]);
     },
     log: NOOP_LOG,
   });
-  return { taskManager, dispatched, scheduler };
+  const tick = async (taskId: string, nowMs: number): Promise<void> => {
+    await taskManager.tasks.get(taskId)?.run({ taskId, now: new Date(nowMs) });
+  };
+  return { taskManager, dispatched, scheduler, tick };
+}
+
+function withRoot(body: (root: string) => Promise<void>): () => Promise<void> {
+  return async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "skill-sched-"));
+    try {
+      await body(root);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  };
 }
 
 test("refresh replaces the registrations with what the sources say now", async () => {
@@ -132,32 +165,156 @@ test("overlapping refreshes queue instead of registering an id twice", async () 
   assert.equal(taskManager.tasks.size, 1);
 });
 
-test("a scheduled run dispatches once per window across two schedulers sharing a claim root", async () => {
-  const root = mkdtempSync(path.join(tmpdir(), "skill-sched-"));
-  try {
-    const sources = () => [source("skill.a", "schedule: interval 1h", { claimRoot: root })];
+test("a failed read keeps the current registrations, and the next refresh still runs", async () => {
+  let failing = false;
+  const taskManager = fakeTaskManager();
+  const scheduler = createSkillScheduler({
+    taskManager,
+    listSources: async () => {
+      if (failing) throw new Error("scan failed");
+      return [source("skill.a", "schedule: interval 1h")];
+    },
+    canRunAgent: anyAgent,
+    dispatch: async () => undefined,
+    log: NOOP_LOG,
+  });
+  await scheduler.refresh();
+  failing = true;
+  await assert.rejects(scheduler.refresh(), /scan failed/);
+  assert.deepEqual([...taskManager.tasks.keys()], ["skill.a"]);
+  assert.equal(scheduler.list().length, 1);
+  failing = false;
+  assert.equal(await scheduler.refresh(), 1);
+});
+
+test("an id the task manager already holds is left out, the rest still register", async () => {
+  const taskManager = fakeTaskManager();
+  taskManager.registerTask({ id: "skill.a", description: "host", schedule: { type: "interval", intervalMs: ONE_HOUR_MS }, run: async () => {} });
+  const { scheduler } = harness(() => [source("skill.a", "schedule: interval 1h"), source("skill.b", "schedule: interval 1h")], { taskManager });
+  assert.equal(await scheduler.refresh(), 1);
+  assert.deepEqual(
+    scheduler.list().map((task) => task.id),
+    ["skill.b"],
+  );
+  assert.equal(taskManager.tasks.get("skill.a")?.description, "host");
+});
+
+test("clear unregisters every skill task", async () => {
+  const { taskManager, scheduler } = harness(() => [source("skill.a", "schedule: interval 1h")]);
+  await scheduler.refresh();
+  await scheduler.clear();
+  assert.equal(taskManager.tasks.size, 0);
+  assert.deepEqual(scheduler.list(), []);
+});
+
+test(
+  "a definition picked before a refresh runs the skill as it is now, not as it was",
+  withRoot(async (root) => {
+    let agentLine = "";
+    const { taskManager, dispatched, scheduler } = harness(() => [source("skill.a", `schedule: interval 1h${agentLine}`, { claimRoot: root })], {
+      canRunAgent: claudeOnly,
+    });
+    await scheduler.refresh();
+    const picked = taskManager.tasks.get("skill.a");
+    agentLine = "\nagent: codex";
+    await scheduler.refresh();
+    await picked?.run({ taskId: "skill.a", now: new Date(NINE_AM_MS) });
+    assert.deepEqual(dispatched, []);
+    assert.equal(existsSync(path.join(root, SKILL_CLAIMS_DIR)), false);
+  }),
+);
+
+test(
+  "a refresh waits for a claim in progress, and the claimed window still runs",
+  withRoot(async (root) => {
+    let agentLine = "";
+    const { dispatched, scheduler, tick } = harness(() => [source("skill.a", `schedule: interval 1h${agentLine}`, { claimRoot: root })], {
+      canRunAgent: claudeOnly,
+    });
+    await scheduler.refresh();
+    const running = tick("skill.a", NINE_AM_MS);
+    agentLine = "\nagent: codex";
+    const refreshed = scheduler.refresh();
+    await Promise.all([running, refreshed]);
+    assert.deepEqual(dispatched, [["skill.a", "claude", "scheduled"]]);
+    assert.deepEqual(scheduler.list(), []);
+  }),
+);
+
+test(
+  "two schedulers sharing a claim root run each window once, keyed by the window not the tick time",
+  withRoot(async (root) => {
+    const sources = () => [
+      source("skill.hourly", "schedule: interval 1h", { claimRoot: root }),
+      source("skill.daily", "schedule: daily 09:00", { claimRoot: root }),
+    ];
     const first = harness(sources);
     const second = harness(sources);
     await Promise.all([first.scheduler.refresh(), second.scheduler.refresh()]);
-    const now = new Date(Date.UTC(2026, 11, 14, 9, 0, 30));
-    const runs = [first, second].map(({ taskManager }) => taskManager.tasks.get("skill.a")?.run({ taskId: "skill.a", now }));
-    await Promise.all(runs);
-    assert.equal(first.dispatched.length + second.dispatched.length, 1);
-    await first.taskManager.tasks.get("skill.a")?.run({ taskId: "skill.a", now: new Date(now.getTime() + 3_600_000) });
-    assert.equal(first.dispatched.length + second.dispatched.length, 2);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+    const total = (taskId: string) => [...first.dispatched, ...second.dispatched].filter(([dispatchedId]) => dispatchedId === taskId).length;
 
-test("runNow dispatches a registered skill without a claim, and answers null for an unknown id", async () => {
-  const { dispatched, scheduler } = harness(() => [source("skill.a", "schedule: interval 1h")]);
-  await scheduler.refresh();
-  await scheduler.runNow("skill.a");
-  await scheduler.runNow("skill.a");
-  assert.deepEqual(dispatched, [
-    ["skill.a", "manual"],
-    ["skill.a", "manual"],
-  ]);
-  assert.equal(await scheduler.runNow("skill.none"), null);
-});
+    await Promise.all([first.tick("skill.hourly", NINE_AM_MS + 5 * ONE_SECOND_MS), second.tick("skill.hourly", NINE_AM_MS + 50 * ONE_SECOND_MS)]);
+    await first.tick("skill.hourly", NINE_AM_MS + 59 * 60 * ONE_SECOND_MS);
+    assert.equal(total("skill.hourly"), 1);
+    assert.deepEqual(readdirSync(path.join(root, SKILL_CLAIMS_DIR, claimDirName("skill.hourly"))), [String(NINE_AM_MS)]);
+    await second.tick("skill.hourly", NINE_AM_MS + ONE_HOUR_MS);
+    assert.equal(total("skill.hourly"), 2);
+
+    await first.tick("skill.daily", NINE_AM_MS + 30 * ONE_SECOND_MS);
+    await second.tick("skill.daily", NINE_AM_MS + 3 * ONE_HOUR_MS);
+    assert.equal(total("skill.daily"), 1);
+    await second.tick("skill.daily", NINE_AM_MS + ONE_DAY_MS);
+    assert.equal(total("skill.daily"), 2);
+  }),
+);
+
+test(
+  "old claims are pruned on a claim, at most once a day per task",
+  withRoot(async (root) => {
+    const { scheduler, tick } = harness(() => [source("skill.a", "schedule: interval 1h", { claimRoot: root })]);
+    await scheduler.refresh();
+    const dir = path.join(root, SKILL_CLAIMS_DIR, claimDirName("skill.a"));
+    const staleFor = (windowMs: number) => String(windowMs - CLAIM_RETENTION_MS - ONE_HOUR_MS);
+    await tick("skill.a", NINE_AM_MS);
+    writeFileSync(path.join(dir, staleFor(NINE_AM_MS)), "");
+    await tick("skill.a", NINE_AM_MS + ONE_HOUR_MS);
+    assert.ok(readdirSync(dir).includes(staleFor(NINE_AM_MS)));
+    await tick("skill.a", NINE_AM_MS + ONE_DAY_MS);
+    assert.equal(readdirSync(dir).includes(staleFor(NINE_AM_MS)), false);
+  }),
+);
+
+test(
+  "runNow dispatches a registered skill without a claim, and answers null for an unknown id",
+  withRoot(async (root) => {
+    const { dispatched, scheduler } = harness(() => [source("skill.a", "schedule: interval 1h", { claimRoot: root })]);
+    await scheduler.refresh();
+    await scheduler.runNow("skill.a");
+    await scheduler.runNow("skill.a");
+    assert.deepEqual(dispatched, [
+      ["skill.a", "claude", "manual"],
+      ["skill.a", "claude", "manual"],
+    ]);
+    assert.equal(existsSync(path.join(root, SKILL_CLAIMS_DIR)), false);
+    assert.equal(await scheduler.runNow("skill.none"), null);
+  }),
+);
+
+test(
+  "a failed dispatch is rethrown to the tick, and the window stays claimed",
+  withRoot(async (root) => {
+    const taskManager = fakeTaskManager();
+    const scheduler = createSkillScheduler({
+      taskManager,
+      listSources: async () => [source("skill.a", "schedule: interval 1h", { claimRoot: root })],
+      canRunAgent: anyAgent,
+      dispatch: async () => {
+        throw new Error("spawn failed");
+      },
+      log: NOOP_LOG,
+    });
+    await scheduler.refresh();
+    await assert.rejects(taskManager.tasks.get("skill.a")?.run({ taskId: "skill.a", now: new Date(NINE_AM_MS) }) ?? Promise.resolve(), /spawn failed/);
+    assert.deepEqual(readdirSync(path.join(root, SKILL_CLAIMS_DIR, claimDirName("skill.a"))), [String(NINE_AM_MS)]);
+  }),
+);

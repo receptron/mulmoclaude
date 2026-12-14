@@ -5,10 +5,8 @@
 import { parseFrontmatter } from "@mulmoclaude/markdown-utils/markdown/frontmatter";
 import { SCHEDULE_TYPES } from "@receptron/task-scheduler";
 import type { TaskSchedule } from "./schedule-window.js";
+import { ONE_HOUR_MS, ONE_MINUTE_MS, ONE_SECOND_MS } from "./time-units.js";
 
-const ONE_SECOND_MS = 1_000;
-const ONE_MINUTE_MS = 60 * ONE_SECOND_MS;
-const ONE_HOUR_MS = 60 * ONE_MINUTE_MS;
 const INTERVAL_UNIT_MS: Readonly<Record<string, number>> = { s: ONE_SECOND_MS, m: ONE_MINUTE_MS, h: ONE_HOUR_MS };
 const MAX_HOUR = 23;
 const MAX_MINUTE = 59;
@@ -48,7 +46,8 @@ function parseInterval(trimmed: string): TaskSchedule | null {
   const unitMs = INTERVAL_UNIT_MS[unit];
   if (!unitMs) return null;
   const intervalMs = Number(valueRaw) * unitMs;
-  if (intervalMs < MIN_INTERVAL_MS) return null;
+  // Too many digits multiply to Infinity, a schedule that never fires.
+  if (!Number.isFinite(intervalMs) || intervalMs < MIN_INTERVAL_MS) return null;
   return { type: SCHEDULE_TYPES.interval, intervalMs };
 }
 
@@ -68,8 +67,9 @@ export interface SkillScheduleMeta {
   /** Null when `scheduleRaw` is not a schedule this parser accepts. */
   schedule: TaskSchedule | null;
   roleId: string | null;
-  /** Null when `agent:` names an agent outside SKILL_AGENTS; see `agentRaw`. */
+  /** Null when `agent:` is not one of SKILL_AGENTS (a list or a map included); see `agentRaw`. */
   agent: SkillAgent | null;
+  /** `agent:` as written (a structure as JSON), or null when the key is absent. */
   agentRaw: string | null;
 }
 
@@ -79,18 +79,21 @@ export function readSkillScheduleMeta(rawSkillMd: string): SkillScheduleMeta | n
   if (!parsed.hasHeader) return null;
   const scheduleRaw = frontmatterString(parsed.meta, "schedule");
   if (!scheduleRaw) return null;
-  const agentRaw = frontmatterString(parsed.meta, "agent");
   return {
     scheduleRaw,
     schedule: parseSkillSchedule(scheduleRaw),
     roleId: frontmatterString(parsed.meta, "roleId") || null,
-    agent: resolveAgent(agentRaw),
-    agentRaw,
+    ...readAgent(parsed.meta),
   };
 }
 
-function resolveAgent(agentRaw: string | null): SkillAgent | null {
-  const trimmed = agentRaw?.trim() ?? "";
-  if (trimmed === "") return DEFAULT_SKILL_AGENT;
-  return isSkillAgent(trimmed) ? trimmed : null;
+// Absent or blank means the default. Anything present that is not text — a list,
+// a map — is refused rather than read as blank, or `agent: [codex]` would run on Claude.
+function readAgent(meta: Record<string, unknown>): Pick<SkillScheduleMeta, "agent" | "agentRaw"> {
+  if (!("agent" in meta)) return { agent: DEFAULT_SKILL_AGENT, agentRaw: null };
+  const agentRaw = frontmatterString(meta, "agent");
+  if (agentRaw === null) return { agent: null, agentRaw: JSON.stringify(meta.agent) ?? String(meta.agent) };
+  const trimmed = agentRaw.trim();
+  if (trimmed === "") return { agent: DEFAULT_SKILL_AGENT, agentRaw };
+  return { agent: isSkillAgent(trimmed) ? trimmed : null, agentRaw };
 }
