@@ -180,18 +180,21 @@ export async function initScheduler(taskManager: ITaskManager, tasks: SystemTask
 
 /** A task with no `lastRunAt` reads to the catch-up plan as just registered, so it is owed nothing —
  *  and since nothing is then written, every boot reads it that way and a window the host is never up
- *  for never runs once. Seeding the window the boot falls in starts the accounting (a window, as a
- *  run records), so the boot after a missed window catches it up. Through the locked merge, decided
- *  on the entry re-read there, so a run another host recorded meanwhile is kept. No run is claimed. */
+ *  for never runs once. Seeding the boot instant starts the accounting, so the boot after a missed
+ *  window catches it up. The instant, not its window: a window reaches back before the task existed,
+ *  which a later schedule override would turn into runs owed from then. One instant for every task,
+ *  so the order they are written in cannot put a boundary between them. Through the locked merge,
+ *  decided on the entry re-read there, so another host's run is kept. No run is claimed. */
 async function seedStartingPoints(tasks: SystemTaskDef[]): Promise<void> {
-  const unseeded = tasks.filter((task) => (stateMap.get(task.id)?.lastRunAt ?? null) === null);
+  const bootedAt = new Date().toISOString();
+  const unseeded = tasks.filter((task) => unfireableScheduleReason(task.schedule) === null && (stateMap.get(task.id)?.lastRunAt ?? null) === null);
   for (const task of unseeded) {
-    const startingWindow = computeCurrentWindow(task, Date.now());
     await safeUpdateState(task.id, (current) =>
-      current.lastRunAt === null ? { lastRunAt: startingWindow, nextScheduledAt: computeNextScheduledFor(task.schedule) } : {},
+      current.lastRunAt === null ? { lastRunAt: bootedAt, nextScheduledAt: computeNextScheduledFor(task.schedule) } : {},
     );
   }
-  if (unseeded.length > 0) logger().info("seeded first-run state", { tasks: unseeded.map((task) => task.id).join(", ") });
+  const seeded = unseeded.filter((task) => stateMap.get(task.id)?.lastRunAt === bootedAt).map((task) => task.id);
+  if (seeded.length > 0) logger().info("seeded first-run state", { tasks: seeded.join(", ") });
 }
 
 /** The catch-up input, with the tasks that can never fire left out. Their

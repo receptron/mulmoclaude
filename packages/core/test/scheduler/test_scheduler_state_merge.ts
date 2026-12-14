@@ -499,11 +499,14 @@ test("a run recorded before the scheduler starts merges into the saved history",
 // ── A system task with no starting point (#3842) ─────────────────────────────────────
 
 const SIX_HOURLY = "system.six-hourly";
-const sixHourly = (run: () => Promise<void> = async () => {}): SystemTaskDef => ({
+const sixHourly = (
+  run: () => Promise<void> = async () => {},
+  schedule: SystemTaskDef["schedule"] = { type: SCHEDULE_TYPES.interval, intervalMs: 6 * ONE_HOUR_MS },
+): SystemTaskDef => ({
   id: SIX_HOURLY,
   name: SIX_HOURLY,
   description: "",
-  schedule: { type: SCHEDULE_TYPES.interval, intervalMs: 6 * ONE_HOUR_MS },
+  schedule,
   missedRunPolicy: MISSED_RUN_POLICIES.runOnce,
   run,
 });
@@ -511,60 +514,120 @@ interface SavedEntry {
   lastRunAt?: string | null;
   nextScheduledAt?: string | null;
   totalRuns: number;
+  consecutiveFailures?: number;
 }
-const savedEntry = (root: string): SavedEntry | undefined => JSON.parse(readFileSync(statePath(root), "utf-8"))[SIX_HOURLY];
+const savedEntry = (root: string): SavedEntry | undefined =>
+  existsSync(statePath(root)) ? JSON.parse(readFileSync(statePath(root), "utf-8"))[SIX_HOURLY] : undefined;
+/** Mid-window for a six-hourly task (windows at 00/06/12/18 UTC), so no boundary is near. */
+const BOOT = "2026-12-14T04:30:00.000Z";
+const SAME_WINDOW = "2026-12-14T04:00:00.000Z";
+const NEXT_WINDOW = "2026-12-14T06:00:00.000Z";
+const bootAt = (iso: string): void => mock.timers.enable({ apis: ["Date"], now: Date.parse(iso) });
 
-test("a system task with no state gets the window it boots in as its starting point, under the lock, claiming no run", () => {
-  const bootedAt = Date.now();
+test("a system task with no state gets the boot instant as its starting point, under the lock, claiming no run", () => {
+  bootAt(BOOT);
   return withAdapter(
     async (root) => {
       const entry = savedEntry(root);
-      // The window the boot falls in: no later than the boot, and less than one interval before it.
-      assert.ok(entry?.lastRunAt && Date.parse(entry.lastRunAt) <= Date.now() && Date.parse(entry.lastRunAt) > bootedAt - 6 * ONE_HOUR_MS);
-      assert.equal(entry.totalRuns, 0);
-      assert.ok(entry.nextScheduledAt);
+      assert.deepEqual([entry?.lastRunAt, entry?.nextScheduledAt, entry?.totalRuns], [BOOT, NEXT_WINDOW, 0]);
       assert.deepEqual(writer.sawLock, [true]);
     },
     [sixHourly()],
   );
 });
 
-test("a task that already has a starting point keeps it, and nothing is written for it", () => {
-  const earlier = new Date(Date.now() - ONE_HOUR_MS).toISOString();
+test("an entry with no starting point keeps its counts and error history when it gets one", () => {
+  bootAt(BOOT);
   return withAdapter(
     async (root) => {
-      assert.equal(savedEntry(root)?.lastRunAt, earlier);
+      const entry = savedEntry(root);
+      assert.equal(entry?.lastRunAt, BOOT);
+      assert.deepEqual([entry?.totalRuns, entry?.consecutiveFailures], [3, 2]);
+    },
+    [sixHourly()],
+    (root) => seedState(root, JSON.stringify({ [SIX_HOURLY]: { taskId: SIX_HOURLY, lastRunAt: null, totalRuns: 3, consecutiveFailures: 2 } })),
+  );
+});
+
+test("a task that already has a starting point keeps it, and nothing is written for it", () => {
+  bootAt(BOOT);
+  return withAdapter(
+    async (root) => {
+      assert.equal(savedEntry(root)?.lastRunAt, SAME_WINDOW);
       assert.deepEqual(writer.sawLock, []);
     },
     [sixHourly()],
-    (root) => seedState(root, JSON.stringify({ [SIX_HOURLY]: { taskId: SIX_HOURLY, lastRunAt: earlier, totalRuns: 2 } })),
+    (root) => seedState(root, JSON.stringify({ [SIX_HOURLY]: { taskId: SIX_HOURLY, lastRunAt: SAME_WINDOW, totalRuns: 2 } })),
+  );
+});
+
+test("a task whose schedule can never fire gets no starting point to owe windows from once repaired", () => {
+  bootAt(BOOT);
+  return withAdapter(
+    async (root) => {
+      assert.equal(savedEntry(root)?.lastRunAt ?? null, null);
+    },
+    [sixHourly(async () => {}, { type: SCHEDULE_TYPES.interval, intervalMs: 0 })],
   );
 });
 
 test("the window missed after the starting point is caught up on the next boot", () =>
   withRoot(async (root) => {
-    const bootedAt = Date.parse("2026-12-14T04:30:00.000Z");
     const run = mock.fn(async () => {});
-    mock.timers.enable({ apis: ["Date"], now: bootedAt });
+    bootAt(BOOT);
     await initScheduler(stubTm, [sixHourly(run)]);
     assert.equal(run.mock.callCount(), 0);
 
     resetSchedulerForTesting();
     configureFor(root);
-    mock.timers.setTime(bootedAt + 7 * ONE_HOUR_MS);
+    mock.timers.setTime(Date.parse(BOOT) + 7 * ONE_HOUR_MS);
     await initScheduler(stubTm, [sixHourly(run)]);
     assert.equal(run.mock.callCount(), 1);
   }));
 
+// A schedule override after the first boot must not owe the windows between the old schedule's last
+// boundary and the moment the task first existed.
+test("a shorter schedule after the first boot owes nothing from before the task existed", () =>
+  withRoot(async (root) => {
+    const run = mock.fn(async () => {});
+    bootAt(BOOT);
+    await initScheduler(stubTm, [sixHourly(run)]);
+
+    resetSchedulerForTesting();
+    configureFor(root);
+    mock.timers.setTime(Date.parse(BOOT) + ONE_MINUTE_MS);
+    await initScheduler(stubTm, [sixHourly(run, { type: SCHEDULE_TYPES.interval, intervalMs: ONE_HOUR_MS })]);
+    assert.equal(run.mock.callCount(), 0);
+  }));
+
 test("a run another host records while it holds the lock is not overwritten by the starting point", () =>
   withRoot(async (root) => {
-    const recorded = new Date(Date.now() - ONE_MINUTE_MS).toISOString();
+    bootAt(BOOT);
     mkdirSync(path.dirname(statePath(root)), { recursive: true });
     await whileAnotherHostHoldsTheLock(
       root,
       () => initScheduler(stubTm, [sixHourly()]),
-      () => seedState(root, JSON.stringify({ [SIX_HOURLY]: { taskId: SIX_HOURLY, lastRunAt: recorded, totalRuns: 4 } })),
+      () => seedState(root, JSON.stringify({ [SIX_HOURLY]: { taskId: SIX_HOURLY, lastRunAt: SAME_WINDOW, totalRuns: 4 } })),
     );
-    assert.equal(savedEntry(root)?.lastRunAt, recorded);
+    assert.equal(savedEntry(root)?.lastRunAt, SAME_WINDOW);
     assert.equal(savedEntry(root)?.totalRuns, 4);
+  }));
+
+test("tasks seeded across a boundary share one starting point, so each is owed that boundary", () =>
+  withRoot(async () => {
+    const runA = mock.fn(async () => {});
+    const runB = mock.fn(async () => {});
+    const justBefore = Date.parse(NEXT_WINDOW) - 1;
+    bootAt(new Date(justBefore).toISOString());
+    // The first seed's write lands after 06:00; a second task seeded with ITS own instant would start
+    // past the boundary and never be owed it.
+    writer.onEnter = () => {
+      writer.onEnter = null;
+      mock.timers.setTime(justBefore + 2);
+    };
+    await initScheduler(stubTm, [
+      { ...sixHourly(runA), id: "system.a" },
+      { ...sixHourly(runB), id: "system.b" },
+    ]);
+    assert.deepEqual([runA.mock.callCount(), runB.mock.callCount()], [1, 1]);
   }));
