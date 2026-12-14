@@ -268,12 +268,12 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "gui-chat-protocol": "^2.3.1",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3",
-    "vite": "^8.4.2",
+    "vite": "^8.4.3",
     "vite-plugin-dts": "^5.1.2",
     "vue": "^3.5.47",
-    "vue-i18n": "^11.4.28"
+    "vue-i18n": "^11.5.0"
   },
   "license": "MIT",
   "keywords": [
