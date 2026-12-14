@@ -453,3 +453,28 @@ test("a state.json that is not valid UTF-8 is refused, not decoded into collidin
     await recordRun("user.mine");
     assert.ok(readFileSync(statePath(root)).equals(corruptBytes));
   }));
+
+const blockLogsDir = (root: string): void => {
+  mkdirSync(path.join(root, "data", "scheduler"), { recursive: true });
+  writeFileSync(path.join(root, "data", "scheduler", "logs"), "not a directory");
+};
+
+test("a logs path that cannot be a directory still lets the state load and the scheduler start", () =>
+  withRoot(async (root) => {
+    seedState(root, JSON.stringify(SAVED));
+    blockLogsDir(root);
+    await initScheduler(stubTm, []);
+    assert.equal(getSchedulerTaskState("system.saved").totalRuns, 42);
+    await recordRun("user.mine");
+    assert.ok(warnings.includes("log persistence failed"));
+    assert.equal(readStateFile(root)["system.saved"]?.totalRuns, 42);
+    assert.equal(readStateFile(root)["user.mine"]?.totalRuns, 1);
+  }));
+
+test("a run recorded before the scheduler starts merges into the saved history", () =>
+  withRoot(async (root) => {
+    seedState(root, JSON.stringify(SAVED));
+    await recordRun("user.mine");
+    assert.equal(readStateFile(root)["system.saved"]?.totalRuns, 42);
+    assert.equal(readStateFile(root)["user.mine"]?.totalRuns, 1);
+  }));
