@@ -144,6 +144,7 @@ export async function initScheduler(taskManager: ITaskManager, tasks: SystemTask
   systemTasks.length = 0;
   systemTasks.push(...tasks);
   taskManagerRef = taskManager;
+  await seedStartingPoints(tasks);
 
   const plan = computeCatchUpPlan(catchUpTasksFor(tasks), stateMap, Date.now());
 
@@ -175,6 +176,22 @@ export async function initScheduler(taskManager: ITaskManager, tasks: SystemTask
   }
 
   logger().info("initialized", { tasks: tasks.map((taskDef) => taskDef.id), stateEntries: stateMap.size });
+}
+
+/** A task with no `lastRunAt` reads to the catch-up plan as just registered, so it is owed nothing —
+ *  and since nothing is then written, every boot reads it that way and a window the host is never up
+ *  for never runs once. Seeding the window the boot falls in starts the accounting (a window, as a
+ *  run records), so the boot after a missed window catches it up. Through the locked merge, decided
+ *  on the entry re-read there, so a run another host recorded meanwhile is kept. No run is claimed. */
+async function seedStartingPoints(tasks: SystemTaskDef[]): Promise<void> {
+  const unseeded = tasks.filter((task) => (stateMap.get(task.id)?.lastRunAt ?? null) === null);
+  for (const task of unseeded) {
+    const startingWindow = computeCurrentWindow(task, Date.now());
+    await safeUpdateState(task.id, (current) =>
+      current.lastRunAt === null ? { lastRunAt: startingWindow, nextScheduledAt: computeNextScheduledFor(task.schedule) } : {},
+    );
+  }
+  if (unseeded.length > 0) logger().info("seeded first-run state", { tasks: unseeded.map((task) => task.id).join(", ") });
 }
 
 /** The catch-up input, with the tasks that can never fire left out. Their

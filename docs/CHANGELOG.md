@@ -30,6 +30,10 @@ The scheduler saved its whole in-memory state map after every run, so whichever 
 
 `config/scheduler/state.json` that existed but could not be read (permission denied, an I/O error) or was not valid JSON used to load as an empty history, and the next run's save dropped every other task's record. Now only a missing file loads as empty. A file that cannot be read, is not a regular file, is not valid UTF-8, or holds anything but well-formed task entries is left as it is: the scheduler does not start at boot, so system tasks do not run, and the server logs why. Scheduled skills and user tasks keep running and logging, but no task's run history is saved until the file is fixed; system tasks start again only after a restart (see the scheduler section of `error-recovery.md`). `@receptron/task-scheduler` 2.0.0 carries the stricter `loadState`, and core 7.13.0 depends on it directly rather than as a peer.
 
+#### A system task that has never run is caught up after a window it missed (#3842)
+
+A built-in scheduled task with no recorded run was treated as just added on every start, so a window the app was never open for never counted as missed and the task never ran. Its first start now marks where counting begins, so the next start after a missed window runs it once (for tasks set to catch up).
+
 #### A logs folder that cannot be created no longer stops scheduled system tasks (#3829)
 
 If something other than a folder sat at `data/scheduler/logs`, the scheduler failed at boot before reading its run history: system tasks did not run and the task list showed no runs. Now only the run logs are lost (each run warns in the server log), and the history and the tasks carry on. A run recorded before the scheduler has started does not erase other tasks' history either: since the #3835 and #3833 fixes every save re-reads the file first, and a test now pins it.

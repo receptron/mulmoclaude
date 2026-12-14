@@ -495,3 +495,76 @@ test("a run recorded before the scheduler starts merges into the saved history",
     assert.equal(readStateFile(root)["system.saved"]?.totalRuns, 42);
     assert.equal(readStateFile(root)["user.mine"]?.totalRuns, 1);
   }));
+
+// ── A system task with no starting point (#3842) ─────────────────────────────────────
+
+const SIX_HOURLY = "system.six-hourly";
+const sixHourly = (run: () => Promise<void> = async () => {}): SystemTaskDef => ({
+  id: SIX_HOURLY,
+  name: SIX_HOURLY,
+  description: "",
+  schedule: { type: SCHEDULE_TYPES.interval, intervalMs: 6 * ONE_HOUR_MS },
+  missedRunPolicy: MISSED_RUN_POLICIES.runOnce,
+  run,
+});
+interface SavedEntry {
+  lastRunAt?: string | null;
+  nextScheduledAt?: string | null;
+  totalRuns: number;
+}
+const savedEntry = (root: string): SavedEntry | undefined => JSON.parse(readFileSync(statePath(root), "utf-8"))[SIX_HOURLY];
+
+test("a system task with no state gets the window it boots in as its starting point, under the lock, claiming no run", () => {
+  const bootedAt = Date.now();
+  return withAdapter(
+    async (root) => {
+      const entry = savedEntry(root);
+      // The window the boot falls in: no later than the boot, and less than one interval before it.
+      assert.ok(entry?.lastRunAt && Date.parse(entry.lastRunAt) <= Date.now() && Date.parse(entry.lastRunAt) > bootedAt - 6 * ONE_HOUR_MS);
+      assert.equal(entry.totalRuns, 0);
+      assert.ok(entry.nextScheduledAt);
+      assert.deepEqual(writer.sawLock, [true]);
+    },
+    [sixHourly()],
+  );
+});
+
+test("a task that already has a starting point keeps it, and nothing is written for it", () => {
+  const earlier = new Date(Date.now() - ONE_HOUR_MS).toISOString();
+  return withAdapter(
+    async (root) => {
+      assert.equal(savedEntry(root)?.lastRunAt, earlier);
+      assert.deepEqual(writer.sawLock, []);
+    },
+    [sixHourly()],
+    (root) => seedState(root, JSON.stringify({ [SIX_HOURLY]: { taskId: SIX_HOURLY, lastRunAt: earlier, totalRuns: 2 } })),
+  );
+});
+
+test("the window missed after the starting point is caught up on the next boot", () =>
+  withRoot(async (root) => {
+    const bootedAt = Date.parse("2026-12-14T04:30:00.000Z");
+    const run = mock.fn(async () => {});
+    mock.timers.enable({ apis: ["Date"], now: bootedAt });
+    await initScheduler(stubTm, [sixHourly(run)]);
+    assert.equal(run.mock.callCount(), 0);
+
+    resetSchedulerForTesting();
+    configureFor(root);
+    mock.timers.setTime(bootedAt + 7 * ONE_HOUR_MS);
+    await initScheduler(stubTm, [sixHourly(run)]);
+    assert.equal(run.mock.callCount(), 1);
+  }));
+
+test("a run another host records while it holds the lock is not overwritten by the starting point", () =>
+  withRoot(async (root) => {
+    const recorded = new Date(Date.now() - ONE_MINUTE_MS).toISOString();
+    mkdirSync(path.dirname(statePath(root)), { recursive: true });
+    await whileAnotherHostHoldsTheLock(
+      root,
+      () => initScheduler(stubTm, [sixHourly()]),
+      () => seedState(root, JSON.stringify({ [SIX_HOURLY]: { taskId: SIX_HOURLY, lastRunAt: recorded, totalRuns: 4 } })),
+    );
+    assert.equal(savedEntry(root)?.lastRunAt, recorded);
+    assert.equal(savedEntry(root)?.totalRuns, 4);
+  }));

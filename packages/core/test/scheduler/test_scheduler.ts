@@ -1,4 +1,4 @@
-import { test, afterEach } from "node:test";
+import { test, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, existsSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -347,8 +347,11 @@ test("a task with an unusable interval does not take startup down with it", asyn
 // Raised by CodeRabbit on #2955.
 test("a scheduled run persists the window it belongs to, not the wall clock", async () => {
   const root = mkdtempSync(path.join(tmpdir(), "sched-"));
+  const windowMs = Date.UTC(2026, 7, 2, 19, 0, 0);
   try {
     configure(root);
+    // Booted the day before the window: init seeds a never-run task with the window it boots in.
+    mock.timers.enable({ apis: ["Date"], now: windowMs - 86_400_000 });
     const { run: runThunk } = await initAndCapture([
       {
         id: "system:daily",
@@ -360,12 +363,13 @@ test("a scheduled run persists the window it belongs to, not the wall clock", as
       },
     ]);
     assert.ok(runThunk, "task-manager received a run thunk");
+    mock.timers.reset();
 
-    const windowMs = Date.UTC(2026, 7, 2, 19, 0, 0);
     await runThunk({ taskId: "system:daily", now: new Date(windowMs + 1_500) });
 
     assert.equal(getSchedulerTaskState("system:daily").lastRunAt, new Date(windowMs).toISOString());
   } finally {
+    mock.timers.reset();
     rmSync(root, { recursive: true, force: true });
   }
 });
