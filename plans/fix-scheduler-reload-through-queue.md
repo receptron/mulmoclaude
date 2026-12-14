@@ -10,10 +10,14 @@ The issue reported two ways a stale snapshot rolls state back:
 
 ## What was already fixed
 
-The two-host half is closed on main by #3835. Every update goes through one in-process queue,
-attempts a cross-process lock, re-reads `config/scheduler/state.json`, and merges its one entry
-(`mergeStateMaps`: the file wins for every task it holds). A save never writes back a counter
-it did not just read.
+For core's own writers, the two-host half is closed on main by #3835. Every update goes through
+one in-process queue, attempts a cross-process lock (best effort: a linked path or a timeout
+proceeds without it), re-reads `config/scheduler/state.json`, and merges its one entry
+(`mergeStateMaps`: the file wins for every task it holds, and entries only in memory are kept).
+
+Not covered: MulmoTerminal's `seedSchedulerState` reads the file and saves the whole snapshot
+before `initScheduler`, outside core's queue and lock, whenever a new built-in needs seeding. That
+is host code in another repository, and #3830 stays open for it.
 
 ## What was still open
 
@@ -44,7 +48,10 @@ catch-up skips and runs queue their own updates, and queueing init around them w
 ## Tests
 
 `packages/core/test/scheduler/test_scheduler_state_merge.ts`: a reload during a held save does not
-run the window again, and both the file and the served state count the run once. Fails on main.
+run the window again, and both the file and the served state count the run once. The clock is
+frozen on a minute boundary, with the saved run one minute earlier, so exactly one window is a
+candidate. Fails on main's adapter, which runs that window again. The delay before releasing the
+save only affects how likely a regression is to be caught; a correct build passes whatever it is.
 
 ## Versions
 

@@ -36,7 +36,7 @@ If something other than a folder sat at `data/scheduler/logs`, the scheduler fai
 
 #### A scheduler reload no longer runs a window that was just run (#3830)
 
-When the scheduler reloaded its run history while a run was still being saved, it could read the history from before that run and run the same window again as catch-up. The reload now waits for saves already under way. Two hosts sharing a workspace no longer roll back each other's counts either; that was fixed by #3835, and nothing changes for it here.
+When the scheduler reloaded its run history while a run was still being saved, it could read the history from before that run and run the same window again as catch-up. The reload now waits for saves already under way. Run history saved by the scheduler itself already merged across two hosts sharing a workspace (#3835), and nothing changes for it here.
 
 ## [2.20.5] - 2026-12-12
 
