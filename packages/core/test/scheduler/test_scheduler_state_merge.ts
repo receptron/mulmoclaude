@@ -453,3 +453,45 @@ test("a state.json that is not valid UTF-8 is refused, not decoded into collidin
     await recordRun("user.mine");
     assert.ok(readFileSync(statePath(root)).equals(corruptBytes));
   }));
+
+const blockLogsDir = (root: string): void => {
+  mkdirSync(path.join(root, "data", "scheduler"), { recursive: true });
+  writeFileSync(path.join(root, "data", "scheduler", "logs"), "not a directory");
+};
+
+test("a logs path that cannot be a directory still lets the state load and system tasks run", () =>
+  withRoot(async (root) => {
+    const lastHour = new Date(Date.now() - ONE_HOUR_MS).toISOString();
+    seedState(root, JSON.stringify({ ...SAVED, "system.hourly": { taskId: "system.hourly", lastRunAt: lastHour, totalRuns: 3 } }));
+    blockLogsDir(root);
+    const ran: string[] = [];
+    const registered: string[] = [];
+    const recordingTm: ITaskManager = { ...stubTm, registerTask: (task) => registered.push(task.id) };
+    const hourly: SystemTaskDef = {
+      id: "system.hourly",
+      name: "hourly",
+      description: "",
+      schedule: { type: SCHEDULE_TYPES.interval, intervalMs: ONE_MINUTE_MS },
+      missedRunPolicy: MISSED_RUN_POLICIES.runOnce,
+      run: async () => {
+        ran.push("system.hourly");
+      },
+    };
+    await initScheduler(recordingTm, [hourly]);
+    assert.deepEqual(ran, ["system.hourly"]);
+    assert.deepEqual(registered, ["system.hourly"]);
+    assert.equal(getSchedulerTaskState("system.saved").totalRuns, 42);
+    assert.ok(warnings.includes("log persistence failed"));
+    await recordRun("user.mine");
+    assert.equal(readStateFile(root)["system.saved"]?.totalRuns, 42);
+    assert.equal(readStateFile(root)["system.hourly"]?.totalRuns, 4);
+    assert.equal(readStateFile(root)["user.mine"]?.totalRuns, 1);
+  }));
+
+test("a run recorded before the scheduler starts merges into the saved history", () =>
+  withRoot(async (root) => {
+    seedState(root, JSON.stringify(SAVED));
+    await recordRun("user.mine");
+    assert.equal(readStateFile(root)["system.saved"]?.totalRuns, 42);
+    assert.equal(readStateFile(root)["user.mine"]?.totalRuns, 1);
+  }));

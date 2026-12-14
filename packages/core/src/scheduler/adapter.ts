@@ -137,9 +137,9 @@ let taskManagerRef: ITaskManager | null = null;
  * task-manager is created but BEFORE `taskManager.start()`.
  */
 export async function initScheduler(taskManager: ITaskManager, tasks: SystemTaskDef[]): Promise<void> {
+  // No logs mkdir here: appending a log entry creates the directory, and a broken logs path must
+  // cost only the run logs, not the state load and every system task.
   await mkdir(path.dirname(stateFilePath()), { recursive: true });
-  await mkdir(logsDir(), { recursive: true });
-
   stateMap = await loadStateFile(stateFilePath());
   systemTasks.length = 0;
   systemTasks.push(...tasks);
