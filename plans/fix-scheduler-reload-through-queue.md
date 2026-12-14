@@ -17,7 +17,8 @@ proceeds without it), re-reads `config/scheduler/state.json`, and merges its one
 
 Not covered: MulmoTerminal's `seedSchedulerState` reads the file and saves the whole snapshot
 before `initScheduler`, outside core's queue and lock, whenever a new built-in needs seeding. That
-is host code in another repository, and #3830 stays open for it.
+is host code in another repository. Core now seeds that starting point itself, under the lock
+(#3842, PR #3843), so the host copy can be dropped; #3830 stays open until it is.
 
 ## What was still open
 
@@ -55,4 +56,4 @@ save only affects how likely a regression is to be caught; a correct build passe
 
 ## Versions
 
-core 7.13.2; every workspace consumer's core range moves to `^7.13.2`.
+core 7.13.3 (7.13.2 shipped #3842 first); every workspace consumer's core range moves to `^7.13.3`.

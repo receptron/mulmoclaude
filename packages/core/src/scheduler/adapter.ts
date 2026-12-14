@@ -36,6 +36,7 @@ import { errorMessage } from "../utils/errors.js";
 import { fileLockPath, liveLockClock, withFileLock } from "../utils/fileLock.js";
 import { isErrorWithCode } from "@mulmoclaude/common";
 import { mergeStateMaps, runStatePatch, skipStatePatch, type StatePatchFor } from "./state-merge.js";
+import { isCoveredByStartup } from "./startup-coverage.js";
 import { assertPlainDirectories } from "./plain-directories.js";
 
 export const SCHEDULER_CONFIG_DIR = "config/scheduler";
@@ -137,6 +138,9 @@ let taskManagerRef: ITaskManager | null = null;
  * task-manager is created but BEFORE `taskManager.start()`.
  */
 export async function initScheduler(taskManager: ITaskManager, tasks: SystemTaskDef[]): Promise<void> {
+  // Before any I/O: the ticker may already be running, and a boundary crossed during the load must
+  // fall after the starting point, where the catch-up plan sees it.
+  const bootedAt = new Date().toISOString();
   // No logs mkdir here: appending a log entry creates the directory, and a broken logs path must
   // cost only the run logs, not the state load and every system task.
   await mkdir(path.dirname(stateFilePath()), { recursive: true });
@@ -148,12 +152,23 @@ export async function initScheduler(taskManager: ITaskManager, tasks: SystemTask
   systemTasks.length = 0;
   systemTasks.push(...tasks);
   taskManagerRef = taskManager;
+  await seedStartingPoints(tasks, bootedAt);
 
   const plan = computeCatchUpPlan(catchUpTasksFor(tasks), stateMap, Date.now());
+  // The windows start-up dealt with, kept here as well as saved: a save can fail, and the first tick
+  // must not take a window this process already ran or chose to skip for one still owed.
+  const handledAtStartup = new Map<string, string>();
 
   for (const skip of plan.skipped) {
     logger().info("catch-up skipped", { taskId: skip.taskId, windows: skip.windowCount });
-    await safeUpdateState(skip.taskId, (current) => skipStatePatch(current, skip.lastWindow));
+    handledAtStartup.set(skip.taskId, skip.lastWindow);
+    const schedule = tasks.find((taskDef) => taskDef.id === skip.taskId)?.schedule;
+    // A skip that moves the cursor also moves the next time past it, or the UI shows one already gone.
+    await safeUpdateState(skip.taskId, (current) => {
+      const patch = skipStatePatch(current, skip.lastWindow);
+      const advances = current.lastRunAt === null || Date.parse(skip.lastWindow) > Date.parse(current.lastRunAt);
+      return advances && schedule ? { ...patch, nextScheduledAt: computeNextScheduledFor(schedule) } : patch;
+    });
   }
 
   if (plan.runs.length > 0) {
@@ -161,24 +176,49 @@ export async function initScheduler(taskManager: ITaskManager, tasks: SystemTask
     for (const run of plan.runs) {
       const task = tasks.find((taskDef) => taskDef.id === run.taskId);
       if (!task) continue;
+      handledAtStartup.set(task.id, run.context.scheduledFor);
       await executeAndLog(task, run.context.scheduledFor, TASK_TRIGGERS.catchUp);
     }
   }
 
-  // Register with task-manager for ongoing ticks
   for (const task of tasks) {
     taskManager.registerTask({
       id: task.id,
       description: task.description,
       schedule: task.schedule,
-      run: async (ctx) => {
-        const windowIso = computeCurrentWindow(task, ctx.now.getTime());
-        await executeAndLog(task, windowIso, TASK_TRIGGERS.scheduled);
-      },
+      run: (ctx) => runScheduled(task, ctx.now.getTime(), bootedAt, handledAtStartup.get(task.id) ?? null),
     });
   }
 
   logger().info("initialized", { tasks: tasks.map((taskDef) => taskDef.id), stateEntries: stateMap.size });
+}
+
+/** The first tick looks back over the interval before it, and the ticker may start before init, so
+ *  it can be handed a window start-up already covered (`isCoveredByStartup`). That is not run. */
+async function runScheduled(task: SystemTaskDef, tickMs: number, bootedAt: string, handledAtStartup: string | null): Promise<void> {
+  const windowIso = computeCurrentWindow(task, tickMs);
+  if (isCoveredByStartup(windowIso, bootedAt, handledAtStartup)) return;
+  await executeAndLog(task, windowIso, TASK_TRIGGERS.scheduled);
+}
+
+/** A task with no `lastRunAt` reads to the catch-up plan as just registered, so it is owed nothing —
+ *  and since nothing is then written, every boot reads it that way and a window the host is never up
+ *  for never runs once. Seeding the boot time starts the accounting, so the boot after a missed window
+ *  catches it up. The time, not its window: a window reaches back before the task existed, which a
+ *  shortened schedule would owe; and a window that began before the boot is not run (`runScheduled`). One
+ *  time for every task, taken before init's first read, so no boundary falls between two tasks or
+ *  before a load that crosses one. Through the locked merge,
+ *  decided on the entry re-read there, so another host's run is kept. No run is claimed. */
+async function seedStartingPoints(tasks: SystemTaskDef[], bootedAt: string): Promise<void> {
+  const unseeded = tasks.filter((task) => unfireableScheduleReason(task.schedule) === null && (stateMap.get(task.id)?.lastRunAt ?? null) === null);
+  for (const task of unseeded) {
+    await safeUpdateState(task.id, (current) =>
+      current.lastRunAt === null ? { lastRunAt: bootedAt, nextScheduledAt: computeNextScheduledFor(task.schedule) } : {},
+    );
+  }
+  // Read back after the writes: a task another host started at the same instant is listed too.
+  const startedHere = unseeded.filter((task) => stateMap.get(task.id)?.lastRunAt === bootedAt).map((task) => task.id);
+  if (startedHere.length > 0) logger().info("first-run starting point set", { tasks: startedHere.join(", ") });
 }
 
 /** The catch-up input, with the tasks that can never fire left out. Their

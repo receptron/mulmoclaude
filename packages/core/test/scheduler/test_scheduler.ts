@@ -1,4 +1,4 @@
-import { test, afterEach } from "node:test";
+import { test, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, existsSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -20,6 +20,7 @@ import {
   type SystemTaskDef,
 } from "../../src/scheduler/index.ts";
 import { collectDueTasks, listTaskSummaries } from "../../src/scheduler/task-manager.ts";
+import { ONE_DAY_MS, ONE_HOUR_MS } from "../../src/scheduler/time-units.ts";
 
 const stubTm = (over: Partial<ITaskManager>): ITaskManager => ({
   registerTask: () => {},
@@ -347,8 +348,11 @@ test("a task with an unusable interval does not take startup down with it", asyn
 // Raised by CodeRabbit on #2955.
 test("a scheduled run persists the window it belongs to, not the wall clock", async () => {
   const root = mkdtempSync(path.join(tmpdir(), "sched-"));
+  const windowMs = Date.UTC(2026, 7, 2, 19, 0, 0);
   try {
     configure(root);
+    // Booted the day before the window: init seeds a never-run task with the window it boots in.
+    mock.timers.enable({ apis: ["Date"], now: windowMs - ONE_DAY_MS });
     const { run: runThunk } = await initAndCapture([
       {
         id: "system:daily",
@@ -360,12 +364,13 @@ test("a scheduled run persists the window it belongs to, not the wall clock", as
       },
     ]);
     assert.ok(runThunk, "task-manager received a run thunk");
+    mock.timers.reset();
 
-    const windowMs = Date.UTC(2026, 7, 2, 19, 0, 0);
     await runThunk({ taskId: "system:daily", now: new Date(windowMs + 1_500) });
 
     assert.equal(getSchedulerTaskState("system:daily").lastRunAt, new Date(windowMs).toISOString());
   } finally {
+    mock.timers.reset();
     rmSync(root, { recursive: true, force: true });
   }
 });
@@ -374,6 +379,8 @@ test("a scheduled run executes the task and persists state to the injected works
   const root = mkdtempSync(path.join(tmpdir(), "sched-"));
   try {
     configure(root);
+    // Mid-hour, so init and the tick cannot straddle an hourly boundary on a real clock.
+    mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 7, 2, 10, 30, 0) });
     let ran = 0;
     const captured: { run?: TaskDefinition["run"] } = {};
     const fakeTm = stubTm({
@@ -395,13 +402,15 @@ test("a scheduled run executes the task and persists state to the injected works
     ]);
     const runThunk = captured.run;
     assert.ok(runThunk, "task-manager received a run thunk");
-    await runThunk({ taskId: "system:feed", now: new Date() });
+    // The next window: the one init booted in began before the task's starting point and is not run.
+    await runThunk({ taskId: "system:feed", now: new Date(Date.now() + ONE_HOUR_MS) });
     assert.equal(ran, 1);
     const statePath = path.join(root, "config", "scheduler", "state.json");
     assert.ok(existsSync(statePath));
     const persisted = JSON.parse(readFileSync(statePath, "utf-8"));
-    assert.ok(JSON.stringify(persisted).includes("system:feed"));
+    assert.equal(persisted["system:feed"]?.totalRuns, 1);
   } finally {
+    mock.timers.reset();
     rmSync(root, { recursive: true, force: true });
   }
 });
