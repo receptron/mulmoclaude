@@ -38,6 +38,21 @@ async function assertPlainDirectories(dirs: readonly string[]): Promise<void> {
   if (linked !== undefined) throw new Error(`skill claim directory is not a plain directory: ${linked}`);
 }
 
+// Top down, one level at a time, each checked before the next is made under it — so a
+// linked ancestor is refused before anything is created through it.
+async function makePlainDirectories(dirs: readonly string[]): Promise<void> {
+  await dirs.reduce<Promise<void>>(
+    (previous, dir) =>
+      previous.then(async () => {
+        await mkdir(dir).catch((err: unknown) => {
+          if (!(isErrorWithCode(err) && err.code === "EEXIST")) throw err;
+        });
+        await assertPlainDirectories([dir]);
+      }),
+    Promise.resolve(),
+  );
+}
+
 /** True when this process now owns `windowMs` for `taskId`; false when another
  *  process (or an earlier tick of this one) already does. The window is named by
  *  its epoch milliseconds, since an ISO time's colons are not a Windows filename.
@@ -45,8 +60,8 @@ async function assertPlainDirectories(dirs: readonly string[]): Promise<void> {
 export async function claimScheduledWindow(root: string, taskId: string, windowMs: number): Promise<boolean> {
   const chain = claimDirChain(root, taskId);
   const dir = chain[chain.length - 1] ?? root;
-  await mkdir(dir, { recursive: true });
-  await assertPlainDirectories(chain);
+  await mkdir(root, { recursive: true });
+  await makePlainDirectories(chain);
   try {
     const handle = await open(path.join(dir, String(windowMs)), "wx");
     await handle.close();

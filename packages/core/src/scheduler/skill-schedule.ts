@@ -61,6 +61,17 @@ export function frontmatterString(meta: Record<string, unknown>, key: string): s
   return null;
 }
 
+const MAX_DESCRIBED_LENGTH = 200;
+
+// For a log line only: YAML can build a cycle (`&a [*a]`), which JSON.stringify throws on.
+function describeValue(value: unknown): string {
+  try {
+    return (JSON.stringify(value) ?? String(value)).slice(0, MAX_DESCRIBED_LENGTH);
+  } catch {
+    return Array.isArray(value) ? "[list]" : "[structure]";
+  }
+}
+
 export interface SkillScheduleMeta {
   /** The `schedule:` text as written. */
   scheduleRaw: string;
@@ -92,7 +103,7 @@ export function readSkillScheduleMeta(rawSkillMd: string): SkillScheduleMeta | n
 function readAgent(meta: Record<string, unknown>): Pick<SkillScheduleMeta, "agent" | "agentRaw"> {
   if (!("agent" in meta)) return { agent: DEFAULT_SKILL_AGENT, agentRaw: null };
   const agentRaw = frontmatterString(meta, "agent");
-  if (agentRaw === null) return { agent: null, agentRaw: JSON.stringify(meta.agent) ?? String(meta.agent) };
+  if (agentRaw === null) return { agent: null, agentRaw: describeValue(meta.agent) };
   const trimmed = agentRaw.trim();
   if (trimmed === "") return { agent: DEFAULT_SKILL_AGENT, agentRaw };
   return { agent: isSkillAgent(trimmed) ? trimmed : null, agentRaw };

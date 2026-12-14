@@ -16,7 +16,9 @@ that stops both hosts from running the same window.
   `config/scheduler/claims/<digest of taskId>/<windowMs>`. Only the creator runs that window.
   - The directory is a digest because a task id is free text (`..`, a long name, a Windows reserved
     name).
-  - A link anywhere from `config` down is refused, so neither a claim nor a prune leaves the tree.
+  - The directories are made top down, each checked before the next, so a link anywhere from
+    `config` down is refused before anything is created through it. A prune skips a linked tree and
+    removes regular files only.
   - Claims older than the retention window are pruned, at most once a day per task.
 - `skill-scheduler.ts`: `createSkillScheduler` handles refresh, clear, list, and runNow, built on the
   pure `planSkillTasks`.
@@ -25,7 +27,8 @@ that stops both hosts from running the same window.
   - A refresh reads and plans first, then waits out any claim in progress and swaps synchronously.
     A failed read keeps the old set.
   - A tick looks its task up when it runs, so a definition picked before a refresh never runs the
-    skill as it was.
+    skill as it was. If the schedule changed since the tick picked it, the tick does nothing: the
+    new schedule waits for its own window.
   - The host supplies the skills (`listSources`), the agents it can start (`canRunAgent`) and the
     dispatch.
 

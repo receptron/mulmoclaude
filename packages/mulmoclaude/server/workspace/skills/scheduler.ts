@@ -30,12 +30,29 @@ const SKILL_TASK_PREFIX = "skill.";
 const LOG_SCOPE = "skills";
 
 let scheduler: SkillScheduler<string> | null = null;
+// Registering and refreshing take turns, each reading `scheduler` when its turn
+// comes: a refresh queued behind a re-registration refreshes the new instance,
+// and two re-registrations never both clear the same predecessor.
+let hostQueue: Promise<unknown> = Promise.resolve();
 
-export async function registerScheduledSkills(deps: SkillSchedulerDeps): Promise<number> {
-  // A second call replaces the first: its tasks are unregistered before the new
-  // instance registers, or they would be orphaned on the task manager.
-  if (scheduler) await scheduler.clear();
-  scheduler = createSkillScheduler({
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const next = hostQueue.then(work, work);
+  hostQueue = next.catch(() => undefined);
+  return next;
+}
+
+export function registerScheduledSkills(deps: SkillSchedulerDeps): Promise<number> {
+  return inTurn(async () => {
+    // A second call replaces the first: its tasks are unregistered before the new
+    // instance registers, or they would be orphaned on the task manager.
+    if (scheduler) await scheduler.clear();
+    scheduler = createHostScheduler(deps);
+    return scheduler.refresh();
+  });
+}
+
+function createHostScheduler(deps: SkillSchedulerDeps): SkillScheduler<string> {
+  return createSkillScheduler({
     taskManager: deps.taskManager,
     listSources: () => listSkillSources(deps.workspaceRoot),
     // MulmoClaude starts Claude only, so a skill naming another agent is left
@@ -48,17 +65,18 @@ export async function registerScheduledSkills(deps: SkillSchedulerDeps): Promise
       error: (message, data) => log.error(LOG_SCOPE, message, data),
     },
   });
-  return scheduler.refresh();
 }
 
 /** Re-scan skills and update the registrations: safe after a skill is saved,
  *  updated or deleted. Serialised: concurrent calls queue behind the in-flight one. */
-export async function refreshScheduledSkills(): Promise<number> {
-  if (!scheduler) {
-    log.warn(LOG_SCOPE, "refreshScheduledSkills called before initial register");
-    return 0;
-  }
-  return scheduler.refresh();
+export function refreshScheduledSkills(): Promise<number> {
+  return inTurn(async () => {
+    if (!scheduler) {
+      log.warn(LOG_SCOPE, "refreshScheduledSkills called before initial register");
+      return 0;
+    }
+    return scheduler.refresh();
+  });
 }
 
 // Plugin skills are excluded: installing a marketplace plugin must not

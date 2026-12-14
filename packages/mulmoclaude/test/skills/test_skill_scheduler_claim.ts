@@ -13,7 +13,8 @@ import { ONE_HOUR_MS, ONE_SECOND_MS } from "../../server/utils/time.js";
 // whoever runs the suite would be registered alongside these.
 const claudeConfigDir = mkdtempSync(join(tmpdir(), "skillsched-claude-"));
 process.env.CLAUDE_CONFIG_DIR = claudeConfigDir;
-const { registerScheduledSkills, runScheduledSkillNow } = await import("../../server/workspace/skills/scheduler.js");
+const { getScheduledSkills, refreshScheduledSkills, registerScheduledSkills, runScheduledSkillNow } =
+  await import("../../server/workspace/skills/scheduler.js");
 
 const NINE_AM_MS = Date.UTC(2026, 11, 14, 9, 0);
 
@@ -106,4 +107,28 @@ describe("skill scheduler: agents and the cross-host claim (#3831)", () => {
       assert.equal(await registerScheduledSkills({ taskManager, workspaceRoot: root, startChat: started }), 1);
       assert.deepEqual([...taskManager.tasks.keys()], ["skill.again"]);
     }));
+
+  it("overlapping re-registrations and refreshes end on the last workspace, in both lists", async () => {
+    const roots = [mkdtempSync(join(tmpdir(), "skillsched-a-")), mkdtempSync(join(tmpdir(), "skillsched-b-")), mkdtempSync(join(tmpdir(), "skillsched-c-"))];
+    try {
+      await Promise.all(roots.map((root, index) => writeSkill(root, `ws${index}`, "schedule: interval 1h")));
+      const taskManager = recordingTaskManager();
+      const [first, second, third] = roots;
+      assert.ok(first && second && third);
+      await registerScheduledSkills({ taskManager, workspaceRoot: first, startChat: started });
+      await Promise.all([
+        registerScheduledSkills({ taskManager, workspaceRoot: second, startChat: started }),
+        refreshScheduledSkills(),
+        registerScheduledSkills({ taskManager, workspaceRoot: third, startChat: started }),
+        refreshScheduledSkills(),
+      ]);
+      assert.deepEqual([...taskManager.tasks.keys()], ["skill.ws2"]);
+      assert.deepEqual(
+        getScheduledSkills().map((skill) => skill.id),
+        ["skill.ws2"],
+      );
+    } finally {
+      roots.forEach((root) => rmSync(root, { recursive: true, force: true }));
+    }
+  });
 });

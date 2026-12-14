@@ -4,7 +4,7 @@
 // chat (`dispatch`); this module owns the parsing, the task ids' life cycle and
 // the cross-host claim, so two hosts reading the same skills agree on all three.
 
-import { TASK_TRIGGERS, type TaskTrigger } from "@receptron/task-scheduler";
+import { SCHEDULE_TYPES, TASK_TRIGGERS, type TaskTrigger } from "@receptron/task-scheduler";
 import { latestWindowAtOrBefore } from "./schedule-window.js";
 import { claimScheduledWindow, pruneClaims } from "./skill-claim.js";
 import { readSkillScheduleMeta, type SkillAgent } from "./skill-schedule.js";
@@ -107,7 +107,7 @@ interface SchedulerState {
   lastPruneMs: Map<string, number>;
 }
 
-type RunById = (taskId: string, ctx: TaskRunContext) => Promise<void>;
+type RunById = (taskId: string, picked: TaskSchedule, ctx: TaskRunContext) => Promise<void>;
 
 export function createSkillScheduler<DispatchResult>(deps: SkillSchedulerDeps<DispatchResult>): SkillScheduler<DispatchResult> {
   const state: SchedulerState = { registered: new Map(), claiming: new Set(), lastPruneMs: new Map() };
@@ -117,7 +117,7 @@ export function createSkillScheduler<DispatchResult>(deps: SkillSchedulerDeps<Di
     queue = next.catch(() => undefined);
     return next;
   };
-  const run: RunById = (taskId, ctx) => runLive(deps, state, taskId, ctx);
+  const run: RunById = (taskId, picked, ctx) => runLive(deps, state, taskId, picked, ctx);
 
   return {
     refresh: () => enqueue(() => replaceRegistrations(deps, state, run)),
@@ -157,7 +157,7 @@ async function swapRegistrations<DispatchResult>(
 // that one skill is left out, not the rest.
 function registerOne<DispatchResult>(deps: SkillSchedulerDeps<DispatchResult>, state: SchedulerState, task: ScheduledSkillTask, run: RunById): void {
   try {
-    deps.taskManager.registerTask({ id: task.id, description: task.description, schedule: task.schedule, run: (ctx) => run(task.id, ctx) });
+    deps.taskManager.registerTask({ id: task.id, description: task.description, schedule: task.schedule, run: (ctx) => run(task.id, task.schedule, ctx) });
     state.registered.set(task.id, task);
   } catch (err) {
     deps.log.warn("skill schedule not registered", { taskId: task.id, reason: "id-in-use", detail: String(err) });
@@ -166,13 +166,26 @@ function registerOne<DispatchResult>(deps: SkillSchedulerDeps<DispatchResult>, s
 
 // Looks the task up when the tick runs, not when it was registered: a tick that
 // picked a definition before a refresh must not run the skill as it was then.
-async function runLive<DispatchResult>(deps: SkillSchedulerDeps<DispatchResult>, state: SchedulerState, taskId: string, ctx: TaskRunContext): Promise<void> {
+// The tick decided "due" for the schedule it picked, so a changed schedule waits
+// for its own window rather than running now.
+async function runLive<DispatchResult>(
+  deps: SkillSchedulerDeps<DispatchResult>,
+  state: SchedulerState,
+  taskId: string,
+  picked: TaskSchedule,
+  ctx: TaskRunContext,
+): Promise<void> {
   const task = state.registered.get(taskId);
-  if (!task) return;
+  if (!task || !isSameSchedule(task.schedule, picked)) return;
   const started = claimAndStart(deps, state, task, ctx);
   state.claiming.add(started);
   const dispatched = await started.finally(() => state.claiming.delete(started));
   if (dispatched) await Promise.all([dispatched.done, dispatched.pruned]);
+}
+
+function isSameSchedule(left: TaskSchedule, right: TaskSchedule): boolean {
+  if (left.type === SCHEDULE_TYPES.daily) return right.type === SCHEDULE_TYPES.daily && left.time === right.time;
+  return right.type === SCHEDULE_TYPES.interval && left.intervalMs === right.intervalMs;
 }
 
 async function claimAndStart<DispatchResult>(

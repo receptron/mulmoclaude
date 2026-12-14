@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { CLAIM_RETENTION_MS, SKILL_CLAIMS_DIR, claimDirName, claimScheduledWindow, pruneClaims, staleClaimNames } from "../../src/scheduler/skill-claim.ts";
@@ -49,6 +49,10 @@ test(
   }),
 );
 
+test("claimDirName: the first 32 hex digits of the id's SHA-256, a format both hosts must share", () => {
+  assert.equal(claimDirName("skill.a"), "ffe3d9f8b8dc6818a7c607c87de04652");
+});
+
 test("claimDirName: one short lowercase hex segment for any id, distinct per id", () => {
   const ids = ["skill.a", "skill.A", "..", ".", "", "skill.proj/../x:y", `skill.${"あ".repeat(200)}`, "CON", "skill.a."];
   const names = ids.map(claimDirName);
@@ -88,6 +92,18 @@ test(
     mkdirSync(path.join(root, "config"));
     symlinkSync(elsewhere, path.join(root, "config", "scheduler"), "dir");
     await assert.rejects(claimScheduledWindow(root, "skill.a", WINDOW_MS), /not a plain directory/);
+    assert.deepEqual(readdirSync(elsewhere), []);
+  }),
+);
+
+test(
+  "a claim creates nothing through a linked config directory",
+  withRoot(async (root) => {
+    const elsewhere = path.join(root, "elsewhere");
+    mkdirSync(elsewhere);
+    symlinkSync(elsewhere, path.join(root, "config"), "dir");
+    await assert.rejects(claimScheduledWindow(root, "skill.a", WINDOW_MS), /not a plain directory/);
+    assert.deepEqual(readdirSync(elsewhere), []);
   }),
 );
 
@@ -122,6 +138,20 @@ test(
     symlinkSync(elsewhere, taskDir(root, "skill.a"), "dir");
     await pruneClaims(root, "skill.a", WINDOW_MS);
     assert.deepEqual(readdirSync(elsewhere), [victim]);
+  }),
+);
+
+test(
+  "pruneClaims leaves a stale name that is a link, and the file it points at",
+  withRoot(async (root) => {
+    await claimScheduledWindow(root, "skill.a", WINDOW_MS);
+    const target = path.join(root, "kept.txt");
+    writeFileSync(target, "");
+    const stale = String(WINDOW_MS - CLAIM_RETENTION_MS - ONE_HOUR_MS);
+    symlinkSync(target, path.join(taskDir(root, "skill.a"), stale));
+    await pruneClaims(root, "skill.a", WINDOW_MS);
+    assert.ok(lstatSync(path.join(taskDir(root, "skill.a"), stale)).isSymbolicLink());
+    assert.ok(lstatSync(target).isFile());
   }),
 );
 
