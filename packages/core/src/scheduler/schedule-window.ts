@@ -9,8 +9,7 @@
 
 import { SCHEDULE_TYPES, isDueAt, nextWindowAfter, parseTimeToMs, type TaskSchedule as LibrarySchedule } from "@receptron/task-scheduler";
 
-const ONE_SECOND_MS = 1000;
-const ONE_DAY_MS = 24 * 60 * 60 * ONE_SECOND_MS;
+import { ONE_DAY_MS, ONE_SECOND_MS } from "./time-units.js";
 
 /** A schedule as the host states it: intervals in milliseconds, or a daily
  *  `HH:MM` UTC time. */

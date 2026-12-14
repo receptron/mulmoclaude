@@ -29,3 +29,23 @@ export {
 // Re-exported alongside `recordExternalRun` (its `trigger` argument) so hosts
 // registering skill/user tasks import the whole surface from one place.
 export { TASK_TRIGGERS, type TaskTrigger } from "@receptron/task-scheduler";
+export {
+  DEFAULT_SKILL_AGENT,
+  SKILL_AGENTS,
+  frontmatterString,
+  isSkillAgent,
+  parseSkillSchedule,
+  readSkillScheduleMeta,
+  type SkillAgent,
+  type SkillScheduleMeta,
+} from "./skill-schedule.js";
+export { CLAIM_RETENTION_MS, SKILL_CLAIMS_DIR, claimDirName, claimScheduledWindow, pruneClaims, staleClaimNames } from "./skill-claim.js";
+export {
+  createSkillScheduler,
+  planSkillTasks,
+  type ScheduledSkillTask,
+  type SkillScheduleSource,
+  type SkillScheduler,
+  type SkillSchedulerDeps,
+  type SkippedSkillSchedule,
+} from "./skill-scheduler.js";

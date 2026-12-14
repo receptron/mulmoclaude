@@ -7,8 +7,7 @@
 import type { MinimalLogger } from "@mulmoclaude/common";
 import { isScheduleDueAt, unfireableScheduleReason, type TaskSchedule } from "./schedule-window.js";
 
-const ONE_SECOND_MS = 1000;
-const ONE_MINUTE_MS = 60 * ONE_SECOND_MS;
+import { ONE_MINUTE_MS, ONE_SECOND_MS } from "./time-units.js";
 
 // Gap between the START of each independently-due task within one tick. When
 // many tasks come due at the same minute (system journal + feed-refresh + a few
