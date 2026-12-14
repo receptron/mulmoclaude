@@ -69,7 +69,7 @@ const ONE_MILLISECOND = 1;
  *  after its minute answers TOMORROW; a day is whole milliseconds, so stepping
  *  one day back off it is exact. Intervals are computed by index instead. */
 export function latestWindowAtOrBefore(schedule: TaskSchedule, nowMs: number): number | null {
-  if (unfireableScheduleReason(schedule) !== null) return null;
+  if (unfireableScheduleReason(schedule) !== null || !Number.isFinite(nowMs)) return null;
   if (schedule.type === SCHEDULE_TYPES.interval) return latestIntervalWindow(schedule.intervalMs, nowMs);
   const next = nextWindowAfter(toLibrarySchedule(schedule), nowMs);
   if (next === null || !Number.isFinite(next)) return null;
@@ -84,7 +84,7 @@ export function latestWindowAtOrBefore(schedule: TaskSchedule, nowMs: number): n
  *  index is past exact arithmetic, so the window is named by that instant. */
 function latestIntervalWindow(intervalMs: number, nowMs: number): number | null {
   const periodMs = (intervalMs / ONE_SECOND_MS) * ONE_SECOND_MS;
-  if (!(periodMs > 0)) return null;
+  if (periodMs <= 0) return null;
   if (periodMs < ONE_MILLISECOND) return Math.floor(nowMs);
   const index = settleWindowIndex(Math.floor(nowMs / periodMs), periodMs, nowMs);
   const windowMs = index * periodMs;

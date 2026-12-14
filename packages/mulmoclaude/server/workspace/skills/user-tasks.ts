@@ -260,8 +260,9 @@ async function doRegisterUserTasks(deps: UserTaskDeps): Promise<number> {
 
 // The task as it is now, run only when the tick picked its current schedule: a changed
 // schedule waits for its own window, and a removed task does not run.
-// The claim is released once the chat has STARTED, not when it ends: a chat that waits on a
-// refresh would otherwise wait on itself. So the chat comes back wrapped, not adopted.
+// A refresh stops waiting for this run once its chat has STARTED, not when it ends: a chat that
+// waits on a refresh would otherwise wait on itself. So the chat comes back wrapped, not adopted.
+// The window's claim marker stays on disk until it is pruned.
 async function runLiveUserTask(deps: UserTaskDeps, taskId: string, picked: LocalTaskSchedule, now: Date): Promise<void> {
   const started = claimAndFire(deps, taskId, picked, now);
   claiming.add(started);

@@ -181,7 +181,7 @@ describe("user tasks: one run per window across hosts (#3836)", () => {
       });
       const running = taskManager.tasks.get(TASK_ID)?.run({ taskId: TASK_ID, now: new Date(NINE_AM_MS) });
       const done = running?.then(() => events.push("run done")).then(() => "finished");
-      let timer: NodeJS.Timeout | undefined;
+      let timer: ReturnType<typeof setTimeout> | undefined;
       const timedOut = new Promise<string>((resolve) => {
         timer = setTimeout(() => resolve("timed out"), REENTRY_LIMIT_MS);
       });

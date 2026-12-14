@@ -209,5 +209,8 @@ test("latestWindowAtOrBefore: below a millisecond the window is the instant itse
 
 test("latestWindowAtOrBefore: a period that underflows to zero, or an instant that is not finite, has no window", () => {
   assert.equal(latestWindowAtOrBefore({ type: SCHEDULE_TYPES.interval, intervalMs: Number.MIN_VALUE }, 1_797_239_395_394), null);
-  assert.equal(latestWindowAtOrBefore({ type: SCHEDULE_TYPES.interval, intervalMs: ONE_HOUR_MS }, Number.NaN), null);
+  [ONE_HOUR_MS, 0.75].forEach((intervalMs) => {
+    assert.equal(latestWindowAtOrBefore({ type: SCHEDULE_TYPES.interval, intervalMs }, Number.NaN), null, String(intervalMs));
+  });
+  assert.equal(latestWindowAtOrBefore({ type: SCHEDULE_TYPES.daily, time: "09:00" }, Number.NaN), null);
 });
