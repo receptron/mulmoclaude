@@ -53,6 +53,10 @@ async function makePlainDirectories(dirs: readonly string[]): Promise<void> {
   );
 }
 
+// Whole milliseconds: an interval that is not whole seconds can put a window on a fraction, and
+// only an all-digit name is ever pruned.
+const claimFileName = (windowMs: number): string => String(Math.floor(windowMs));
+
 /** True when this process now owns `windowMs` for `taskId`; false when another
  *  process (or an earlier tick of this one) already does. The window is named by
  *  its epoch milliseconds, since an ISO time's colons are not a Windows filename.
@@ -64,7 +68,7 @@ export async function claimScheduledWindow(root: string, taskId: string, windowM
   await mkdir(root, { recursive: true });
   await makePlainDirectories(chain);
   try {
-    const handle = await open(path.join(dir, String(windowMs)), "wx");
+    const handle = await open(path.join(dir, claimFileName(windowMs)), "wx");
     await handle.close();
     return true;
   } catch (err) {

@@ -87,3 +87,9 @@ export function unfireableScheduleReason(schedule: TaskSchedule): { field: strin
   }
   return dailyOffsetMs(schedule.time) !== null ? null : { field: "time", value: schedule.time };
 }
+
+/** True when two schedules fire on the same windows. */
+export function isSameSchedule(left: TaskSchedule, right: TaskSchedule): boolean {
+  if (left.type === SCHEDULE_TYPES.daily) return right.type === SCHEDULE_TYPES.daily && left.time === right.time;
+  return right.type === SCHEDULE_TYPES.interval && left.intervalMs === right.intervalMs;
+}

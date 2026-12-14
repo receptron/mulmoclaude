@@ -18,7 +18,7 @@ import { isRecord } from "../../utils/types.js";
 import { makeUuid } from "../../utils/id.js";
 import { TASK_TRIGGERS, type TaskTrigger } from "../../events/scheduler-adapter.js";
 import { fireScheduledChat } from "./scheduled-run.js";
-import { createWindowClaimer } from "@mulmoclaude/core/scheduler";
+import { createWindowClaimer, isSameSchedule } from "@mulmoclaude/core/scheduler";
 
 // ── Types ───────────────────────────────────────────────────────
 
@@ -169,7 +169,11 @@ export async function withUserTaskLock<T>(
 // ── Task registration ───────────────────────────────────────────
 
 const USER_TASK_PREFIX = "user.";
-let registeredUserTaskIds = new Set<string>();
+// The enabled tasks as last registered, by task-manager id: a tick looks its task up here
+// when it runs, since the definition it picked may predate a refresh.
+let liveUserTasks = new Map<string, PersistedUserTask>();
+// Ticks between "picked this task" and "its chat has started".
+const claiming = new Set<Promise<unknown>>();
 let cachedUserTaskDeps: UserTaskDeps | null = null;
 let userTaskMutex: Promise<number> = Promise.resolve(0);
 // MulmoTerminal registers the same `tasks.json` under the same ids on a shared workspace.
@@ -208,33 +212,33 @@ function serializedRefreshUserTasks(deps: UserTaskDeps): Promise<number> {
   return userTaskMutex;
 }
 
+// Waits out every claim in progress, then swaps with no await in between, so a tick
+// never claims a window for a task that is being removed or changed.
 async function doRegisterUserTasks(deps: UserTaskDeps): Promise<number> {
   const { taskManager } = deps;
+  while (claiming.size > 0) await Promise.allSettled([...claiming]);
+  const tasks = loadUserTasks(deps.workspaceRoot);
 
-  for (const taskId of registeredUserTaskIds) {
+  for (const taskId of liveUserTasks.keys()) {
     taskManager.removeTask(taskId);
   }
-  const previousCount = registeredUserTaskIds.size;
-  registeredUserTaskIds = new Set<string>();
-
-  const tasks = loadUserTasks(deps.workspaceRoot);
+  const previousCount = liveUserTasks.size;
+  liveUserTasks = new Map<string, PersistedUserTask>();
   let registered = 0;
 
   for (const task of tasks) {
     if (!task.enabled) continue;
 
     const taskId = `${USER_TASK_PREFIX}${task.id}`;
+    const picked = task.schedule;
     taskManager.registerTask({
       id: taskId,
       description: `User task: ${task.name}`,
-      schedule: task.schedule,
-      run: async (ctx) => {
-        if (!(await windowClaims.claim(deps.workspaceRoot, taskId, task.schedule, ctx.now))) return;
-        await fireUserTask(task, TASK_TRIGGERS.scheduled);
-      },
+      schedule: picked,
+      run: (ctx) => runLiveUserTask(deps, taskId, picked, ctx.now),
     });
 
-    registeredUserTaskIds.add(taskId);
+    liveUserTasks.set(taskId, task);
     registered++;
   }
 
@@ -246,6 +250,25 @@ async function doRegisterUserTasks(deps: UserTaskDeps): Promise<number> {
   }
 
   return registered;
+}
+
+// The task as it is now, run only when the tick picked its current schedule: a changed
+// schedule waits for its own window, and a removed task does not run.
+async function runLiveUserTask(deps: UserTaskDeps, taskId: string, picked: LocalTaskSchedule, now: Date): Promise<void> {
+  const started = claimAndFire(deps, taskId, picked, now);
+  claiming.add(started);
+  const fired = await started.finally(() => claiming.delete(started));
+  if (fired) await fired;
+}
+
+async function claimAndFire(deps: UserTaskDeps, taskId: string, picked: LocalTaskSchedule, now: Date): Promise<Promise<string> | null> {
+  const task = liveUserTasks.get(taskId);
+  if (!task || !isSameSchedule(task.schedule, picked)) return null;
+  if (!(await windowClaims.claim(deps.workspaceRoot, taskId, task.schedule, now))) return null;
+  const fired = fireUserTask(task, TASK_TRIGGERS.scheduled);
+  // Awaited by runLiveUserTask a few microtasks on; marked handled so a fast failure is not reported unhandled first.
+  fired.catch(() => undefined);
+  return fired;
 }
 
 // Fire one user task: dispatch its prompt as a chat and record the run (history

@@ -4,8 +4,8 @@
 // chat (`dispatch`); this module owns the parsing, the task ids' life cycle and
 // the cross-host claim, so two hosts reading the same skills agree on all three.
 
-import { SCHEDULE_TYPES, TASK_TRIGGERS, type TaskTrigger } from "@receptron/task-scheduler";
-import { latestWindowAtOrBefore } from "./schedule-window.js";
+import { TASK_TRIGGERS, type TaskTrigger } from "@receptron/task-scheduler";
+import { isSameSchedule, latestWindowAtOrBefore } from "./schedule-window.js";
 import { claimScheduledWindow, pruneClaimsOccasionally } from "./skill-claim.js";
 import { readSkillScheduleMeta, type SkillAgent } from "./skill-schedule.js";
 import type { ITaskManager, SchedulerLogger, TaskRunContext, TaskSchedule } from "./task-manager.js";
@@ -179,11 +179,6 @@ async function runLive<DispatchResult>(
   state.claiming.add(started);
   const dispatched = await started.finally(() => state.claiming.delete(started));
   if (dispatched) await Promise.all([dispatched.done, dispatched.pruned]);
-}
-
-function isSameSchedule(left: TaskSchedule, right: TaskSchedule): boolean {
-  if (left.type === SCHEDULE_TYPES.daily) return right.type === SCHEDULE_TYPES.daily && left.time === right.time;
-  return right.type === SCHEDULE_TYPES.interval && left.intervalMs === right.intervalMs;
 }
 
 async function claimAndStart<DispatchResult>(

@@ -165,3 +165,12 @@ test(
     assert.deepEqual(readdirSync(taskDir(root, "skill.a")).sort(), [String(WINDOW_MS), stale].sort());
   }),
 );
+
+test(
+  "a window on a fraction of a millisecond is claimed under its whole milliseconds",
+  withRoot(async (root) => {
+    assert.equal(await claimScheduledWindow(root, "skill.a", WINDOW_MS + 0.25), true);
+    assert.equal(await claimScheduledWindow(root, "skill.a", WINDOW_MS + 0.75), false);
+    assert.deepEqual(readdirSync(taskDir(root, "skill.a")), [String(WINDOW_MS)]);
+  }),
+);

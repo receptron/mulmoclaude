@@ -14,6 +14,13 @@ managed workspace, each fires on its own tick, so a prompt runs twice per window
   window.
 - **Core: the occasional prune is shared.** `pruneClaimsOccasionally` moved from the skill
   scheduler into `skill-claim.ts`, unchanged, so both claimers use it.
+- **Core: a claim file is named by whole milliseconds.** An interval that is not whole seconds can
+  put a window on a fraction, and only an all-digit name is pruned.
+- **MulmoClaude: a tick runs the task as it is now.** The task manager picks its definitions before
+  it runs them, so a refresh can remove or change a task in between. The tick looks the task up
+  when it runs, skips one that is gone or whose schedule changed, and uses the current prompt.
+  A refresh waits for every claim in progress to start its chat before it swaps registrations, as
+  the skill scheduler does (`isSameSchedule` moved to `schedule-window.ts` for both).
 - **MulmoClaude: `user-tasks.ts`** claims under the workspace before each scheduled run.
   `UserTaskDeps` takes `workspaceRoot`, which registration also reads `tasks.json` from (the same
   path as before in production). A manual run takes no claim.
@@ -29,4 +36,6 @@ managed workspace, each fires on its own tick, so a prompt runs twice per window
 - `packages/core/test/scheduler/test_window_claim.ts`: once per window, next window, two
   claimers, daily naming, a schedule with no window, logging, prune cadence, linked directory.
 - `packages/mulmoclaude/test/skills/test_user_tasks_claim.ts`: a registered task runs once per
-  window with its claim in the workspace, and not at all in a window another host claimed.
+  window with its claim in the workspace, and not at all in a window another host claimed; a
+  picked definition does not run after its task was removed or rescheduled, runs the current
+  prompt after a prompt edit, and a refresh started during a claim finishes after the chat starts.

@@ -117,3 +117,15 @@ test(
     }
   }),
 );
+
+test(
+  "an interval that is not whole seconds still names its windows in whole milliseconds, and they are pruned",
+  withRoot(async (root) => {
+    const claimer = createWindowClaimer(quiet);
+    const odd: TaskSchedule = { type: SCHEDULE_TYPES.interval, intervalMs: 64_001 };
+    assert.equal(await claimer.claim(root, TASK, odd, atMs(NINE_AM_MS)), true);
+    assert.ok(claimNames(root).every((name) => /^\d+$/.test(name)));
+    await claimer.claim(root, TASK, odd, atMs(NINE_AM_MS + 10 * ONE_DAY_MS));
+    assert.equal(claimNames(root).length, 1);
+  }),
+);
