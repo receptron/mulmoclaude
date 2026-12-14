@@ -1,7 +1,8 @@
-import { describe, it, after } from "node:test";
+import { describe, it, after, mock } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import fsPromises, { mkdir, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SKILL_CLAIMS_DIR, claimDirName } from "@mulmoclaude/core/scheduler";
@@ -71,14 +72,16 @@ describe("skill scheduler: agents and the cross-host claim (#3831)", () => {
 
   it("runs a window once across ticks at different moments in it, claiming it in the workspace", () =>
     withWorkspace(async (root) => {
-      await writeSkill(root, "tick", "schedule: interval 1h");
+      await writeSkill(root, "tick", "schedule: interval 1h\nroleId: researcher");
       const taskManager = recordingTaskManager();
       const messages: string[] = [];
+      const roles: string[] = [];
       await registerScheduledSkills({
         taskManager,
         workspaceRoot: root,
         startChat: async (params) => {
           messages.push(params.message);
+          roles.push(params.roleId);
           return { kind: "started" };
         },
       });
@@ -86,6 +89,7 @@ describe("skill scheduler: agents and the cross-host claim (#3831)", () => {
       await run(NINE_AM_MS + 5 * ONE_SECOND_MS);
       await run(NINE_AM_MS + 50 * ONE_SECOND_MS);
       assert.deepEqual(messages, ["/tick"]);
+      assert.deepEqual(roles, ["researcher"]);
       assert.deepEqual(readdirSync(join(root, SKILL_CLAIMS_DIR, claimDirName("skill.tick"))), [String(NINE_AM_MS)]);
       await run(NINE_AM_MS + ONE_HOUR_MS);
       assert.deepEqual(messages, ["/tick", "/tick"]);
@@ -131,4 +135,35 @@ describe("skill scheduler: agents and the cross-host claim (#3831)", () => {
       roots.forEach((root) => rmSync(root, { recursive: true, force: true }));
     }
   });
+
+  // Discovery reads each SKILL.md, then the scheduler reads it again for its schedule.
+  // A failure on that second read must keep the skill, not drop it.
+  it("a refresh whose read of a SKILL.md fails keeps the registration, and a retry reads it", () =>
+    withWorkspace(async (root) => {
+      await writeSkill(root, "steady", "schedule: interval 1h");
+      const taskManager = recordingTaskManager();
+      await registerScheduledSkills({ taskManager, workspaceRoot: root, startChat: started });
+      const realReadFile = fsPromises.readFile;
+      const readsOfSteady: string[] = [];
+      const failing = mock.method(fsPromises, "readFile", (...args: Parameters<typeof realReadFile>) => {
+        if (String(args[0]).includes(join("steady", "SKILL.md"))) {
+          readsOfSteady.push("read");
+          if (readsOfSteady.length === 2) return Promise.reject(Object.assign(new Error("EIO: i/o error"), { code: "EIO" }));
+        }
+        return realReadFile(...args);
+      });
+      syncBuiltinESMExports();
+      try {
+        await assert.rejects(refreshScheduledSkills(), /EIO/);
+        assert.deepEqual([...taskManager.tasks.keys()], ["skill.steady"]);
+        assert.deepEqual(
+          getScheduledSkills().map((skill) => skill.id),
+          ["skill.steady"],
+        );
+      } finally {
+        failing.mock.restore();
+        syncBuiltinESMExports();
+      }
+      assert.equal(await refreshScheduledSkills(), 1);
+    }));
 });

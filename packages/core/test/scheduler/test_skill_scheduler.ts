@@ -334,6 +334,63 @@ test(
 );
 
 test(
+  "a tick that picked an interval since changed does not run the new one early",
+  withRoot(async (root) => {
+    let every = "1h";
+    const { taskManager, dispatched, scheduler } = harness(() => [source("skill.a", `schedule: interval ${every}`, { claimRoot: root })]);
+    await scheduler.refresh();
+    const picked = taskManager.tasks.get("skill.a");
+    every = "2h";
+    await scheduler.refresh();
+    await picked?.run({ taskId: "skill.a", now: new Date(NINE_AM_MS + ONE_HOUR_MS) });
+    assert.deepEqual(dispatched, []);
+  }),
+);
+
+test(
+  "a tick on an unchanged schedule runs the skill as it is now, not as it was picked",
+  withRoot(async (root) => {
+    let agentLine = "";
+    const { taskManager, dispatched, scheduler } = harness(() => [source("skill.a", `schedule: interval 1h${agentLine}`, { claimRoot: root })]);
+    await scheduler.refresh();
+    const picked = taskManager.tasks.get("skill.a");
+    agentLine = "\nagent: codex";
+    await scheduler.refresh();
+    await picked?.run({ taskId: "skill.a", now: new Date(NINE_AM_MS) });
+    assert.deepEqual(dispatched, [["skill.a", "codex", "scheduled"]]);
+  }),
+);
+
+// Holding the barrier until the dispatch settles deadlocks this test, so it is bounded to fail rather than hang.
+const DEADLOCK_TIMEOUT_MS = 10 * ONE_SECOND_MS;
+
+test(
+  "a dispatch that has started but not settled does not hold up a refresh or a clear",
+  { timeout: DEADLOCK_TIMEOUT_MS },
+  withRoot(async (root) => {
+    const gate = deferred();
+    let agentLine = "";
+    const taskManager = fakeTaskManager();
+    const scheduler = createSkillScheduler({
+      taskManager,
+      listSources: async () => [source("skill.a", `schedule: interval 1h${agentLine}`, { claimRoot: root })],
+      canRunAgent: anyAgent,
+      dispatch: () => gate.promise,
+      log: NOOP_LOG,
+    });
+    await scheduler.refresh();
+    const running = taskManager.tasks.get("skill.a")?.run({ taskId: "skill.a", now: new Date(NINE_AM_MS) });
+    await new Promise((resolve) => setImmediate(resolve));
+    agentLine = "\nagent: codex";
+    assert.equal(await scheduler.refresh(), 1);
+    await scheduler.clear();
+    assert.deepEqual(scheduler.list(), []);
+    gate.release();
+    await running;
+  }),
+);
+
+test(
   "a tick picked before a refresh that changed nothing still runs",
   withRoot(async (root) => {
     const { taskManager, dispatched, scheduler } = harness(() => [source("skill.a", "schedule: daily 09:00", { claimRoot: root })]);

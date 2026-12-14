@@ -81,7 +81,9 @@ export interface SkillSchedulerDeps<DispatchResult = unknown> {
   taskManager: ITaskManager;
   listSources: () => Promise<SkillScheduleSource[]>;
   canRunAgent: CanRunAgent;
-  /** Start the skill's chat and record the run. Throws on a failed dispatch. */
+  /** Start the skill's chat and record the run. Throws on a failed dispatch.
+   *  Resolve once the chat has STARTED, not when it ends: the tick that called it
+   *  waits for it, and the task manager runs no other tick meanwhile. */
   dispatch: (task: ScheduledSkillTask, trigger: TaskTrigger) => Promise<DispatchResult>;
   log: SchedulerLogger;
 }

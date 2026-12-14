@@ -25,10 +25,14 @@ that stops both hosts from running the same window.
   - The first source of an id decides it, before agent eligibility, so a host's agents never change
     which skill owns an id.
   - A refresh reads and plans first, then waits out any claim in progress and swaps synchronously.
-    A failed read keeps the old set.
+    A read that rejects keeps the old set. That covers only failures the host's `listSources`
+    reports: a reader that turns an error into "no skill" unregisters that skill.
   - A tick looks its task up when it runs, so a definition picked before a refresh never runs the
-    skill as it was. If the schedule changed since the tick picked it, the tick does nothing: the
-    new schedule waits for its own window.
+    skill as it was. If the skill is gone or no longer eligible, or its schedule changed since the
+    tick picked it, the tick does nothing: a new schedule waits for its own window. Otherwise the
+    tick runs the CURRENT definition (its agent, role and description).
+  - `dispatch` must resolve once the chat has started, not when it ends: the tick waits for it,
+    and the task manager runs no other tick meanwhile.
   - The host supplies the skills (`listSources`), the agents it can start (`canRunAgent`) and the
     dispatch.
 
@@ -36,6 +40,10 @@ that stops both hosts from running the same window.
 
 - `skills/scheduler.ts` keeps its exported surface. It now supplies discovery (plugins excluded),
   `canRunAgent = claude only`, and `fireScheduledChat`.
+- Its second read of each SKILL.md treats only a missing file as absence; any other failure
+  rejects the whole read, so the core keeps what is registered. Discovery's own first pass still
+  skips a SKILL.md it cannot read, as it did before this change and as every other caller of
+  discovery relies on; changing that is outside this PR.
 - **`agent:` naming anything other than claude is not registered here.** So MulmoClaude never takes
   a window it would then run with the wrong agent.
 - A scheduled tick now claims its window in the workspace first. Manual runs ("Run now") do not

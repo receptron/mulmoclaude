@@ -56,7 +56,8 @@ async function makePlainDirectories(dirs: readonly string[]): Promise<void> {
 /** True when this process now owns `windowMs` for `taskId`; false when another
  *  process (or an earlier tick of this one) already does. The window is named by
  *  its epoch milliseconds, since an ISO time's colons are not a Windows filename.
- *  Throws when the claim tree holds a link. */
+ *  Throws when a directory on the way to the marker is a link; a marker that is
+ *  itself a link counts as already claimed, and is not followed. */
 export async function claimScheduledWindow(root: string, taskId: string, windowMs: number): Promise<boolean> {
   const chain = claimDirChain(root, taskId);
   const dir = chain[chain.length - 1] ?? root;
