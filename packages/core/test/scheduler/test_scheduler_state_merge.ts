@@ -2,8 +2,8 @@
 // is one per process, so the other host is played by writing the file directly, as its save would.
 import { test, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { mkdir, writeFile, unlink } from "node:fs/promises";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdir, rename, writeFile, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { MISSED_RUN_POLICIES, SCHEDULE_TYPES } from "@receptron/task-scheduler";
@@ -39,7 +39,7 @@ const stubTm: ITaskManager = {
 };
 
 /** Hooks into the injected atomic writer, reset after every test. */
-const writer = { failNext: false, sawLock: [] as boolean[], gate: null as Promise<void> | null, onEnter: null as (() => void) | null };
+const writer = { failNext: false, sawLock: [] as boolean[], gate: null as Promise<void> | null, onEnter: null as (() => void) | null, tmpCount: 0 };
 const warnings: string[] = [];
 const infoHooks: ((message: string) => void)[] = [];
 
@@ -72,7 +72,11 @@ function configureFor(root: string): void {
         throw new Error("disk full");
       }
       await mkdir(path.dirname(filePath), { recursive: true });
-      await writeFile(filePath, content);
+      // A temp file renamed over the target, as the hosts' writer does: a mode-000 target does not stop it.
+      writer.tmpCount += 1;
+      const tmpPath = `${filePath}.${process.pid}.${writer.tmpCount}.tmp`;
+      await writeFile(tmpPath, content);
+      await rename(tmpPath, filePath);
     },
     log: {
       info: (message) => infoHooks.forEach((hook) => hook(message)),
@@ -126,14 +130,6 @@ test("counts add up across hosts: a run increments the count the file holds", ()
     const state = getSchedulerTaskState("user.shared");
     assert.deepEqual([state.totalRuns, state.consecutiveFailures], [6, 3]);
     assert.equal(readStateFile(root)["user.shared"]?.totalRuns, 6);
-  }));
-
-test("an unreadable state file does not drop the records this host holds", () =>
-  withAdapter(async (root) => {
-    await recordRun("user.first");
-    await writeFile(statePath(root), "{ not json");
-    await recordRun("user.second");
-    assert.deepEqual(Object.keys(readStateFile(root)).sort(), ["user.first", "user.second"]);
   }));
 
 test("runs recorded at once in one host all reach the file, and the lock is released", () =>
@@ -351,3 +347,75 @@ test("the file is read only once the lock is ours: a save made while another hos
     );
     assert.deepEqual(Object.keys(readStateFile(root)).sort(), ["skill.during", "user.waiter"]);
   }));
+
+// ── A state.json that exists but cannot be read (#3833) ──────────────────────────────
+
+const SAVED = { "system.saved": { taskId: "system.saved", totalRuns: 42 } };
+const CORRUPT = '{"system.saved": {"taskId": "system.saved", "totalRuns": 42';
+/** Mode bits do not stop a read on Windows, nor for root. */
+const modeBitsBlockReads = process.platform !== "win32" && process.getuid?.() !== 0;
+
+function seedState(root: string, content: string): void {
+  mkdirSync(path.dirname(statePath(root)), { recursive: true });
+  writeFileSync(statePath(root), content);
+}
+
+/** Like `withAdapter`, but `body` decides when (and whether) the scheduler starts. */
+async function withRoot(body: (root: string) => Promise<void>): Promise<void> {
+  const root = mkdtempSync(path.join(tmpdir(), "sched-unreadable-"));
+  try {
+    configureFor(root);
+    await body(root);
+  } finally {
+    if (existsSync(statePath(root))) chmodSync(statePath(root), 0o600);
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("a state.json that cannot be read stops the scheduler starting, and no run replaces it", { skip: !modeBitsBlockReads }, () =>
+  withRoot(async (root) => {
+    seedState(root, JSON.stringify(SAVED));
+    chmodSync(statePath(root), 0o000);
+    await assert.rejects(initScheduler(stubTm, []), /cannot read scheduler state/);
+    await recordRun("user.mine");
+    chmodSync(statePath(root), 0o600);
+    assert.deepEqual(readStateFile(root), SAVED);
+    assert.ok(warnings.includes("state persistence failed"));
+    await recordRun("user.mine");
+    assert.equal(readStateFile(root)["system.saved"]?.totalRuns, 42);
+    assert.equal(readStateFile(root)["user.mine"]?.totalRuns, 1);
+  }),
+);
+
+test("a state.json that is not valid JSON stops the scheduler starting, and is left as it was", () =>
+  withRoot(async (root) => {
+    seedState(root, CORRUPT);
+    await assert.rejects(initScheduler(stubTm, []), /is not valid JSON/);
+    await recordRun("user.mine");
+    assert.equal(readFileSync(statePath(root), "utf-8"), CORRUPT);
+    assert.ok(warnings.includes("state persistence failed"));
+  }));
+
+test("when only the read after start-up fails, the run is refused and the saved history stays", () =>
+  withRoot(async (root) => {
+    seedState(root, JSON.stringify(SAVED));
+    await initScheduler(stubTm, []);
+    assert.equal(getSchedulerTaskState("system.saved").totalRuns, 42);
+    writeFileSync(statePath(root), CORRUPT);
+    await recordRun("user.mine");
+    assert.equal(readFileSync(statePath(root), "utf-8"), CORRUPT);
+    writeFileSync(statePath(root), JSON.stringify(SAVED));
+    await recordRun("user.mine");
+    assert.equal(readStateFile(root)["system.saved"]?.totalRuns, 42);
+  }));
+
+test("when only the read after start-up is denied, the run is refused and the saved history stays", { skip: !modeBitsBlockReads }, () =>
+  withRoot(async (root) => {
+    seedState(root, JSON.stringify(SAVED));
+    await initScheduler(stubTm, []);
+    chmodSync(statePath(root), 0o000);
+    await recordRun("user.mine");
+    chmodSync(statePath(root), 0o600);
+    assert.deepEqual(readStateFile(root), SAVED);
+  }),
+);

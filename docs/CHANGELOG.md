@@ -8,7 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
-Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.12.1`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@8.0.2`, `@mulmoclaude/markdown-utils@3.0.5`, `@mulmoclaude/mulmoscript-plugin@8.0.1`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`.
+Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.13.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@8.0.2`, `@mulmoclaude/markdown-utils@3.0.5`, `@mulmoclaude/mulmoscript-plugin@8.0.1`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
 
 ### Changed
 
@@ -25,6 +25,10 @@ MulmoClaude and MulmoTerminal both register every `config/scheduler/tasks.json` 
 #### Two hosts on one workspace no longer overwrite each other's scheduler run history (#3835)
 
 The scheduler saved its whole in-memory state map after every run, so whichever of MulmoClaude and MulmoTerminal saved last dropped the other's latest records (last run, run count, last result). Each update now takes a lock on `config/scheduler/state.json`, reads the file again, and changes only its own task's entry, with counts added to what the file holds. A run finishing late no longer moves a task's last run back to an older window. A host on an older core still saves the whole map until it upgrades.
+
+#### An unreadable scheduler state file is no longer replaced with an empty one (#3833)
+
+`config/scheduler/state.json` that exists but cannot be read (permission denied, an I/O error) or is not valid JSON used to load as an empty history, and the next run's save dropped every other task's record. Now only a missing file loads as empty. Otherwise the scheduler does not start and logs why, every run's state update is refused, and the file is left as it is for someone to fix. Run logs are still written. `loadState` in `@receptron/task-scheduler@2.0.0` rejects instead of answering an empty map, so core's peer range moves to `^2.0.0`.
 
 ## [2.20.5] - 2026-12-12
 

@@ -37,9 +37,29 @@ describe("loadState", () => {
     assert.equal(map.get("t1")?.lastRunAt, "2026-04-17T08:00:00Z");
   });
 
-  it("returns empty map on corrupt JSON", async () => {
+  it("rejects corrupt JSON instead of reading it as empty", async () => {
     const deps = inMemoryDeps();
     deps.store.set("/state.json", "not json");
+    await assert.rejects(loadState("/state.json", deps), /scheduler state \/state\.json is not valid JSON/);
+  });
+
+  it("rejects a read that fails for any reason but a missing file", async () => {
+    const deps = {
+      ...inMemoryDeps(),
+      exists: () => true,
+      readFile: async () => Promise.reject(Object.assign(new Error("permission denied"), { code: "EACCES" })),
+    };
+    await assert.rejects(loadState("/state.json", deps), (err: unknown) => {
+      assert.ok(err instanceof Error);
+      assert.match(err.message, /cannot read scheduler state \/state\.json: .*permission denied/);
+      const cause: unknown = err.cause;
+      assert.ok(typeof cause === "object" && cause !== null && "code" in cause && cause.code === "EACCES");
+      return true;
+    });
+  });
+
+  it("reads a file removed after the existence check as missing", async () => {
+    const deps = { ...inMemoryDeps(), exists: () => true, readFile: async () => Promise.reject(Object.assign(new Error("gone"), { code: "ENOENT" })) };
     const map = await loadState("/state.json", deps);
     assert.equal(map.size, 0);
   });

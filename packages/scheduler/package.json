@@ -1,6 +1,6 @@
 {
   "name": "@receptron/task-scheduler",
-  "version": "1.0.3",
+  "version": "2.0.0",
   "description": "Persistent task scheduler with catch-up — schedule recurring tasks, survive restarts, recover missed runs",
   "type": "module",
   "main": "./dist/index.js",
