@@ -2,7 +2,13 @@
 
 Newest first. Each entry corresponds to a tagged release. Written in English.
 
-## @mulmoclaude/core@7.13.1 — unreleased
+## @mulmoclaude/core@7.13.2 — unreleased
+
+**A reload no longer overtakes a run that is still being saved** (#3830). A host that calls `initScheduler` again to reload (MulmoTerminal does when the built-in task set changes) loaded `config/scheduler/state.json` outside the queue that state updates go through. A load that read the file before an in-flight save landed planned catch-up without that run and ran its window again, and showed the run as missing until the next save. The load now waits in the same queue, so it reads what every earlier update saved. The other half of the issue, two hosts rolling each other's counters back by saving whole snapshots, was closed by #3835: each update re-reads the file and merges its one entry, with the file winning for every task it holds.
+
+Every workspace consumer's core range moves to `^7.13.2` with this release.
+
+## @mulmoclaude/core@7.13.1 — 2026-12-14
 
 **A logs path that cannot be created no longer stops the scheduler** (#3829). `initScheduler` created `data/scheduler/logs` before loading `config/scheduler/state.json`, so a regular file at that path rejected start-up: the state was never loaded, system tasks did not start, and the task list served no runs. The directory is now created only when a log entry is appended, as it already was, so a broken logs path costs the run logs (each one warns "log persistence failed") and nothing else. The erasure the issue reported, a save made before the state was loaded replacing every task's history, was already closed by #3835 and #3839: every save reads the file again first and merges one entry (the cross-process lock around it stays best effort). Regression tests now pin both cases.
 

@@ -495,3 +495,35 @@ test("a run recorded before the scheduler starts merges into the saved history",
     assert.equal(readStateFile(root)["system.saved"]?.totalRuns, 42);
     assert.equal(readStateFile(root)["user.mine"]?.totalRuns, 1);
   }));
+
+test("a reload while a run is being saved waits for that save, so the run's window is not caught up again", () =>
+  withRoot(async (root) => {
+    const lastHour = new Date(Date.now() - ONE_HOUR_MS).toISOString();
+    seedState(root, JSON.stringify({ "system.hourly": { taskId: "system.hourly", lastRunAt: lastHour, totalRuns: 3 } }));
+    const ran: string[] = [];
+    const hourly: SystemTaskDef = {
+      id: "system.hourly",
+      name: "hourly",
+      description: "",
+      schedule: EVERY_MINUTE,
+      missedRunPolicy: MISSED_RUN_POLICIES.runOnce,
+      run: async () => {
+        ran.push("system.hourly");
+      },
+    };
+    const release: { open?: () => void } = {};
+    writer.gate = new Promise<void>((resolve) => (release.open = resolve));
+    const saving = new Promise<void>((resolve) => (writer.onEnter = resolve));
+    const run = recordRun("system.hourly", null, new Date().toISOString());
+    await saving;
+    writer.onEnter = null;
+    const reload = initScheduler(stubTm, [hourly]);
+    // Give an unqueued reload every chance to read the file before the save lands.
+    await new Promise((resolve) => setTimeout(resolve, ONE_MINUTE_MS / 600));
+    writer.gate = null;
+    release.open?.();
+    await Promise.all([run, reload]);
+    assert.deepEqual(ran, []);
+    assert.equal(readStateFile(root)["system.hourly"]?.totalRuns, 4);
+    assert.equal(getSchedulerTaskState("system.hourly").totalRuns, 4);
+  }));

@@ -140,7 +140,11 @@ export async function initScheduler(taskManager: ITaskManager, tasks: SystemTask
   // No logs mkdir here: appending a log entry creates the directory, and a broken logs path must
   // cost only the run logs, not the state load and every system task.
   await mkdir(path.dirname(stateFilePath()), { recursive: true });
-  stateMap = await loadStateFile(stateFilePath());
+  // Queued behind any update still being saved: a host re-runs init to reload, and a load that
+  // overtook a save would plan catch-up without that run and run its window again.
+  await enqueueStateWork(async () => {
+    stateMap = await loadStateFile(stateFilePath());
+  });
   systemTasks.length = 0;
   systemTasks.push(...tasks);
   taskManagerRef = taskManager;
@@ -375,9 +379,14 @@ type PatchFor = StatePatchFor;
  *  (`mergeStateMaps`), the update is computed from the entry just read, and the result is
  *  both written and kept. Queued, so two updates from this process never interleave. */
 function mergeTaskState(taskId: string, patchFor: PatchFor): Promise<void> {
-  const update = stateQueue.then(() => lockedMerge(taskId, patchFor));
-  stateQueue = update.catch(() => undefined);
-  return update;
+  return enqueueStateWork(() => lockedMerge(taskId, patchFor));
+}
+
+/** Loads and updates of the state map run one at a time, in the order they were asked for. */
+function enqueueStateWork(work: () => Promise<void>): Promise<void> {
+  const result = stateQueue.then(work);
+  stateQueue = result.catch(() => undefined);
+  return result;
 }
 
 async function lockedMerge(taskId: string, patchFor: PatchFor): Promise<void> {
