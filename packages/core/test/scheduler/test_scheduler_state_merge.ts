@@ -797,6 +797,7 @@ test("a window start-up chose to skip is not run by the first tick, whether or n
       await initScheduler(tm, [skipping(run)]);
       assert.equal(warnings.includes("state update failed"), failTheSkip);
       assert.equal(savedEntry(root)?.lastRunAt === NEXT_WINDOW, !failTheSkip, "the skip is on disk only when saved");
+      if (!failTheSkip) assert.equal(savedEntry(root)?.nextScheduledAt, "2026-12-14T12:00:00.000Z", "a saved skip moves the next time past it");
       const tick = runs.get(SIX_HOURLY);
       assert.ok(tick, "registered");
       await tick({ taskId: SIX_HOURLY, now: tickJustAfterTheBoundary });

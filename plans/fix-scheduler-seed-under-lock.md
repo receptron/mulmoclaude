@@ -49,10 +49,19 @@ MulmoClaude now starts the window accounting at a system task's first boot, so t
 missed window catches it up. MulmoTerminal seeded the same instant, outside the lock; it drops its
 copy once this ships.
 
+## Accepted limit (decided by the owner after round 7)
+
+Two hosts on one workspace booting either side of a boundary, the later one seeding before the earlier
+one has loaded the file, can cost that window once: the earlier host was up for it, but the shared
+cursor now holds the later host's starting point, so its run is counted without its result, or is not
+run at all if registration lands after the first tick. Closing it needs a persisted mark telling a
+starting point from a run, a new on-disk field; not done here.
+
+A catch-up skip that moves the cursor now also recomputes `nextScheduledAt`, so a skipped task does
+not show a next time already gone.
+
 ## Not here
 
-- A catch-up SKIP moves the cursor but not `nextScheduledAt`, so a skipped task can show a next time
-  in the past. The skip path's behaviour for any task that has run.
 - Catch-up enumerates a capped batch of windows before the policy picks, so after a long gap a runOnce
   task can catch up an old window on several boots in a row. The planner's behaviour for any cursor.
 

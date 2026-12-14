@@ -158,7 +158,12 @@ export async function initScheduler(taskManager: ITaskManager, tasks: SystemTask
   for (const skip of plan.skipped) {
     logger().info("catch-up skipped", { taskId: skip.taskId, windows: skip.windowCount });
     handledAtStartup.set(skip.taskId, skip.lastWindow);
-    await safeUpdateState(skip.taskId, (current) => skipStatePatch(current, skip.lastWindow));
+    const schedule = tasks.find((taskDef) => taskDef.id === skip.taskId)?.schedule;
+    // A skip that moves the cursor also moves the next time past it, or the UI shows one already gone.
+    await safeUpdateState(skip.taskId, (current) => {
+      const patch = skipStatePatch(current, skip.lastWindow);
+      return "lastRunAt" in patch && schedule ? { ...patch, nextScheduledAt: computeNextScheduledFor(schedule) } : patch;
+    });
   }
 
   if (plan.runs.length > 0) {
