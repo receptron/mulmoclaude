@@ -20,7 +20,7 @@ import {
   computeCatchUpPlan,
   nextWindowAfter,
   loadState,
-  updateAndSave,
+  saveState,
   appendLogEntry,
   queryLog,
   TASK_RESULTS,
@@ -33,6 +33,7 @@ import {
 import type { ITaskManager, TaskDefinition, SchedulerLogger } from "./task-manager.js";
 import { latestWindowAtOrBefore, toLibrarySchedule, unfireableScheduleReason, windowToIso } from "./schedule-window.js";
 import { errorMessage } from "../utils/errors.js";
+import { fileLockPath, liveLockClock, withFileLock } from "../utils/fileLock.js";
 
 export const SCHEDULER_CONFIG_DIR = "config/scheduler";
 const SCHEDULER_DATA_DIR = "data/scheduler/logs";
@@ -311,23 +312,16 @@ async function persistRun(run: RunRecord): Promise<void> {
 async function writeRunState(run: RunRecord): Promise<void> {
   const { meta, scheduledFor, durationMs, errMsg } = run;
   const isSuccess = errMsg === null;
-  const currentState = stateMap.get(meta.id);
   try {
-    await updateAndSave(
-      stateFilePath(),
-      stateMap,
-      meta.id,
-      {
-        lastRunAt: scheduledFor,
-        lastRunResult: isSuccess ? TASK_RESULTS.success : TASK_RESULTS.error,
-        lastRunDurationMs: durationMs,
-        lastErrorMessage: errMsg,
-        consecutiveFailures: isSuccess ? 0 : (currentState?.consecutiveFailures ?? 0) + 1,
-        totalRuns: (currentState?.totalRuns ?? 0) + 1,
-        nextScheduledAt: computeNextScheduledFor(meta.schedule),
-      },
-      stateDeps(),
-    );
+    await mergeTaskState(meta.id, (current) => ({
+      lastRunAt: scheduledFor,
+      lastRunResult: isSuccess ? TASK_RESULTS.success : TASK_RESULTS.error,
+      lastRunDurationMs: durationMs,
+      lastErrorMessage: errMsg,
+      consecutiveFailures: isSuccess ? 0 : current.consecutiveFailures + 1,
+      totalRuns: current.totalRuns + 1,
+      nextScheduledAt: computeNextScheduledFor(meta.schedule),
+    }));
   } catch (err) {
     logger().warn("state persistence failed", { taskId: meta.id, error: String(err) });
   }
@@ -358,10 +352,31 @@ async function writeRunLog(run: RunRecord): Promise<void> {
   }
 }
 
+/** Update one task's entry without dropping anyone else's (#3835). Another host on this
+ *  workspace saves the same file, so under the lock the file is read again and laid over
+ *  the in-memory map (the file wins for every task it has), the update is computed from
+ *  the entry just read, and the result is both written and kept. */
+async function mergeTaskState(taskId: string, patchFor: (current: TaskExecutionState) => Partial<TaskExecutionState>): Promise<void> {
+  const statePath = stateFilePath();
+  await withFileLock(fileLockPath(statePath), () => mergeAndSave(statePath, taskId, patchFor), {
+    label: "scheduler state",
+    warn: (message, data) => logger().warn(message, data),
+    clock: liveLockClock,
+  });
+}
+
+async function mergeAndSave(statePath: string, taskId: string, patchFor: (current: TaskExecutionState) => Partial<TaskExecutionState>): Promise<void> {
+  const merged: StateMap = new Map([...stateMap, ...(await loadState(statePath, stateDeps()))]);
+  const current = merged.get(taskId) ?? emptyState(taskId);
+  merged.set(taskId, { ...current, ...patchFor(current) });
+  stateMap = merged;
+  await saveState(statePath, merged, stateDeps());
+}
+
 /** Safe state update — swallows errors. */
 async function safeUpdateState(taskId: string, patch: Partial<TaskExecutionState>): Promise<void> {
   try {
-    await updateAndSave(stateFilePath(), stateMap, taskId, patch, stateDeps());
+    await mergeTaskState(taskId, () => patch);
   } catch (err) {
     logger().warn("state update failed", { taskId, error: String(err) });
   }
