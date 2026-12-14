@@ -19,7 +19,7 @@
     "node": ">=20"
   },
   "devDependencies": {
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3"
   },
   "license": "MIT",
