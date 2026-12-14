@@ -2,6 +2,12 @@
 
 Newest first. Each entry corresponds to a tagged release. Written in English.
 
+## @mulmoclaude/core@7.12.1 — unreleased
+
+**Scheduler run state is merged, not overwritten** (#3835). Every update to `config/scheduler/state.json` now takes a cross-process lock, reads the file again, and changes only its own task's entry, so two hosts on one workspace keep each other's run history and their run counts add up. A late run increments only `totalRuns`, and an older catch-up skip changes nothing; an update whose save failed is logged and dropped rather than replayed; updates from one process are queued; the lock is not used through a linked directory or a lock file that is not a regular file. The lock is `withFileLock` in `utils/fileLock.ts`, lifted from the calendar state lock, which now wraps it with unchanged behaviour and messages.
+
+Every workspace consumer's core range moves to `^7.12.1` with this release.
+
 ## @mulmoclaude/core@7.10.0 — 2026-12-11
 
 **Recurrence on a weekday of the month** (#3819, PR #3823). `spawn.every` takes `weekOfMonth` — `[1, 3]` for the first and third, `[-1]` for the last — with an optional `weekday` (`sun` … `sat`); without one, the record's own date decides the weekday. Month and year units only, instead of `dayOfMonth`. The next date is the next match later in the same month, else the first match `interval` months on; a month without the week (no fifth Friday) is skipped. New exports from `collection/server`: `nextWeekdayOfMonth`, `nthWeekdayOfMonth`, `weekdayOf`. `advanceTriggerDate` now returns `CivilDate | null` (null only when a weekday rule matches no date). `assets/helps/collection-skills.md` documents the keys.
