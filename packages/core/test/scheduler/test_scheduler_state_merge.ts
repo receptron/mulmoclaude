@@ -21,6 +21,10 @@ import {
 import { ONE_HOUR_MS, ONE_MINUTE_MS } from "../../src/scheduler/time-units.ts";
 
 const RUN_AT = "2026-12-14T09:00:00.000Z";
+const EVERY_MINUTE = { type: SCHEDULE_TYPES.interval, intervalMs: ONE_MINUTE_MS } as const;
+type TaskSchedule = Parameters<typeof recordExternalRun>[0]["schedule"];
+const dailyAt = (time: string): TaskSchedule => ({ type: SCHEDULE_TYPES.daily, time });
+const utcHourOf = (iso: string | null | undefined): number | null => (iso ? new Date(iso).getUTCHours() : null);
 
 const stubTm: ITaskManager = {
   registerTask: () => {},
@@ -82,11 +86,11 @@ async function withAdapter(body: (root: string) => Promise<void>, tasks: SystemT
   }
 }
 
-const recordRun = (taskId: string, errorMessage: string | null = null, scheduledFor: string = RUN_AT): Promise<void> =>
+const recordRun = (taskId: string, errorMessage: string | null = null, scheduledFor: string = RUN_AT, schedule: TaskSchedule = EVERY_MINUTE): Promise<void> =>
   recordExternalRun({
     id: taskId,
     name: taskId,
-    schedule: { type: SCHEDULE_TYPES.interval, intervalMs: ONE_MINUTE_MS },
+    schedule,
     scheduledFor,
     startedAt: scheduledFor,
     durationMs: 1,
@@ -152,20 +156,22 @@ test("a failed save keeps the update in memory, and the next save writes it", ()
 test("a run older than the one the file records is counted without moving the cursor back", () =>
   withAdapter(async () => {
     const later = "2026-12-14T10:00:00.000Z";
-    await recordRun("user.late", null, later);
-    await recordRun("user.late", "boom", RUN_AT);
+    await recordRun("user.late", null, later, dailyAt("02:00"));
+    await recordRun("user.late", "boom", RUN_AT, dailyAt("01:00"));
     const state = getSchedulerTaskState("user.late");
     assert.deepEqual([state.lastRunAt, state.lastRunResult, state.totalRuns, state.consecutiveFailures], [later, "success", 2, 0]);
+    assert.equal(utcHourOf(state.nextScheduledAt), 2);
   }));
 
-const skippingTask: SystemTaskDef = {
+// A factory: applyScheduleOverride rewrites the definition it was given, so tests must not share one.
+const skippingTask = (): SystemTaskDef => ({
   id: "system.skipper",
   name: "skipper",
   description: "",
   schedule: { type: SCHEDULE_TYPES.interval, intervalMs: ONE_MINUTE_MS },
   missedRunPolicy: MISSED_RUN_POLICIES.skip,
   run: async () => {},
-};
+});
 
 test("a catch-up skip does not rewind a cursor another host moved forward meanwhile", () => {
   const ahead = new Date(Date.now() + ONE_HOUR_MS).toISOString();
@@ -173,8 +179,9 @@ test("a catch-up skip does not rewind a cursor another host moved forward meanwh
   return withAdapter(
     async (root) => {
       assert.equal(JSON.parse(readFileSync(statePath(root), "utf-8"))["system.skipper"].lastRunAt, ahead);
+      assert.equal(getSchedulerTaskState("system.skipper").lastRunAt, ahead);
     },
-    [skippingTask],
+    [skippingTask()],
     (root) => {
       mkdirSync(path.dirname(statePath(root)), { recursive: true });
       writeFileSync(statePath(root), JSON.stringify({ "system.skipper": { taskId: "system.skipper", lastRunAt: behind, totalRuns: 5 } }));
@@ -192,8 +199,10 @@ test("a schedule override goes through the merge and keeps another host's record
       await otherHostSaves(root, { "skill.other": { totalRuns: 4 } });
       assert.equal(await applyScheduleOverride("system.skipper", { type: SCHEDULE_TYPES.daily, time: "02:00" }), true);
       assert.deepEqual(Object.keys(readStateFile(root)).sort(), ["skill.other", "system.skipper"]);
+      const onDisk = JSON.parse(readFileSync(statePath(root), "utf-8"))["system.skipper"].nextScheduledAt;
+      assert.deepEqual([utcHourOf(onDisk), utcHourOf(getSchedulerTaskState("system.skipper").nextScheduledAt)], [2, 2]);
     },
-    [skippingTask],
+    [skippingTask()],
   ));
 
 test("overrides from one host land in the order they were asked for, even while the lock is held", () =>
@@ -204,11 +213,10 @@ test("overrides from one host land in the order they were asked for, even while 
       const second = applyScheduleOverride("system.skipper", { type: SCHEDULE_TYPES.daily, time: "02:00" });
       setTimeout(() => void unlink(lockPath(root)), ONE_MINUTE_MS / 600);
       await Promise.all([first, second]);
-      const raced = getSchedulerTaskState("system.skipper").nextScheduledAt;
-      await applyScheduleOverride("system.skipper", { type: SCHEDULE_TYPES.daily, time: "02:00" });
-      assert.equal(raced, getSchedulerTaskState("system.skipper").nextScheduledAt);
+      assert.equal(utcHourOf(getSchedulerTaskState("system.skipper").nextScheduledAt), 2);
+      assert.equal(utcHourOf(JSON.parse(readFileSync(statePath(root), "utf-8"))["system.skipper"].nextScheduledAt), 2);
     },
-    [skippingTask],
+    [skippingTask()],
   ));
 
 test("a linked scheduler directory is written through without the lock", { skip: process.platform === "win32" }, () =>
@@ -240,3 +248,41 @@ test("a lock file that is a link is neither followed nor removed", { skip: proce
     assert.equal(readFileSync(outside, "utf-8"), "not ours");
   }),
 );
+
+test("a failed save is replayed over another host's newer run of the same task, not over the stale one", () =>
+  withAdapter(async (root) => {
+    await recordRun("user.x", null, "2026-12-14T08:00:00.000Z");
+    writer.failNext = true;
+    await recordRun("user.x", null, RUN_AT);
+    writeFileSync(statePath(root), JSON.stringify({ "user.x": { taskId: "user.x", lastRunAt: "2026-12-14T10:00:00.000Z", totalRuns: 2 } }));
+    await recordRun("user.y");
+    const onDisk = JSON.parse(readFileSync(statePath(root), "utf-8"))["user.x"];
+    assert.deepEqual([onDisk.lastRunAt, onDisk.totalRuns], ["2026-12-14T10:00:00.000Z", 3]);
+  }));
+
+test("an uncontested catch-up skip moves the cursor forward", () => {
+  const behind = new Date(Date.now() - ONE_HOUR_MS).toISOString();
+  return withAdapter(
+    async () => {
+      const cursor = getSchedulerTaskState("system.skipper").lastRunAt;
+      assert.ok(cursor !== null && Date.parse(cursor) > Date.parse(behind));
+    },
+    [skippingTask()],
+    (root) => {
+      mkdirSync(path.dirname(statePath(root)), { recursive: true });
+      writeFileSync(statePath(root), JSON.stringify({ "system.skipper": { taskId: "system.skipper", lastRunAt: behind, totalRuns: 5 } }));
+    },
+  );
+});
+
+test("the file is read only once the lock is ours: a save made while another host held it survives", () =>
+  withAdapter(async (root) => {
+    await writeFile(lockPath(root), JSON.stringify({ holder: "another host" }));
+    const waiting = recordRun("user.waiter");
+    setTimeout(() => {
+      writeFileSync(statePath(root), JSON.stringify({ "skill.during": { taskId: "skill.during", totalRuns: 1 } }));
+      void unlink(lockPath(root));
+    }, ONE_MINUTE_MS / 600);
+    await waiting;
+    assert.deepEqual(Object.keys(readStateFile(root)).sort(), ["skill.during", "user.waiter"]);
+  }));

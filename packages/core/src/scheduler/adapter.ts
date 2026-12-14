@@ -34,7 +34,8 @@ import type { ITaskManager, TaskDefinition, SchedulerLogger } from "./task-manag
 import { latestWindowAtOrBefore, toLibrarySchedule, unfireableScheduleReason, windowToIso } from "./schedule-window.js";
 import { errorMessage } from "../utils/errors.js";
 import { fileLockPath, liveLockClock, withFileLock } from "../utils/fileLock.js";
-import { mergeStateMaps, runStatePatch, skipStatePatch } from "./state-merge.js";
+import { isErrorWithCode } from "@mulmoclaude/common";
+import { mergeStateMaps, runStatePatch, skipStatePatch, type PendingUpdates, type StatePatchFor } from "./state-merge.js";
 import { assertPlainDirectories } from "./plain-directories.js";
 
 export const SCHEDULER_CONFIG_DIR = "config/scheduler";
@@ -110,8 +111,8 @@ export interface SystemTaskDef {
 // ── Public API ────────────────────────────────────────────────────
 
 let stateMap: StateMap = new Map();
-/** Tasks whose latest update from here has not reached the file — a failed save. */
-const unsavedTaskIds = new Set<string>();
+/** Updates from here that have not reached the file, per task — a failed save. */
+const pendingUpdates = new Map<string, PendingUpdates>();
 /** Updates from this process run one at a time, in the order they were asked for. */
 let stateQueue: Promise<void> = Promise.resolve();
 const systemTasks: SystemTaskDef[] = [];
@@ -268,7 +269,7 @@ export async function recordExternalRun(params: {
 export function resetSchedulerForTesting(): void {
   config = null;
   stateMap = new Map();
-  unsavedTaskIds.clear();
+  pendingUpdates.clear();
   stateQueue = Promise.resolve();
   systemTasks.length = 0;
   taskManagerRef = null;
@@ -359,7 +360,7 @@ async function writeRunLog(run: RunRecord): Promise<void> {
   }
 }
 
-type PatchFor = (current: TaskExecutionState) => Partial<TaskExecutionState>;
+type PatchFor = StatePatchFor;
 
 /** Update one task's entry without dropping anyone else's (#3835). Another host on this
  *  workspace saves the same file, so under the lock the file is read again and merged
@@ -396,19 +397,21 @@ async function lockPathIsPlain(statePath: string): Promise<boolean> {
   } catch {
     return false;
   }
-  const lockStats = await lstat(fileLockPath(statePath)).catch(() => null);
-  return lockStats === null || lockStats.isFile();
+  // Only "not there" counts as absent: any other failure leaves the leaf unknown, so no lock.
+  const lockStats = await lstat(fileLockPath(statePath)).catch((err: unknown) => (isErrorWithCode(err) && err.code === "ENOENT" ? null : undefined));
+  return lockStats === null || lockStats?.isFile() === true;
 }
 
 async function mergeAndSave(statePath: string, taskId: string, patchFor: PatchFor): Promise<void> {
   const disk = await loadState(statePath, stateDeps());
-  const merged: StateMap = mergeStateMaps(stateMap, disk, unsavedTaskIds);
+  const merged: StateMap = mergeStateMaps(stateMap, disk, pendingUpdates);
   const current = merged.get(taskId) ?? emptyState(taskId);
   merged.set(taskId, { ...current, ...patchFor(current) });
+  const earlier = pendingUpdates.get(taskId);
+  pendingUpdates.set(taskId, { base: earlier?.base ?? current, patches: [...(earlier?.patches ?? []), patchFor] });
   stateMap = merged;
-  unsavedTaskIds.add(taskId);
   await saveState(statePath, merged, stateDeps());
-  unsavedTaskIds.clear();
+  pendingUpdates.clear();
 }
 
 /** Safe state update — swallows errors. */

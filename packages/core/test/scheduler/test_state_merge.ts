@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyState, type TaskExecutionState } from "@receptron/task-scheduler";
-import { isOlderThanRecorded, mergeStateMaps, runStatePatch, skipStatePatch, type RunOutcome } from "../../src/scheduler/state-merge.ts";
+import { applyPatches, isOlderThanRecorded, mergeStateMaps, runStatePatch, skipStatePatch, type RunOutcome } from "../../src/scheduler/state-merge.ts";
 
 const EARLY = "2026-12-14T08:00:00.000Z";
 const LATE = "2026-12-14T09:00:00.000Z";
@@ -27,22 +27,35 @@ test("mergeStateMaps: the file wins for a task it holds, memory fills the rest",
     ["b", stateAt("b", EARLY)],
   ]);
   const disk = new Map([["a", stateAt("a", LATE)]]);
-  const merged = mergeStateMaps(memory, disk, new Set());
+  const merged = mergeStateMaps(memory, disk, new Map());
   assert.equal(merged.get("a")?.lastRunAt, LATE);
   assert.equal(merged.get("b")?.lastRunAt, EARLY);
 });
 
-test("mergeStateMaps: an unsaved task keeps this host's entry over the file", () => {
-  const memory = new Map([["a", stateAt("a", LATE, { totalRuns: 2 })]]);
-  const disk = new Map([["a", stateAt("a", EARLY, { totalRuns: 1 })]]);
-  assert.equal(mergeStateMaps(memory, disk, new Set(["a"])).get("a")?.totalRuns, 2);
-  assert.equal(mergeStateMaps(memory, disk, new Set(["gone"])).get("a")?.totalRuns, 1);
+test("mergeStateMaps: pending updates are replayed over the file's newer entry, not over the stale one", () => {
+  const countRun = (current: TaskExecutionState) => ({ totalRuns: current.totalRuns + 1 });
+  const base = stateAt("a", EARLY, { totalRuns: 1 });
+  const memory = new Map([["a", stateAt("a", EARLY, { totalRuns: 2 })]]);
+  const disk = new Map([["a", stateAt("a", LATE, { totalRuns: 5 })]]);
+  const replayed = mergeStateMaps(memory, disk, new Map([["a", { base, patches: [countRun] }]])).get("a");
+  assert.deepEqual([replayed?.lastRunAt, replayed?.totalRuns], [LATE, 6]);
+  const withoutFile = mergeStateMaps(memory, new Map(), new Map([["a", { base, patches: [countRun, countRun] }]])).get("a");
+  assert.equal(withoutFile?.totalRuns, 3);
+});
+
+test("applyPatches: applies in order, each seeing the previous result", () => {
+  const doubled = applyPatches(stateAt("a", null, { totalRuns: 1 }), [
+    (current) => ({ totalRuns: current.totalRuns * 2 }),
+    (current) => ({ totalRuns: current.totalRuns + 3 }),
+  ]);
+  assert.equal(doubled.totalRuns, 5);
+  assert.equal(applyPatches(stateAt("a", EARLY), []).lastRunAt, EARLY);
 });
 
 test("mergeStateMaps: empty inputs give an empty map, and the inputs are not changed", () => {
   const memory = new Map([["a", stateAt("a", EARLY)]]);
-  assert.equal(mergeStateMaps(new Map(), new Map(), new Set()).size, 0);
-  mergeStateMaps(memory, new Map([["b", stateAt("b", LATE)]]), new Set(["a"]));
+  assert.equal(mergeStateMaps(new Map(), new Map(), new Map()).size, 0);
+  mergeStateMaps(memory, new Map([["b", stateAt("b", LATE)]]), new Map([["a", { base: stateAt("a", null), patches: [] }]]));
   assert.deepEqual([...memory.keys()], ["a"]);
 });
 
@@ -70,9 +83,9 @@ test("runStatePatch: a current run records its window, result and streak", () =>
   assert.equal(runStatePatch(stateAt("a", null, { consecutiveFailures: 4 }), outcome(EARLY)).consecutiveFailures, 0);
 });
 
-test("runStatePatch: a late run is counted but does not move the cursor or the result back", () => {
+test("runStatePatch: a late run is counted but moves nothing else back, next time included", () => {
   const patch = runStatePatch(stateAt("a", LATE, { totalRuns: 5, consecutiveFailures: 2 }), outcome(EARLY, "boom"));
-  assert.deepEqual(patch, { totalRuns: 6, nextScheduledAt: LATE });
+  assert.deepEqual(patch, { totalRuns: 6 });
 });
 
 test("skipStatePatch: moves the cursor forward only", () => {

@@ -26,13 +26,16 @@ writes the same file.
   `consecutiveFailures`) are computed from the entry just read, so runs by
   both hosts add up.
 - **Rules in `scheduler/state-merge.ts`** (pure): the file wins for every task
-  it holds, except a task whose last save from here failed; a run or a catch-up
-  skip older than the recorded window is counted but does not move the cursor
-  back, or the next startup would see later windows as missed.
+  it holds. Updates from here whose save failed are kept per task (with the
+  entry they were first applied to) and replayed, in order, over the file's
+  entry on the next save. A run or catch-up skip older than the recorded window
+  is counted but moves nothing back (cursor, result, next time), or the next
+  startup would see later windows as missed.
 - **Updates from one process are queued**, so two of them never interleave.
 - **No lock through a link.** The lock reads, ages and may unlink its file, so
   it is used only when `config` and `config/scheduler` are plain directories and
-  the lock, if present, is a regular file. Otherwise the update runs unlocked, as
+  the lock, if present, is a regular file (any error checking it but "not
+  there" counts as not regular). Otherwise the update runs unlocked, as
   before this change.
 
 ## Not changed

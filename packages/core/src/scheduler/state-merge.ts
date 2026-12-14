@@ -4,14 +4,25 @@ import type { TaskExecutionState } from "@receptron/task-scheduler";
 
 type StateEntries = ReadonlyMap<string, TaskExecutionState>;
 
+export type StatePatchFor = (current: TaskExecutionState) => Partial<TaskExecutionState>;
+
+/** Updates from this host that have not reached the file — their save failed — with the entry
+ *  they were first applied to, for when the file does not hold the task. */
+export interface PendingUpdates {
+  base: TaskExecutionState;
+  patches: readonly StatePatchFor[];
+}
+
+export const applyPatches = (start: TaskExecutionState, patches: readonly StatePatchFor[]): TaskExecutionState =>
+  patches.reduce<TaskExecutionState>((state, patchFor) => ({ ...state, ...patchFor(state) }), start);
+
 /** The file wins for every task it holds — another host may have run it since this one loaded —
- *  except a task whose last save from here failed: the file does not have that update yet. */
-export function mergeStateMaps(memory: StateEntries, disk: StateEntries, unsaved: ReadonlySet<string>): Map<string, TaskExecutionState> {
+ *  and memory fills the rest. A task with updates the file does not have yet gets them replayed,
+ *  in order, over the file's entry (or their base when the file lacks the task), so a failed save
+ *  neither loses them nor overwrites what another host wrote since. */
+export function mergeStateMaps(memory: StateEntries, disk: StateEntries, pending: ReadonlyMap<string, PendingUpdates>): Map<string, TaskExecutionState> {
   const merged = new Map([...memory, ...disk]);
-  unsaved.forEach((taskId) => {
-    const pending = memory.get(taskId);
-    if (pending) merged.set(taskId, pending);
-  });
+  pending.forEach(({ base, patches }, taskId) => merged.set(taskId, applyPatches(disk.get(taskId) ?? base, patches)));
   return merged;
 }
 
@@ -33,15 +44,17 @@ export interface RunOutcome {
   nextScheduledAt: string | null;
 }
 
-/** A run is always counted. Its window, result and failure streak replace the recorded ones only
- *  when it is not older than the run already recorded — a late run must not move the cursor back,
- *  or the next startup sees the windows after it as missed. */
+/** A run is always counted. Its window, result, failure streak and next time replace the recorded
+ *  ones only when it is not older than the run already recorded — a late run must not move the
+ *  cursor back (the next startup would see the windows after it as missed), nor restore the next
+ *  time of the schedule it was dispatched under. */
 export function runStatePatch(current: TaskExecutionState, run: RunOutcome): Partial<TaskExecutionState> {
-  const counted = { totalRuns: current.totalRuns + 1, nextScheduledAt: run.nextScheduledAt };
+  const counted = { totalRuns: current.totalRuns + 1 };
   if (isOlderThanRecorded(current, run.scheduledFor)) return counted;
   const isSuccess = run.errorMessage === null;
   return {
     ...counted,
+    nextScheduledAt: run.nextScheduledAt,
     lastRunAt: run.scheduledFor,
     lastRunResult: isSuccess ? run.success : run.error,
     lastRunDurationMs: run.durationMs,
