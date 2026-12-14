@@ -82,9 +82,14 @@ function logsDir(): string {
 
 // ── I/O deps (real filesystem) ────────────────────────────────────
 
+/** A lenient decode turns each invalid byte into U+FFFD, so two corrupt task ids become one key
+ *  and JSON.parse keeps only the last: history lost by a read that "succeeded". A BOM is kept, as
+ *  `readFile(path, "utf-8")` keeps it, so such a file is refused as before. */
+const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
 function stateDeps(): StateDeps {
   return {
-    readFile: (filePath: string) => readFile(filePath, "utf-8"),
+    readFile: async (filePath: string) => STRICT_UTF8.decode(await readFile(filePath)),
     writeFileAtomic: (filePath: string, content: string) => requireConfig().writeFileAtomic(filePath, content, { uniqueTmp: true }),
   };
 }

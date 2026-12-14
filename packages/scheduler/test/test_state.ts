@@ -41,6 +41,12 @@ describe("loadState", () => {
     assert.equal(map.get("t1")?.lastRunAt, "2026-04-17T08:00:00Z");
   });
 
+  it("rejects an empty file instead of reading it as missing", async () => {
+    const deps = inMemoryDeps();
+    deps.store.set("/state.json", "");
+    await assert.rejects(loadState("/state.json", deps), /is not valid JSON/);
+  });
+
   it("rejects corrupt JSON instead of reading it as empty", async () => {
     const deps = inMemoryDeps();
     deps.store.set("/state.json", "not json");

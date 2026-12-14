@@ -4,7 +4,7 @@ Newest first. Each entry corresponds to a tagged release. Written in English.
 
 ## @mulmoclaude/core@7.13.0 — unreleased
 
-**An unreadable scheduler state file is refused instead of overwritten** (#3833). `initScheduler` rejects when `config/scheduler/state.json` cannot be read, is not a regular file (a link, even a dangling one, a directory, a FIFO), or holds anything but well-formed task entries (a `lastRunAt` must be a date); the error names the file, and the parser's excerpt of its text stays in `cause`. Every later state update reads the path again before it saves, so while it stays that way each update is refused and logged, and nothing is saved over history that was not read. Only a missing file starts empty. `assets/helps/error-recovery.md` has the recovery steps.
+**An unreadable scheduler state file is refused instead of overwritten** (#3833). `initScheduler` rejects when `config/scheduler/state.json` cannot be read, is not a regular file (a link, even a dangling one, a directory, a FIFO), is not valid UTF-8, or holds anything but well-formed task entries (a `lastRunAt` must be a date); the error names the file, and the parser's excerpt of its text stays in `cause`. Every later state update reads the path again before it saves, so while it stays that way each update is refused and logged, and nothing is saved over history that was not read. Only a missing file starts empty. `assets/helps/error-recovery.md` has the recovery steps.
 
 `@receptron/task-scheduler` moves from a peer dependency to a dependency, at `^2.0.0`, so a host still on task-scheduler 1.x can take this release without a peer conflict and still gets the stricter load.
 

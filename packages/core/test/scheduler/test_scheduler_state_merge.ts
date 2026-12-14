@@ -443,3 +443,13 @@ test("a link at state.json, even a dangling one, is refused rather than read or 
     assert.equal(existsSync(path.join(root, "nowhere.json")), false);
   }),
 );
+
+test("a state.json that is not valid UTF-8 is refused, not decoded into colliding task ids", () =>
+  withRoot(async (root) => {
+    const corruptBytes = Buffer.from('{"user.\xff":{"totalRuns":42},"user.\xfe":{"totalRuns":1}}', "latin1");
+    mkdirSync(path.dirname(statePath(root)), { recursive: true });
+    writeFileSync(statePath(root), corruptBytes);
+    await assert.rejects(initScheduler(stubTm, []), /cannot read scheduler state/);
+    await recordRun("user.mine");
+    assert.ok(readFileSync(statePath(root)).equals(corruptBytes));
+  }));

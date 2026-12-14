@@ -20,6 +20,8 @@ state seed calls the same `loadState`.
   start empty", so the file stays for a person to inspect. The JSON error leaves the parser's
   message (which quotes the file's text) in `cause`, not in the message a host logs; the message
   does name a malformed entry's task id.
+- Core decodes the file as strict UTF-8: a lenient decode turns invalid bytes into U+FFFD, two
+  corrupt task ids then collide as one key, and the read "succeeds" with a record missing.
 - Core reads `state.json` only when it is a regular file or absent (`lstat` before every load).
   A dangling link would otherwise read as missing and a live one would be replaced by the next
   save's rename; a FIFO would block the read.
@@ -37,7 +39,8 @@ state seed calls the same `loadState`.
   answer for "Run now", and host tests.
 - If the file goes bad while the server runs, the same holds: runs continue, state updates are
   refused and logged.
-- Once the file is fixed the server has to restart for system tasks to start.
+- Once the file is fixed, the next update of any task saves again; system tasks start only after
+  a restart.
 
 ## Why no separate "loaded" gate in core
 
@@ -61,7 +64,8 @@ lock or the checks cover, as for the rest of the workspace.
 
 - A host's own direct use of task-scheduler 1.x (MulmoTerminal's state seed today) keeps reading
   an unreadable file as empty until it moves to 2.x.
-- No automatic retry: once the file is fixed, the server has to restart.
+- No automatic retry of start-up: once the file is fixed, the next state update saves again,
+  but system tasks start only after a restart.
 - `saveState` writing a task id of `__proto__` into a plain object is pre-existing and left alone.
 
 ## Tests

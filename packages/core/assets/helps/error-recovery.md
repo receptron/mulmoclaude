@@ -1811,7 +1811,8 @@ the directory), and `init failed` from failing to create
 `config/scheduler/` or `data/scheduler/`. Read the error text first; it is
 this case only when it names `state.json` and says one of:
 
-- `cannot read scheduler state …` — permissions, or an I/O error.
+- `cannot read scheduler state …` — permissions, an I/O error, or bytes
+  that are not UTF-8 (the file was damaged on disk).
 - `scheduler state … is not valid JSON` — the file was cut short or
   edited by hand.
 - `scheduler state … is not a JSON object` / `has a malformed entry for
@@ -1828,13 +1829,17 @@ loses it. Instead:
 2. Look at what is there without opening it: `ls -l config/scheduler/`.
    - **Not a regular file** (a link `->`, a directory, a `p` FIFO): do
      not open or copy it — copying follows a link and opening a FIFO
-     hangs. Move it aside (`mv config/scheduler/state.json
-     config/scheduler/state.json.aside`); a missing file starts empty.
+     hangs. Move it aside under a name nothing uses yet, without
+     replacing anything (`mv -n config/scheduler/state.json
+     config/scheduler/state.json.aside-$(date +%Y%m%d%H%M%S)`), then
+     check with `ls -l config/scheduler/` that `state.json` is gone and
+     the earlier copies are still there. A missing file starts empty.
    - **A regular file**: copy it aside first, then fix the permissions
      or repair the JSON. The message names a task whose entry is
      malformed; removing only that entry is acceptable when it cannot be
      repaired.
-3. Start the server again: the scheduler only starts at boot.
+3. Start the server again. Skills and user tasks record their next run
+   as soon as the file is readable, but system tasks only start at boot.
 
 MulmoTerminal on an older scheduler reads such a file as empty and can
 overwrite it, which is why step 1 stops it too.
