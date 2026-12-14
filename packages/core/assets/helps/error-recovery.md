@@ -1793,27 +1793,30 @@ Every edit of the plugin ledger holds `plugins/plugins.json.lock` for the few mi
 
 Do not delete the lock while an install or removal is in progress.
 
-## Scheduled tasks stopped running — "init failed" from `[scheduler]`
+## Scheduler run history stopped updating — `[scheduler]` "init failed"
 
 ### Symptoms
 
-- No scheduled task, skill or user task runs, and the server log has a
-  `[scheduler]` error starting `init failed — no scheduled task runs`.
+- The server log has a `[scheduler] init failed (non-fatal)` error whose
+  text names `config/scheduler/state.json`. System tasks (journal, chat
+  index, feeds) do not run; scheduled skills and user tasks still do.
 - Or tasks run but their last run and run count in the scheduler view no
   longer move, with `state persistence failed` / `state update failed`
   warnings in the log.
 
 ### Cause + fix
 
-`config/scheduler/state.json` (every task's run history) exists but
-cannot be used. The error names the file and says which:
+Those warnings also come from a failed save (a full disk, a permission on
+the directory), and `init failed` from failing to create
+`config/scheduler/` or `data/scheduler/`. Read the error text first; it is
+this case only when it names `state.json` and says one of:
 
 - `cannot read scheduler state …` — permissions, or an I/O error.
 - `scheduler state … is not valid JSON` — the file was cut short or
   edited by hand.
 - `scheduler state … is not a JSON object` / `has a malformed entry for
   "<task>"` — valid JSON in the wrong shape, or one field of one task
-  has the wrong type.
+  has the wrong type (a `lastRunAt` that is not a date counts).
 - `scheduler state … is not a regular file` — a link, a directory or a
   special file is where the file should be.
 
@@ -1821,13 +1824,17 @@ The scheduler refuses rather than starting empty, so the history is not
 overwritten. Do not delete the file to get going again — that is what
 loses it. Instead:
 
-1. Copy the file aside before changing anything.
-2. Fix the cause: restore the permissions, or repair the JSON (the
-   message names the task whose entry is malformed). Removing only that
-   one task's entry is acceptable when it cannot be repaired.
-3. Restart the server: what did not start at boot is only registered at
-   start-up.
+1. Stop MulmoClaude, and MulmoTerminal if it shares the workspace.
+2. Look at what is there without opening it: `ls -l config/scheduler/`.
+   - **Not a regular file** (a link `->`, a directory, a `p` FIFO): do
+     not open or copy it — copying follows a link and opening a FIFO
+     hangs. Move it aside (`mv config/scheduler/state.json
+     config/scheduler/state.json.aside`); a missing file starts empty.
+   - **A regular file**: copy it aside first, then fix the permissions
+     or repair the JSON. The message names a task whose entry is
+     malformed; removing only that entry is acceptable when it cannot be
+     repaired.
+3. Start the server again: the scheduler only starts at boot.
 
-Another app on the same workspace (MulmoTerminal) may still be running
-tasks with an older scheduler that reads such a file as empty, so check
-there too.
+MulmoTerminal on an older scheduler reads such a file as empty and can
+overwrite it, which is why step 1 stops it too.

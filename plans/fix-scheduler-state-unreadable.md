@@ -15,9 +15,11 @@ state seed calls the same `loadState`.
   `StateDeps.exists` is gone.
 - Any other read error rejects, naming the file, with the original error as `cause`.
 - Content that is not valid JSON, not a JSON object, or has an entry whose present fields are not
-  of their type rejects too. The user chose "refuse, like an I/O error" over "back it up and
+  of their type (a `lastRunAt` must also parse as a date, since catch-up plans from it) rejects
+  too. The user chose "refuse, like an I/O error" over "back it up and
   start empty", so the file stays for a person to inspect. The JSON error leaves the parser's
-  message (which quotes the file's text) in `cause`, not in the message a host logs.
+  message (which quotes the file's text) in `cause`, not in the message a host logs; the message
+  does name a malformed entry's task id.
 - Core reads `state.json` only when it is a regular file or absent (`lstat` before every load).
   A dangling link would otherwise read as missing and a live one would be replaced by the next
   save's rename; a FIFO would block the read.
@@ -26,19 +28,24 @@ state seed calls the same `loadState`.
 
 ## What stops, and what does not
 
-- At start-up a refused load makes `initScheduler` reject. MulmoClaude's launcher registers
-  scheduled skills and user tasks only after it resolves, so nothing scheduled runs until the
-  file is fixed and the server restarted. `refreshUserTasks` / `refreshScheduledSkills` do
-  nothing before the first registration, so a later refresh does not start them either.
-- If the file goes bad while the server runs, registered tasks keep running and their runs are
-  still logged; each state update reads the file again before saving (it attempts the lock
-  first), and is refused and logged.
+- At start-up a refused load makes `initScheduler` reject, so system tasks are neither caught up
+  nor registered. The host logs it.
+- Scheduled skills and user tasks keep running: they are registered by the host independently,
+  and their runs are still logged. Their state updates are refused like any other. The user chose
+  this over holding their registration until the load succeeds, which would have needed a
+  readiness signal from core (registration after catch-up loses the first window), a defined
+  answer for "Run now", and host tests.
+- If the file goes bad while the server runs, the same holds: runs continue, state updates are
+  refused and logged.
+- Once the file is fixed the server has to restart for system tasks to start.
 
 ## Why no separate "loaded" gate in core
 
 The issue proposed refusing to record a run until a load had succeeded. Since #3835 every state
-update reads the file again before it saves, so an update can only save after a successful read
-of the file it replaces, and a read that succeeds later merges onto what the file holds.
+update reads the file again before it saves, so an update can only save after a fresh read of
+the path in that same update, and a read that succeeds later merges onto what the file holds. A
+non-cooperating writer swapping the path between that read and the rename is outside what the
+lock or the checks cover, as for the rest of the workspace.
 
 ## Versions
 

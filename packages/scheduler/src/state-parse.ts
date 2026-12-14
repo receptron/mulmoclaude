@@ -11,6 +11,8 @@ type FieldCheck = (value: unknown) => boolean;
 
 const isString: FieldCheck = (value) => typeof value === "string";
 const isNullableString: FieldCheck = (value) => value === null || isString(value);
+/** Catch-up plans from `lastRunAt`, and a string that is not a date makes it throw. */
+const isNullableTimestamp: FieldCheck = (value) => value === null || (typeof value === "string" && Number.isFinite(Date.parse(value)));
 const isCount: FieldCheck = (value) => typeof value === "number" && Number.isFinite(value);
 const isNullableCount: FieldCheck = (value) => value === null || isCount(value);
 const TASK_RESULT_VALUES: readonly unknown[] = Object.values(TASK_RESULTS);
@@ -20,7 +22,7 @@ const isNullableResult: FieldCheck = (value) => value === null || TASK_RESULT_VA
  *  a field not listed here is kept as written. */
 const FIELD_CHECKS: Record<keyof TaskExecutionState, FieldCheck> = {
   taskId: isString,
-  lastRunAt: isNullableString,
+  lastRunAt: isNullableTimestamp,
   lastRunResult: isNullableResult,
   lastRunDurationMs: isNullableCount,
   lastErrorMessage: isNullableString,

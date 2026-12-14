@@ -64,6 +64,8 @@ describe("parseStateFile — what it refuses", () => {
     ["a string consecutiveFailures", JSON.stringify({ a: { consecutiveFailures: "2" } }), /malformed entry for "a"/],
     ["a null consecutiveFailures", JSON.stringify({ a: { consecutiveFailures: null } }), /malformed entry for "a"/],
     ["a boolean lastRunAt", JSON.stringify({ a: { lastRunAt: true } }), /malformed entry for "a"/],
+    ["a lastRunAt that is not a date", JSON.stringify({ a: { lastRunAt: "oops" } }), /malformed entry for "a"/],
+    ["an empty lastRunAt", JSON.stringify({ a: { lastRunAt: "" } }), /malformed entry for "a"/],
     ["a numeric nextScheduledAt", JSON.stringify({ a: { nextScheduledAt: 0 } }), /malformed entry for "a"/],
     ["an unknown lastRunResult", JSON.stringify({ a: { lastRunResult: "ok" } }), /malformed entry for "a"/],
     ["a string lastRunDurationMs", JSON.stringify({ a: { lastRunDurationMs: "5" } }), /malformed entry for "a"/],

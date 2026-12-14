@@ -1315,18 +1315,12 @@ function registerSystemSchedules(taskManager: ITaskManager): void {
   // Feeds host is configured at module load (before app.listen) — see the
   // `configureFeeds(spawnSystemWorker)` call beside the accounting config — so it
   // is already wired by the time `initScheduler` catch-up can fire a feed refresh.
-  // Skills and user tasks wait for it too: a state file that cannot be read stops every
-  // schedule, so nothing runs whose result could not be recorded, until it is fixed.
-  initScheduler(taskManager, systemTasks)
-    .then(() => registerScheduledWork(taskManager))
-    .catch((err) => {
-      log.error("scheduler", "init failed — no scheduled task runs until this is fixed and the server restarted", {
-        error: String(err),
-      });
+  initScheduler(taskManager, systemTasks).catch((err) => {
+    log.error("scheduler", "init failed (non-fatal)", {
+      error: String(err),
     });
-}
+  });
 
-function registerScheduledWork(taskManager: ITaskManager): void {
   // Register skills with schedule: frontmatter as scheduled tasks.
   // Fire-and-forget — skill scan errors are logged but don't block
   // server startup.
