@@ -17,9 +17,10 @@ import {
   resetSchedulerForTesting,
   TASK_TRIGGERS,
   type ITaskManager,
+  type TaskDefinition,
   type SystemTaskDef,
 } from "../../src/scheduler/index.ts";
-import { ONE_HOUR_MS, ONE_MINUTE_MS } from "../../src/scheduler/time-units.ts";
+import { ONE_HOUR_MS, ONE_MINUTE_MS, ONE_SECOND_MS } from "../../src/scheduler/time-units.ts";
 import { liveLockClock } from "../../src/utils/fileLock.ts";
 
 const RUN_AT = "2026-12-14T09:00:00.000Z";
@@ -495,3 +496,362 @@ test("a run recorded before the scheduler starts merges into the saved history",
     assert.equal(readStateFile(root)["system.saved"]?.totalRuns, 42);
     assert.equal(readStateFile(root)["user.mine"]?.totalRuns, 1);
   }));
+
+// ── A system task with no starting point (#3842) ─────────────────────────────────────
+
+const SIX_HOURLY = "system.six-hourly";
+const sixHourly = (
+  run: () => Promise<void> = async () => {},
+  schedule: SystemTaskDef["schedule"] = { type: SCHEDULE_TYPES.interval, intervalMs: 6 * ONE_HOUR_MS },
+): SystemTaskDef => ({
+  id: SIX_HOURLY,
+  name: SIX_HOURLY,
+  description: "",
+  schedule,
+  missedRunPolicy: MISSED_RUN_POLICIES.runOnce,
+  run,
+});
+interface SavedEntry {
+  lastRunAt?: string | null;
+  nextScheduledAt?: string | null;
+  totalRuns: number;
+  consecutiveFailures?: number;
+  lastRunResult?: string | null;
+  lastErrorMessage?: string | null;
+  lastRunDurationMs?: number | null;
+}
+/** A task-manager that keeps the run callbacks init registers, so a test can play the first tick. */
+const capturingTm = (): { tm: ITaskManager; runs: Map<string, TaskDefinition["run"]> } => {
+  const runs = new Map<string, TaskDefinition["run"]>();
+  return { tm: { ...stubTm, registerTask: (def) => runs.set(def.id, def.run) }, runs };
+};
+const savedEntry = (root: string): SavedEntry | undefined =>
+  existsSync(statePath(root)) ? JSON.parse(readFileSync(statePath(root), "utf-8"))[SIX_HOURLY] : undefined;
+/** Mid-window for a six-hourly task (windows at 00/06/12/18 UTC), so no boundary is near. */
+const BOOT = "2026-12-14T04:30:00.000Z";
+const HALF_SECOND_MS = ONE_SECOND_MS / 2;
+const HALF_MINUTE_MS = ONE_MINUTE_MS / 2;
+const SAME_WINDOW = "2026-12-14T04:00:00.000Z";
+const NEXT_WINDOW = "2026-12-14T06:00:00.000Z";
+const bootAt = (iso: string): void => mock.timers.enable({ apis: ["Date"], now: Date.parse(iso) });
+
+test("a system task with no state gets the boot time as its starting point, under the lock, claiming no run", () => {
+  bootAt(BOOT);
+  return withAdapter(
+    async (root) => {
+      const entry = savedEntry(root);
+      assert.deepEqual([entry?.lastRunAt, entry?.nextScheduledAt, entry?.totalRuns], [BOOT, NEXT_WINDOW, 0]);
+      assert.deepEqual(writer.sawLock, [true]);
+    },
+    [sixHourly()],
+  );
+});
+
+test("an entry with no starting point keeps its counts and error history when it gets one", () => {
+  bootAt(BOOT);
+  return withAdapter(
+    async (root) => {
+      const entry = savedEntry(root);
+      assert.equal(entry?.lastRunAt, BOOT);
+      assert.deepEqual(
+        [entry?.totalRuns, entry?.consecutiveFailures, entry?.lastRunResult, entry?.lastErrorMessage, entry?.lastRunDurationMs],
+        [3, 2, "error", "boom", 5],
+      );
+    },
+    [sixHourly()],
+    (root) =>
+      seedState(
+        root,
+        JSON.stringify({
+          [SIX_HOURLY]: {
+            taskId: SIX_HOURLY,
+            lastRunAt: null,
+            totalRuns: 3,
+            consecutiveFailures: 2,
+            lastRunResult: "error",
+            lastErrorMessage: "boom",
+            lastRunDurationMs: 5,
+          },
+        }),
+      ),
+  );
+});
+
+test("a task that already has a starting point keeps it, and nothing is written for it", () => {
+  bootAt(BOOT);
+  return withAdapter(
+    async (root) => {
+      assert.equal(savedEntry(root)?.lastRunAt, SAME_WINDOW);
+      assert.deepEqual(writer.sawLock, []);
+    },
+    [sixHourly()],
+    (root) => seedState(root, JSON.stringify({ [SIX_HOURLY]: { taskId: SIX_HOURLY, lastRunAt: SAME_WINDOW, totalRuns: 2 } })),
+  );
+});
+
+test("a task whose schedule can never fire gets no starting point to owe windows from once repaired", () => {
+  bootAt(BOOT);
+  return withAdapter(
+    async (root) => {
+      assert.equal(savedEntry(root)?.lastRunAt ?? null, null);
+    },
+    [sixHourly(async () => {}, { type: SCHEDULE_TYPES.interval, intervalMs: 0 })],
+  );
+});
+
+test("the window missed after the starting point is caught up on the next boot", () =>
+  withRoot(async (root) => {
+    const run = mock.fn(async () => {});
+    bootAt(BOOT);
+    await initScheduler(stubTm, [sixHourly(run)]);
+    assert.equal(run.mock.callCount(), 0);
+
+    resetSchedulerForTesting();
+    configureFor(root);
+    mock.timers.setTime(Date.parse(BOOT) + 7 * ONE_HOUR_MS);
+    await initScheduler(stubTm, [sixHourly(run)]);
+    assert.equal(run.mock.callCount(), 1);
+  }));
+
+// The starting point is the boot time, not its window: a schedule shortened after the first boot owes
+// nothing from before the task existed, on that boot or the ones after it.
+test("a shorter schedule after the first boot owes nothing from before the task existed, on any later boot", () =>
+  withRoot(async (root) => {
+    const run = mock.fn(async () => {});
+    bootAt(BOOT);
+    await initScheduler(stubTm, [sixHourly(run)]);
+    for (const minutes of [1, 2, 3]) {
+      resetSchedulerForTesting();
+      configureFor(root);
+      mock.timers.setTime(Date.parse(BOOT) + minutes * ONE_MINUTE_MS);
+      await initScheduler(stubTm, [sixHourly(run, { type: SCHEDULE_TYPES.interval, intervalMs: 5 * ONE_MINUTE_MS })]);
+    }
+    assert.equal(run.mock.callCount(), 0);
+  }));
+
+// A null cursor carried with an earlier failure: the boot's own window began before the starting point,
+// so it is not run, and the first run after it replaces that history with its own result.
+test("carried history is replaced by the first run after the starting point, not by a run of the window before it", () =>
+  withRoot(async (root) => {
+    const run = mock.fn(async () => {});
+    const bootedAt = new Date(Date.parse(NEXT_WINDOW) + HALF_SECOND_MS).toISOString();
+    bootAt(bootedAt);
+    await seedState(
+      root,
+      JSON.stringify({
+        [SIX_HOURLY]: {
+          taskId: SIX_HOURLY,
+          lastRunAt: null,
+          totalRuns: 3,
+          consecutiveFailures: 2,
+          lastRunResult: "error",
+          lastErrorMessage: "boom",
+          lastRunDurationMs: 5,
+        },
+      }),
+    );
+    const { tm, runs } = capturingTm();
+    await initScheduler(tm, [sixHourly(run)]);
+    const tick = runs.get(SIX_HOURLY);
+    assert.ok(tick, "registered");
+
+    await tick({ taskId: SIX_HOURLY, now: new Date(Date.parse(NEXT_WINDOW) + HALF_MINUTE_MS) });
+    assert.equal(run.mock.callCount(), 0);
+    assert.deepEqual([savedEntry(root)?.lastRunAt, savedEntry(root)?.totalRuns], [bootedAt, 3]);
+
+    const following = new Date(Date.parse(NEXT_WINDOW) + 6 * ONE_HOUR_MS);
+    await tick({ taskId: SIX_HOURLY, now: new Date(following.getTime() + HALF_MINUTE_MS) });
+    const entry = savedEntry(root);
+    assert.deepEqual(
+      [run.mock.callCount(), entry?.lastRunAt, entry?.totalRuns, entry?.lastRunResult, entry?.lastErrorMessage, entry?.consecutiveFailures],
+      [1, following.toISOString(), 4, "success", null, 0],
+    );
+  }));
+
+test("a run another host records while it holds the lock is not overwritten by the starting point", () =>
+  withRoot(async (root) => {
+    bootAt(BOOT);
+    mkdirSync(path.dirname(statePath(root)), { recursive: true });
+    await whileAnotherHostHoldsTheLock(
+      root,
+      () => initScheduler(stubTm, [sixHourly()]),
+      () => seedState(root, JSON.stringify({ [SIX_HOURLY]: { taskId: SIX_HOURLY, lastRunAt: SAME_WINDOW, totalRuns: 4 } })),
+    );
+    assert.equal(savedEntry(root)?.lastRunAt, SAME_WINDOW);
+    assert.equal(savedEntry(root)?.totalRuns, 4);
+  }));
+
+test("tasks seeded across a boundary share one starting point, so each is owed that boundary — once", () =>
+  withRoot(async () => {
+    const runA = mock.fn(async () => {});
+    const runB = mock.fn(async () => {});
+    const justBefore = Date.parse(NEXT_WINDOW) - 1;
+    bootAt(new Date(justBefore).toISOString());
+    // The first seed's write lands after 06:00; a second task seeded with ITS own instant would start
+    // past the boundary and never be owed it.
+    writer.onEnter = () => {
+      writer.onEnter = null;
+      mock.timers.setTime(justBefore + 2);
+    };
+    const { tm, runs } = capturingTm();
+    await initScheduler(tm, [
+      { ...sixHourly(runA), id: "system.a" },
+      { ...sixHourly(runB), id: "system.b" },
+    ]);
+    assert.deepEqual([runA.mock.callCount(), runB.mock.callCount()], [1, 1]);
+
+    // The ticker's first tick looks back over the boundary init just caught up: not run again.
+    assert.ok(runs.has("system.a") && runs.has("system.b"), "both tasks registered");
+    await runs.get("system.a")?.({ taskId: "system.a", now: new Date(Date.parse(NEXT_WINDOW) + HALF_MINUTE_MS) });
+    assert.equal(runA.mock.callCount(), 1);
+    // A first callback for a LATER window runs: only the caught-up window is held back.
+    await runs.get("system.b")?.({ taskId: "system.b", now: new Date(Date.parse(NEXT_WINDOW) + 6 * ONE_HOUR_MS + HALF_MINUTE_MS) });
+    assert.equal(runB.mock.callCount(), 2);
+  }));
+
+test("a window that began before the starting point is not run by the first tick", () =>
+  withRoot(async (root) => {
+    const run = mock.fn(async () => {});
+    const bootedAt = new Date(Date.parse(NEXT_WINDOW) + HALF_SECOND_MS).toISOString();
+    bootAt(bootedAt);
+    const { tm, runs } = capturingTm();
+    await initScheduler(tm, [sixHourly(run)]);
+    const tick = runs.get(SIX_HOURLY);
+    assert.ok(tick, "registered");
+    await tick({ taskId: SIX_HOURLY, now: new Date(Date.parse(NEXT_WINDOW) + HALF_MINUTE_MS) });
+    assert.equal(run.mock.callCount(), 0);
+    assert.deepEqual([savedEntry(root)?.lastRunAt, savedEntry(root)?.totalRuns], [bootedAt, 0]);
+  }));
+
+const skipping = (run: () => Promise<void>): SystemTaskDef => ({ ...sixHourly(run), missedRunPolicy: MISSED_RUN_POLICIES.skip });
+
+/** Boots a moment before 06:00 and moves the clock past it at the first state write. */
+const bootAcrossTheBoundary = (onSecondWrite: () => void = () => {}): void => {
+  const justBefore = Date.parse(NEXT_WINDOW) - 1;
+  bootAt(new Date(justBefore).toISOString());
+  let writes = 0;
+  writer.onEnter = () => {
+    writes += 1;
+    if (writes === 1) mock.timers.setTime(justBefore + 2);
+    if (writes === 2) onSecondWrite();
+  };
+};
+const tickJustAfterTheBoundary = new Date(Date.parse(NEXT_WINDOW) + HALF_MINUTE_MS);
+
+test("a boundary crossed while init reads the state file is still owed, and run once", () =>
+  withRoot(async () => {
+    const run = mock.fn(async () => {});
+    const justBefore = Date.parse(NEXT_WINDOW) - 1;
+    bootAt(new Date(justBefore).toISOString());
+    const { tm, runs } = capturingTm();
+    const initialised = initScheduler(tm, [sixHourly(run)]);
+    mock.timers.setTime(justBefore + 2);
+    await initialised;
+    assert.equal(run.mock.callCount(), 1, "caught up by init");
+    const tick = runs.get(SIX_HOURLY);
+    assert.ok(tick, "registered");
+    await tick({ taskId: SIX_HOURLY, now: tickJustAfterTheBoundary });
+    assert.equal(run.mock.callCount(), 1);
+  }));
+
+// Two hosts on one workspace, booting either side of 06:00: the later one's starting point lands
+// before the earlier one reads the file. The earlier host was up for 06:00 and runs it; the later
+// one was not and does not.
+test("a peer's later starting point does not take a window from a host that was already up for it", () =>
+  withRoot(async (root) => {
+    const run = mock.fn(async () => {});
+    bootAt("2026-12-14T05:59:30.000Z");
+    const { tm, runs } = capturingTm();
+    const initialised = initScheduler(tm, [sixHourly(run)]);
+    const peerStartedAt = new Date(Date.parse(NEXT_WINDOW) + HALF_SECOND_MS).toISOString();
+    seedState(root, JSON.stringify({ [SIX_HOURLY]: { taskId: SIX_HOURLY, lastRunAt: peerStartedAt, totalRuns: 0 } }));
+    await initialised;
+    const tick = runs.get(SIX_HOURLY);
+    assert.ok(tick, "registered");
+    await tick({ taskId: SIX_HOURLY, now: tickJustAfterTheBoundary });
+    assert.equal(run.mock.callCount(), 1);
+    assert.deepEqual([savedEntry(root)?.lastRunAt, savedEntry(root)?.totalRuns], [peerStartedAt, 1]);
+  }));
+
+test("a window start-up caught up is not run again by the first tick when its save failed", () =>
+  withRoot(async (root) => {
+    const run = mock.fn(async () => {});
+    bootAcrossTheBoundary(() => (writer.failNext = true));
+    const { tm, runs } = capturingTm();
+    await initScheduler(tm, [sixHourly(run)]);
+    assert.equal(run.mock.callCount(), 1);
+    assert.ok(warnings.includes("state persistence failed"), "the catch-up's save failed");
+    assert.equal(savedEntry(root)?.totalRuns, 0);
+    const tick = runs.get(SIX_HOURLY);
+    assert.ok(tick, "registered");
+    await tick({ taskId: SIX_HOURLY, now: tickJustAfterTheBoundary });
+    assert.equal(run.mock.callCount(), 1);
+  }));
+
+test("a window start-up chose to skip is not run by the first tick, whether or not the skip was saved", async () => {
+  for (const failTheSkip of [false, true]) {
+    await withRoot(async (root) => {
+      const run = mock.fn(async () => {});
+      bootAcrossTheBoundary(() => (writer.failNext = failTheSkip));
+      const { tm, runs } = capturingTm();
+      await initScheduler(tm, [skipping(run)]);
+      assert.equal(warnings.includes("state update failed"), failTheSkip);
+      assert.equal(savedEntry(root)?.lastRunAt === NEXT_WINDOW, !failTheSkip, "the skip is on disk only when saved");
+      if (!failTheSkip) assert.equal(savedEntry(root)?.nextScheduledAt, "2026-12-14T12:00:00.000Z", "a saved skip moves the next time past it");
+      const tick = runs.get(SIX_HOURLY);
+      assert.ok(tick, "registered");
+      await tick({ taskId: SIX_HOURLY, now: tickJustAfterTheBoundary });
+      assert.equal(run.mock.callCount(), 0, `skip saved: ${!failTheSkip}`);
+    });
+    resetSchedulerForTesting();
+    mock.timers.reset();
+  }
+});
+
+test("a failed starting point is logged, its siblings still get theirs, and the next boot retries it", () =>
+  withRoot(async (root) => {
+    bootAt(BOOT);
+    writer.failNext = true;
+    const { tm, runs } = capturingTm();
+    const first = { ...sixHourly(), id: "system.first" };
+    const second = { ...sixHourly(), id: "system.second" };
+    await initScheduler(tm, [first, second]);
+    assert.ok(warnings.includes("state update failed"));
+    assert.deepEqual([...runs.keys()], ["system.first", "system.second"]);
+    const afterFirstBoot = JSON.parse(readFileSync(statePath(root), "utf-8"));
+    assert.deepEqual([afterFirstBoot["system.first"], afterFirstBoot["system.second"]?.lastRunAt], [undefined, BOOT]);
+
+    resetSchedulerForTesting();
+    configureFor(root);
+    mock.timers.setTime(Date.parse(BOOT) + ONE_MINUTE_MS);
+    await initScheduler(stubTm, [first, second]);
+    const afterSecondBoot = JSON.parse(readFileSync(statePath(root), "utf-8"));
+    assert.deepEqual(
+      [afterSecondBoot["system.first"]?.lastRunAt, afterSecondBoot["system.second"]?.lastRunAt],
+      [new Date(Date.parse(BOOT) + ONE_MINUTE_MS).toISOString(), BOOT],
+    );
+  }));
+
+test("a catch-up skip that lands on the cursor another host recorded keeps that host's next time", () => {
+  const peerNext = "2026-12-14T09:00:00.000Z";
+  bootAt(BOOT);
+  return withAdapter(
+    async (root) => {
+      const entry = JSON.parse(readFileSync(statePath(root), "utf-8"))["system.skipper"];
+      assert.deepEqual([entry.lastRunAt, entry.nextScheduledAt], [BOOT, peerNext]);
+    },
+    [skippingTask()],
+    (root) => {
+      // Ten one-minute windows back, inside the planner's cap, so the skip lands exactly on BOOT.
+      const behind = new Date(Date.parse(BOOT) - 10 * ONE_MINUTE_MS).toISOString();
+      seedState(root, JSON.stringify({ "system.skipper": { taskId: "system.skipper", lastRunAt: behind, totalRuns: 5 } }));
+      infoHooks.push((message) => {
+        if (message !== "catch-up skipped") return;
+        writeFileSync(
+          statePath(root),
+          JSON.stringify({ "system.skipper": { taskId: "system.skipper", lastRunAt: BOOT, nextScheduledAt: peerNext, totalRuns: 6 } }),
+        );
+      });
+    },
+  );
+});
