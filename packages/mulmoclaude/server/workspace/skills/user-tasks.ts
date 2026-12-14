@@ -18,6 +18,7 @@ import { isRecord } from "../../utils/types.js";
 import { makeUuid } from "../../utils/id.js";
 import { TASK_TRIGGERS, type TaskTrigger } from "../../events/scheduler-adapter.js";
 import { fireScheduledChat } from "./scheduled-run.js";
+import { createWindowClaimer, isSameSchedule } from "@mulmoclaude/core/scheduler";
 
 // ── Types ───────────────────────────────────────────────────────
 
@@ -168,18 +169,39 @@ export async function withUserTaskLock<T>(
 // ── Task registration ───────────────────────────────────────────
 
 const USER_TASK_PREFIX = "user.";
-let registeredUserTaskIds = new Set<string>();
+// The enabled tasks as last registered, by task-manager id: a tick looks its task up here
+// when it runs, since the definition it picked may predate a refresh.
+interface LiveUserTask {
+  task: PersistedUserTask;
+  /** The registration it came from: a tick picked under an earlier one is not run under this. */
+  deps: UserTaskDeps;
+}
+let liveUserTasks = new Map<string, LiveUserTask>();
+// Ticks between "picked this task" and "its chat has started".
+const claiming = new Set<Promise<unknown>>();
 let cachedUserTaskDeps: UserTaskDeps | null = null;
 let userTaskMutex: Promise<number> = Promise.resolve(0);
+// MulmoTerminal registers the same `tasks.json` under the same ids on a shared workspace.
+const windowClaims = createWindowClaimer({
+  info: (message, data) => log.info("user-tasks", message, data),
+  warn: (message, data) => log.warn("user-tasks", message, data),
+  error: (message, data) => log.error("user-tasks", message, data),
+});
 
 export interface UserTaskDeps {
   taskManager: ITaskManager;
+  /** Where each run's window claim is made: the workspace, which every host reading this
+   *  `tasks.json` shares, so one window runs once between them. */
+  workspaceRoot: string;
   startChat: (params: { message: string; roleId: string; chatSessionId: string; origin?: SessionOrigin }) => Promise<{ kind: string; error?: string }>;
 }
 
+// A copy per call: the registration's identity, and the manager its tasks are removed from,
+// must not change when the caller reuses or edits the object it passed.
 export async function registerUserTasks(deps: UserTaskDeps): Promise<number> {
-  cachedUserTaskDeps = deps;
-  return serializedRefreshUserTasks(deps);
+  const registration: UserTaskDeps = { taskManager: deps.taskManager, workspaceRoot: deps.workspaceRoot, startChat: deps.startChat };
+  cachedUserTaskDeps = registration;
+  return serializedRefreshUserTasks(registration);
 }
 
 export async function refreshUserTasks(): Promise<number> {
@@ -198,32 +220,31 @@ function serializedRefreshUserTasks(deps: UserTaskDeps): Promise<number> {
   return userTaskMutex;
 }
 
+// Waits out every claim in progress, then swaps with no await in between, so a tick
+// never claims a window for a task that is being removed or changed.
 async function doRegisterUserTasks(deps: UserTaskDeps): Promise<number> {
   const { taskManager } = deps;
+  while (claiming.size > 0) await Promise.allSettled([...claiming]);
+  const tasks = loadUserTasks(deps.workspaceRoot);
 
-  for (const taskId of registeredUserTaskIds) {
-    taskManager.removeTask(taskId);
-  }
-  const previousCount = registeredUserTaskIds.size;
-  registeredUserTaskIds = new Set<string>();
-
-  const tasks = loadUserTasks();
+  liveUserTasks.forEach((live, taskId) => live.deps.taskManager.removeTask(taskId));
+  const previousCount = liveUserTasks.size;
+  liveUserTasks = new Map<string, LiveUserTask>();
   let registered = 0;
 
   for (const task of tasks) {
     if (!task.enabled) continue;
 
     const taskId = `${USER_TASK_PREFIX}${task.id}`;
+    const picked = task.schedule;
     taskManager.registerTask({
       id: taskId,
       description: `User task: ${task.name}`,
-      schedule: task.schedule,
-      run: async () => {
-        await fireUserTask(task, TASK_TRIGGERS.scheduled);
-      },
+      schedule: picked,
+      run: (ctx) => runLiveUserTask(deps, taskId, picked, ctx.now),
     });
 
-    registeredUserTaskIds.add(taskId);
+    liveUserTasks.set(taskId, { task, deps });
     registered++;
   }
 
@@ -237,10 +258,32 @@ async function doRegisterUserTasks(deps: UserTaskDeps): Promise<number> {
   return registered;
 }
 
+// The task as it is now, run only when the tick picked its current schedule: a changed
+// schedule waits for its own window, and a removed task does not run.
+// A refresh stops waiting for this run once its chat has STARTED, not when it ends: a chat that
+// waits on a refresh would otherwise wait on itself. So the chat comes back wrapped, not adopted.
+// The window's claim marker stays on disk until it is pruned.
+async function runLiveUserTask(deps: UserTaskDeps, taskId: string, picked: LocalTaskSchedule, now: Date): Promise<void> {
+  const started = claimAndFire(deps, taskId, picked, now);
+  claiming.add(started);
+  const dispatched = await started.finally(() => claiming.delete(started));
+  if (dispatched) await dispatched.fired;
+}
+
+async function claimAndFire(deps: UserTaskDeps, taskId: string, picked: LocalTaskSchedule, now: Date): Promise<{ fired: Promise<string> } | null> {
+  const live = liveUserTasks.get(taskId);
+  if (!live || live.deps !== deps || !isSameSchedule(live.task.schedule, picked)) return null;
+  if (!(await windowClaims.claim(deps.workspaceRoot, taskId, live.task.schedule, now))) return null;
+  const fired = fireUserTask(live.task, TASK_TRIGGERS.scheduled, deps.startChat);
+  // Awaited by runLiveUserTask a few microtasks on; marked handled so a fast failure is not reported unhandled first.
+  fired.catch(() => undefined);
+  return { fired };
+}
+
 // Fire one user task: dispatch its prompt as a chat and record the run (history
 // + last/next-run state) so the Automations page reflects it.
-async function fireUserTask(task: PersistedUserTask, trigger: TaskTrigger): Promise<string> {
-  if (!cachedUserTaskDeps) throw new Error("user task scheduler not initialized");
+async function fireUserTask(task: PersistedUserTask, trigger: TaskTrigger, startChat = cachedUserTaskDeps?.startChat): Promise<string> {
+  if (!startChat) throw new Error("user task scheduler not initialized");
   return fireScheduledChat({
     id: userTaskManagerId(task.id),
     name: task.name,
@@ -251,7 +294,7 @@ async function fireUserTask(task: PersistedUserTask, trigger: TaskTrigger): Prom
     trigger,
     logScope: "user-tasks",
     failureLabel: "user task",
-    startChat: cachedUserTaskDeps.startChat,
+    startChat,
   });
 }
 

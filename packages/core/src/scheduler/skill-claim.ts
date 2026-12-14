@@ -53,6 +53,10 @@ async function makePlainDirectories(dirs: readonly string[]): Promise<void> {
   );
 }
 
+// Whole milliseconds: an interval that is not whole seconds can put a window on a fraction, and
+// only an all-digit name is ever pruned.
+const claimFileName = (windowMs: number): string => String(Math.floor(windowMs));
+
 /** True when this process now owns `windowMs` for `taskId`; false when another
  *  process (or an earlier tick of this one) already does. The window is named by
  *  its epoch milliseconds, since an ISO time's colons are not a Windows filename.
@@ -64,7 +68,7 @@ export async function claimScheduledWindow(root: string, taskId: string, windowM
   await mkdir(root, { recursive: true });
   await makePlainDirectories(chain);
   try {
-    const handle = await open(path.join(dir, String(windowMs)), "wx");
+    const handle = await open(path.join(dir, claimFileName(windowMs)), "wx");
     await handle.close();
     return true;
   } catch (err) {
@@ -94,6 +98,20 @@ export async function pruneClaims(root: string, taskId: string, newestWindowMs: 
     (previous, name) => previous.then(() => unlinkRegularFile(path.join(dir, name))),
     Promise.resolve(),
   );
+}
+
+/** How often one task's old claims are pruned: a prune reads the task's whole claim directory. */
+export const CLAIM_PRUNE_EVERY_MS = ONE_DAY_MS;
+
+/** `pruneClaims` at most once per `CLAIM_PRUNE_EVERY_MS` for a task under a root, by the windows
+ *  recorded in `lastPruneMs` (the caller's, one per scheduler). Rejects as `pruneClaims` does. */
+export async function pruneClaimsOccasionally(lastPruneMs: Map<string, number>, root: string, taskId: string, windowMs: number): Promise<void> {
+  // Per root as well as per task: one claimer may serve the same id under two roots.
+  const key = JSON.stringify([root, taskId]);
+  const lastMs = lastPruneMs.get(key);
+  if (lastMs !== undefined && windowMs - lastMs < CLAIM_PRUNE_EVERY_MS) return;
+  lastPruneMs.set(key, windowMs);
+  await pruneClaims(root, taskId, windowMs);
 }
 
 async function unlinkRegularFile(file: string): Promise<void> {

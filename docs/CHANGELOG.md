@@ -8,13 +8,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
-Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.11.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@8.0.2`, `@mulmoclaude/markdown-utils@3.0.5`, `@mulmoclaude/mulmoscript-plugin@8.0.1`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`.
+Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.12.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@8.0.2`, `@mulmoclaude/markdown-utils@3.0.5`, `@mulmoclaude/mulmoscript-plugin@8.0.1`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`.
 
 ### Changed
 
 #### Skills run on their `schedule:` with one run per window across hosts (#3831)
 
 The skill scheduler moved into `@mulmoclaude/core`, so MulmoClaude and MulmoTerminal on one workspace run a scheduled skill once per window rather than once each. A skill whose `agent:` names anything other than `claude` is no longer run by MulmoClaude.
+
+### Fixed
+
+#### A `tasks.json` task runs once per window when MulmoTerminal shares the workspace (#3836)
+
+MulmoClaude and MulmoTerminal both register every `config/scheduler/tasks.json` entry, so on a shared workspace each window ran twice. A scheduled run now claims its window in the workspace first, as scheduled skills do, through `createWindowClaimer` in `@mulmoclaude/core/scheduler`. MulmoTerminal needs the same core release before the two stop duplicating each other. A manual run takes no claim.
 
 ## [2.20.5] - 2026-12-12
 

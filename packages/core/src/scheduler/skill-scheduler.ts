@@ -4,12 +4,11 @@
 // chat (`dispatch`); this module owns the parsing, the task ids' life cycle and
 // the cross-host claim, so two hosts reading the same skills agree on all three.
 
-import { SCHEDULE_TYPES, TASK_TRIGGERS, type TaskTrigger } from "@receptron/task-scheduler";
-import { latestWindowAtOrBefore } from "./schedule-window.js";
-import { claimScheduledWindow, pruneClaims } from "./skill-claim.js";
+import { TASK_TRIGGERS, type TaskTrigger } from "@receptron/task-scheduler";
+import { isSameSchedule, latestWindowAtOrBefore } from "./schedule-window.js";
+import { claimScheduledWindow, pruneClaimsOccasionally } from "./skill-claim.js";
 import { readSkillScheduleMeta, type SkillAgent } from "./skill-schedule.js";
 import type { ITaskManager, SchedulerLogger, TaskRunContext, TaskSchedule } from "./task-manager.js";
-import { ONE_DAY_MS } from "./time-units.js";
 
 /** One skill as the host found it, already in precedence order: the first source
  *  of a `taskId` decides it, whether or not it is scheduled or runnable here. */
@@ -99,9 +98,6 @@ export interface SkillScheduler<DispatchResult = unknown> {
   runNow: (taskId: string) => Promise<DispatchResult | null>;
 }
 
-// A claim prunes its task's old claims at most this often.
-const PRUNE_EVERY_MS = ONE_DAY_MS;
-
 interface SchedulerState {
   registered: Map<string, ScheduledSkillTask>;
   /** Ticks between "this task is registered" and "its dispatch has started". */
@@ -185,11 +181,6 @@ async function runLive<DispatchResult>(
   if (dispatched) await Promise.all([dispatched.done, dispatched.pruned]);
 }
 
-function isSameSchedule(left: TaskSchedule, right: TaskSchedule): boolean {
-  if (left.type === SCHEDULE_TYPES.daily) return right.type === SCHEDULE_TYPES.daily && left.time === right.time;
-  return right.type === SCHEDULE_TYPES.interval && left.intervalMs === right.intervalMs;
-}
-
 async function claimAndStart<DispatchResult>(
   deps: SkillSchedulerDeps<DispatchResult>,
   state: SchedulerState,
@@ -214,10 +205,7 @@ async function pruneOccasionally<DispatchResult>(
   task: ScheduledSkillTask,
   windowMs: number,
 ): Promise<void> {
-  const lastMs = state.lastPruneMs.get(task.id);
-  if (lastMs !== undefined && windowMs - lastMs < PRUNE_EVERY_MS) return;
-  state.lastPruneMs.set(task.id, windowMs);
-  await pruneClaims(task.claimRoot, task.id, windowMs).catch((err: unknown) =>
+  await pruneClaimsOccasionally(state.lastPruneMs, task.claimRoot, task.id, windowMs).catch((err: unknown) =>
     deps.log.warn("skill claim prune failed", { taskId: task.id, error: String(err) }),
   );
 }

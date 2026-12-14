@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SCHEDULE_TYPES } from "@receptron/task-scheduler";
+import { SCHEDULE_TYPES, nextWindowAfter } from "@receptron/task-scheduler";
 import {
   toLibrarySchedule,
   isScheduleDueAt,
@@ -182,4 +182,35 @@ test("a tick that lands mid-window still fires exactly once per window", () => {
   assert.equal(fired.length, 24);
   const offsetsIntoTheHourMs = fired.map((firedMs) => (firedMs - SWEEP_START_MS - offsetMs) % ONE_HOUR_MS);
   assert.deepEqual(new Set(offsetsIntoTheHourMs), new Set([0]));
+});
+
+// Instants where the division lands one index off in each direction, found by search.
+const OFF_BY_ONE_CASES = [
+  { intervalMs: 373_789.4, nowMs: 984_935_069 },
+  { intervalMs: 683_330.8, nowMs: 2_514_657_344 },
+];
+
+test("latestWindowAtOrBefore: an interval that is not whole milliseconds answers the last library window at or before now", () => {
+  OFF_BY_ONE_CASES.forEach(({ intervalMs, nowMs }) => {
+    const schedule: TaskSchedule = { type: SCHEDULE_TYPES.interval, intervalMs };
+    const windowMs = latestWindowAtOrBefore(schedule, nowMs);
+    assert.ok(windowMs !== null && windowMs <= nowMs, `${intervalMs} at ${nowMs} gave ${windowMs}`);
+    const followingMs = nextWindowAfter(toLibrarySchedule(schedule), windowMs + 1);
+    assert.ok(followingMs !== null && followingMs > nowMs, `${intervalMs} at ${nowMs}: ${followingMs} lies between`);
+  });
+});
+
+test("latestWindowAtOrBefore: below a millisecond the window is the instant itself, never one after it", () => {
+  const nowMs = 1_797_239_395_394;
+  [0.75, 0.00001, 9.997475849167381e-297].forEach((intervalMs) => {
+    assert.equal(latestWindowAtOrBefore({ type: SCHEDULE_TYPES.interval, intervalMs }, nowMs), nowMs, String(intervalMs));
+  });
+});
+
+test("latestWindowAtOrBefore: a period that underflows to zero, or an instant that is not finite, has no window", () => {
+  assert.equal(latestWindowAtOrBefore({ type: SCHEDULE_TYPES.interval, intervalMs: Number.MIN_VALUE }, 1_797_239_395_394), null);
+  [ONE_HOUR_MS, 0.75].forEach((intervalMs) => {
+    assert.equal(latestWindowAtOrBefore({ type: SCHEDULE_TYPES.interval, intervalMs }, Number.NaN), null, String(intervalMs));
+  });
+  assert.equal(latestWindowAtOrBefore({ type: SCHEDULE_TYPES.daily, time: "09:00" }, Number.NaN), null);
 });
