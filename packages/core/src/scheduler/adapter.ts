@@ -162,7 +162,8 @@ export async function initScheduler(taskManager: ITaskManager, tasks: SystemTask
     // A skip that moves the cursor also moves the next time past it, or the UI shows one already gone.
     await safeUpdateState(skip.taskId, (current) => {
       const patch = skipStatePatch(current, skip.lastWindow);
-      return "lastRunAt" in patch && schedule ? { ...patch, nextScheduledAt: computeNextScheduledFor(schedule) } : patch;
+      const advances = current.lastRunAt === null || Date.parse(skip.lastWindow) > Date.parse(current.lastRunAt);
+      return advances && schedule ? { ...patch, nextScheduledAt: computeNextScheduledFor(schedule) } : patch;
     });
   }
 

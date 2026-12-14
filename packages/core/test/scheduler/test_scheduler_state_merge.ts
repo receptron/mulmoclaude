@@ -831,3 +831,27 @@ test("a failed starting point is logged, its siblings still get theirs, and the 
       [new Date(Date.parse(BOOT) + ONE_MINUTE_MS).toISOString(), BOOT],
     );
   }));
+
+test("a catch-up skip that lands on the cursor another host recorded keeps that host's next time", () => {
+  const peerNext = "2026-12-14T09:00:00.000Z";
+  bootAt(BOOT);
+  return withAdapter(
+    async (root) => {
+      const entry = JSON.parse(readFileSync(statePath(root), "utf-8"))["system.skipper"];
+      assert.deepEqual([entry.lastRunAt, entry.nextScheduledAt], [BOOT, peerNext]);
+    },
+    [skippingTask()],
+    (root) => {
+      // Ten one-minute windows back, inside the planner's cap, so the skip lands exactly on BOOT.
+      const behind = new Date(Date.parse(BOOT) - 10 * ONE_MINUTE_MS).toISOString();
+      seedState(root, JSON.stringify({ "system.skipper": { taskId: "system.skipper", lastRunAt: behind, totalRuns: 5 } }));
+      infoHooks.push((message) => {
+        if (message !== "catch-up skipped") return;
+        writeFileSync(
+          statePath(root),
+          JSON.stringify({ "system.skipper": { taskId: "system.skipper", lastRunAt: BOOT, nextScheduledAt: peerNext, totalRuns: 6 } }),
+        );
+      });
+    },
+  );
+});
