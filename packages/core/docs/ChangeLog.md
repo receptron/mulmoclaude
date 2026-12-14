@@ -4,7 +4,7 @@ Newest first. Each entry corresponds to a tagged release. Written in English.
 
 ## @mulmoclaude/core@7.12.1 — unreleased
 
-**Scheduler run state is merged, not overwritten** (#3835). Every update to `config/scheduler/state.json` now takes a cross-process lock, reads the file again, and changes only its own task's entry, so two hosts on one workspace keep each other's run history and their run counts add up. A run or catch-up skip older than the recorded window is counted without moving the cursor, result or next time back; an update whose save failed is replayed over the file on the next save; updates from one process are queued; the lock is not used through a linked directory or a lock file that is not a regular file. The lock is `withFileLock` in `utils/fileLock.ts`, lifted from the calendar state lock, which now wraps it with unchanged behaviour and messages.
+**Scheduler run state is merged, not overwritten** (#3835). Every update to `config/scheduler/state.json` now takes a cross-process lock, reads the file again, and changes only its own task's entry, so two hosts on one workspace keep each other's run history and their run counts add up. A late run increments only `totalRuns`, and an older catch-up skip changes nothing; an update whose save failed is logged and dropped rather than replayed; updates from one process are queued; the lock is not used through a linked directory or a lock file that is not a regular file. The lock is `withFileLock` in `utils/fileLock.ts`, lifted from the calendar state lock, which now wraps it with unchanged behaviour and messages.
 
 Every workspace consumer's core range moves to `^7.12.1` with this release.
 

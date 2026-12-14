@@ -26,11 +26,13 @@ writes the same file.
   `consecutiveFailures`) are computed from the entry just read, so runs by
   both hosts add up.
 - **Rules in `scheduler/state-merge.ts`** (pure): the file wins for every task
-  it holds. Updates from here whose save failed are kept per task (with the
-  entry they were first applied to) and replayed, in order, over the file's
-  entry on the next save. A run or catch-up skip older than the recorded window
-  is counted but moves nothing back (cursor, result, next time), or the next
-  startup would see later windows as missed.
+  it holds and memory fills the rest. A late run increments only `totalRuns`,
+  leaving the cursor, result and next time alone, or the next startup would see
+  later windows as missed; an older catch-up skip changes nothing.
+- **Persistence is best effort.** An update whose save failed is logged and
+  dropped, never kept or replayed: memory takes an update only after its save
+  succeeds. Carrying failed updates was tried and drew three rounds of findings
+  (stale history replayed over a newer run from the other host).
 - **Updates from one process are queued**, so two of them never interleave.
 - **No lock through a link.** The lock reads, ages and may unlink its file, so
   it is used only when `config` and `config/scheduler` are plain directories and

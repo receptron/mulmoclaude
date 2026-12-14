@@ -143,16 +143,17 @@ test("an update is written while this host holds the lock", () =>
     assert.equal(existsSync(lockPath(root)), false);
   }));
 
-test("a failed save keeps the update in memory, and the next save writes it", () =>
+test("a failed save drops that update, keeps what was saved, and later saves go on", () =>
   withAdapter(async (root) => {
     await recordRun("user.retry");
     writer.failNext = true;
     await recordRun("user.retry");
-    assert.equal(getSchedulerTaskState("user.retry").totalRuns, 2);
+    assert.equal(getSchedulerTaskState("user.retry").totalRuns, 1);
     await recordRun("user.other");
+    assert.equal(readStateFile(root)["user.retry"]?.totalRuns, 1);
+    await recordRun("user.retry");
     assert.equal(readStateFile(root)["user.retry"]?.totalRuns, 2);
   }));
-
 test("a run older than the one the file records is counted without moving the cursor back", () =>
   withAdapter(async () => {
     const later = "2026-12-14T10:00:00.000Z";
@@ -249,17 +250,21 @@ test("a lock file that is a link is neither followed nor removed", { skip: proce
   }),
 );
 
-test("a failed save is replayed over another host's newer run of the same task, not over the stale one", () =>
+test("a failed save never brings stale history back over another host's newer run", () =>
   withAdapter(async (root) => {
+    const newer = "2026-12-14T10:00:00.000Z";
     await recordRun("user.x", null, "2026-12-14T08:00:00.000Z");
     writer.failNext = true;
     await recordRun("user.x", null, RUN_AT);
-    writeFileSync(statePath(root), JSON.stringify({ "user.x": { taskId: "user.x", lastRunAt: "2026-12-14T10:00:00.000Z", totalRuns: 2 } }));
+    writeFileSync(statePath(root), JSON.stringify({ "user.x": { taskId: "user.x", lastRunAt: newer, totalRuns: 2 } }));
+    writer.failNext = true;
     await recordRun("user.y");
+    writeFileSync(statePath(root), "{}");
+    await recordRun("user.z");
     const onDisk = JSON.parse(readFileSync(statePath(root), "utf-8"))["user.x"];
-    assert.deepEqual([onDisk.lastRunAt, onDisk.totalRuns], ["2026-12-14T10:00:00.000Z", 3]);
+    assert.deepEqual([onDisk.lastRunAt, onDisk.totalRuns], [newer, 2]);
+    assert.deepEqual([getSchedulerTaskState("user.x").lastRunAt, getSchedulerTaskState("user.x").totalRuns], [newer, 2]);
   }));
-
 test("an uncontested catch-up skip moves the cursor forward", () => {
   const behind = new Date(Date.now() - ONE_HOUR_MS).toISOString();
   return withAdapter(

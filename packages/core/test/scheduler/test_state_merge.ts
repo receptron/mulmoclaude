@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyState, type TaskExecutionState } from "@receptron/task-scheduler";
-import { applyPatches, isOlderThanRecorded, mergeStateMaps, runStatePatch, skipStatePatch, type RunOutcome } from "../../src/scheduler/state-merge.ts";
+import { isOlderThanRecorded, mergeStateMaps, runStatePatch, skipStatePatch, type RunOutcome } from "../../src/scheduler/state-merge.ts";
 
 const EARLY = "2026-12-14T08:00:00.000Z";
 const LATE = "2026-12-14T09:00:00.000Z";
@@ -27,35 +27,15 @@ test("mergeStateMaps: the file wins for a task it holds, memory fills the rest",
     ["b", stateAt("b", EARLY)],
   ]);
   const disk = new Map([["a", stateAt("a", LATE)]]);
-  const merged = mergeStateMaps(memory, disk, new Map());
+  const merged = mergeStateMaps(memory, disk);
   assert.equal(merged.get("a")?.lastRunAt, LATE);
   assert.equal(merged.get("b")?.lastRunAt, EARLY);
 });
 
-test("mergeStateMaps: pending updates are replayed over the file's newer entry, not over the stale one", () => {
-  const countRun = (current: TaskExecutionState) => ({ totalRuns: current.totalRuns + 1 });
-  const base = stateAt("a", EARLY, { totalRuns: 1 });
-  const memory = new Map([["a", stateAt("a", EARLY, { totalRuns: 2 })]]);
-  const disk = new Map([["a", stateAt("a", LATE, { totalRuns: 5 })]]);
-  const replayed = mergeStateMaps(memory, disk, new Map([["a", { base, patches: [countRun] }]])).get("a");
-  assert.deepEqual([replayed?.lastRunAt, replayed?.totalRuns], [LATE, 6]);
-  const withoutFile = mergeStateMaps(memory, new Map(), new Map([["a", { base, patches: [countRun, countRun] }]])).get("a");
-  assert.equal(withoutFile?.totalRuns, 3);
-});
-
-test("applyPatches: applies in order, each seeing the previous result", () => {
-  const doubled = applyPatches(stateAt("a", null, { totalRuns: 1 }), [
-    (current) => ({ totalRuns: current.totalRuns * 2 }),
-    (current) => ({ totalRuns: current.totalRuns + 3 }),
-  ]);
-  assert.equal(doubled.totalRuns, 5);
-  assert.equal(applyPatches(stateAt("a", EARLY), []).lastRunAt, EARLY);
-});
-
 test("mergeStateMaps: empty inputs give an empty map, and the inputs are not changed", () => {
   const memory = new Map([["a", stateAt("a", EARLY)]]);
-  assert.equal(mergeStateMaps(new Map(), new Map(), new Map()).size, 0);
-  mergeStateMaps(memory, new Map([["b", stateAt("b", LATE)]]), new Map([["a", { base: stateAt("a", null), patches: [] }]]));
+  assert.equal(mergeStateMaps(new Map(), new Map()).size, 0);
+  mergeStateMaps(memory, new Map([["b", stateAt("b", LATE)]]));
   assert.deepEqual([...memory.keys()], ["a"]);
 });
 

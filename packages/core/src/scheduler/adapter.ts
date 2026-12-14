@@ -35,7 +35,7 @@ import { latestWindowAtOrBefore, toLibrarySchedule, unfireableScheduleReason, wi
 import { errorMessage } from "../utils/errors.js";
 import { fileLockPath, liveLockClock, withFileLock } from "../utils/fileLock.js";
 import { isErrorWithCode } from "@mulmoclaude/common";
-import { mergeStateMaps, runStatePatch, skipStatePatch, type PendingUpdates, type StatePatchFor } from "./state-merge.js";
+import { mergeStateMaps, runStatePatch, skipStatePatch, type StatePatchFor } from "./state-merge.js";
 import { assertPlainDirectories } from "./plain-directories.js";
 
 export const SCHEDULER_CONFIG_DIR = "config/scheduler";
@@ -111,8 +111,6 @@ export interface SystemTaskDef {
 // ── Public API ────────────────────────────────────────────────────
 
 let stateMap: StateMap = new Map();
-/** Updates from here that have not reached the file, per task — a failed save. */
-const pendingUpdates = new Map<string, PendingUpdates>();
 /** Updates from this process run one at a time, in the order they were asked for. */
 let stateQueue: Promise<void> = Promise.resolve();
 const systemTasks: SystemTaskDef[] = [];
@@ -197,9 +195,8 @@ export async function applyScheduleOverride(taskId: string, schedule: SystemTask
   if (!taskManagerRef.updateSchedule(taskId, schedule)) return false;
   task.schedule = schedule;
 
-  // Recalculate next window so the UI reflects the new schedule
-  const nextScheduledAt = computeNextScheduledFor(task.schedule);
-  await safeUpdateState(taskId, () => ({ nextScheduledAt }));
+  // Recalculated when the update runs, under the lock, so the UI reflects the schedule then in force.
+  await safeUpdateState(taskId, () => ({ nextScheduledAt: computeNextScheduledFor(task.schedule) }));
 
   return true;
 }
@@ -269,7 +266,6 @@ export async function recordExternalRun(params: {
 export function resetSchedulerForTesting(): void {
   config = null;
   stateMap = new Map();
-  pendingUpdates.clear();
   stateQueue = Promise.resolve();
   systemTasks.length = 0;
   taskManagerRef = null;
@@ -403,15 +399,12 @@ async function lockPathIsPlain(statePath: string): Promise<boolean> {
 }
 
 async function mergeAndSave(statePath: string, taskId: string, patchFor: PatchFor): Promise<void> {
-  const disk = await loadState(statePath, stateDeps());
-  const merged: StateMap = mergeStateMaps(stateMap, disk, pendingUpdates);
-  const current = merged.get(taskId) ?? emptyState(taskId);
-  merged.set(taskId, { ...current, ...patchFor(current) });
-  const earlier = pendingUpdates.get(taskId);
-  pendingUpdates.set(taskId, { base: earlier?.base ?? current, patches: [...(earlier?.patches ?? []), patchFor] });
-  stateMap = merged;
-  await saveState(statePath, merged, stateDeps());
-  pendingUpdates.clear();
+  stateMap = mergeStateMaps(stateMap, await loadState(statePath, stateDeps()));
+  const current = stateMap.get(taskId) ?? emptyState(taskId);
+  const updated: StateMap = new Map(stateMap).set(taskId, { ...current, ...patchFor(current) });
+  // Kept only once saved: an update the file never got is dropped (the caller logs it), not replayed.
+  await saveState(statePath, updated, stateDeps());
+  stateMap = updated;
 }
 
 /** Safe state update — swallows errors. */
