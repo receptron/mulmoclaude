@@ -9,7 +9,7 @@
 // thin: all complex scheduling logic lives in @receptron/task-scheduler.
 
 import { existsSync } from "node:fs";
-import { readFile, appendFile, mkdir } from "node:fs/promises";
+import { readFile, appendFile, mkdir, lstat } from "node:fs/promises";
 import path from "node:path";
 import {
   type TaskExecutionState,
@@ -34,6 +34,8 @@ import type { ITaskManager, TaskDefinition, SchedulerLogger } from "./task-manag
 import { latestWindowAtOrBefore, toLibrarySchedule, unfireableScheduleReason, windowToIso } from "./schedule-window.js";
 import { errorMessage } from "../utils/errors.js";
 import { fileLockPath, liveLockClock, withFileLock } from "../utils/fileLock.js";
+import { mergeStateMaps, runStatePatch, skipStatePatch } from "./state-merge.js";
+import { assertPlainDirectories } from "./plain-directories.js";
 
 export const SCHEDULER_CONFIG_DIR = "config/scheduler";
 const SCHEDULER_DATA_DIR = "data/scheduler/logs";
@@ -108,6 +110,10 @@ export interface SystemTaskDef {
 // ── Public API ────────────────────────────────────────────────────
 
 let stateMap: StateMap = new Map();
+/** Tasks whose latest update from here has not reached the file — a failed save. */
+const unsavedTaskIds = new Set<string>();
+/** Updates from this process run one at a time, in the order they were asked for. */
+let stateQueue: Promise<void> = Promise.resolve();
 const systemTasks: SystemTaskDef[] = [];
 let taskManagerRef: ITaskManager | null = null;
 
@@ -128,7 +134,7 @@ export async function initScheduler(taskManager: ITaskManager, tasks: SystemTask
 
   for (const skip of plan.skipped) {
     logger().info("catch-up skipped", { taskId: skip.taskId, windows: skip.windowCount });
-    await safeUpdateState(skip.taskId, { lastRunAt: skip.lastWindow });
+    await safeUpdateState(skip.taskId, (current) => skipStatePatch(current, skip.lastWindow));
   }
 
   if (plan.runs.length > 0) {
@@ -192,7 +198,7 @@ export async function applyScheduleOverride(taskId: string, schedule: SystemTask
 
   // Recalculate next window so the UI reflects the new schedule
   const nextScheduledAt = computeNextScheduledFor(task.schedule);
-  await safeUpdateState(taskId, { nextScheduledAt });
+  await safeUpdateState(taskId, () => ({ nextScheduledAt }));
 
   return true;
 }
@@ -262,6 +268,8 @@ export async function recordExternalRun(params: {
 export function resetSchedulerForTesting(): void {
   config = null;
   stateMap = new Map();
+  unsavedTaskIds.clear();
+  stateQueue = Promise.resolve();
   systemTasks.length = 0;
   taskManagerRef = null;
 }
@@ -311,17 +319,16 @@ async function persistRun(run: RunRecord): Promise<void> {
 
 async function writeRunState(run: RunRecord): Promise<void> {
   const { meta, scheduledFor, durationMs, errMsg } = run;
-  const isSuccess = errMsg === null;
+  const outcome = {
+    scheduledFor,
+    durationMs,
+    errorMessage: errMsg,
+    success: TASK_RESULTS.success,
+    error: TASK_RESULTS.error,
+    nextScheduledAt: computeNextScheduledFor(meta.schedule),
+  };
   try {
-    await mergeTaskState(meta.id, (current) => ({
-      lastRunAt: scheduledFor,
-      lastRunResult: isSuccess ? TASK_RESULTS.success : TASK_RESULTS.error,
-      lastRunDurationMs: durationMs,
-      lastErrorMessage: errMsg,
-      consecutiveFailures: isSuccess ? 0 : current.consecutiveFailures + 1,
-      totalRuns: current.totalRuns + 1,
-      nextScheduledAt: computeNextScheduledFor(meta.schedule),
-    }));
+    await mergeTaskState(meta.id, (current) => runStatePatch(current, outcome));
   } catch (err) {
     logger().warn("state persistence failed", { taskId: meta.id, error: String(err) });
   }
@@ -352,31 +359,62 @@ async function writeRunLog(run: RunRecord): Promise<void> {
   }
 }
 
+type PatchFor = (current: TaskExecutionState) => Partial<TaskExecutionState>;
+
 /** Update one task's entry without dropping anyone else's (#3835). Another host on this
- *  workspace saves the same file, so under the lock the file is read again and laid over
- *  the in-memory map (the file wins for every task it has), the update is computed from
- *  the entry just read, and the result is both written and kept. */
-async function mergeTaskState(taskId: string, patchFor: (current: TaskExecutionState) => Partial<TaskExecutionState>): Promise<void> {
+ *  workspace saves the same file, so under the lock the file is read again and merged
+ *  (`mergeStateMaps`), the update is computed from the entry just read, and the result is
+ *  both written and kept. Queued, so two updates from this process never interleave. */
+function mergeTaskState(taskId: string, patchFor: PatchFor): Promise<void> {
+  const update = stateQueue.then(() => lockedMerge(taskId, patchFor));
+  stateQueue = update.catch(() => undefined);
+  return update;
+}
+
+async function lockedMerge(taskId: string, patchFor: PatchFor): Promise<void> {
   const statePath = stateFilePath();
-  await withFileLock(fileLockPath(statePath), () => mergeAndSave(statePath, taskId, patchFor), {
+  const mutate = () => mergeAndSave(statePath, taskId, patchFor);
+  if (!(await lockPathIsPlain(statePath))) {
+    logger().warn("scheduler state directory or lock is linked or not a regular file — updating without the lock", { statePath });
+    return mutate();
+  }
+  return withFileLock(fileLockPath(statePath), mutate, {
     label: "scheduler state",
     warn: (message, data) => logger().warn(message, data),
     clock: liveLockClock,
   });
 }
 
-async function mergeAndSave(statePath: string, taskId: string, patchFor: (current: TaskExecutionState) => Partial<TaskExecutionState>): Promise<void> {
-  const merged: StateMap = new Map([...stateMap, ...(await loadState(statePath, stateDeps()))]);
+/** The lock reads, ages and may unlink its file, so it is only used where every directory down
+ *  to it is a plain one and the lock, if present, is a regular file — never through a link. */
+async function lockPathIsPlain(statePath: string): Promise<boolean> {
+  const root = requireConfig().workspaceRoot;
+  const segments = SCHEDULER_CONFIG_DIR.split("/");
+  const dirs = segments.map((_segment, index) => path.join(root, ...segments.slice(0, index + 1)));
+  try {
+    await assertPlainDirectories(dirs);
+  } catch {
+    return false;
+  }
+  const lockStats = await lstat(fileLockPath(statePath)).catch(() => null);
+  return lockStats === null || lockStats.isFile();
+}
+
+async function mergeAndSave(statePath: string, taskId: string, patchFor: PatchFor): Promise<void> {
+  const disk = await loadState(statePath, stateDeps());
+  const merged: StateMap = mergeStateMaps(stateMap, disk, unsavedTaskIds);
   const current = merged.get(taskId) ?? emptyState(taskId);
   merged.set(taskId, { ...current, ...patchFor(current) });
   stateMap = merged;
+  unsavedTaskIds.add(taskId);
   await saveState(statePath, merged, stateDeps());
+  unsavedTaskIds.clear();
 }
 
 /** Safe state update — swallows errors. */
-async function safeUpdateState(taskId: string, patch: Partial<TaskExecutionState>): Promise<void> {
+async function safeUpdateState(taskId: string, patchFor: PatchFor): Promise<void> {
   try {
-    await mergeTaskState(taskId, () => patch);
+    await mergeTaskState(taskId, patchFor);
   } catch (err) {
     logger().warn("state update failed", { taskId, error: String(err) });
   }

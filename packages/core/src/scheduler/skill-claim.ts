@@ -5,6 +5,7 @@
 
 import { createHash } from "node:crypto";
 import { lstat, mkdir, open, readdir, unlink } from "node:fs/promises";
+import { assertPlainDirectories } from "./plain-directories.js";
 import path from "node:path";
 import { isErrorWithCode } from "@mulmoclaude/common";
 import { SCHEDULER_CONFIG_DIR } from "./adapter.js";
@@ -27,15 +28,6 @@ export function claimDirName(taskId: string): string {
 function claimDirChain(root: string, taskId: string): string[] {
   const segments = [...SKILL_CLAIMS_DIR.split(path.sep), claimDirName(taskId)];
   return segments.map((_segment, index) => path.join(root, ...segments.slice(0, index + 1)));
-}
-
-// A link anywhere in the chain would send the claim — and the prune's unlinks —
-// outside the tree. Checked, not prevented: a link swapped in between this check
-// and the open is out of scope, as the workspace is the user's own.
-async function assertPlainDirectories(dirs: readonly string[]): Promise<void> {
-  const stats = await Promise.all(dirs.map((dir) => lstat(dir)));
-  const linked = dirs.find((_dir, index) => !stats[index]?.isDirectory());
-  if (linked !== undefined) throw new Error(`skill claim directory is not a plain directory: ${linked}`);
 }
 
 // Top down, one level at a time, each checked before the next is made under it — so a

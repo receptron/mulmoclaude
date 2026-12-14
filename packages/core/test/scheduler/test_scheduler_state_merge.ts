@@ -2,12 +2,13 @@
 // is one per process, so the other host is played by writing the file directly, as its save would.
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdir, writeFile, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { SCHEDULE_TYPES } from "@receptron/task-scheduler";
+import { MISSED_RUN_POLICIES, SCHEDULE_TYPES } from "@receptron/task-scheduler";
 import {
+  applyScheduleOverride,
   configureScheduler,
   initScheduler,
   getSchedulerTaskState,
@@ -15,7 +16,9 @@ import {
   resetSchedulerForTesting,
   TASK_TRIGGERS,
   type ITaskManager,
+  type SystemTaskDef,
 } from "../../src/scheduler/index.ts";
+import { ONE_HOUR_MS, ONE_MINUTE_MS } from "../../src/scheduler/time-units.ts";
 
 const RUN_AT = "2026-12-14T09:00:00.000Z";
 
@@ -29,35 +32,63 @@ const stubTm: ITaskManager = {
   listTasks: () => [],
 };
 
-afterEach(() => resetSchedulerForTesting());
+/** Hooks into the injected atomic writer, reset after every test. */
+const writer = { failNext: false, sawLock: [] as boolean[] };
+const warnings: string[] = [];
+const infoHooks: ((message: string) => void)[] = [];
+
+afterEach(() => {
+  resetSchedulerForTesting();
+  writer.failNext = false;
+  writer.sawLock = [];
+  warnings.length = 0;
+  infoHooks.length = 0;
+});
 
 const statePath = (root: string): string => path.join(root, "config", "scheduler", "state.json");
 const readStateFile = (root: string): Record<string, { totalRuns: number }> => JSON.parse(readFileSync(statePath(root), "utf-8"));
 
-async function withAdapter(body: (root: string) => Promise<void>): Promise<void> {
+const lockPath = (root: string): string => `${statePath(root)}.lock`;
+
+function configureFor(root: string): void {
+  configureScheduler({
+    workspaceRoot: root,
+    writeFileAtomic: async (filePath, content) => {
+      writer.sawLock.push(existsSync(`${filePath}.lock`));
+      if (writer.failNext) {
+        writer.failNext = false;
+        throw new Error("disk full");
+      }
+      await mkdir(path.dirname(filePath), { recursive: true });
+      await writeFile(filePath, content);
+    },
+    log: {
+      info: (message) => infoHooks.forEach((hook) => hook(message)),
+      warn: (message) => warnings.push(message),
+      error: () => {},
+    },
+  });
+}
+
+async function withAdapter(body: (root: string) => Promise<void>, tasks: SystemTaskDef[] = [], before?: (root: string) => void): Promise<void> {
   const root = mkdtempSync(path.join(tmpdir(), "sched-merge-"));
   try {
-    configureScheduler({
-      workspaceRoot: root,
-      writeFileAtomic: async (filePath, content) => {
-        await mkdir(path.dirname(filePath), { recursive: true });
-        await writeFile(filePath, content);
-      },
-    });
-    await initScheduler(stubTm, []);
+    before?.(root);
+    configureFor(root);
+    await initScheduler(stubTm, tasks);
     await body(root);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 }
 
-const recordRun = (taskId: string, errorMessage: string | null = null): Promise<void> =>
+const recordRun = (taskId: string, errorMessage: string | null = null, scheduledFor: string = RUN_AT): Promise<void> =>
   recordExternalRun({
     id: taskId,
     name: taskId,
-    schedule: { type: SCHEDULE_TYPES.interval, intervalMs: 60_000 },
-    scheduledFor: RUN_AT,
-    startedAt: RUN_AT,
+    schedule: { type: SCHEDULE_TYPES.interval, intervalMs: ONE_MINUTE_MS },
+    scheduledFor,
+    startedAt: scheduledFor,
     durationMs: 1,
     trigger: TASK_TRIGGERS.scheduled,
     errorMessage,
@@ -100,3 +131,112 @@ test("runs recorded at once in one host all reach the file, and the lock is rele
     assert.deepEqual(Object.keys(readStateFile(root)).sort(), ids);
     assert.equal(existsSync(`${statePath(root)}.lock`), false);
   }));
+
+test("an update is written while this host holds the lock", () =>
+  withAdapter(async (root) => {
+    await recordRun("user.locked");
+    assert.deepEqual(writer.sawLock, [true]);
+    assert.equal(existsSync(lockPath(root)), false);
+  }));
+
+test("a failed save keeps the update in memory, and the next save writes it", () =>
+  withAdapter(async (root) => {
+    await recordRun("user.retry");
+    writer.failNext = true;
+    await recordRun("user.retry");
+    assert.equal(getSchedulerTaskState("user.retry").totalRuns, 2);
+    await recordRun("user.other");
+    assert.equal(readStateFile(root)["user.retry"]?.totalRuns, 2);
+  }));
+
+test("a run older than the one the file records is counted without moving the cursor back", () =>
+  withAdapter(async () => {
+    const later = "2026-12-14T10:00:00.000Z";
+    await recordRun("user.late", null, later);
+    await recordRun("user.late", "boom", RUN_AT);
+    const state = getSchedulerTaskState("user.late");
+    assert.deepEqual([state.lastRunAt, state.lastRunResult, state.totalRuns, state.consecutiveFailures], [later, "success", 2, 0]);
+  }));
+
+const skippingTask: SystemTaskDef = {
+  id: "system.skipper",
+  name: "skipper",
+  description: "",
+  schedule: { type: SCHEDULE_TYPES.interval, intervalMs: ONE_MINUTE_MS },
+  missedRunPolicy: MISSED_RUN_POLICIES.skip,
+  run: async () => {},
+};
+
+test("a catch-up skip does not rewind a cursor another host moved forward meanwhile", () => {
+  const ahead = new Date(Date.now() + ONE_HOUR_MS).toISOString();
+  const behind = new Date(Date.now() - ONE_HOUR_MS).toISOString();
+  return withAdapter(
+    async (root) => {
+      assert.equal(JSON.parse(readFileSync(statePath(root), "utf-8"))["system.skipper"].lastRunAt, ahead);
+    },
+    [skippingTask],
+    (root) => {
+      mkdirSync(path.dirname(statePath(root)), { recursive: true });
+      writeFileSync(statePath(root), JSON.stringify({ "system.skipper": { taskId: "system.skipper", lastRunAt: behind, totalRuns: 5 } }));
+      infoHooks.push((message) => {
+        if (message !== "catch-up skipped") return;
+        writeFileSync(statePath(root), JSON.stringify({ "system.skipper": { taskId: "system.skipper", lastRunAt: ahead, totalRuns: 5 } }));
+      });
+    },
+  );
+});
+
+test("a schedule override goes through the merge and keeps another host's records", () =>
+  withAdapter(
+    async (root) => {
+      await otherHostSaves(root, { "skill.other": { totalRuns: 4 } });
+      assert.equal(await applyScheduleOverride("system.skipper", { type: SCHEDULE_TYPES.daily, time: "02:00" }), true);
+      assert.deepEqual(Object.keys(readStateFile(root)).sort(), ["skill.other", "system.skipper"]);
+    },
+    [skippingTask],
+  ));
+
+test("overrides from one host land in the order they were asked for, even while the lock is held", () =>
+  withAdapter(
+    async (root) => {
+      await writeFile(lockPath(root), JSON.stringify({ holder: "another host" }));
+      const first = applyScheduleOverride("system.skipper", { type: SCHEDULE_TYPES.daily, time: "01:00" });
+      const second = applyScheduleOverride("system.skipper", { type: SCHEDULE_TYPES.daily, time: "02:00" });
+      setTimeout(() => void unlink(lockPath(root)), ONE_MINUTE_MS / 600);
+      await Promise.all([first, second]);
+      const raced = getSchedulerTaskState("system.skipper").nextScheduledAt;
+      await applyScheduleOverride("system.skipper", { type: SCHEDULE_TYPES.daily, time: "02:00" });
+      assert.equal(raced, getSchedulerTaskState("system.skipper").nextScheduledAt);
+    },
+    [skippingTask],
+  ));
+
+test("a linked scheduler directory is written through without the lock", { skip: process.platform === "win32" }, () =>
+  withAdapter(
+    async (root) => {
+      await recordRun("user.linked");
+      assert.deepEqual(writer.sawLock, [false]);
+      assert.ok(warnings.some((message) => message.includes("without the lock")));
+      assert.equal(readStateFile(root)["user.linked"]?.totalRuns, 1);
+    },
+    [],
+    (root) => {
+      const elsewhere = path.join(root, "elsewhere");
+      mkdirSync(elsewhere);
+      mkdirSync(path.join(root, "config"));
+      symlinkSync(elsewhere, path.join(root, "config", "scheduler"));
+    },
+  ),
+);
+
+test("a lock file that is a link is neither followed nor removed", { skip: process.platform === "win32" }, () =>
+  withAdapter(async (root) => {
+    const outside = path.join(root, "outside.lock");
+    writeFileSync(outside, "not ours");
+    symlinkSync(outside, lockPath(root));
+    await recordRun("user.leaf");
+    assert.deepEqual(writer.sawLock, [true]);
+    assert.ok(warnings.some((message) => message.includes("without the lock")));
+    assert.equal(readFileSync(outside, "utf-8"), "not ours");
+  }),
+);

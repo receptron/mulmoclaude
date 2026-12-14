@@ -24,7 +24,7 @@ MulmoClaude and MulmoTerminal both register every `config/scheduler/tasks.json` 
 
 #### Two hosts on one workspace no longer overwrite each other's scheduler run history (#3835)
 
-The scheduler saved its whole in-memory state map after every run, so whichever of MulmoClaude and MulmoTerminal saved last dropped the other's latest records (last run, run count, last result). Each update now takes a lock on `config/scheduler/state.json`, reads the file again, and changes only its own task's entry, with counts added to what the file holds. A host on an older core still saves the whole map until it upgrades.
+The scheduler saved its whole in-memory state map after every run, so whichever of MulmoClaude and MulmoTerminal saved last dropped the other's latest records (last run, run count, last result). Each update now takes a lock on `config/scheduler/state.json`, reads the file again, and changes only its own task's entry, with counts added to what the file holds. A run finishing late no longer moves a task's last run back to an older window. A host on an older core still saves the whole map until it upgrades.
 
 ## [2.20.5] - 2026-12-12
 
