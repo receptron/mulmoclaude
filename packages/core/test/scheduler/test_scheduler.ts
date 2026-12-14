@@ -20,6 +20,7 @@ import {
   type SystemTaskDef,
 } from "../../src/scheduler/index.ts";
 import { collectDueTasks, listTaskSummaries } from "../../src/scheduler/task-manager.ts";
+import { ONE_DAY_MS, ONE_HOUR_MS } from "../../src/scheduler/time-units.ts";
 
 const stubTm = (over: Partial<ITaskManager>): ITaskManager => ({
   registerTask: () => {},
@@ -351,7 +352,7 @@ test("a scheduled run persists the window it belongs to, not the wall clock", as
   try {
     configure(root);
     // Booted the day before the window: init seeds a never-run task with the window it boots in.
-    mock.timers.enable({ apis: ["Date"], now: windowMs - 86_400_000 });
+    mock.timers.enable({ apis: ["Date"], now: windowMs - ONE_DAY_MS });
     const { run: runThunk } = await initAndCapture([
       {
         id: "system:daily",
@@ -400,7 +401,7 @@ test("a scheduled run executes the task and persists state to the injected works
     const runThunk = captured.run;
     assert.ok(runThunk, "task-manager received a run thunk");
     // The next window: the one init booted in began before the task's starting point and is not run.
-    await runThunk({ taskId: "system:feed", now: new Date(Date.now() + 3_600_000) });
+    await runThunk({ taskId: "system:feed", now: new Date(Date.now() + ONE_HOUR_MS) });
     assert.equal(ran, 1);
     const statePath = path.join(root, "config", "scheduler", "state.json");
     assert.ok(existsSync(statePath));

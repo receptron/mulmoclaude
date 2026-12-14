@@ -20,7 +20,7 @@ import {
   type TaskDefinition,
   type SystemTaskDef,
 } from "../../src/scheduler/index.ts";
-import { ONE_HOUR_MS, ONE_MINUTE_MS } from "../../src/scheduler/time-units.ts";
+import { ONE_HOUR_MS, ONE_MINUTE_MS, ONE_SECOND_MS } from "../../src/scheduler/time-units.ts";
 import { liveLockClock } from "../../src/utils/fileLock.ts";
 
 const RUN_AT = "2026-12-14T09:00:00.000Z";
@@ -529,6 +529,8 @@ const savedEntry = (root: string): SavedEntry | undefined =>
   existsSync(statePath(root)) ? JSON.parse(readFileSync(statePath(root), "utf-8"))[SIX_HOURLY] : undefined;
 /** Mid-window for a six-hourly task (windows at 00/06/12/18 UTC), so no boundary is near. */
 const BOOT = "2026-12-14T04:30:00.000Z";
+const HALF_SECOND_MS = ONE_SECOND_MS / 2;
+const HALF_MINUTE_MS = ONE_MINUTE_MS / 2;
 const SAME_WINDOW = "2026-12-14T04:00:00.000Z";
 const NEXT_WINDOW = "2026-12-14T06:00:00.000Z";
 const bootAt = (iso: string): void => mock.timers.enable({ apis: ["Date"], now: Date.parse(iso) });
@@ -632,7 +634,7 @@ test("a shorter schedule after the first boot owes nothing from before the task 
 test("carried history is replaced by the first run after the starting point, not by a run of the window before it", () =>
   withRoot(async (root) => {
     const run = mock.fn(async () => {});
-    const bootedAt = new Date(Date.parse(NEXT_WINDOW) + 500).toISOString();
+    const bootedAt = new Date(Date.parse(NEXT_WINDOW) + HALF_SECOND_MS).toISOString();
     bootAt(bootedAt);
     await seedState(
       root,
@@ -653,12 +655,12 @@ test("carried history is replaced by the first run after the starting point, not
     const tick = runs.get(SIX_HOURLY);
     assert.ok(tick, "registered");
 
-    await tick({ taskId: SIX_HOURLY, now: new Date(Date.parse(NEXT_WINDOW) + 30_000) });
+    await tick({ taskId: SIX_HOURLY, now: new Date(Date.parse(NEXT_WINDOW) + HALF_MINUTE_MS) });
     assert.equal(run.mock.callCount(), 0);
     assert.deepEqual([savedEntry(root)?.lastRunAt, savedEntry(root)?.totalRuns], [bootedAt, 3]);
 
     const following = new Date(Date.parse(NEXT_WINDOW) + 6 * ONE_HOUR_MS);
-    await tick({ taskId: SIX_HOURLY, now: new Date(following.getTime() + 30_000) });
+    await tick({ taskId: SIX_HOURLY, now: new Date(following.getTime() + HALF_MINUTE_MS) });
     const entry = savedEntry(root);
     assert.deepEqual(
       [run.mock.callCount(), entry?.lastRunAt, entry?.totalRuns, entry?.lastRunResult, entry?.lastErrorMessage, entry?.consecutiveFailures],
@@ -700,23 +702,83 @@ test("tasks seeded across a boundary share one starting point, so each is owed t
 
     // The ticker's first tick looks back over the boundary init just caught up: not run again.
     assert.ok(runs.has("system.a") && runs.has("system.b"), "both tasks registered");
-    await runs.get("system.a")?.({ taskId: "system.a", now: new Date(Date.parse(NEXT_WINDOW) + 30_000) });
+    await runs.get("system.a")?.({ taskId: "system.a", now: new Date(Date.parse(NEXT_WINDOW) + HALF_MINUTE_MS) });
     assert.equal(runA.mock.callCount(), 1);
     // A first callback for a LATER window runs: only the caught-up window is held back.
-    await runs.get("system.b")?.({ taskId: "system.b", now: new Date(Date.parse(NEXT_WINDOW) + 6 * ONE_HOUR_MS + 30_000) });
+    await runs.get("system.b")?.({ taskId: "system.b", now: new Date(Date.parse(NEXT_WINDOW) + 6 * ONE_HOUR_MS + HALF_MINUTE_MS) });
     assert.equal(runB.mock.callCount(), 2);
   }));
 
 test("a window that began before the starting point is not run by the first tick", () =>
   withRoot(async (root) => {
     const run = mock.fn(async () => {});
-    const bootedAt = new Date(Date.parse(NEXT_WINDOW) + 500).toISOString();
+    const bootedAt = new Date(Date.parse(NEXT_WINDOW) + HALF_SECOND_MS).toISOString();
     bootAt(bootedAt);
     const { tm, runs } = capturingTm();
     await initScheduler(tm, [sixHourly(run)]);
     const tick = runs.get(SIX_HOURLY);
     assert.ok(tick, "registered");
-    await tick({ taskId: SIX_HOURLY, now: new Date(Date.parse(NEXT_WINDOW) + 30_000) });
+    await tick({ taskId: SIX_HOURLY, now: new Date(Date.parse(NEXT_WINDOW) + HALF_MINUTE_MS) });
     assert.equal(run.mock.callCount(), 0);
     assert.deepEqual([savedEntry(root)?.lastRunAt, savedEntry(root)?.totalRuns], [bootedAt, 0]);
   }));
+
+const skipping = (run: () => Promise<void>): SystemTaskDef => ({ ...sixHourly(run), missedRunPolicy: MISSED_RUN_POLICIES.skip });
+
+/** Boots a moment before 06:00 and moves the clock past it at the first state write. */
+const bootAcrossTheBoundary = (onSecondWrite: () => void = () => {}): void => {
+  const justBefore = Date.parse(NEXT_WINDOW) - 1;
+  bootAt(new Date(justBefore).toISOString());
+  let writes = 0;
+  writer.onEnter = () => {
+    writes += 1;
+    if (writes === 1) mock.timers.setTime(justBefore + 2);
+    if (writes === 2) onSecondWrite();
+  };
+};
+const tickJustAfterTheBoundary = new Date(Date.parse(NEXT_WINDOW) + HALF_MINUTE_MS);
+
+test("a boundary crossed while init reads the state file is still owed, and run once", () =>
+  withRoot(async () => {
+    const run = mock.fn(async () => {});
+    const justBefore = Date.parse(NEXT_WINDOW) - 1;
+    bootAt(new Date(justBefore).toISOString());
+    const { tm, runs } = capturingTm();
+    const initialised = initScheduler(tm, [sixHourly(run)]);
+    mock.timers.setTime(justBefore + 2);
+    await initialised;
+    const tick = runs.get(SIX_HOURLY);
+    assert.ok(tick, "registered");
+    await tick({ taskId: SIX_HOURLY, now: tickJustAfterTheBoundary });
+    assert.equal(run.mock.callCount(), 1);
+  }));
+
+test("a window start-up caught up is not run again by the first tick when its save failed", () =>
+  withRoot(async () => {
+    const run = mock.fn(async () => {});
+    bootAcrossTheBoundary(() => (writer.failNext = true));
+    const { tm, runs } = capturingTm();
+    await initScheduler(tm, [sixHourly(run)]);
+    assert.equal(run.mock.callCount(), 1);
+    const tick = runs.get(SIX_HOURLY);
+    assert.ok(tick, "registered");
+    await tick({ taskId: SIX_HOURLY, now: tickJustAfterTheBoundary });
+    assert.equal(run.mock.callCount(), 1);
+  }));
+
+test("a window start-up chose to skip is not run by the first tick, whether or not the skip was saved", async () => {
+  for (const failTheSkip of [false, true]) {
+    await withRoot(async () => {
+      const run = mock.fn(async () => {});
+      bootAcrossTheBoundary(() => (writer.failNext = failTheSkip));
+      const { tm, runs } = capturingTm();
+      await initScheduler(tm, [skipping(run)]);
+      const tick = runs.get(SIX_HOURLY);
+      assert.ok(tick, "registered");
+      await tick({ taskId: SIX_HOURLY, now: tickJustAfterTheBoundary });
+      assert.equal(run.mock.callCount(), 0, `skip saved: ${!failTheSkip}`);
+    });
+    resetSchedulerForTesting();
+    mock.timers.reset();
+  }
+});

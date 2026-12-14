@@ -14,16 +14,22 @@ read and write is lost. MulmoClaude has no seed, so it still has the original bu
 
 `initScheduler`, after the load and before the catch-up plan, seeds every task whose loaded entry has
 no `lastRunAt` and whose schedule can fire: `lastRunAt` = the boot time (one clock reading for every
-task), `nextScheduledAt` = the next window, counts and error history untouched. Each seed goes through
+task, taken before init's first read, so a boundary crossed during the load is still owed), `nextScheduledAt` = the next window, counts and error history untouched. Each seed goes through
 `safeUpdateState` → `mergeTaskState`, the same locked re-read-and-merge every other update uses, and
 the patch is decided on the entry re-read under the lock — a task another host recorded meanwhile
 gets an empty patch. A schedule that can never fire gets none: its starting point would become debt
 once repaired.
 
-**A scheduled callback for a window the cursor already covers does nothing** (`isAccountedFor`). The
-first tick looks back over the interval before it, and the ticker may start before init, so it can be
-handed a window at or before the cursor: one init just caught up, one that began before the task's
-starting point, or one another host's run already recorded. None is run. This one rule is where
+**A scheduled callback for a window this process has already covered does nothing** (`runScheduled`,
+`isAccountedFor`). The first tick looks back over the interval before it, and the ticker may start
+before init, so it can be handed a window at or before the cursor: one init just caught up or skipped,
+or one that began before the task's starting point. None is run. Init also remembers in memory the
+window it caught up or skipped for each task, so a save that failed does not turn that window back
+into one the tick runs (round 5).
+
+Only what this process has seen counts. A run another host saved after this process last read the
+file is not read before a tick, so it can still be repeated — as every window could be before this
+change. Cross-host exactly-once is not this PR. This one rule is where
 rounds 1-4 ended up; the cases they patched one at a time were each an instance of it:
 
 - the boot TIME, not its window, as the starting point: a window reaches back before the task existed,
