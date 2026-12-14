@@ -404,7 +404,7 @@ test("a scheduled run executes the task and persists state to the injected works
     const statePath = path.join(root, "config", "scheduler", "state.json");
     assert.ok(existsSync(statePath));
     const persisted = JSON.parse(readFileSync(statePath, "utf-8"));
-    assert.ok(JSON.stringify(persisted).includes("system:feed"));
+    assert.equal(persisted["system:feed"]?.totalRuns, 1);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

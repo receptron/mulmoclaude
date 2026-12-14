@@ -153,11 +153,15 @@ export async function initScheduler(taskManager: ITaskManager, tasks: SystemTask
     await safeUpdateState(skip.taskId, (current) => skipStatePatch(current, skip.lastWindow));
   }
 
+  // The ticker may already be running, and its first tick looks back over the interval before it:
+  // a boundary crossed while this init ran is due to both. The window caught up here is not run again.
+  const caughtUp = new Map<string, string>();
   if (plan.runs.length > 0) {
     logger().info("catch-up enqueued", { runs: plan.runs.length });
     for (const run of plan.runs) {
       const task = tasks.find((taskDef) => taskDef.id === run.taskId);
       if (!task) continue;
+      caughtUp.set(task.id, run.context.scheduledFor);
       await executeAndLog(task, run.context.scheduledFor, TASK_TRIGGERS.catchUp);
     }
   }
@@ -170,6 +174,9 @@ export async function initScheduler(taskManager: ITaskManager, tasks: SystemTask
       schedule: task.schedule,
       run: async (ctx) => {
         const windowIso = computeCurrentWindow(task, ctx.now.getTime());
+        const caughtUpWindow = caughtUp.get(task.id);
+        caughtUp.delete(task.id);
+        if (caughtUpWindow === windowIso) return;
         await executeAndLog(task, windowIso, TASK_TRIGGERS.scheduled);
       },
     });

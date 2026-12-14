@@ -30,6 +30,18 @@ A failed seed save is logged and skipped (`safeUpdateState`): the task is then e
 before, and the next boot tries again. It does not stop the scheduler. Only the tasks whose seed
 landed are logged as seeded.
 
+Two edges of a boot that crosses a boundary (Codex round 2):
+
+- **Caught up, then ticked.** The ticker can already be running when init runs (MulmoClaude starts it
+  without awaiting init), and its first tick looks back over the interval before it, so a boundary
+  crossed during init was due to both. Init remembers the window it caught up per task, and the first
+  scheduled callback for that same window does nothing. This held before for any task with a cursor;
+  the seed only adds the first boot.
+- **A window that began before the starting point.** A tick just after a boundary runs a window older
+  than a seed taken a moment later. `runStatePatch` used to count a run older than the cursor and
+  drop its outcome; now it drops the outcome only when a run's result is already recorded. A cursor
+  moved by a seed or a skip has none, so the outcome is recorded and the cursor stays.
+
 ## Behaviour change
 
 MulmoClaude now starts the window accounting at a system task's first boot, so the boot after a

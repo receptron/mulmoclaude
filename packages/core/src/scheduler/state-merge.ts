@@ -31,23 +31,24 @@ export interface RunOutcome {
   nextScheduledAt: string | null;
 }
 
-/** A run always adds to `totalRuns`. Its window, result, failure streak and next time replace the
- *  recorded ones only when it is not older than the run already recorded — a late run must not move
- *  the cursor back (the next startup would see the windows after it as missed), nor restore the
- *  next time of the schedule it was dispatched under. */
+/** A run always adds to `totalRuns`. Its window and next time replace the recorded ones only when
+ *  it is not older than the cursor — a late run must not move the cursor back (the next startup would
+ *  see the windows after it as missed), nor restore the next time of the schedule it was dispatched
+ *  under. Its result and failure streak are kept too unless a run's result is already recorded: a
+ *  cursor moved only by a starting point or a skip has no outcome to protect. */
 export function runStatePatch(current: TaskExecutionState, run: RunOutcome): Partial<TaskExecutionState> {
   const counted = { totalRuns: current.totalRuns + 1 };
-  if (isOlderThanRecorded(current, run.scheduledFor)) return counted;
+  const isLate = isOlderThanRecorded(current, run.scheduledFor);
+  if (isLate && current.lastRunResult !== null) return counted;
   const isSuccess = run.errorMessage === null;
-  return {
+  const outcomeFields = {
     ...counted,
-    nextScheduledAt: run.nextScheduledAt,
-    lastRunAt: run.scheduledFor,
     lastRunResult: isSuccess ? run.success : run.error,
     lastRunDurationMs: run.durationMs,
     lastErrorMessage: run.errorMessage,
     consecutiveFailures: isSuccess ? 0 : current.consecutiveFailures + 1,
   };
+  return isLate ? outcomeFields : { ...outcomeFields, nextScheduledAt: run.nextScheduledAt, lastRunAt: run.scheduledFor };
 }
 
 /** A catch-up skip moves the cursor forward only; an older skip changes nothing. */

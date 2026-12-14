@@ -17,6 +17,7 @@ import {
   resetSchedulerForTesting,
   TASK_TRIGGERS,
   type ITaskManager,
+  type TaskDefinition,
   type SystemTaskDef,
 } from "../../src/scheduler/index.ts";
 import { ONE_HOUR_MS, ONE_MINUTE_MS } from "../../src/scheduler/time-units.ts";
@@ -515,7 +516,15 @@ interface SavedEntry {
   nextScheduledAt?: string | null;
   totalRuns: number;
   consecutiveFailures?: number;
+  lastRunResult?: string | null;
+  lastErrorMessage?: string | null;
+  lastRunDurationMs?: number | null;
 }
+/** A task-manager that keeps the run callbacks init registers, so a test can play the first tick. */
+const capturingTm = (): { tm: ITaskManager; runs: Map<string, TaskDefinition["run"]> } => {
+  const runs = new Map<string, TaskDefinition["run"]>();
+  return { tm: { ...stubTm, registerTask: (def) => runs.set(def.id, def.run) }, runs };
+};
 const savedEntry = (root: string): SavedEntry | undefined =>
   existsSync(statePath(root)) ? JSON.parse(readFileSync(statePath(root), "utf-8"))[SIX_HOURLY] : undefined;
 /** Mid-window for a six-hourly task (windows at 00/06/12/18 UTC), so no boundary is near. */
@@ -542,10 +551,27 @@ test("an entry with no starting point keeps its counts and error history when it
     async (root) => {
       const entry = savedEntry(root);
       assert.equal(entry?.lastRunAt, BOOT);
-      assert.deepEqual([entry?.totalRuns, entry?.consecutiveFailures], [3, 2]);
+      assert.deepEqual(
+        [entry?.totalRuns, entry?.consecutiveFailures, entry?.lastRunResult, entry?.lastErrorMessage, entry?.lastRunDurationMs],
+        [3, 2, "error", "boom", 5],
+      );
     },
     [sixHourly()],
-    (root) => seedState(root, JSON.stringify({ [SIX_HOURLY]: { taskId: SIX_HOURLY, lastRunAt: null, totalRuns: 3, consecutiveFailures: 2 } })),
+    (root) =>
+      seedState(
+        root,
+        JSON.stringify({
+          [SIX_HOURLY]: {
+            taskId: SIX_HOURLY,
+            lastRunAt: null,
+            totalRuns: 3,
+            consecutiveFailures: 2,
+            lastRunResult: "error",
+            lastErrorMessage: "boom",
+            lastRunDurationMs: 5,
+          },
+        }),
+      ),
   );
 });
 
@@ -613,7 +639,7 @@ test("a run another host records while it holds the lock is not overwritten by t
     assert.equal(savedEntry(root)?.totalRuns, 4);
   }));
 
-test("tasks seeded across a boundary share one starting point, so each is owed that boundary", () =>
+test("tasks seeded across a boundary share one starting point, so each is owed that boundary — once", () =>
   withRoot(async () => {
     const runA = mock.fn(async () => {});
     const runB = mock.fn(async () => {});
@@ -625,9 +651,35 @@ test("tasks seeded across a boundary share one starting point, so each is owed t
       writer.onEnter = null;
       mock.timers.setTime(justBefore + 2);
     };
-    await initScheduler(stubTm, [
+    const { tm, runs } = capturingTm();
+    await initScheduler(tm, [
       { ...sixHourly(runA), id: "system.a" },
       { ...sixHourly(runB), id: "system.b" },
     ]);
     assert.deepEqual([runA.mock.callCount(), runB.mock.callCount()], [1, 1]);
+
+    // The ticker's first tick looks back over the boundary init just caught up: not run again.
+    await runs.get("system.a")?.({ taskId: "system.a", now: new Date(Date.parse(NEXT_WINDOW) + ONE_MINUTE_MS) });
+    assert.equal(runA.mock.callCount(), 1);
+    // The next window runs as usual.
+    await runs.get("system.a")?.({ taskId: "system.a", now: new Date(Date.parse(NEXT_WINDOW) + 6 * ONE_HOUR_MS) });
+    assert.equal(runA.mock.callCount(), 2);
+  }));
+
+test("a first run whose window began just before the starting point records its outcome", () =>
+  withRoot(async (root) => {
+    const bootedAt = Date.parse(NEXT_WINDOW) + 500;
+    bootAt(new Date(bootedAt).toISOString());
+    const { tm, runs } = capturingTm();
+    await initScheduler(tm, [
+      sixHourly(async () => {
+        throw new Error("boom");
+      }),
+    ]);
+    await runs.get(SIX_HOURLY)?.({ taskId: SIX_HOURLY, now: new Date(Date.parse(NEXT_WINDOW) + ONE_MINUTE_MS) });
+    const entry = savedEntry(root);
+    assert.deepEqual(
+      [entry?.lastRunAt, entry?.totalRuns, entry?.lastRunResult, entry?.lastErrorMessage, entry?.consecutiveFailures],
+      [new Date(bootedAt).toISOString(), 1, "error", "boom", 1],
+    );
   }));
