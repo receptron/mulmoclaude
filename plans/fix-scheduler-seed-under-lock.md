@@ -20,27 +20,24 @@ the patch is decided on the entry re-read under the lock — a task another host
 gets an empty patch. A schedule that can never fire gets none: its starting point would become debt
 once repaired.
 
-**A scheduled callback for a window this process has already covered does nothing** (`runScheduled`,
-`isAccountedFor`). The first tick looks back over the interval before it, and the ticker may start
-before init, so it can be handed a window at or before the cursor: one init just caught up or skipped,
-or one that began before the task's starting point. None is run. Init also remembers in memory the
-window it caught up or skipped for each task, so a save that failed does not turn that window back
-into one the tick runs (round 5).
+**The first tick after start-up leaves alone what start-up covered** (`runScheduled`,
+`isCoveredByStartup` in `startup-coverage.ts`). The first tick looks back over the interval before it,
+and the ticker may start before init, so it can be handed a window that began before this process
+started (the task did not exist here then; a missed window is the catch-up plan's to owe), or one
+start-up ran or skipped. Neither is run. The windows start-up ran or skipped are kept in memory, so a
+save that failed does not turn one back into a window the tick runs.
 
-Only what this process has seen counts. A run another host saved after this process last read the
-file is not read before a tick, so it can still be repeated — as every window could be before this
-change. Cross-host exactly-once is not this PR. This one rule is where
-rounds 1-4 ended up; the cases they patched one at a time were each an instance of it:
+It reads only what this process knows, never the shared cursor: that may be another host's starting
+point rather than a run, and gating on it took a window from a host that was already up for it when a
+peer booted just after the boundary (round 6). A run another host saved is therefore not read before a
+tick and can still be repeated — as every window could be before this change. Cross-host
+exactly-once is not this PR.
 
-- the boot TIME, not its window, as the starting point: a window reaches back before the task existed,
-  and a schedule shortened later owed the windows since (round 1), repeatedly once the planner's cap
-  on enumerated windows applied (round 4);
-- but with the time, the first tick could run the boot's own window, which is older than the cursor:
-  `runStatePatch` counts such a run and drops its outcome (round 2), and every patch to that merge rule
-  failed on another history shape (rounds 3-4). The window is not run at all now, and `runStatePatch`
-  is as on main;
-- a boundary crossed during init was due to both the catch-up and the first tick (round 2); the
-  catch-up moves the cursor to it, so the tick finds it covered.
+The rounds that got here (1-6, on the PR): the starting point and the first run met wrongly in several
+ways — a window seed owed pre-registration windows (repeatedly under the planner's cap); an instant
+seed made the boot window's run "late" and lose its outcome; special cases in `runStatePatch` broke
+other history shapes; a gate on the shared cursor lost a window across hosts. `runStatePatch` and
+`state-merge.ts` are as on main.
 
 A failed seed save is logged and skipped (`safeUpdateState`): the task is then exactly as unseeded as
 before, and the next boot tries again. It does not stop the scheduler. The tasks found at the starting
@@ -74,7 +71,7 @@ copy once this ships.
 - two tasks seeded across a boundary are both owed it once, and a first callback for a later window runs;
 - a run another host records while holding the lock survives.
 
-`test_state_merge.ts` covers `isAccountedFor` both ways (at, before, after, null, unparsable).
+`test_startup_coverage.ts` covers `isCoveredByStartup` both ways (before/at/after the start, handled windows, unparsable times). New adapter tests also cover a peer's later starting point (the host already up runs the window once), a failed catch-up save and a skip saved or not (each asserting the warning and the file), and a failed starting point (logged, siblings seeded, retried on the next boot).
 `test_scheduler.ts`'s "persists the window it belongs to" now boots the day before its window, and its
 feed test ticks the next window (the boot's own began before the starting point) and asserts the run
 was counted.

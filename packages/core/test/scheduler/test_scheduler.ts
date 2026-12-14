@@ -379,6 +379,8 @@ test("a scheduled run executes the task and persists state to the injected works
   const root = mkdtempSync(path.join(tmpdir(), "sched-"));
   try {
     configure(root);
+    // Mid-hour, so init and the tick cannot straddle an hourly boundary on a real clock.
+    mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 7, 2, 10, 30, 0) });
     let ran = 0;
     const captured: { run?: TaskDefinition["run"] } = {};
     const fakeTm = stubTm({
@@ -408,6 +410,7 @@ test("a scheduled run executes the task and persists state to the injected works
     const persisted = JSON.parse(readFileSync(statePath, "utf-8"));
     assert.equal(persisted["system:feed"]?.totalRuns, 1);
   } finally {
+    mock.timers.reset();
     rmSync(root, { recursive: true, force: true });
   }
 });

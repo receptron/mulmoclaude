@@ -35,7 +35,8 @@ import { latestWindowAtOrBefore, toLibrarySchedule, unfireableScheduleReason, wi
 import { errorMessage } from "../utils/errors.js";
 import { fileLockPath, liveLockClock, withFileLock } from "../utils/fileLock.js";
 import { isErrorWithCode } from "@mulmoclaude/common";
-import { isAccountedFor, mergeStateMaps, runStatePatch, skipStatePatch, type StatePatchFor } from "./state-merge.js";
+import { mergeStateMaps, runStatePatch, skipStatePatch, type StatePatchFor } from "./state-merge.js";
+import { isCoveredByStartup } from "./startup-coverage.js";
 import { assertPlainDirectories } from "./plain-directories.js";
 
 export const SCHEDULER_CONFIG_DIR = "config/scheduler";
@@ -175,7 +176,7 @@ export async function initScheduler(taskManager: ITaskManager, tasks: SystemTask
       id: task.id,
       description: task.description,
       schedule: task.schedule,
-      run: (ctx) => runScheduled(task, ctx.now.getTime(), handledAtStartup.get(task.id) ?? null),
+      run: (ctx) => runScheduled(task, ctx.now.getTime(), bootedAt, handledAtStartup.get(task.id) ?? null),
     });
   }
 
@@ -183,15 +184,10 @@ export async function initScheduler(taskManager: ITaskManager, tasks: SystemTask
 }
 
 /** The first tick looks back over the interval before it, and the ticker may start before init, so
- *  it can be handed a window this process has already covered: one start-up caught up or skipped, or
- *  one that began before the task's starting point. That is not run. Only what this process has seen
- *  counts — a run another host saved since is not read here, so it can still be repeated. */
-async function runScheduled(task: SystemTaskDef, tickMs: number, handledAtStartup: string | null): Promise<void> {
+ *  it can be handed a window start-up already covered (`isCoveredByStartup`). That is not run. */
+async function runScheduled(task: SystemTaskDef, tickMs: number, bootedAt: string, handledAtStartup: string | null): Promise<void> {
   const windowIso = computeCurrentWindow(task, tickMs);
-  const covered = [stateMap.get(task.id)?.lastRunAt ?? null, handledAtStartup].some(
-    (cursor) => cursor !== null && isAccountedFor({ ...emptyState(task.id), lastRunAt: cursor }, windowIso),
-  );
-  if (covered) return;
+  if (isCoveredByStartup(windowIso, bootedAt, handledAtStartup)) return;
   await executeAndLog(task, windowIso, TASK_TRIGGERS.scheduled);
 }
 
@@ -199,7 +195,7 @@ async function runScheduled(task: SystemTaskDef, tickMs: number, handledAtStartu
  *  and since nothing is then written, every boot reads it that way and a window the host is never up
  *  for never runs once. Seeding the boot time starts the accounting, so the boot after a missed window
  *  catches it up. The time, not its window: a window reaches back before the task existed, which a
- *  shortened schedule would owe; and a window that began before it is not run (`runScheduled`). One
+ *  shortened schedule would owe; and a window that began before the boot is not run (`runScheduled`). One
  *  time for every task, taken before init's first read, so no boundary falls between two tasks or
  *  before a load that crosses one. Through the locked merge,
  *  decided on the entry re-read there, so another host's run is kept. No run is claimed. */
