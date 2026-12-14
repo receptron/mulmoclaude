@@ -147,3 +147,14 @@ test(
     })(),
   ),
 );
+
+test(
+  "two ticks in one window of an interval that is not whole milliseconds claim the same window",
+  withRoot(async (root) => {
+    const odd: TaskSchedule = { type: SCHEDULE_TYPES.interval, intervalMs: 60_000.1 };
+    const boundaryMs = 1_797_239_395_394;
+    assert.equal(await createWindowClaimer(quiet).claim(root, TASK, odd, atMs(boundaryMs)), true);
+    assert.equal(await createWindowClaimer(quiet).claim(root, TASK, odd, atMs(boundaryMs + 5_000)), false);
+    assert.equal(claimNames(root).length, 1);
+  }),
+);

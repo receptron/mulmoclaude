@@ -196,9 +196,12 @@ export interface UserTaskDeps {
   startChat: (params: { message: string; roleId: string; chatSessionId: string; origin?: SessionOrigin }) => Promise<{ kind: string; error?: string }>;
 }
 
+// A copy per call: the registration's identity, and the manager its tasks are removed from,
+// must not change when the caller reuses or edits the object it passed.
 export async function registerUserTasks(deps: UserTaskDeps): Promise<number> {
-  cachedUserTaskDeps = deps;
-  return serializedRefreshUserTasks(deps);
+  const registration: UserTaskDeps = { taskManager: deps.taskManager, workspaceRoot: deps.workspaceRoot, startChat: deps.startChat };
+  cachedUserTaskDeps = registration;
+  return serializedRefreshUserTasks(registration);
 }
 
 export async function refreshUserTasks(): Promise<number> {

@@ -70,11 +70,28 @@ export function windowToIso(windowMs: number | null): string | null {
  *  back off the next window is exact. */
 export function latestWindowAtOrBefore(schedule: TaskSchedule, nowMs: number): number | null {
   if (unfireableScheduleReason(schedule) !== null) return null;
+  if (schedule.type === SCHEDULE_TYPES.interval) return latestIntervalWindow(schedule.intervalMs, nowMs);
   const next = nextWindowAfter(toLibrarySchedule(schedule), nowMs);
   if (next === null || !Number.isFinite(next)) return null;
   if (next <= nowMs) return next;
-  const periodMs = schedule.type === SCHEDULE_TYPES.interval ? schedule.intervalMs : ONE_DAY_MS;
-  return next - periodMs;
+  return next - ONE_DAY_MS;
+}
+
+/** The interval window at or before `nowMs`, as index times the library's own period: one
+ *  window has one value from any instant in it, where a period that is not whole
+ *  milliseconds made "next minus a period" differ from the boundary in the last digit. */
+function latestIntervalWindow(intervalMs: number, nowMs: number): number | null {
+  const periodMs = (intervalMs / ONE_SECOND_MS) * ONE_SECOND_MS;
+  const index = settleWindowIndex(Math.floor(nowMs / periodMs), periodMs, nowMs);
+  const windowMs = index * periodMs;
+  return Number.isFinite(windowMs) ? windowMs : null;
+}
+
+// The division can land one off either way; step to the index whose window is the last at or before now.
+function settleWindowIndex(index: number, periodMs: number, nowMs: number): number {
+  if (index * periodMs > nowMs) return index - 1;
+  if ((index + 1) * periodMs <= nowMs) return index + 1;
+  return index;
 }
 
 /** Name the field that makes a schedule unfireable, or null when it is fine.

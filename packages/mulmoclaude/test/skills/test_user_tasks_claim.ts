@@ -85,6 +85,13 @@ async function registeredDefinition(root: string, messages: string[]): Promise<T
   return taskManager.tasks.get(TASK_ID)?.run;
 }
 
+const spyChat =
+  (messages: string[]) =>
+  async (params: { message: string }): Promise<{ kind: string }> => {
+    messages.push(params.message);
+    return { kind: "started" };
+  };
+
 const claimsOf = (root: string): string[] => {
   const dir = join(root, SKILL_CLAIMS_DIR, claimDirName(TASK_ID));
   return existsSync(dir) ? readdirSync(dir) : [];
@@ -207,5 +214,35 @@ describe("user tasks: one run per window across hosts (#3836)", () => {
       await registerUserTasks({ taskManager: after, workspaceRoot: root, startChat });
       assert.equal(before.tasks.has(TASK_ID), false);
       assert.equal(after.tasks.has(TASK_ID), true);
+    }));
+
+  it("keeps a registration as it was when the caller reuses the object it passed", () =>
+    withWorkspace(async (first) =>
+      withWorkspace(async (second) => {
+        const firstMessages: string[] = [];
+        const secondMessages: string[] = [];
+        const before = recordingTaskManager();
+        const after = recordingTaskManager();
+        const deps = { taskManager: before, workspaceRoot: first, startChat: spyChat(firstMessages) };
+        await registerUserTasks(deps);
+        const stale = before.tasks.get(TASK_ID)?.run;
+        Object.assign(deps, { taskManager: after, workspaceRoot: second, startChat: spyChat(secondMessages) });
+        await registerUserTasks(deps);
+        assert.equal(before.tasks.has(TASK_ID), false);
+        await stale?.({ taskId: TASK_ID, now: new Date(NINE_AM_MS) });
+        assert.deepEqual([firstMessages, secondMessages, claimsOf(second)], [[], [], []]);
+      }),
+    ));
+
+  it("dispatches a run through the registration it started under when another registers meanwhile", () =>
+    withWorkspace(async (root) => {
+      const firstMessages: string[] = [];
+      const secondMessages: string[] = [];
+      const taskManager = recordingTaskManager();
+      await registerUserTasks({ taskManager, workspaceRoot: root, startChat: spyChat(firstMessages) });
+      const running = taskManager.tasks.get(TASK_ID)?.run({ taskId: TASK_ID, now: new Date(NINE_AM_MS) });
+      const registering = registerUserTasks({ taskManager, workspaceRoot: root, startChat: spyChat(secondMessages) });
+      await Promise.all([running, registering]);
+      assert.deepEqual([firstMessages, secondMessages], [["write the report"], []]);
     }));
 });

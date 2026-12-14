@@ -13,7 +13,11 @@ managed workspace, each fires on its own tick, so a prompt runs twice per window
   daily. It answers whether to run. The window rule lives in core so both hosts compute the same
   window.
 - **Core: the occasional prune is shared.** `pruneClaimsOccasionally` moved from the skill
-  scheduler into `skill-claim.ts`, unchanged, so both claimers use it.
+  scheduler into `skill-claim.ts` with the same daily threshold, so both claimers use it; it is
+  keyed by root and task (below).
+- **Core: an interval window is its index times the library's period.** Stepping one period
+  back from the next window gave a value one tick off the boundary when the period is not whole
+  milliseconds, so two hosts could claim one window under two names.
 - **Core: a claim file is named by whole milliseconds.** An interval that is not whole seconds can
   put a window on a fraction, and only an all-digit name is pruned.
 - **MulmoClaude: a tick runs the task as it is now.** The task manager picks its definitions before
@@ -22,7 +26,8 @@ managed workspace, each fires on its own tick, so a prompt runs twice per window
   A refresh waits for every claim in progress to start its chat before it swaps registrations, as
   the skill scheduler does (`isSameSchedule` moved to `schedule-window.ts` for both). It waits for
   the START only: a chat that itself refreshes the list would otherwise wait on itself.
-- **MulmoClaude: a tick belongs to its registration.** Each live task records the registration
+- **MulmoClaude: a tick belongs to its registration.** `registerUserTasks` copies what it is
+  given, and each live task records the registration
   (workspace, task manager, `startChat`) it came from. A definition picked under an earlier one
   does not run, the run claims and dispatches through its own registration, and a refresh
   removes the old tasks from the task manager they were registered on.
