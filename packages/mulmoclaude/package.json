@@ -24,7 +24,7 @@
     "@gui-chat-plugin/google-map": "^2.1.0",
     "@gui-chat-plugin/mindmap": "^2.1.0",
     "@gui-chat-plugin/shapescript": "^8.4.1",
-    "@gui-chat-plugin/spreadsheet": "^6.0.0",
+    "@gui-chat-plugin/spreadsheet": "^5.2.0",
     "@marp-team/marp-core": "^4.4.0",
     "@mulmobridge/chat-service": "^2.1.1",
     "@mulmobridge/client": "^1.5.1",
