@@ -23,6 +23,23 @@ const PLACEHOLDER_ROOT = "/feeds-test-placeholder";
 const DEFAULT_RUNNER: AgentWorkerRunner = async () => ({ ok: false, error: "no test worker set" });
 let currentRunner: AgentWorkerRunner = DEFAULT_RUNNER;
 
+/** State writes the test is holding back, each released by calling it. */
+let heldWrites: (() => void)[] | null = null;
+
+/** Hold every state write until released, so a test can line up what other
+ *  work does meanwhile. Returns the queue of held writes; `releaseWrites` ends it. */
+export function holdWrites(): (() => void)[] {
+  heldWrites = [];
+  return heldWrites;
+}
+
+/** Release the held writes and stop holding new ones. */
+export function releaseWrites(): void {
+  const held = heldWrites ?? [];
+  heldWrites = null;
+  held.forEach((release) => release());
+}
+
 /** Swap the agent-ingest worker launcher the engine will call. */
 export function setTestWorker(runner: AgentWorkerRunner): void {
   currentRunner = runner;
@@ -34,6 +51,7 @@ export function setTestWorker(runner: AgentWorkerRunner): void {
  *  `setTestWorker()` can't silently reuse the previous test's runner. */
 export function resetNotifierForTest(): void {
   currentRunner = DEFAULT_RUNNER;
+  releaseWrites();
   const dir = makeTempDir("feeds-notifier-");
   configureNotifier({
     writeJson: async (filePath, data) => {
@@ -63,6 +81,8 @@ configureFeedsHost({
   workspaceRoot: PLACEHOLDER_ROOT,
   log: noopLog,
   writeFileAtomic: async (filePath, content) => {
+    const held = heldWrites;
+    if (held) await new Promise<void>((release) => held.push(release));
     await mkdir(path.dirname(filePath), { recursive: true });
     await writeFile(filePath, content);
   },

@@ -92,3 +92,27 @@ export async function writeFeedState(workspaceRoot: string, target: StateTarget,
   await mkdir(path.dirname(file), { recursive: true });
   await requireFeedsHost().writeFileAtomic(file, `${JSON.stringify(state, null, 2)}\n`);
 }
+
+/** The last update queued for each state file; dropped once that update has ended. */
+const queuedUpdates = new Map<string, Promise<void>>();
+
+/** Read a collection's state, change it and write it back, one update at a time
+ *  per state file. Outcomes of overlapping runs and a new dispatch's stamp all
+ *  change the same file, and each must read what the previous one wrote: two
+ *  failures read together would count once and raise two bells. A failed update
+ *  does not stop the next one. */
+export async function updateFeedState(workspaceRoot: string, target: StateTarget, update: (state: FeedState) => FeedState | Promise<FeedState>): Promise<void> {
+  const file = stateFilePath(target, workspaceRoot);
+  const applyUpdate = async (): Promise<void> => writeFeedState(workspaceRoot, target, await update(await readFeedState(workspaceRoot, target)));
+  const current = (queuedUpdates.get(file) ?? Promise.resolve()).then(applyUpdate);
+  const settled = current.then(
+    () => undefined,
+    () => undefined,
+  );
+  queuedUpdates.set(file, settled);
+  try {
+    await current;
+  } finally {
+    if (queuedUpdates.get(file) === settled) queuedUpdates.delete(file);
+  }
+}
