@@ -1428,10 +1428,10 @@
     protobufjs "^7.5.5"
     yargs "^17.7.2"
 
-"@gui-chat-plugin/brep@^0.1.0":
-  version "0.1.0"
-  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/brep/-/brep-0.1.0.tgz#aa48e15210ab4d3e8a0ad27eaa1784d188f1b146"
-  integrity sha512-aAedsis2em6eXwXpRFYZpnCGgh2ZvM+Wh4h5VhlD4I9mv1TjH5ndaBiA16gYKzhbjIJa9BQESiVBLlrZN4PSaw==
+"@gui-chat-plugin/brep@^0.2.0":
+  version "0.2.0"
+  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/brep/-/brep-0.2.0.tgz#3b4773dda78ac1c2e665c0d4e5d4c6a7fa182061"
+  integrity sha512-O9HXMLUYYI3cNz0rTADuPCCvH1tOnLLA0vC9NTMvUVguhsDtokYgSq3GA7wN7uyTGUEp+Jy7VMlUDZaiPtEjgw==
   dependencies:
     "@gui-chat-plugin/common" "^0.1.0"
     "@types/three" "^0.187.0"
@@ -1456,25 +1456,25 @@
   dependencies:
     jspdf "^4.0.0"
 
-"@gui-chat-plugin/shapescript@^8.2.3":
-  version "8.2.3"
-  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/shapescript/-/shapescript-8.2.3.tgz#ebcbf36b2efbdd36f34b804d0a71ec1bab5e22cc"
-  integrity sha512-fX8CFpsZ7iS8V7LAtRiZkc+J/2bwcmT4oendWS+9QQndGQ1MXBrx4tsC/0LsQMDBd8YFUkryk8jkzWvYQGNruw==
+"@gui-chat-plugin/shapescript@^8.4.1":
+  version "8.4.1"
+  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/shapescript/-/shapescript-8.4.1.tgz#c2d5adf43c914b33f3803a833b4110b56b5be400"
+  integrity sha512-EBrGCWKWcKgSgHKw0a31tOsQMLfuDEYCwxjAOpyidJgoqKMnEn2au8CwHBr+CQcuug/lQMbm51LpUMeWd9nCoA==
   dependencies:
     "@gui-chat-plugin/common" "^0.1.0"
     "@types/three" "^0.187.0"
-    manifold-3d "^3.5.4"
+    manifold-3d "^3.5.5"
     three "^0.187.0"
-    three-bvh-csg "^0.0.18"
+    three-bvh-csg "^0.0.19"
     three-mesh-bvh "0.9.18"
 
-"@gui-chat-plugin/spreadsheet@^5.2.0":
-  version "5.2.0"
-  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/spreadsheet/-/spreadsheet-5.2.0.tgz#e7866e51c5b9b761734cca7445cce96e40c0b2e1"
-  integrity sha512-p9LibG/RxpeN2VIkPL/5TiIbzIheu4QaGnPey1vnA0MCuuTPc7nEjv0U7FZWYaymNFqr6BZ2TNt94KAUwOoQ/g==
+"@gui-chat-plugin/spreadsheet@^6.0.0":
+  version "6.0.0"
+  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/spreadsheet/-/spreadsheet-6.0.0.tgz#32ddf0942c1669a8d18216b6c32149ae1bebd164"
+  integrity sha512-m/Ed/HhxjY0G5oyELzxCdJIZUrKJWtxdYfQPnIIyY9OXkZqNGHMwA0100BB0p5PVWycaJY7J0WTNwKO2y4hjhg==
   dependencies:
-    "@jitl/quickjs-singlefile-mjs-release-sync" "^0.32.0"
-    quickjs-emscripten-core "^0.32.0"
+    agentcalc "1.0.0"
+    hyparquet "^1.35.1"
 
 "@hono/node-server@^1.19.9 || ^2.0.5":
   version "2.1.11"
@@ -3996,6 +3996,14 @@ agent-base@^7.1.0, agent-base@^7.1.2:
   version "7.1.4"
   resolved "https://registry.yarnpkg.com/agent-base/-/agent-base-7.1.4.tgz#e3cd76d4c548ee895d3c3fd8dc1f6c5b9032e7a8"
   integrity sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ==
+
+agentcalc@1.0.0:
+  version "1.0.0"
+  resolved "https://registry.yarnpkg.com/agentcalc/-/agentcalc-1.0.0.tgz#5f5d63b6b5fd0ad5cc14878586890b955f8fba98"
+  integrity sha512-nCEPFdmRPhY6VtkumOVXUno28dOhlQTvupNxcQqiBvV7e8UQJ0h8pjWR/lM9zbr6n58SfXTjV4d/3GpNHzR5BQ==
+  dependencies:
+    "@jitl/quickjs-singlefile-mjs-release-sync" "^0.32.0"
+    quickjs-emscripten-core "^0.32.0"
 
 agentkeepalive@^4.2.1:
   version "4.6.0"
@@ -7019,6 +7027,11 @@ humanize-ms@^1.2.1:
   dependencies:
     ms "^2.0.0"
 
+hyparquet@^1.35.1:
+  version "1.35.1"
+  resolved "https://registry.yarnpkg.com/hyparquet/-/hyparquet-1.35.1.tgz#dcc726d4a8889a1d5b21c72190c5e21bfe70e2d5"
+  integrity sha512-dFXyV240qENWh0KIcfBoZLvVJlV5cHIn7s+YugA4s/qceJdS/MzOQenNrM74gaM+8MCCJZm2ZasbJpHDGT8/0A==
+
 iconv-lite@0.6, iconv-lite@^0.6.3:
   version "0.6.3"
   resolved "https://registry.yarnpkg.com/iconv-lite/-/iconv-lite-0.6.3.tgz#a52f80bf38da1952eb5c681790719871a1a72501"
@@ -8126,7 +8139,7 @@ mammoth@^1.13.1:
     underscore "^1.13.1"
     xmlbuilder "^10.0.0"
 
-manifold-3d@^3.5.4:
+manifold-3d@^3.5.5:
   version "3.5.5"
   resolved "https://registry.yarnpkg.com/manifold-3d/-/manifold-3d-3.5.5.tgz#3d4725d0209969b21542f803779df04b5e7a0b12"
   integrity sha512-IinnMlac/DNvde+nJTqxmqeyAA9fmFVZ9Vupqgl5juXLbh0lw5KNaPIh8BEwWIORu240D5YvH0FGw9f10uW7Yg==
@@ -10417,10 +10430,10 @@ thread-stream@^4.0.0:
   dependencies:
     real-require "^1.0.0"
 
-three-bvh-csg@^0.0.18:
-  version "0.0.18"
-  resolved "https://registry.yarnpkg.com/three-bvh-csg/-/three-bvh-csg-0.0.18.tgz#c2801788f35c3d830800194cf414dcdbd2a84924"
-  integrity sha512-M3GCZMmGFgASGuDf+YMamM83nVlD/vdwzVHcYbFxgW+g1S7/nKPiuY00YVHOMbjmJPh8mLevGZL65ItHUuGt2w==
+three-bvh-csg@^0.0.19:
+  version "0.0.19"
+  resolved "https://registry.yarnpkg.com/three-bvh-csg/-/three-bvh-csg-0.0.19.tgz#88821a45d9bc2f4a216924c87a1edc4e7bdc1d09"
+  integrity sha512-aYX12cVnkBV7QZFagoilf7VhL/w5VLFD2fqAYsAU1VyadMkAxjWYPsU+wOoNFc8krp+GI6PwAbT3yEeWTOu+KA==
 
 three-mesh-bvh@0.9.18:
   version "0.9.18"
