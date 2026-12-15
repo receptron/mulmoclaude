@@ -164,6 +164,36 @@ describe("skill scheduler: agents and the cross-host claim (#3831)", () => {
         failing.mock.restore();
         syncBuiltinESMExports();
       }
+      await writeSkill(root, "steady", "schedule: interval 2h");
       assert.equal(await refreshScheduledSkills(), 1);
+      assert.deepEqual(taskManager.tasks.get("skill.steady")?.schedule, { type: "interval", intervalMs: 2 * ONE_HOUR_MS });
+    }));
+
+  // Discovery's read sees the old SKILL.md, the scheduler's read the new one: the
+  // description must come from the same read as the schedule, not from discovery.
+  it("takes a skill's description from the read its schedule came from", () =>
+    withWorkspace(async (root) => {
+      await writeSkill(root, "edited", "schedule: interval 2h");
+      const skillPath = join("edited", "SKILL.md");
+      const realReadFile = fsPromises.readFile;
+      let readsOfEdited = 0;
+      const stale = mock.method(fsPromises, "readFile", (...args: Parameters<typeof realReadFile>) => {
+        if (String(args[0]).includes(skillPath)) {
+          readsOfEdited += 1;
+          if (readsOfEdited === 1) return Promise.resolve("---\ndescription: stale\nschedule: interval 1h\n---\n\nBody");
+        }
+        return realReadFile(...args);
+      });
+      syncBuiltinESMExports();
+      try {
+        await registerScheduledSkills({ taskManager: recordingTaskManager(), workspaceRoot: root, startChat: started });
+      } finally {
+        stale.mock.restore();
+        syncBuiltinESMExports();
+      }
+      assert.equal(readsOfEdited, 2);
+      const [registered] = getScheduledSkills();
+      assert.equal(registered?.description, "Scheduled skill: edited — edited");
+      assert.deepEqual(registered?.schedule, { type: "interval", intervalMs: 2 * ONE_HOUR_MS });
     }));
 });
