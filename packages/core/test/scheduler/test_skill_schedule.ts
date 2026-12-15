@@ -85,6 +85,16 @@ test("readSkillScheduleMeta: agent accepts the listed agents, defaults on empty,
   assert.equal(readSkillScheduleMeta(skillMd("schedule: interval 1h"))?.agentRaw, null);
 });
 
+const DESCRIBED_LENGTH = 200;
+
+test("readSkillScheduleMeta: a structured agent is described up to the display length, a cycle reached early as a fallback", () => {
+  const long = "x".repeat(DESCRIBED_LENGTH);
+  const agentRawOf = (line: string) => readSkillScheduleMeta(skillMd(`schedule: interval 1h\n${line}`))?.agentRaw;
+  assert.equal(agentRawOf(`agent: &a [${long}, *a]`), `["${long}`.slice(0, DESCRIBED_LENGTH));
+  assert.equal(agentRawOf("agent: &a [*a]"), "[list]");
+  assert.equal(agentRawOf("agent: &a { self: *a }"), "[structure]");
+});
+
 test("readSkillScheduleMeta: roleId is kept, and an empty one is none", () => {
   assert.equal(readSkillScheduleMeta(skillMd("schedule: interval 1h\nroleId: writer"))?.roleId, "writer");
   assert.equal(readSkillScheduleMeta(skillMd("schedule: interval 1h\nroleId:"))?.roleId, null);

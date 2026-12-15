@@ -16,6 +16,7 @@ const claudeConfigDir = mkdtempSync(join(tmpdir(), "skillsched-claude-"));
 process.env.CLAUDE_CONFIG_DIR = claudeConfigDir;
 const { getScheduledSkills, refreshScheduledSkills, registerScheduledSkills, runScheduledSkillNow } =
   await import("../../server/workspace/skills/scheduler.js");
+const { projectSkillDir, projectSkillPath } = await import("../../server/workspace/skills/paths.js");
 
 const NINE_AM_MS = Date.UTC(2026, 11, 14, 9, 0);
 
@@ -40,10 +41,11 @@ function recordingTaskManager(): ITaskManager & { tasks: Map<string, TaskDefinit
   };
 }
 
+const skillText = (frontmatter: string): string => `---\n${frontmatter}\n---\n\nBody`;
+
 async function writeSkill(root: string, name: string, frontmatter: string): Promise<void> {
-  const dir = join(root, ".claude", "skills", name);
-  await mkdir(dir, { recursive: true });
-  await writeFile(join(dir, "SKILL.md"), `---\ndescription: ${name}\n${frontmatter}\n---\n\nBody`);
+  await mkdir(projectSkillDir(root, name), { recursive: true });
+  await writeFile(projectSkillPath(root, name), skillText(`description: ${name}\n${frontmatter}`));
 }
 
 async function withWorkspace(body: (root: string) => Promise<void>): Promise<void> {
@@ -56,6 +58,29 @@ async function withWorkspace(body: (root: string) => Promise<void>): Promise<voi
 }
 
 const started = async () => ({ kind: "started" });
+
+type ReadOverride = (readNumber: number) => Promise<string> | null;
+
+// Runs `body` with fs.readFile answering reads of one skill's SKILL.md through
+// `override` (null = the real file), and returns how many times that file was read.
+async function withSkillReads(root: string, name: string, override: ReadOverride, body: () => Promise<void>): Promise<number> {
+  const skillPath = projectSkillPath(root, name);
+  const realReadFile = fsPromises.readFile;
+  let reads = 0;
+  const intercepted = mock.method(fsPromises, "readFile", (...args: Parameters<typeof realReadFile>) => {
+    if (String(args[0]) !== skillPath) return realReadFile(...args);
+    reads += 1;
+    return override(reads) ?? realReadFile(...args);
+  });
+  syncBuiltinESMExports();
+  try {
+    await body();
+  } finally {
+    intercepted.mock.restore();
+    syncBuiltinESMExports();
+  }
+  return reads;
+}
 
 describe("skill scheduler: agents and the cross-host claim (#3831)", () => {
   it("registers only the skills MulmoClaude can run, leaving the rest unclaimed for another host", () =>
@@ -138,32 +163,50 @@ describe("skill scheduler: agents and the cross-host claim (#3831)", () => {
 
   // Discovery reads each SKILL.md, then the scheduler reads it again for its schedule.
   // A failure on that second read must keep the skill, not drop it.
-  it("a refresh whose read of a SKILL.md fails keeps the registration, and a retry reads it", () =>
+  it("a refresh whose read of a SKILL.md fails keeps the registration, and a retry reads the new schedule", () =>
     withWorkspace(async (root) => {
       await writeSkill(root, "steady", "schedule: interval 1h");
       const taskManager = recordingTaskManager();
       await registerScheduledSkills({ taskManager, workspaceRoot: root, startChat: started });
-      const realReadFile = fsPromises.readFile;
-      const readsOfSteady: string[] = [];
-      const failing = mock.method(fsPromises, "readFile", (...args: Parameters<typeof realReadFile>) => {
-        if (String(args[0]).includes(join("steady", "SKILL.md"))) {
-          readsOfSteady.push("read");
-          if (readsOfSteady.length === 2) return Promise.reject(Object.assign(new Error("EIO: i/o error"), { code: "EIO" }));
-        }
-        return realReadFile(...args);
-      });
-      syncBuiltinESMExports();
-      try {
+      const failSecondRead: ReadOverride = (readNumber) =>
+        readNumber === 2 ? Promise.reject(Object.assign(new Error("EIO: i/o error"), { code: "EIO" })) : null;
+      await withSkillReads(root, "steady", failSecondRead, async () => {
         await assert.rejects(refreshScheduledSkills(), /EIO/);
-        assert.deepEqual([...taskManager.tasks.keys()], ["skill.steady"]);
-        assert.deepEqual(
-          getScheduledSkills().map((skill) => skill.id),
-          ["skill.steady"],
-        );
-      } finally {
-        failing.mock.restore();
-        syncBuiltinESMExports();
-      }
+      });
+      assert.deepEqual([...taskManager.tasks.keys()], ["skill.steady"]);
+      assert.deepEqual(
+        getScheduledSkills().map((skill) => skill.id),
+        ["skill.steady"],
+      );
+      await writeSkill(root, "steady", "schedule: interval 2h");
       assert.equal(await refreshScheduledSkills(), 1);
+      assert.deepEqual(taskManager.tasks.get("skill.steady")?.schedule, { type: "interval", intervalMs: 2 * ONE_HOUR_MS });
+    }));
+
+  // Discovery's read sees the old SKILL.md, the scheduler's read the new one: the
+  // description must come from the same read as the schedule, not from discovery.
+  it("takes a skill's description from the read its schedule came from", () =>
+    withWorkspace(async (root) => {
+      await writeSkill(root, "edited", "schedule: interval 2h");
+      const staleFirstRead: ReadOverride = (readNumber) => (readNumber === 1 ? Promise.resolve(skillText("description: stale\nschedule: interval 1h")) : null);
+      const reads = await withSkillReads(root, "edited", staleFirstRead, async () => {
+        await registerScheduledSkills({ taskManager: recordingTaskManager(), workspaceRoot: root, startChat: started });
+      });
+      assert.equal(reads, 2);
+      const [registered] = getScheduledSkills();
+      assert.equal(registered?.description, "Scheduled skill: edited — edited");
+      assert.deepEqual(registered?.schedule, { type: "interval", intervalMs: 2 * ONE_HOUR_MS });
+    }));
+
+  it("leaves out a skill whose second read has lost its description", () =>
+    withWorkspace(async (root) => {
+      await writeSkill(root, "emptied", "schedule: interval 1h");
+      const taskManager = recordingTaskManager();
+      const noDescription: ReadOverride = (readNumber) => (readNumber === 2 ? Promise.resolve(skillText("schedule: interval 1h")) : null);
+      await withSkillReads(root, "emptied", noDescription, async () => {
+        await registerScheduledSkills({ taskManager, workspaceRoot: root, startChat: started });
+      });
+      assert.deepEqual([...taskManager.tasks.keys()], []);
+      assert.deepEqual(getScheduledSkills(), []);
     }));
 });

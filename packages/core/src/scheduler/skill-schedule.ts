@@ -4,6 +4,7 @@
 
 import { parseFrontmatter } from "@mulmoclaude/markdown-utils/markdown/frontmatter";
 import { SCHEDULE_TYPES } from "@receptron/task-scheduler";
+import { boundedJson } from "./bounded-json.js";
 import type { TaskSchedule } from "./schedule-window.js";
 import { ONE_HOUR_MS, ONE_MINUTE_MS, ONE_SECOND_MS } from "./time-units.js";
 
@@ -63,10 +64,11 @@ export function frontmatterString(meta: Record<string, unknown>, key: string): s
 
 const MAX_DESCRIBED_LENGTH = 200;
 
-// For a log line only: YAML can build a cycle (`&a [*a]`), which JSON.stringify throws on.
+// For a log line only: YAML can build a cycle (`&a [*a]`), which throws, and an
+// alias tree far larger than the file, which the bounded writer never expands.
 function describeValue(value: unknown): string {
   try {
-    return (JSON.stringify(value) ?? String(value)).slice(0, MAX_DESCRIBED_LENGTH);
+    return boundedJson(value, MAX_DESCRIBED_LENGTH) ?? String(value).slice(0, MAX_DESCRIBED_LENGTH);
   } catch {
     return Array.isArray(value) ? "[list]" : "[structure]";
   }

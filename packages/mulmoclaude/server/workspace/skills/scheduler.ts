@@ -7,6 +7,7 @@
 import { readFile } from "node:fs/promises";
 import { createSkillScheduler, type ScheduledSkillTask, type SkillScheduleSource, type SkillScheduler } from "@mulmoclaude/core/scheduler";
 import { discoverSkills } from "./discovery.js";
+import { parseSkillFrontmatter } from "./parser.js";
 import type { Skill } from "./types.js";
 import { isErrorWithCode } from "../../utils/types.js";
 import type { ITaskManager, TaskSchedule } from "../../events/task-manager/index.js";
@@ -94,13 +95,17 @@ async function listSkillSources(workspaceRoot: string): Promise<SkillScheduleSou
   return sources;
 }
 
-// A SKILL.md deleted since discovery is simply gone; any other read failure
-// fails the whole read, so the scheduler keeps what it has rather than
-// dropping a skill it could not see this time.
+// The description and the schedule both come from this one read: taking the
+// description from discovery's earlier read could pair it with a newer schedule.
+// A SKILL.md deleted (or no longer a skill) since discovery is simply gone; any
+// other read failure fails the whole read, so the scheduler keeps what it has
+// rather than dropping a skill it could not see this time.
 async function readSkillSource(skill: Skill, workspaceRoot: string): Promise<SkillScheduleSource | null> {
   try {
     const rawSkillMd = await readFile(skill.path, "utf-8");
-    const description = `Scheduled skill: ${skill.name} — ${skill.description}`;
+    const parsed = parseSkillFrontmatter(rawSkillMd);
+    if (!parsed) return null;
+    const description = `Scheduled skill: ${skill.name} — ${parsed.description}`;
     return { taskId: `${SKILL_TASK_PREFIX}${skill.name}`, name: skill.name, description, rawSkillMd, claimRoot: workspaceRoot };
   } catch (err) {
     if (isErrorWithCode(err) && err.code === "ENOENT") return null;

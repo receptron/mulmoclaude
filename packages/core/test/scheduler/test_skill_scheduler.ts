@@ -361,7 +361,8 @@ test(
   }),
 );
 
-// Holding the barrier until the dispatch settles deadlocks this test, so it is bounded to fail rather than hang.
+// Holding the barrier until the dispatch settles deadlocks this test. The timeout turns that into a
+// failure only while the event loop still turns; a microtask loop starves the timer and hangs instead.
 const DEADLOCK_TIMEOUT_MS = 10 * ONE_SECOND_MS;
 
 test(
