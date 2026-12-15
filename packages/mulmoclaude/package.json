@@ -20,10 +20,10 @@
   ],
   "dependencies": {
     "@google/genai": "^3.9.0",
-    "@gui-chat-plugin/brep": "^0.1.0",
+    "@gui-chat-plugin/brep": "^0.2.0",
     "@gui-chat-plugin/google-map": "^2.1.0",
     "@gui-chat-plugin/mindmap": "^2.1.0",
-    "@gui-chat-plugin/shapescript": "^8.2.3",
+    "@gui-chat-plugin/shapescript": "^8.4.1",
     "@gui-chat-plugin/spreadsheet": "^5.2.0",
     "@marp-team/marp-core": "^4.4.0",
     "@mulmobridge/chat-service": "^2.1.1",
