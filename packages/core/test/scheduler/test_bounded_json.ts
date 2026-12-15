@@ -80,3 +80,26 @@ test("boundedJson: an alias tree is written only up to the budget", () => {
   assert.equal(text?.length, 200);
   assert.ok(text?.startsWith("[[[["));
 });
+
+const WIDE = 1000;
+const SMALL_BUDGET = 5;
+
+function countingReads<T extends object>(target: T): { proxy: T; reads: () => number } {
+  let count = 0;
+  const proxy = new Proxy(target, {
+    get: (object, key, receiver) => {
+      if (typeof key === "string" && /^\d+$/.test(key)) count += 1;
+      return Reflect.get(object, key, receiver);
+    },
+  });
+  return { proxy, reads: () => count };
+}
+
+test("boundedJson: a wide list or map is read only as far as the budget", () => {
+  const list = countingReads(Array.from({ length: WIDE }, () => 1));
+  assert.equal(boundedJson(list.proxy, SMALL_BUDGET), "[1,1,");
+  assert.ok(list.reads() <= SMALL_BUDGET, `list reads: ${list.reads()}`);
+  const map = countingReads(Object.fromEntries(Array.from({ length: WIDE }, (_unused, index) => [String(index), 1])));
+  assert.equal(boundedJson(map.proxy, SMALL_BUDGET), '{"0":');
+  assert.ok(map.reads() <= SMALL_BUDGET, `map reads: ${map.reads()}`);
+});

@@ -17,9 +17,14 @@
 
 ## Behaviour of `boundedJson`
 
-- For plain data (what the FAILSAFE YAML loader builds) its output equals `JSON.stringify(value)?.slice(0, n)`.
-  `test_bounded_json.ts` checks that against JSON.stringify on generated values, with a printed seed
+- For plain data (what the FAILSAFE YAML loader builds), wherever `JSON.stringify` itself succeeds, its output
+  equals `JSON.stringify(value)?.slice(0, n)`. Where JSON.stringify fails for size (an alias tree whose expansion
+  passes the engine's string limit) the bounded writer still returns the prefix. Recursion is one level per
+  container written, so a small budget such as the diagnostic's bounds the depth too.
+  `test_bounded_json.ts` checks the prefix against JSON.stringify on generated values, with a printed seed
   (`BOUNDED_JSON_SEED` to replay).
+- A list stops being read once the budget is spent; a map lists its keys (no values) once, after its opening
+  brace, and reads values only until the budget is spent. `test_bounded_json.ts` counts the reads.
 - One intended difference: a cycle is reported (throw → `[list]` / `[structure]`) only when it is reached
   before the budget is spent. A cyclic value whose first 200 characters fit before the cycle now shows
   those characters instead of the fallback.

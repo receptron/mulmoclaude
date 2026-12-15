@@ -14,10 +14,11 @@ interface Sink {
 }
 
 /** The first `maxLength` characters of `JSON.stringify(value)` for plain data
- *  (strings, numbers, booleans, null, arrays, plain objects), or undefined
- *  where JSON.stringify gives undefined. Throws, as JSON.stringify does, on a
- *  cycle met before the budget runs out. Anything that is not plain data is
- *  handed to JSON.stringify whole. */
+ *  (strings, numbers, booleans, null, arrays, plain objects) wherever
+ *  JSON.stringify itself succeeds, or undefined where it gives undefined.
+ *  Throws on a cycle met before the budget runs out. Recursion is one level per
+ *  container written, so it stays within a small budget's depth. Anything that is
+ *  not plain data is handed to JSON.stringify whole. */
 export function boundedJson(value: unknown, maxLength: number): string | undefined {
   if (isOmitted(value)) return undefined;
   const sink: Sink = { parts: [], length: 0, maxLength, ancestors: new Set() };
@@ -58,31 +59,41 @@ function withAncestor(sink: Sink, container: object, write: () => void): void {
   sink.ancestors.delete(container);
 }
 
-// Array.from turns holes into undefined, which the leaf path writes as null; `some` alone skips them.
+// A loop rather than an array method because stopping at the budget is the point:
+// a wide list or map costs what is written, not its width.
+function eachUntilFull(sink: Sink, count: number, visit: (index: number) => void): void {
+  for (let index = 0; index < count && !isFull(sink); index += 1) visit(index);
+}
+
+// A hole reads as undefined, which the leaf path writes as null, as JSON.stringify does.
 function writeArray(sink: Sink, items: readonly unknown[]): void {
   withAncestor(sink, items, () => {
     emit(sink, "[");
-    Array.from(items).some((item, index) => {
+    eachUntilFull(sink, items.length, (index) => {
       if (index > 0) emit(sink, ",");
-      writeValue(sink, item);
-      return isFull(sink);
+      writeValue(sink, items[index]);
     });
     emit(sink, "]");
   });
 }
 
+// Object.keys lists every key (no value is read) — the one width cost left, and only
+// paid once the opening brace still leaves room.
 function writeObject(sink: Sink, record: Record<string, unknown>): void {
   withAncestor(sink, record, () => {
     emit(sink, "{");
-    Object.keys(record)
-      .filter((key) => !isOmitted(record[key]))
-      .some((key, index) => {
-        if (index > 0) emit(sink, ",");
-        writeString(sink, key);
-        emit(sink, ":");
-        writeValue(sink, record[key]);
-        return isFull(sink);
-      });
+    const keys = isFull(sink) ? [] : Object.keys(record);
+    let written = 0;
+    eachUntilFull(sink, keys.length, (index) => {
+      const key = keys[index] ?? "";
+      const value = record[key];
+      if (isOmitted(value)) return;
+      if (written > 0) emit(sink, ",");
+      written += 1;
+      writeString(sink, key);
+      emit(sink, ":");
+      writeValue(sink, value);
+    });
     emit(sink, "}");
   });
 }
