@@ -39,6 +39,8 @@ npx mulmoclaude@latest
 
 Der Launcher startet den Server und öffnet [http://localhost:3001](http://localhost:3001) in Ihrem Browser. Das war's — beginnen Sie mit dem Chat.
 
+> **Anderer Browser?** Solange die Docker-Sandbox aktiv ist, meldet MulmoClaude nur einen Browser an, der über den vom Launcher ausgegebenen Link geöffnet wurde (er endet auf `?pair=…`). Öffnen Sie diesen Link einmal im anderen Browser, danach bleibt er angemeldet.
+
 > **Im Hintergrund weiterlaufen lassen**: Beim Schließen des Terminals stoppt der Server. Für den Dauerbetrieb starten Sie ihn in `tmux` / `screen` (macOS/Linux) oder als Startaufgabe in der Windows-Aufgabenplanung.
 
 ### Voraussetzungen

@@ -11,6 +11,9 @@ import { createProxyTargetFollower } from './scripts/lib/proxyTargetFollower.ts'
 import { assertProxyablePort, describeRejection, parsePublishedPort, resolveProxyTarget, resolveServerPort, serverOrigins } from './scripts/lib/devServerPort.ts'
 import { parseEnvFile } from './packages/mulmoclaude/server/utils/launch-env.mjs'
 import { decideOwnerTokenHandoff, isLoopbackAddress } from './packages/mulmoclaude/server/api/auth/ownerTokenHandoff.ts'
+import { decidePageAuth, pairingSetCookie } from './packages/mulmoclaude/server/api/auth/browserPairing.ts'
+import { pairingUrl } from './packages/mulmoclaude/server/utils/browser-key.mjs'
+import { readOrCreateBrowserKey } from './packages/mulmoclaude/server/api/auth/browserKeyStore.ts'
 
 // `.env` as the launcher's parser sees it — the same `dotenv.parse` the server's
 // own loader uses. Read once, here, because BOTH things the dev client takes out
@@ -202,6 +205,28 @@ function readDevToken(): string {
   }
 }
 
+// Whether a page load must come from a paired browser (#3855). The dev server
+// cannot see whether the backend runs the Docker sandbox, so it assumes it does
+// unless told otherwise: `DISABLE_SANDBOX=1`, or a token pinned through
+// `MULMOCLAUDE_AUTH_TOKEN` (the mock e2e suite, which has no backend at all).
+function devPairingRequired(): boolean {
+  const disableSandbox = process.env.DISABLE_SANDBOX ?? ENV_FILE_VALUES.DISABLE_SANDBOX
+  const pinned = process.env.MULMOCLAUDE_AUTH_TOKEN
+  return disableSandbox !== '1' && !(typeof pinned === 'string' && pinned.length > 0)
+}
+
+// Read only when pairing is required, so a run that never pairs never creates
+// the key under the real home directory.
+function devBrowserKey(pairingRequired: boolean): string | null {
+  if (!pairingRequired) return null
+  try {
+    return readOrCreateBrowserKey()
+  } catch (err) {
+    console.warn(`[vite] no browser can be paired: ${err instanceof Error ? err.message : String(err)}`)
+    return null
+  }
+}
+
 // Carries "may this page load receive the token?" from the connect
 // middleware (which can see the request) down to `transformIndexHtml` (which
 // cannot — `IndexHtmlTransformContext` has no `req`). AsyncLocalStorage rather
@@ -233,7 +258,11 @@ const isPageLoad = (accept: string | undefined): boolean => accept?.includes('te
 
 // Exported for `test/config/test_viteAuthTokenPlugin.ts` alone (see
 // PROXIED_BACKEND_PREFIXES on why client code cannot import this module).
-export function mulmoclaudeAuthTokenPlugin(): Plugin {
+// `readToken` is replaceable for the test alone: a pinned token is the only
+// other way to give the page one, and pinning turns pairing off.
+export function mulmoclaudeAuthTokenPlugin({ readToken = readDevToken }: { readToken?: () => string } = {}): Plugin {
+  const pairingRequired = devPairingRequired()
+  const browserKey = devBrowserKey(pairingRequired)
   return {
     name: 'mulmoclaude-auth-token',
     // **Dev only.** In production the built index.html keeps the
@@ -272,7 +301,25 @@ export function mulmoclaudeAuthTokenPlugin(): Plugin {
         if (!handoff.ok && isPageLoad(req.headers.accept)) {
           server.config.logger.warn(`[auth] index.html served without the token: not a direct localhost load (${handoff.reason})`)
         }
-        requestMayReceiveToken.run(handoff.ok, next)
+        const decision = decidePageAuth({ handoffOk: handoff.ok, pairingRequired, target: req.url, cookieHeader: req.headers.cookie, browserKey })
+        if (decision.kind === 'pair' && browserKey !== null) {
+          res.statusCode = 302
+          res.setHeader('Set-Cookie', pairingSetCookie(browserKey))
+          res.setHeader('Cache-Control', 'no-store')
+          res.setHeader('Location', decision.location)
+          res.end()
+          return
+        }
+        if (decision.kind === 'serve' && !decision.embedToken && decision.reason === 'unpaired' && isPageLoad(req.headers.accept)) {
+          server.config.logger.warn('[auth] index.html served without the token: this browser is not paired — open the pairing link printed at startup')
+        }
+        requestMayReceiveToken.run(decision.kind === 'serve' && decision.embedToken, next)
+      })
+
+      server.httpServer?.once('listening', () => {
+        const address = server.httpServer?.address()
+        if (browserKey === null || address === null || address === undefined || typeof address === 'string') return
+        server.config.logger.info(`[auth] pair this browser: ${pairingUrl(`http://localhost:${address.port}`, browserKey)}`)
       })
 
       // WebSocket handshakes never reach the middleware above — Node routes
@@ -297,7 +344,7 @@ export function mulmoclaudeAuthTokenPlugin(): Plugin {
       // not). Anyone else gets the empty string, which the Vue boot code
       // treats as "no auth" — the same path as a missing token file.
       const mayReceiveToken = requestMayReceiveToken.getStore() ?? false
-      return html.replace(TOKEN_PLACEHOLDER, mayReceiveToken ? readDevToken() : '')
+      return html.replace(TOKEN_PLACEHOLDER, mayReceiveToken ? readToken() : '')
     },
   }
 }

@@ -164,6 +164,39 @@ Without Docker there is no mount and the hole is the same size, because the
 prompt hands the agent that host path and the agent's own reads follow the link
 — which is why the check runs before the Docker branch, not inside it.
 
+## Which token the sandbox holds
+
+The sandbox calls back into the host's `/api`, so it needs a bearer token — but
+never the owner's ([#3855](https://github.com/receptron/mulmoclaude/issues/3855)).
+The owner token passes every route, secrets and settings included, and the agent
+in the sandbox reads untrusted text.
+
+- **A separate sandbox token**, generated per startup and mirrored to
+  `~/.mulmoclaude/sandbox-token-<port>` (outside the workspace). The broker's MCP
+  config carries it under Docker, and the file is mounted read-only over the
+  sandbox's `<workspace>/.session-token`, so the workspace hooks and the agent's
+  own `curl` read it where they always did.
+- **An allow list**: `bearerAuth` admits the sandbox token only on the routes
+  code in the container calls — the broker's (`tool-result`, the built-in tool
+  endpoints, `/mcp-tools/*`, runtime-plugin dispatch, `/skills`), the hooks'
+  (`/hooks/log`, `/wiki/internal/snapshot`, `/config/refresh`) and
+  `GET /diagnostics/report`. The list is
+  `packages/mulmoclaude/server/api/auth/sandboxTokenAccess.ts`; a route added
+  later stays closed to the sandbox until it is listed there. The sockets refuse
+  the sandbox token.
+- **Browser pairing**: on Docker Desktop the container reaches the host's
+  `127.0.0.1` as a loopback peer, and `Host` is its to write, so the #3627
+  checks on `GET /` would hand it the owner token. While the sandbox may run, a
+  page load gets the token only from a browser holding the pairing cookie, which
+  the launcher's `?pair=<key>` link sets. The key lives in
+  `~/.mulmoclaude/browser-key`; the rule is `server/api/auth/browserPairing.ts`,
+  applied by the server and by the dev server's Vite plugin.
+
+Not covered here: the workspace's `config/` is still writable from the sandbox
+([#3856](https://github.com/receptron/mulmoclaude/issues/3856)), and the tools the
+agent is given still do what they do on the host — `presentBrep` runs code in
+the server process by design.
+
 ## Where-what summary
 
 | What                                                                 | Where it runs                                        |
