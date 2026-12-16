@@ -215,8 +215,8 @@ function devPairingRequired(): boolean {
   return disableSandbox !== '1' && !(typeof pinned === 'string' && pinned.length > 0)
 }
 
-// Read only when pairing is required, so a run that never pairs never creates
-// the key under the real home directory.
+// Read only when the dev server starts and pairing is required: importing this
+// config (as its tests do) must not create a key under the real home directory.
 function devBrowserKey(pairingRequired: boolean): string | null {
   if (!pairingRequired) return null
   try {
@@ -262,7 +262,6 @@ const isPageLoad = (accept: string | undefined): boolean => accept?.includes('te
 // other way to give the page one, and pinning turns pairing off.
 export function mulmoclaudeAuthTokenPlugin({ readToken = readDevToken }: { readToken?: () => string } = {}): Plugin {
   const pairingRequired = devPairingRequired()
-  const browserKey = devBrowserKey(pairingRequired)
   return {
     name: 'mulmoclaude-auth-token',
     // **Dev only.** In production the built index.html keeps the
@@ -276,6 +275,7 @@ export function mulmoclaudeAuthTokenPlugin({ readToken = readDevToken }: { readT
     // so it runs BEFORE Vite's own html-serving middleware, and therefore
     // before `transformIndexHtml` reads the store.
     configureServer(server) {
+      const browserKey = devBrowserKey(pairingRequired)
       server.middlewares.use((req, res, next) => {
         const fromLoopback = isLoopbackAddress(req.socket.remoteAddress)
         // Backend surface stays loopback-only even when the dev server is
