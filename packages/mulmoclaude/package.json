@@ -1,6 +1,6 @@
 {
   "name": "mulmoclaude",
-  "version": "2.21.0",
+  "version": "2.22.0",
   "description": "MulmoClaude — GUI-chat with Claude Code + long-term memory. One command to start.",
   "type": "module",
   "bin": {
