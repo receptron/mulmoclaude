@@ -14,6 +14,7 @@ import {
   dockerMountSources,
   ENTRYPOINT_ENV_NAMES,
   IMAGE_ENV_NAMES,
+  OWNER_CREDENTIAL_ENV_NAMES,
   insertDockerOptions,
   isEnvName,
   parseEnvFileText,
@@ -191,6 +192,15 @@ describe("ENTRYPOINT_ENV_NAMES", () => {
     const external = [...referenced].filter((name) => name !== undefined && !assigned.has(name));
     assert.ok(external.length > 0, "the scan found no variables — it has stopped working");
     external.forEach((name) => assert.ok(ENTRYPOINT_ENV_NAMES.includes(name ?? ""), `${name} is read by the entrypoint but not reserved`));
+  });
+});
+
+describe("OWNER_CREDENTIAL_ENV_NAMES", () => {
+  it("keeps a pinned owner token from being forwarded by name", () => {
+    const plan = planSandboxEnv(
+      input({ names: ["MULMOCLAUDE_AUTH_TOKEN"], hostEnv: { MULMOCLAUDE_AUTH_TOKEN: "owner" }, reservedNames: new Set(OWNER_CREDENTIAL_ENV_NAMES) }),
+    );
+    assert.deepEqual(plan.nameArgs, []);
   });
 });
 

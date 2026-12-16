@@ -10,7 +10,7 @@ import path from "node:path";
 
 export const PAIRING_QUERY_PARAM = "pair";
 // A single-use pairing code the desktop launcher hands the server it spawns, so
-// its progress page can pair the browser without writing the key to disk.
+// its progress page (a 0600 file) carries that code rather than the lasting key.
 export const LAUNCH_PAIR_CODE_VAR = "MULMOCLAUDE_LAUNCH_PAIR_CODE";
 
 const BROWSER_KEY_BYTES = 32;

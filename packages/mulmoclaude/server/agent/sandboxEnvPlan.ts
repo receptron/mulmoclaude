@@ -59,6 +59,10 @@ export const ENTRYPOINT_ENV_NAMES: readonly string[] = ["HOST_UID", "HOST_GID", 
 // image's stops the container from starting at all.
 export const IMAGE_ENV_NAMES: readonly string[] = ["PATH", "NODE_VERSION", "YARN_VERSION"];
 
+// A pinned owner token on the host: forwarded by name, it would hand the sandbox
+// the credential its own sandbox token exists to replace.
+export const OWNER_CREDENTIAL_ENV_NAMES: readonly string[] = ["MULMOCLAUDE_AUTH_TOKEN"];
+
 // Docker's own rule for an env-file name: not empty, no whitespace. `=` cannot
 // occur in a parsed name, and in a `SANDBOX_ENV` entry it would turn `-e NAME`
 // into an assignment whose value sits in the argv.

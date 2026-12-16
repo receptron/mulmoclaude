@@ -27,6 +27,7 @@ import { CONTAINER_WORKSPACE_PATH } from "../../server/agent/containerPaths.js";
 import { makeTempDir } from "../helpers/tempDir.js";
 
 const runFile = promisify(execFile);
+const WROTE_THEN_EXITED = 42;
 
 const ROUTES = [...SANDBOX_FIXED_ROUTES, ...sandboxToolRoutes(["/api/chart", "/api/brep"])];
 const allowed = (method: string, apiPath: string): boolean => isSandboxApiRequest({ method, path: apiPath }, ROUTES);
@@ -162,8 +163,17 @@ describe("sandbox token file", () => {
   it("removes its file when the process exits without a graceful shutdown", async () => {
     const filePath = sandboxTokenFilePath(4244, makeTempDir("mulmo-sandbox-token-"));
     const tokenModule = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../server/api/auth/token.ts")).href;
-    const script = `const m = await import(${JSON.stringify(tokenModule)}); await m.generateAndWriteSandboxToken(${JSON.stringify(filePath)}); process.exit(1);`;
-    await assert.rejects(runFile(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script]));
+    const filePathLiteral = JSON.stringify(filePath);
+    const script = [
+      `const m = await import(${JSON.stringify(tokenModule)});`,
+      `await m.generateAndWriteSandboxToken(${filePathLiteral});`,
+      `const fs = await import("node:fs");`,
+      `process.exit(fs.existsSync(${filePathLiteral}) ? ${WROTE_THEN_EXITED} : 1);`,
+    ].join(" ");
+    await assert.rejects(runFile(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script]), (err: unknown) => {
+      assert.ok(err instanceof Error && "code" in err && err.code === WROTE_THEN_EXITED, "the child wrote the file, then exited");
+      return true;
+    });
     assert.equal(existsSync(filePath), false);
   });
 
