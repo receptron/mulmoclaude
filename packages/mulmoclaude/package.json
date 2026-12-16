@@ -19,7 +19,7 @@
     "sandbox-entrypoint.sh"
   ],
   "dependencies": {
-    "@google/genai": "^3.9.0",
+    "@google/genai": "^3.10.0",
     "@gui-chat-plugin/brep": "^0.2.0",
     "@gui-chat-plugin/google-map": "^2.1.0",
     "@gui-chat-plugin/mindmap": "^2.1.0",
