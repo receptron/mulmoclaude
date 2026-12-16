@@ -1324,7 +1324,7 @@ describe("dockerBindMountArgs", () => {
     assert.ok(schedulerAt > configAt && themesAt > configAt, JSON.stringify(args));
   });
 
-  it("creates every mount source on workspace init, so Docker never creates one owned by root", () => {
+  it("lists every workspace mount source in EAGER_WORKSPACE_DIRS, so Docker never creates one owned by root", () => {
     ["plugins", "pluginsSrc", "configs", "schedulerConfig", "marpThemes"].forEach((key) => {
       assert.ok(
         EAGER_WORKSPACE_DIRS.some((eager) => eager === key),

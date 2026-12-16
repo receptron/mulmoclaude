@@ -11,7 +11,7 @@ The agent's own file tools run inside the sandbox; MCP tools write through the h
 | path | written by | read-only in the sandbox |
 |---|---|---|
 | `mcp.json`, `settings.json` | host server (`server/system/config.ts`) | the vector this closes |
-| `roles/` | `manageRoles` (host) | unaffected |
+| `roles/` | `manageRoles` / the Roles screen (host) | unaffected, except a hand-placed file that needs renaming: the user does it on the host |
 | `helps/` | launcher; agent only reads | unaffected |
 | `collections-registries.json`, `plugins/` | host routes | unaffected |
 | `scheduler/tasks.json`, `scheduler/overrides.json` | the `mc-manage-automations` preset skill has the agent Write/Edit `tasks.json` | would break |

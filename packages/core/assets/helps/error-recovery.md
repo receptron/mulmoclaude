@@ -933,7 +933,9 @@ they hold outside the sandbox (`config/mcp.json` starts host commands). This is 
 fault, and retrying, `chmod` or `sudo` will not help. Use the path that goes through the server:
 
 - settings and MCP servers — ask the user to change them in the Settings screen;
-- roles — `manageRoles`;
+- roles — the Roles screen, or `manageRoles` when the current role has it. A hand-placed role
+  file that needs renaming or a new `id` (see "A custom role is in the list but delete / update
+  says it doesn't exist") cannot be fixed from inside: ask the user to edit it on the host;
 - skills — write `data/skills/<slug>/SKILL.md` (see `mc-manage-skills`);
 - a plugin you are building — `plugins/src/` stays writable.
 

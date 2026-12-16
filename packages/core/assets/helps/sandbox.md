@@ -23,7 +23,7 @@ MulmoClaude runs the Claude Code agent inside a **Docker sandbox** when Docker i
 
 The app's `server/` and `src/` are `packages/mulmoclaude/server/` and `packages/mulmoclaude/src/` in a source checkout, and `dist/server/` and `dist/src/` inside the installed `mulmoclaude` package.
 
-`plugins/` and `config/` hold what the server runs or acts on outside the sandbox (installed plugins, `config/mcp.json`, `config/settings.json`), so the agent cannot change them from inside. Change settings and MCP servers in the Settings screen, and roles through `manageRoles`.
+`plugins/` and `config/` hold what the server runs or acts on outside the sandbox (installed plugins, `config/mcp.json`, `config/settings.json`), so the agent cannot change them from inside. Change settings and MCP servers in the Settings screen, and roles in the Roles screen.
 
 The container runs with `--cap-drop ALL` and as the host user's UID/GID, so it has no elevated privileges.
 
