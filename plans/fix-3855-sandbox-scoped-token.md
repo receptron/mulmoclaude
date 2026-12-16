@@ -42,17 +42,26 @@ Routes by which the token reaches the sandbox, traced on `main`:
   the sandbox token (kept outside the workspace), so hooks and the help's
   `curl` keep working unchanged. Native (no-Docker) runs are unchanged.
 
-### B. Browser pairing (route 3), only while the Docker sandbox is active
+### B. Browser pairing (route 3), only while the Docker sandbox may run
 
-- A persistent random browser key in `~/.mulmoclaude/` (outside the workspace,
-  not mounted).
-- `GET /…?pair=<key>` (with the existing #3627 checks passing) sets an
-  `HttpOnly; SameSite=Strict` cookie and redirects to the same URL without the
-  parameter.
+- A persistent random browser key in `~/.mulmoclaude/browser-key` (outside the
+  workspace, not mounted), created with `wx` so the server and the dev server
+  cannot each create their own.
+- `GET /…?pair=<key>` (with the #3627 checks passing) sets an
+  `HttpOnly; SameSite=Lax` cookie and redirects to the same URL without the
+  parameter. `Lax`, not `Strict`: a link to the app from another site must still
+  open it signed in. Leading slashes in the redirect collapse to one.
 - The owner token is embedded in `index.html` only when the #3627 checks pass
-  AND (the sandbox is not active OR the cookie carries the key).
-- The launcher opens the browser at the pairing URL. The dev server's Vite
-  plugin applies the same rule.
+  AND (the agent runs on the host OR the cookie carries the key). "May run" is
+  `!agentRunsOnHost()`, so before Docker is probed pairing is required.
+- An unpaired browser gets a small static page saying to open the launcher's
+  link, instead of an app that fails every request.
+- The launcher opens and prints the pairing link (`server/utils/browser-key.mjs`,
+  shared because the launcher boots before tsx).
+- The dev server cannot see whether the backend runs the sandbox, so it requires
+  pairing unless `DISABLE_SANDBOX=1` or a token is pinned through
+  `MULMOCLAUDE_AUTH_TOKEN` (the mock e2e suite), and prints the link at startup.
+  Live e2e starts its browser contexts with the pairing cookie.
 
 ## Not in scope
 
@@ -63,8 +72,14 @@ Routes by which the token reaches the sandbox, traced on `main`:
 
 ## Verification
 
-- Pure rules (`sandboxTokenAccess`, pairing decision) covered both ways in `test/`.
-- Run the app with Docker: the broker's tools and hooks work, and from inside the
-  container `GET /api/secrets` with the overlaid token is 403, `GET /` with a
-  forged `Host` returns a page without the token, and the browser opened by the
-  launcher is signed in.
+- Pure rules (`sandboxTokenAccess`, `browserPairing`) covered both ways in
+  `packages/mulmoclaude/test/server/`; each decision was inverted to confirm a
+  test fails.
+- Run the app with Docker (`NODE_ENV=production`, temp workspace): from the host,
+  the unpaired page, the pairing redirect and cookie, and the paired page; from a
+  container on the sandbox image, the overlaid `.session-token` (read-only, not
+  the owner token), 403 on `/secrets`, `/config/mcp`, `/shutdown`, and a forged
+  `Host` on `GET /` reaching "not paired" — i.e. passing every #3627 check.
+- A real agent turn under Docker: the broker came up and reported ready with the
+  sandbox token. The turn itself stopped on the account's usage limit, so tool
+  calls and hooks were not exercised through the CLI.
