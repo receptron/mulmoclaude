@@ -1,3 +1,4 @@
+import { posix } from "node:path";
 import { Router, Request, Response } from "express";
 import { getSessionQuery } from "../../utils/request.js";
 import { latestToolResult } from "../../events/session-store/index.js";
@@ -6,7 +7,7 @@ import { META as PRESENT_FORM_META } from "../../../src/plugins/presentForm/meta
 import { META as PRESENT_COLLECTION_META } from "../../../src/plugins/presentCollection/meta.js";
 import type { FileOps, ToolContext } from "gui-chat-protocol";
 import { executeMindMap } from "@gui-chat-plugin/mindmap";
-import { executeSpreadsheet, type SpreadsheetArgs } from "@gui-chat-plugin/spreadsheet";
+import { pluginCore as spreadsheetPluginCore } from "@gui-chat-plugin/spreadsheet";
 import { executeQuiz } from "@mulmochat-plugin/quiz";
 import { executeForm } from "../../../src/plugins/presentForm/plugin.js";
 import { executePresentCollection } from "../../../src/plugins/presentCollection/plugin.js";
@@ -31,7 +32,9 @@ import { collectPluginMetaDiagnostics } from "../../plugins/diagnostics.js";
 import { log } from "../../system/logger/index.js";
 import { previewSnippet } from "../../utils/logPreview.js";
 import { publishFileChange } from "../../events/file-change.js";
-import { makeArtifactsFileOps } from "../../plugins/runtime.js";
+import { ARTIFACTS_DIR, makeArtifactsFileOps } from "../../plugins/runtime.js";
+import { isSpreadsheetToolCall, partialChangeReply, reportingChanges } from "../../plugins/spreadsheet-call.js";
+import { META as SPREADSHEET_META } from "../../../src/plugins/spreadsheet/meta.js";
 import { isAblated } from "../../system/env.js";
 import { executeKenteiScript } from "../../plugins/kentei-builtin.js";
 import { META as KENTEI_META } from "../../../src/plugins/manageKenteiScript/meta.js";
@@ -254,16 +257,30 @@ export function sessionToolContext(req: Request<object, unknown, unknown>, toolN
   return currentResult ? { currentResult } : SERVER_TOOL_CONTEXT;
 }
 
-// presentSpreadsheet — validation and the write to artifacts/spreadsheets/ live in
-// @gui-chat-plugin/spreadsheet; the result's data.sheets is the saved file's path.
-// Cell edits come back through the View's dispatch (server/plugins/spreadsheet-builtin.ts).
+// presentSpreadsheet — create or in-place edit; validation and every write under artifacts/
+// live in @gui-chat-plugin/spreadsheet. Each file a call changes is announced so an open View or
+// a chart drawn from the workbook reloads, even when a later export fails; that reply then names them.
+// The View's own cell edits come back through its dispatch (server/plugins/spreadsheet-builtin.ts).
+async function runSpreadsheetCall(body: unknown) {
+  if (!isSpreadsheetToolCall(body)) throw new Error(`${SPREADSHEET_META.toolName}: the request body is not a tool call`);
+  const changed: string[] = [];
+  const artifacts = reportingChanges(makeArtifactsFileOps(), (relPath) => changed.push(posix.join(ARTIFACTS_DIR, relPath)));
+  const context: ToolContext & { files: { artifacts: FileOps } } = { files: { artifacts } };
+  try {
+    return await spreadsheetPluginCore.execute(context, body);
+  } catch (err) {
+    if (changed.length === 0) throw err;
+    log.warn("plugins", "presentSpreadsheet: failed after writing files", { changed, error: errorMessage(err) });
+    return partialChangeReply(err, changed);
+  } finally {
+    changed.forEach((relPath) => void publishFileChange(relPath));
+  }
+}
+
 bindRoute(
   router,
   API_ROUTES.spreadsheet.create,
-  wrapPluginExecute<SpreadsheetArgs, unknown>((req) => {
-    const context: ToolContext & { files: { artifacts: FileOps } } = { files: { artifacts: makeArtifactsFileOps() } };
-    return executeSpreadsheet(context, req.body);
-  }),
+  wrapPluginExecute<unknown, unknown>((req) => runSpreadsheetCall(req.body)),
 );
 
 // createMindMap — uses package execute for node layout computation
