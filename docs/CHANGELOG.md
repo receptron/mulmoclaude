@@ -8,6 +8,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
+Ships `@mulmoclaude/core@7.13.6` (agent help pages for the two fixes below, and corrected failure-handling comments in the feeds engine) and `create-mulmoclaude-plugin@0.2.2` (the scaffold template's `vite` / `vue-tsc` ranges follow the repo's).
+
+### Fixed
+
+#### The Docker sandbox can no longer rewrite `config/` (#3862)
+
+The workspace was mounted writable into the sandbox, so the agent could edit `config/mcp.json` and add an MCP server that the host then launched outside the sandbox. `config/` is now mounted read-only, with `config/scheduler/` and `config/marp-themes/` mounted writable over it because the agent legitimately writes there. A write to anything else under `config/` fails with `EROFS`; the help page tells the agent to make that change through the app's settings instead.
+
+#### A `.env` inside the workspace is no longer loaded at launch (#3864)
+
+The launcher read `.env` from the directory it was started in. When that directory was the workspace, or inside it, the sandboxed agent could have written the file, and setting `DISABLE_SANDBOX` there turned the sandbox off at the next launch. Such a file is now ignored with a warning, whether the shell or the file itself sets the workspace path, and symlinked launch directories are resolved first. The Gemini key guidance no longer points at an ignored file.
+
 ## [2.21.0] - 2026-12-15
 
 **Scheduled skills and tasks run once per window when MulmoClaude and MulmoTerminal share a workspace, and the scheduler no longer loses or rolls back run history.**
