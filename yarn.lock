@@ -1468,13 +1468,13 @@
     three-bvh-csg "^0.0.19"
     three-mesh-bvh "0.9.18"
 
-"@gui-chat-plugin/spreadsheet@^5.2.0":
-  version "5.2.0"
-  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/spreadsheet/-/spreadsheet-5.2.0.tgz#e7866e51c5b9b761734cca7445cce96e40c0b2e1"
-  integrity sha512-p9LibG/RxpeN2VIkPL/5TiIbzIheu4QaGnPey1vnA0MCuuTPc7nEjv0U7FZWYaymNFqr6BZ2TNt94KAUwOoQ/g==
+"@gui-chat-plugin/spreadsheet@^6.0.0":
+  version "6.0.0"
+  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/spreadsheet/-/spreadsheet-6.0.0.tgz#32ddf0942c1669a8d18216b6c32149ae1bebd164"
+  integrity sha512-m/Ed/HhxjY0G5oyELzxCdJIZUrKJWtxdYfQPnIIyY9OXkZqNGHMwA0100BB0p5PVWycaJY7J0WTNwKO2y4hjhg==
   dependencies:
-    "@jitl/quickjs-singlefile-mjs-release-sync" "^0.32.0"
-    quickjs-emscripten-core "^0.32.0"
+    agentcalc "1.0.0"
+    hyparquet "^1.35.1"
 
 "@hono/node-server@^1.19.9 || ^2.0.5":
   version "2.1.11"
@@ -3996,6 +3996,14 @@ agent-base@^7.1.0, agent-base@^7.1.2:
   version "7.1.4"
   resolved "https://registry.yarnpkg.com/agent-base/-/agent-base-7.1.4.tgz#e3cd76d4c548ee895d3c3fd8dc1f6c5b9032e7a8"
   integrity sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ==
+
+agentcalc@1.0.0:
+  version "1.0.0"
+  resolved "https://registry.yarnpkg.com/agentcalc/-/agentcalc-1.0.0.tgz#5f5d63b6b5fd0ad5cc14878586890b955f8fba98"
+  integrity sha512-nCEPFdmRPhY6VtkumOVXUno28dOhlQTvupNxcQqiBvV7e8UQJ0h8pjWR/lM9zbr6n58SfXTjV4d/3GpNHzR5BQ==
+  dependencies:
+    "@jitl/quickjs-singlefile-mjs-release-sync" "^0.32.0"
+    quickjs-emscripten-core "^0.32.0"
 
 agentkeepalive@^4.2.1:
   version "4.6.0"
@@ -7018,6 +7026,11 @@ humanize-ms@^1.2.1:
   integrity sha512-Fl70vYtsAFb/C06PTS9dZBo7ihau+Tu/DNCk/OyHhea07S+aeMWpFFkUaXRa8fI+ScZbEI8dfSxwY7gxZ9SAVQ==
   dependencies:
     ms "^2.0.0"
+
+hyparquet@^1.35.1:
+  version "1.35.1"
+  resolved "https://registry.yarnpkg.com/hyparquet/-/hyparquet-1.35.1.tgz#dcc726d4a8889a1d5b21c72190c5e21bfe70e2d5"
+  integrity sha512-dFXyV240qENWh0KIcfBoZLvVJlV5cHIn7s+YugA4s/qceJdS/MzOQenNrM74gaM+8MCCJZm2ZasbJpHDGT8/0A==
 
 iconv-lite@0.6, iconv-lite@^0.6.3:
   version "0.6.3"
