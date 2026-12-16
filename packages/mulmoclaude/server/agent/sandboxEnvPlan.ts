@@ -84,6 +84,11 @@ export function parseEnvFileText(text: string): EnvFileEntry[] {
   return text.split("\n").flatMap((rawLine, index) => envFileEntry(rawLine, index + 1) ?? []);
 }
 
+/** Names `SANDBOX_ENV` may not forward: what the argv already sets, and the groups above. */
+export function sandboxReservedNames(dockerArgs: readonly string[], image: string): Set<string> {
+  return new Set([...dockerEnvNames(dockerArgs, image), ...ENTRYPOINT_ENV_NAMES, ...IMAGE_ENV_NAMES, ...OWNER_CREDENTIAL_ENV_NAMES]);
+}
+
 /** Every variable name a `-e` / `--env` flag sets before `image` in a docker argv. */
 export function dockerEnvNames(dockerArgs: readonly string[], image: string): Set<string> {
   const options = optionsBeforeImage(dockerArgs, image);

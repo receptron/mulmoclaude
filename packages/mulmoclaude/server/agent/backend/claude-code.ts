@@ -24,14 +24,7 @@ import {
 import { writeFileAtomic } from "../../utils/files/atomic.js";
 import { resolveSandboxAuth } from "../sandboxMounts.js";
 import { ENV_FILE_FD, resolveSandboxEnv } from "../sandboxEnv.js";
-import {
-  dockerEnvNames,
-  dockerMountSources,
-  ENTRYPOINT_ENV_NAMES,
-  IMAGE_ENV_NAMES,
-  insertDockerOptions,
-  OWNER_CREDENTIAL_ENV_NAMES,
-} from "../sandboxEnvPlan.js";
+import { dockerMountSources, insertDockerOptions, sandboxReservedNames } from "../sandboxEnvPlan.js";
 import { pluginLedgerMountArgs, removePluginLedgerStaging, withPluginLedgerCleanup } from "../pluginLedgerMount.js";
 import { getCachedReferenceDirs, referenceDirMountArgs } from "../../workspace/reference-dirs.js";
 import { createStreamParser, type AgentEvent, type RawStreamEvent } from "../stream.js";
@@ -124,7 +117,7 @@ function withSandboxEnv(params: DockerSpawnArgsParams): { dockerArgs: string[]; 
     names: env.sandboxEnvNames,
     envFilePath: env.sandboxEnvFile,
     hostEnv: process.env,
-    reservedNames: new Set([...dockerEnvNames(dockerArgs, SANDBOX_IMAGE), ...ENTRYPOINT_ENV_NAMES, ...IMAGE_ENV_NAMES, ...OWNER_CREDENTIAL_ENV_NAMES]),
+    reservedNames: sandboxReservedNames(dockerArgs, SANDBOX_IMAGE),
     mountedHostPaths: dockerMountSources(dockerArgs, SANDBOX_IMAGE),
   });
   return { dockerArgs: insertDockerOptions(dockerArgs, SANDBOX_IMAGE, sandboxEnv.args), envFileText: sandboxEnv.envFileText };

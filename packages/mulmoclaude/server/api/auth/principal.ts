@@ -1,6 +1,6 @@
 // The one check every bearer surface on the host applies — `/api/*`,
-// `/ws/pubsub`, `/ws/chat`: the owner token, or a named client token from the
-// store (#3618).
+// `/ws/pubsub`, `/ws/chat`: the owner token, a named client token from the
+// store (#3618), or the sandbox token (#3855), which the sockets refuse.
 
 import { getCurrentToken, getSandboxToken } from "./token.js";
 import { resolvePrincipal, type ClientTokenRecord, type Principal } from "./clientTokenRule.js";

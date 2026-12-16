@@ -14,7 +14,7 @@ import {
   dockerMountSources,
   ENTRYPOINT_ENV_NAMES,
   IMAGE_ENV_NAMES,
-  OWNER_CREDENTIAL_ENV_NAMES,
+  sandboxReservedNames,
   insertDockerOptions,
   isEnvName,
   parseEnvFileText,
@@ -195,12 +195,16 @@ describe("ENTRYPOINT_ENV_NAMES", () => {
   });
 });
 
-describe("OWNER_CREDENTIAL_ENV_NAMES", () => {
+describe("sandboxReservedNames", () => {
+  const reserved = sandboxReservedNames(sandboxArgv(false), SANDBOX_IMAGE);
+
   it("keeps a pinned owner token from being forwarded by name", () => {
-    const plan = planSandboxEnv(
-      input({ names: ["MULMOCLAUDE_AUTH_TOKEN"], hostEnv: { MULMOCLAUDE_AUTH_TOKEN: "owner" }, reservedNames: new Set(OWNER_CREDENTIAL_ENV_NAMES) }),
-    );
+    const plan = planSandboxEnv(input({ names: ["MULMOCLAUDE_AUTH_TOKEN"], hostEnv: { MULMOCLAUDE_AUTH_TOKEN: "owner" }, reservedNames: reserved }));
     assert.deepEqual(plan.nameArgs, []);
+  });
+
+  it("reserves the argv's own names, the entrypoint's and the image's", () => {
+    [...ENTRYPOINT_ENV_NAMES, ...IMAGE_ENV_NAMES, "HOME", "MULMOCLAUDE_HOST"].forEach((name) => assert.ok(reserved.has(name), name));
   });
 });
 
