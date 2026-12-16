@@ -3,61 +3,85 @@
 // before the first browser has read it.
 
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, lstatSync, mkdirSync, openSync, readdirSync, rmSync, writeSync } from "node:fs";
 import { join } from "node:path";
 
 const OWNER_ONLY_MODE = 0o600;
 const PAGE_ID_BYTES = 8;
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
-export const STALE_PAGE_AGE_MS = MS_PER_DAY;
+// The launcher runs before tsx, so it cannot import `utils/time.ts`; a test pins this to its ONE_DAY_MS.
+export const STALE_PAGE_AGE_MS = 86_400_000;
 
-const PAGE_FILE = /^mulmoclaude-(?:starting|error)-[0-9a-f]+\.html$/;
-// The fixed names older launchers wrote.
-const LEGACY_PAGE_FILES = new Set(["mulmoclaude-starting.html", "mulmoclaude-error.html"]);
-const DRAFT_FILE = /^mulmoclaude-(?:starting|error)-[0-9a-f]+\.html\.[0-9a-f]+\.tmp$/;
+// Exactly the names `publishPage` produces: the old fixed names are left alone,
+// since an older launcher may be writing one at this moment.
+const PAGE_FILE = new RegExp(`^mulmoclaude-(?:starting|error)-[0-9a-f]{${PAGE_ID_BYTES * 2}}\\.html$`);
 
 /** `mulmoclaude-<kind>-<id>.html`. */
 export function launcherPageName(kind, launchId) {
   return `mulmoclaude-${kind}-${launchId}.html`;
 }
 
-/** Names of launcher pages and abandoned drafts last written before `now_ms - maxAge_ms`. */
+/** Launcher pages (regular files only) last written before `now_ms - maxAge_ms`. */
 export function stalePageNames(entries, now_ms, maxAge_ms = STALE_PAGE_AGE_MS) {
   return entries
-    .filter(({ name }) => PAGE_FILE.test(name) || LEGACY_PAGE_FILES.has(name) || DRAFT_FILE.test(name))
+    .filter(({ name, isFile }) => isFile && PAGE_FILE.test(name))
     .filter(({ mtimeMs }) => now_ms - mtimeMs > maxAge_ms)
     .map(({ name }) => name);
 }
 
-function pageEntries(dir) {
-  return readdirSync(dir).flatMap((name) => {
-    try {
-      return [{ name, mtimeMs: statSync(join(dir, name)).mtimeMs }];
-    } catch {
-      return [];
-    }
-  });
-}
-
-/** Best effort: a page left behind costs only disk, so a failure here never stops a launch. */
-export function removeStalePages(dir, now_ms = Date.now()) {
+function entryOf(dir, name) {
   try {
-    stalePageNames(pageEntries(dir), now_ms).forEach((name) => rmSync(join(dir, name), { force: true }));
+    const stats = lstatSync(join(dir, name));
+    return [{ name, isFile: stats.isFile(), mtimeMs: stats.mtimeMs }];
   } catch {
-    /* the directory may not exist yet */
+    return [];
   }
 }
 
-/** Write `html` as a new page of `kind` under `dir` (0600, published whole) and return its path. */
+function listDir(dir) {
+  try {
+    return readdirSync(dir);
+  } catch {
+    return [];
+  }
+}
+
+function removeQuietly(path) {
+  try {
+    rmSync(path, { force: true });
+  } catch {
+    /* left for a later sweep */
+  }
+}
+
+/** Best effort: a page left behind costs only disk, so nothing here stops a launch. */
+export function removeStalePages(dir, now_ms = Date.now()) {
+  const candidates = listDir(dir).filter((name) => PAGE_FILE.test(name));
+  stalePageNames(
+    candidates.flatMap((name) => entryOf(dir, name)),
+    now_ms,
+  ).forEach((name) => removeQuietly(join(dir, name)));
+}
+
+function writeNewFile(path, content) {
+  const descriptor = openSync(path, "wx", OWNER_ONLY_MODE);
+  try {
+    writeSync(descriptor, content);
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
+/** Write `html` as a new page of `kind` under `dir` and return its path. The
+ *  name is new and random and nothing opens it before this returns, so no
+ *  reader sees it half written. 0600 on POSIX; on Windows the directory's ACL decides. */
 export function publishPage(dir, kind, html) {
   mkdirSync(dir, { recursive: true });
   const path = join(dir, launcherPageName(kind, randomBytes(PAGE_ID_BYTES).toString("hex")));
-  const draft = `${path}.${randomBytes(PAGE_ID_BYTES).toString("hex")}.tmp`;
-  writeFileSync(draft, html, { mode: OWNER_ONLY_MODE, flag: "wx" });
   try {
-    renameSync(draft, path);
-  } finally {
-    rmSync(draft, { force: true });
+    writeNewFile(path, html);
+  } catch (err) {
+    if (!(err instanceof Error && "code" in err && err.code === "EEXIST")) removeQuietly(path);
+    throw err;
   }
   return path;
 }

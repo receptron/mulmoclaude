@@ -13,16 +13,18 @@ pairing code, so the first window could end up with the second launch's code.
 
 - `launcher/page-file.mjs` (plain JS: the launcher runs before tsx; bundled into
   both desktop launchers):
-  - `launcherPageName(kind, id)`: `mulmoclaude-<kind>-<id>.html`, `id` random
-    per launch.
-  - `publishPage(dir, kind, html)`: writes a sibling draft (`wx`, 0600) and
-    renames it into place, so a browser never opens a partial page and the
-    page is never readable by others.
-  - `stalePageNames(entries, now, maxAge)` (pure) and `removeStalePages(dir)`:
-    at each launch, drop launcher pages and abandoned drafts older than a day,
-    including the fixed names older launchers left. Nothing else in the
-    directory matches.
-- `showPage` sweeps, publishes and opens.
+  - `launcherPageName(kind, id)`: `mulmoclaude-<kind>-<id>.html`, `id` 16 random
+    hex digits per launch.
+  - `publishPage(dir, kind, html)`: creates that new name with `wx` (0600 on
+    POSIX; on Windows the directory's ACL decides) and writes it. No draft and
+    rename: the name is new, and the browser is opened only after the write, so
+    no reader sees a partial page. A failed write removes the file and rethrows.
+  - `stalePageNames` (pure) and `removeStalePages(dir)`: when a page is shown,
+    drop pages older than a day whose name is exactly one `publishPage` makes,
+    regular files only (`lstat`), each removal on its own so one failure skips
+    only that entry, never throwing. The old fixed names are left alone: an
+    older launcher may be writing one at that moment.
+- `showPage` sweeps, publishes and opens; the opener is injectable for tests.
 
 ## Not in scope
 
@@ -32,8 +34,12 @@ is a separate race in port selection.
 
 ## Verification
 
-- `test_pageFile.ts`: naming, the stale filter both ways (old / fresh / exactly
-  at the limit / unrelated names / legacy names / drafts), two publishes keep
-  two intact pages, no draft left, 0600, missing directories.
-- Each decision broken in turn (fixed name, `>` → `>=`, match-anything, mode)
-  turns a test red.
+- `test_pageFile.ts`: naming; the one-day limit pinned to `ONE_DAY_MS`; the
+  stale filter both ways (old / fresh / exactly at the limit / not a regular
+  file / every wrong width, case and kind / legacy names); two publishes keep two
+  intact pages; 0600; missing directory; a failed write leaves nothing; real
+  pages of both kinds aged and swept; fresh pages, legacy pages, unrelated
+  files, links and directories kept; a sweep that cannot remove a page does not
+  throw; `showPage` sweeps, writes and hands the path to the opener.
+- Mutations of each decision (width, non-hex, regular-file filter, limit,
+  boundary, mode, per-entry isolation, sweep dropped from `showPage`) turn a test red.

@@ -17,3 +17,5 @@ export interface StartLauncherOptions {
 export type StartLauncherOutcome = "opened-existing" | "preflight-failed" | "starting" | "no-port";
 
 export function startLauncher(options?: StartLauncherOptions): Promise<StartLauncherOutcome>;
+
+export function showPage(html: string, target: { tmpDir: string; kind: "starting" | "error" }, open?: (path: string) => void): string;

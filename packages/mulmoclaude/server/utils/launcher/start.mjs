@@ -91,10 +91,11 @@ function openInBrowser(target, platform = process.platform) {
   spawn(command, args, { stdio: "ignore", detached: true }).unref();
 }
 
-function showPage(html, { tmpDir, kind }) {
+/** Sweep old pages, write this one, and open it. */
+export function showPage(html, { tmpDir, kind }, open = openInBrowser) {
   removeStalePages(tmpDir);
   const path = publishPage(tmpDir, kind, html);
-  openInBrowser(path);
+  open(path);
   return path;
 }
 
