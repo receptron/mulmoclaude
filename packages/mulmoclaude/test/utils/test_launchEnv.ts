@@ -5,7 +5,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { parseEnvFile, mergeLaunchEnv, describeLaunchEnvLoad } from "../../server/utils/launch-env.mjs";
+import path from "node:path";
+
+import { parseEnvFile, mergeLaunchEnv, describeLaunchEnvLoad, findContainingWorkspace, describeIgnoredLaunchEnv } from "../../server/utils/launch-env.mjs";
 
 describe("launch-env parseEnvFile", () => {
   it("returns exists:false for a missing file (never throws)", () => {
@@ -112,5 +114,37 @@ describe("launch-env describeLaunchEnvLoad", () => {
     const loadedKeys = ["A", "B", "C", "D"];
     const msg = describeLaunchEnvLoad({ path: "/x/.env", exists: true, loadedKeys, skippedKeys: [] }, 2);
     assert.equal(msg, "Loaded 4 var(s) from /x/.env: A, B, …");
+  });
+});
+
+// A `.env` the sandbox can write must not set the next launch's environment.
+describe("launch-env findContainingWorkspace", () => {
+  const { posix } = path;
+  it("matches the workspace itself and anything under it", () => {
+    assert.equal(findContainingWorkspace("/home/u/mulmoclaude", ["/home/u/mulmoclaude"], posix), "/home/u/mulmoclaude");
+    assert.equal(findContainingWorkspace("/home/u/mulmoclaude/data/x", ["/home/u/mulmoclaude"], posix), "/home/u/mulmoclaude");
+    assert.equal(findContainingWorkspace("/home/u/mulmoclaude/..x", ["/home/u/mulmoclaude"], posix), "/home/u/mulmoclaude");
+  });
+
+  it("does not match a sibling sharing the prefix, the parent, or an unrelated dir", () => {
+    assert.equal(findContainingWorkspace("/home/u/mulmoclaude2", ["/home/u/mulmoclaude"], posix), null);
+    assert.equal(findContainingWorkspace("/home/u", ["/home/u/mulmoclaude"], posix), null);
+    assert.equal(findContainingWorkspace("/srv/app", ["/home/u/mulmoclaude"], posix), null);
+  });
+
+  it("returns the first workspace that contains it, and null for no candidates", () => {
+    assert.equal(findContainingWorkspace("/b/sub", ["/a", "/b"], posix), "/b");
+    assert.equal(findContainingWorkspace("/a", [], posix), null);
+  });
+
+  it("compares Windows paths case-insensitively and across drives", () => {
+    const win = path.win32;
+    assert.equal(findContainingWorkspace("c:\\users\\me\\mulmoclaude\\sub", ["C:\\Users\\Me\\mulmoclaude"], win), "C:\\Users\\Me\\mulmoclaude");
+    assert.equal(findContainingWorkspace("D:\\Users\\Me\\mulmoclaude", ["C:\\Users\\Me\\mulmoclaude"], win), null);
+  });
+
+  it("names the file and the workspace in the warning", () => {
+    const msg = describeIgnoredLaunchEnv("/ws/.env", "/ws");
+    assert.ok(msg.includes("/ws/.env") && msg.includes("(/ws)"), msg);
   });
 });

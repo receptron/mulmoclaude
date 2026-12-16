@@ -29,3 +29,13 @@ export interface LaunchEnvLoadSummary {
 }
 
 export function describeLaunchEnvLoad(summary: LaunchEnvLoadSummary, maxKeysShown?: number): string | null;
+
+export interface PathApi {
+  relative: (from: string, to: string) => string;
+  isAbsolute: (value: string) => boolean;
+  sep: string;
+}
+
+export function findContainingWorkspace(launchDir: string, workspaceDirs: readonly string[], pathApi?: PathApi): string | null;
+
+export function describeIgnoredLaunchEnv(envPath: string, workspaceDir: string): string;

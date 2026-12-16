@@ -6,7 +6,7 @@
 // (Vite), and runs the server with plain node.
 
 import { execSync, spawn, spawnSync } from "child_process";
-import { existsSync } from "fs";
+import { existsSync, realpathSync } from "fs";
 import { constants as osConstants } from "os";
 import { createRequire } from "module";
 import { join, dirname, delimiter as PATH_DELIMITER } from "path";
@@ -18,7 +18,7 @@ import { fileURLToPath } from "url";
 import { isPortFree, findAvailablePort, MAX_PORT_PROBES } from "../dist/server/utils/port.mjs";
 import { parseDevPluginArgs } from "../dist/server/utils/dev-plugin-args.mjs";
 import { cliFlagHelpLines, flagEnvOverrides } from "../dist/server/utils/cli-flags.mjs";
-import { parseEnvFile, mergeLaunchEnv, describeLaunchEnvLoad } from "../dist/server/utils/launch-env.mjs";
+import { parseEnvFile, mergeLaunchEnv, describeLaunchEnvLoad, findContainingWorkspace, describeIgnoredLaunchEnv } from "../dist/server/utils/launch-env.mjs";
 import { LAUNCH_ENV_PATH_VAR } from "../dist/server/utils/launch-vars.mjs";
 import { findLiveInstancePort, instanceGuardMessage, serverPortPathIn, shouldStopForRunningInstance } from "../dist/server/utils/instance-guard.mjs";
 import { resolveAbsoluteWorkspacePath } from "../dist/server/utils/workspace-path.mjs";
@@ -195,7 +195,26 @@ if (!existsSync(SERVER_ENTRY)) {
 // from this file: the single-instance guard below has to look at the same
 // `.server-port` the spawned server will, and the server sees the merged value.
 const launchEnvPath = join(process.cwd(), ".env");
-const { exists: launchEnvExists, parsed: launchEnvParsed } = parseEnvFile(launchEnvPath);
+const launchEnvFile = parseEnvFile(launchEnvPath);
+// The workspace may not exist yet on a first launch; compare the raw path then.
+const realPathOr = (value) => {
+  try {
+    return realpathSync.native(value);
+  } catch {
+    return value;
+  }
+};
+// Both readings, because the file itself may move the workspace with MULMOCLAUDE_WORKSPACE_PATH.
+const launchEnvWorkspace = findContainingWorkspace(
+  realPathOr(process.cwd()),
+  [
+    resolveAbsoluteWorkspacePath({ processEnv: process.env }, process.cwd()),
+    resolveAbsoluteWorkspacePath({ processEnv: process.env, envFileValues: launchEnvFile.parsed }, process.cwd()),
+  ].map(realPathOr),
+);
+if (launchEnvFile.exists && launchEnvWorkspace !== null) error(describeIgnoredLaunchEnv(launchEnvPath, launchEnvWorkspace));
+const launchEnvExists = launchEnvFile.exists;
+const launchEnvParsed = launchEnvWorkspace === null ? launchEnvFile.parsed : {};
 const { env: baseEnv, loadedKeys, skippedKeys } = mergeLaunchEnv(process.env, launchEnvParsed);
 const launchEnvSummary = describeLaunchEnvLoad({ path: launchEnvPath, exists: launchEnvExists, loadedKeys, skippedKeys });
 if (launchEnvSummary) log(launchEnvSummary);

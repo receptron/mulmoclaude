@@ -13,6 +13,7 @@
 // as port.mjs / cli-flags.mjs.
 
 import { readFileSync as fsReadFileSync } from "fs";
+import { relative, isAbsolute, sep } from "node:path";
 import { parse as dotenvParse } from "dotenv";
 
 // Read + parse a `.env` file. Never throws on a missing / unreadable
@@ -66,4 +67,20 @@ export function describeLaunchEnvLoad({ path, exists, loadedKeys, skippedKeys },
   const shellKept = skippedKeys.length > 0 ? ` (${skippedKeys.length} kept from shell env)` : "";
   const shown = loadedKeys.length > maxKeysShown ? `${loadedKeys.slice(0, maxKeysShown).join(", ")}, …` : loadedKeys.join(", ");
   return `Loaded ${loadedKeys.length} var(s) from ${path}: ${shown}${shellKept}`;
+}
+
+const isSameOrInside = (child, parent, pathApi) => {
+  const rel = pathApi.relative(parent, child);
+  return rel !== ".." && !rel.startsWith(`..${pathApi.sep}`) && !pathApi.isAbsolute(rel);
+};
+
+// A `.env` in the workspace is writable from the agent's sandbox, so loading it would let the agent
+// choose the next launch's environment (`DISABLE_SANDBOX=1` among it). Returns the workspace dir the
+// launch dir is, or is inside, or null.
+export function findContainingWorkspace(launchDir, workspaceDirs, pathApi = { relative, isAbsolute, sep }) {
+  return workspaceDirs.find((workspaceDir) => isSameOrInside(launchDir, workspaceDir, pathApi)) ?? null;
+}
+
+export function describeIgnoredLaunchEnv(envPath, workspaceDir) {
+  return `Ignored ${envPath}: it is inside the workspace (${workspaceDir}), which the agent's sandbox can write. Move it to the folder you launch from, outside the workspace, or export the variables in your shell.`;
 }

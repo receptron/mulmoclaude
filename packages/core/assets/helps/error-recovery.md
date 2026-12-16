@@ -1311,6 +1311,13 @@ Do NOT tell the user to re-check the spelling in `.env`, add the key
 again, or move it elsewhere; the file is already correct, and it is being
 read. The conflict is the whole problem.
 
+### Also: a `.env` inside the workspace is never loaded
+
+If the launcher log says `Ignored <path>/.env: it is inside the workspace`, the user started
+MulmoClaude from the workspace folder (or below it). That file is writable from the sandbox, so
+the launcher refuses it on purpose. Ask the user to move it to a folder outside the workspace
+and launch from there, or to export the variables in the shell.
+
 ## A `putItems` batch is too large to pass inline — use `itemsFile`, never the MCP bridge
 
 ### Symptoms
