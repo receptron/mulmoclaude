@@ -61,10 +61,10 @@
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",
     "typescript": "~6.0.3",
-    "vite": "^8.4.3",
+    "vite": "^8.4.4",
     "vue": "^3.5.47",
     "vue-eslint-parser": "^10.5.1",
-    "vue-tsc": "^3.4.1"
+    "vue-tsc": "^3.4.2"
   },
   "license": "MIT",
   "homepage": "https://github.com/receptron/mulmoclaude/tree/main/packages/plugins/html-plugin#readme",
