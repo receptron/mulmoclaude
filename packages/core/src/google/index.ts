@@ -141,7 +141,9 @@ export {
   type RecordPlan,
 } from "./pushPlan.js";
 export { toCollectionDateTime } from "./collectionDateTime.js";
-export { withCalendarLock, withKeyedLock } from "./calendarLock.js";
+export { withCalendarLock } from "./calendarLock.js";
+// Moved to `utils/` when the feeds state needed the same queue; kept on this subpath so the published surface is unchanged.
+export { withKeyedLock } from "../utils/keyedLock.js";
 export { toCollectionRecord, type GoogleCalendarSourceField } from "./collectionProjection.js";
 // Re-homed to `collection/core` when the feeds ingest turned out to need the
 // same merge (#2696). Kept on this subpath so the published surface is unchanged.

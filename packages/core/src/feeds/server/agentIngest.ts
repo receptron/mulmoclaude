@@ -13,7 +13,7 @@
 import { listItems, promptPathsFor, readSkillTemplate, buildCollectionActionSeedPrompt, type LoadedCollection } from "../../collection/server/index.js";
 import { publish as publishNotifier, clear as clearNotifier } from "../../notifier/index.js";
 import { log, requireFeedsHost, type AgentWorkerResult, type AgentWorkerRunner } from "./host.js";
-import { readFeedState, writeFeedState, type FeedState } from "./state.js";
+import { updateFeedState, type FeedState } from "./state.js";
 import { AGENT_INGEST_KIND } from "../ingestTypes.js";
 import type { RefreshResult } from "./refreshResult.js";
 
@@ -89,8 +89,10 @@ export async function refreshViaAgent(workspaceRoot: string, collection: LoadedC
     return result(slug, { errors: [launch.error], dispatched: false });
   }
 
-  const state = await readFeedState(workspaceRoot, collection);
-  await writeFeedState(workspaceRoot, collection, { ...state, lastFetchedAt: new Date().toISOString() });
+  // Taken now, not inside the update: the stamp may wait behind another run's outcome, and the
+  // due check counts from the launch.
+  const lastFetchedAt = new Date().toISOString();
+  await updateFeedState(workspaceRoot, collection, (state) => ({ ...state, lastFetchedAt }));
   log.info("feeds", "agent ingest dispatched", { slug, role: ingest.role, chatId: launch.chatId, hidden, items: items.length });
   // Surface the chatId only for a visible run so the client can open it; a hidden
   // session is excluded from every listing and can't be navigated to anyway.
@@ -103,9 +105,7 @@ export async function refreshViaAgent(workspaceRoot: string, collection: LoadedC
  *  counter and clear any standing bell. Best-effort + failure-isolated — it
  *  runs inside the agent run's teardown, so it must never throw. */
 async function recordOutcome(workspaceRoot: string, collection: LoadedCollection, didError: boolean): Promise<void> {
-  const state = await readFeedState(workspaceRoot, collection);
-  const next: FeedState = didError ? await onWorkerError(state, collection) : await onWorkerSuccess(state, collection);
-  await writeFeedState(workspaceRoot, collection, next);
+  await updateFeedState(workspaceRoot, collection, (state) => (didError ? onWorkerError(state, collection) : onWorkerSuccess(state, collection)));
 }
 
 async function onWorkerError(state: FeedState, collection: LoadedCollection): Promise<FeedState> {
