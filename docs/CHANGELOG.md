@@ -8,6 +8,40 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
+## [2.22.0] - 2026-12-17
+
+**The Docker sandbox no longer holds the owner token, cannot rewrite `config/`, and cannot plant a `.env` the launcher would load; spreadsheets move to v6.**
+
+Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.13.6`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@8.0.2`, `@mulmoclaude/markdown-utils@3.0.5`, `@mulmoclaude/mulmoscript-plugin@8.0.1`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
+
+### Changed
+
+#### Spreadsheets use `@gui-chat-plugin/spreadsheet` 6 (#3850, #3853)
+
+MulmoTerminal already wrote v6 workbooks into the shared workspace, so MulmoClaude on 5.2 showed `#NAME?` for v6-only functions. The agent can now edit a workbook in place (`path` + `edits`, optional `baseVersion`); every file a call writes is announced, so an open spreadsheet view reloads.
+
+#### Only a paired browser is signed in while the sandbox is on (#3855, #3858)
+
+With Docker on, the page embeds the owner token only for a browser opened from the launcher's `?pair=…` link (or the desktop icon). Typing `localhost:3001` into another browser shows a page asking you to open the launcher link. Older desktop icons need `npx mulmoclaude@latest create-shortcut` once.
+
+#### Dependency updates (#3849, #3859, #3860, #3861)
+
+`@gui-chat-plugin/brep` ^0.2.0, `@gui-chat-plugin/shapescript` ^8.4.1, and the routine dependency refresh.
+
+### Fixed
+
+#### The sandbox no longer gets the owner token (#3855, #3858)
+
+The agent in the sandbox could read the owner token from `<workspace>/.session-token`, from the broker's MCP config, or by loading `/` itself, and that token passes every `/api` route. The sandbox now gets its own per-startup token, admitted only on the routes in-container code calls; `MULMOCLAUDE_AUTH_TOKEN` can no longer be forwarded with `SANDBOX_ENV`.
+
+#### The Docker sandbox can no longer rewrite `config/` (#3862)
+
+The workspace was mounted writable into the sandbox, so the agent could edit `config/mcp.json` and add an MCP server that the host then launched outside the sandbox. `config/` is now mounted read-only, with `config/scheduler/` and `config/marp-themes/` mounted writable over it because the agent legitimately writes there. A write to anything else under `config/` fails with `EROFS`; the help page tells the agent to make that change through the app's settings instead.
+
+#### A `.env` inside the workspace is no longer loaded at launch (#3864)
+
+The launcher read `.env` from the directory it was started in. When that directory was the workspace, or inside it, the sandboxed agent could have written the file, and setting `DISABLE_SANDBOX` there turned the sandbox off at the next launch. Such a file is now ignored with a warning, whether the shell or the file itself sets the workspace path, and symlinked launch directories are resolved first. The Gemini key guidance no longer points at an ignored file.
+
 ## [2.21.0] - 2026-12-15
 
 **Scheduled skills and tasks run once per window when MulmoClaude and MulmoTerminal share a workspace, and the scheduler no longer loses or rolls back run history.**
