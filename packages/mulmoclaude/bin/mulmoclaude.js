@@ -18,8 +18,8 @@ import { fileURLToPath } from "url";
 import { isPortFree, findAvailablePort, MAX_PORT_PROBES } from "../dist/server/utils/port.mjs";
 import { parseDevPluginArgs } from "../dist/server/utils/dev-plugin-args.mjs";
 import { cliFlagHelpLines, flagEnvOverrides } from "../dist/server/utils/cli-flags.mjs";
-import { parseEnvFile, mergeLaunchEnv, describeLaunchEnvLoad, findContainingWorkspace, describeIgnoredLaunchEnv } from "../dist/server/utils/launch-env.mjs";
-import { LAUNCH_ENV_PATH_VAR } from "../dist/server/utils/launch-vars.mjs";
+import { parseEnvFile, mergeLaunchEnv, describeLaunchEnvLoad, planLaunchEnv, describeIgnoredLaunchEnv } from "../dist/server/utils/launch-env.mjs";
+import { LAUNCH_ENV_IGNORED_VAR, LAUNCH_ENV_PATH_VAR } from "../dist/server/utils/launch-vars.mjs";
 import { findLiveInstancePort, instanceGuardMessage, serverPortPathIn, shouldStopForRunningInstance } from "../dist/server/utils/instance-guard.mjs";
 import { resolveAbsoluteWorkspacePath } from "../dist/server/utils/workspace-path.mjs";
 import { slowStartMessage, waitUntilReady } from "../dist/server/utils/wait-ready.mjs";
@@ -204,17 +204,10 @@ const realPathOr = (value) => {
     return value;
   }
 };
-// Both readings, because the file itself may move the workspace with MULMOCLAUDE_WORKSPACE_PATH.
-const launchEnvWorkspace = findContainingWorkspace(
-  realPathOr(process.cwd()),
-  [
-    resolveAbsoluteWorkspacePath({ processEnv: process.env }, process.cwd()),
-    resolveAbsoluteWorkspacePath({ processEnv: process.env, envFileValues: launchEnvFile.parsed }, process.cwd()),
-  ].map(realPathOr),
-);
-if (launchEnvFile.exists && launchEnvWorkspace !== null) error(describeIgnoredLaunchEnv(launchEnvPath, launchEnvWorkspace));
+const launchEnvPlan = planLaunchEnv({ launchDir: process.cwd(), processEnv: process.env, parsed: launchEnvFile.parsed, realPath: realPathOr });
+if (launchEnvFile.exists && launchEnvPlan.ignoredBy !== null) error(describeIgnoredLaunchEnv(launchEnvPath, launchEnvPlan.ignoredBy));
 const launchEnvExists = launchEnvFile.exists;
-const launchEnvParsed = launchEnvWorkspace === null ? launchEnvFile.parsed : {};
+const launchEnvParsed = launchEnvPlan.parsed;
 const { env: baseEnv, loadedKeys, skippedKeys } = mergeLaunchEnv(process.env, launchEnvParsed);
 const launchEnvSummary = describeLaunchEnvLoad({ path: launchEnvPath, exists: launchEnvExists, loadedKeys, skippedKeys });
 if (launchEnvSummary) log(launchEnvSummary);
@@ -291,6 +284,8 @@ if (skippedKeys.length > 0) {
 // directory to name, and the server cannot recompute this: its own cwd is
 // the package directory, not the user's.
 serverEnv[LAUNCH_ENV_PATH_VAR] = launchEnvPath;
+// spawn() drops undefined values, so a stale flag from the shell does not reach the server.
+serverEnv[LAUNCH_ENV_IGNORED_VAR] = launchEnvPlan.ignoredBy === null ? undefined : "1";
 // Boolean CLI flags that mirror an env var (#1089 + bundle): inject
 // the corresponding VAR=1 into the spawned server so the flag is
 // equivalent to the env-var prefix. The server reads these via

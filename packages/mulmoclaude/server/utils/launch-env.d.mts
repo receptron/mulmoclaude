@@ -39,3 +39,18 @@ export interface PathApi {
 export function findContainingWorkspace(launchDir: string, workspaceDirs: readonly string[], pathApi?: PathApi): string | null;
 
 export function describeIgnoredLaunchEnv(envPath: string, workspaceDir: string): string;
+
+export interface LaunchEnvPlanInput {
+  launchDir: string;
+  processEnv: Record<string, string | undefined>;
+  parsed: Record<string, string>;
+  realPath?: (value: string) => string;
+}
+
+export interface LaunchEnvPlan {
+  parsed: Record<string, string>;
+  /** The workspace the launch dir is in, when the file was refused; otherwise null. */
+  ignoredBy: string | null;
+}
+
+export function planLaunchEnv(input: LaunchEnvPlanInput): LaunchEnvPlan;

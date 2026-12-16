@@ -12,7 +12,9 @@ Skip the file, with a warning, when the launch directory is the workspace or ins
 
 - `server/utils/launch-env.mjs` (+ `.d.mts`): `findContainingWorkspace(launchDir, workspaceDirs, pathApi)` — pure; returns the workspace dir the launch dir is in or equal to, or null. `describeIgnoredLaunchEnv(envPath, workspaceDir)` — the warning line.
 - `bin/mulmoclaude.js`: resolve the workspace twice — from the shell env alone, and with the file's values (the file may itself set `MULMOCLAUDE_WORKSPACE_PATH`) — compare real paths, and merge nothing when either contains the launch dir.
-- `helps/error-recovery.md`: the "API key in `.env` has no effect" section names this cause.
+- `planLaunchEnv` (pure, in `launch-env.mjs`) holds the launcher's decision so it is tested; `bin/mulmoclaude.js` only does I/O.
+- The launcher sets `MULMOCLAUDE_LAUNCH_ENV_IGNORED=1` when it refused the file (or would have); `launchRouteFacts` then reports no env file, and the missing-key message points at Settings → Gemini (plus `export` off the icon route) instead of the refused file. `/api/health` sends `null`, which Settings already renders as a plain `.env`.
+- `helps/error-recovery.md` and `helps/gemini.md` name this cause.
 
 ## Tests
 
@@ -21,4 +23,3 @@ Skip the file, with a warning, when the launch directory is the workspace or ins
 ## Not in scope
 
 - The server's own `<cwd>/.env` load (`yarn dev`, direct `tsx`): its cwd is the repo or package dir, not the workspace.
-- `MULMOCLAUDE_LAUNCH_ENV_PATH` still names the consulted file when it was ignored, so the Gemini key guidance can point at it; the launcher's warning says to move it.

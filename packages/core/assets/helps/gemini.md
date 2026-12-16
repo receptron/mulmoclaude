@@ -47,6 +47,8 @@ A key in a `.env` file keeps working, and is the right choice for a scripted or 
 - **Started from the icon** (Finder / desktop shortcut): `~/.env`, in your home directory. An icon has no launch directory — macOS starts apps in `/` — so the app is started from home instead. A shell `export` does **not** work on this route: the launcher takes PATH from your login shell and nothing else, so nothing in `~/.zshrc` reaches the app.
 - **Started from a terminal** (`npx mulmoclaude`, or `yarn dev` in a clone): the directory you ran the command in. Here `export GEMINI_API_KEY=…` before launching works too.
 
+A `.env` inside the workspace (`~/mulmoclaude` or below) is never loaded — the assistant can write there — so launching from the workspace folder means the file is ignored; use Settings → Gemini instead.
+
 Either file needs a restart to be picked up — from the icon, stop the server first via Settings → SERVER → Quit, then click the icon again.
 
 **A key saved in Settings wins** over both the file and the shell. Settings → Gemini says which of the two is in effect, so a value you cannot find is still accounted for.

@@ -14,6 +14,7 @@
 
 import { readFileSync as fsReadFileSync } from "fs";
 import { relative, isAbsolute, sep } from "node:path";
+import { resolveAbsoluteWorkspacePath } from "./workspace-path.mjs";
 import { parse as dotenvParse } from "dotenv";
 
 // Read + parse a `.env` file. Never throws on a missing / unreadable
@@ -79,6 +80,17 @@ const isSameOrInside = (child, parent, pathApi) => {
 // launch dir is, or is inside, or null.
 export function findContainingWorkspace(launchDir, workspaceDirs, pathApi = { relative, isAbsolute, sep }) {
   return workspaceDirs.find((workspaceDir) => isSameOrInside(launchDir, workspaceDir, pathApi)) ?? null;
+}
+
+// What the launcher merges from `<launchDir>/.env`. The workspace is read both as the shell sets it
+// and as the file itself would set it, so a file cannot move the workspace away to get loaded.
+export function planLaunchEnv({ launchDir, processEnv, parsed, realPath = (value) => value }) {
+  const workspaceDirs = [
+    resolveAbsoluteWorkspacePath({ processEnv }, launchDir),
+    resolveAbsoluteWorkspacePath({ processEnv, envFileValues: parsed }, launchDir),
+  ].map(realPath);
+  const ignoredBy = findContainingWorkspace(realPath(launchDir), workspaceDirs);
+  return { parsed: ignoredBy === null ? parsed : {}, ignoredBy };
 }
 
 export function describeIgnoredLaunchEnv(envPath, workspaceDir) {

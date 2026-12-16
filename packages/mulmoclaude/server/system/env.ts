@@ -16,7 +16,7 @@
 // module is the runtime side of that table.
 
 import { CLI_FLAGS } from "../utils/cli-flags.mjs";
-import { LAUNCH_ENV_PATH_VAR, LAUNCHED_FROM_ICON, LAUNCHED_FROM_VAR } from "../utils/launch-vars.mjs";
+import { LAUNCH_ENV_IGNORED_VAR, LAUNCH_ENV_PATH_VAR, LAUNCHED_FROM_ICON, LAUNCHED_FROM_VAR } from "../utils/launch-vars.mjs";
 
 // ── Type coercion helpers ───────────────────────────────────────────
 
@@ -174,6 +174,7 @@ export const env = Object.freeze({
   // decides whether offering one is advice or a dead end. Both feed
   // `geminiKeyGuidance.ts` only; nothing branches on them.
   launchEnvPath: process.env[LAUNCH_ENV_PATH_VAR],
+  launchEnvIgnored: process.env[LAUNCH_ENV_IGNORED_VAR] === "1",
   launchedFromIcon: process.env[LAUNCHED_FROM_VAR] === LAUNCHED_FROM_ICON,
 
   // MCP subprocess: set by the parent server when spawning
