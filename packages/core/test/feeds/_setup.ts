@@ -49,10 +49,14 @@ async function waitFor(ready: () => boolean, limitMs: number): Promise<boolean> 
 
 /** Run `first` until its state write is pending and held, THEN start `second`,
  *  so `second` reads the state before `first`'s write lands unless something
- *  orders them. Releases every write once `second` has reached its own write
- *  or had the window to, and resolves when both have ended, with the time the
- *  writes were released. */
-export async function raceAgainstHeldWrite(first: () => Promise<unknown>, second: () => Promise<unknown>): Promise<number> {
+ *  orders them. Once `secondReady` holds (by default at once), `second` gets a
+ *  window to reach its own write; then every write is released. Resolves when
+ *  both have ended, with the time the writes were released. */
+export async function raceAgainstHeldWrite(
+  first: () => Promise<unknown>,
+  second: () => Promise<unknown>,
+  secondReady: () => boolean = () => true,
+): Promise<number> {
   const held = holdWrites();
   const firstEnded = first();
   if (!(await waitFor(() => held.length > 0, FIRST_WRITE_WAIT_MS))) {
@@ -60,6 +64,10 @@ export async function raceAgainstHeldWrite(first: () => Promise<unknown>, second
     throw new Error("the first operation never reached its state write");
   }
   const secondEnded = second();
+  if (!(await waitFor(secondReady, FIRST_WRITE_WAIT_MS))) {
+    releaseWrites();
+    throw new Error("the second operation never became ready");
+  }
   await waitFor(() => held.length > 1, SECOND_WRITE_WAIT_MS);
   const releasedAtMs = Date.now();
   releaseWrites();

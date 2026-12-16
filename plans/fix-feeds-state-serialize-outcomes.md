@@ -44,7 +44,8 @@ change (count 1 instead of 2; the stamp overwritten).
   names; an outcome and a new dispatch's stamp ending together keep both, and the stamp is the launch
   time. `raceAgainstHeldWrite` holds the first operation's state write, asserts it was reached, and
   only then starts the second, so the second reads before the first lands unless something orders
-  them. It then gives the second up to a fixed window to reach its own write before releasing. A
+  them. When the test names a readiness point for the second (the stamp test: its worker launched),
+  the window starts there, so the launch-time assertion does not depend on disk speed. It then gives the second up to a fixed window to reach its own write before releasing. A
   correct queue never lets it arrive, so the window cannot fail a correct build; it only bounds how
   long a broken one gets to show itself.
 - `test_updateFeedState.ts`: order and read-after-write within one collection; no waiting across

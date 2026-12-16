@@ -215,9 +215,17 @@ describe("refreshViaAgent — outcomes that end together", () => {
     const before = (await readFeedState(root, collection)).lastFetchedAt;
     await new Promise((resolve) => setTimeout(resolve, 5));
 
+    // The second dispatch's window starts only once its worker has launched, so the
+    // stamp it takes right after is always before the release, however slow the disk.
+    let launched = false;
+    setTestWorker(async (): Promise<AgentWorkerResult> => {
+      launched = true;
+      return { ok: true, chatId: "chat-stamp" };
+    });
     const releasedAtMs = await raceAgainstHeldWrite(
       async () => hook?.({ didError: true }),
       async () => refreshViaAgent(root, collection),
+      () => launched,
     );
 
     const state = await readFeedState(root, collection);
