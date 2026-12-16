@@ -22,6 +22,8 @@
 
 import { randomBytes } from "crypto";
 import { promises } from "fs";
+import { homedir } from "node:os";
+import path from "node:path";
 import { writeFileAtomic } from "../../utils/files/index.js";
 import { log } from "../../system/logger/index.js";
 import { isNonEmptyString } from "../../utils/types.js";
@@ -35,6 +37,11 @@ const TOKEN_BYTES = 32; // 64 hex chars
 const MIN_RECOMMENDED_CHARS = 32;
 
 let currentToken: string | null = null;
+
+// The token code inside the Docker sandbox uses (#3855). The sandbox mounts the
+// workspace, so it must never see the owner token; this one reaches only the
+// routes in `./sandboxTokenAccess.ts`.
+const sandboxCredential: { token: string | null; filePath: string | null } = { token: null, filePath: null };
 
 /**
  * The token the server is currently using. Null until
@@ -89,10 +96,44 @@ export async function deleteTokenFile(tokenPath: string = WORKSPACE_PATHS.sessio
   }
 }
 
+/** The sandbox token, or null until `generateAndWriteSandboxToken` has run. */
+export function getSandboxToken(): string | null {
+  return sandboxCredential.token;
+}
+
+/** Outside the workspace, which the sandbox mounts read-write. Keyed by port so
+ *  two servers on one machine do not overwrite each other's. */
+export function sandboxTokenFilePath(port: number, home: string = homedir()): string {
+  return path.join(home, ".mulmoclaude", `sandbox-token-${port}`);
+}
+
+/** Generate this startup's sandbox token and mirror it to `filePath` (0600),
+ *  which the sandbox sees in place of its `.session-token`. */
+export async function generateAndWriteSandboxToken(filePath: string): Promise<string> {
+  const token = randomBytes(TOKEN_BYTES).toString("hex");
+  await writeFileAtomic(filePath, token, { mode: 0o600 });
+  sandboxCredential.token = token;
+  sandboxCredential.filePath = filePath;
+  return token;
+}
+
+/** The file to overlay the sandbox's `.session-token` with. Throws until it is
+ *  written: a sandbox started without the overlay would read the owner token. */
+export function requireSandboxTokenFile(): string {
+  if (sandboxCredential.filePath === null) throw new Error("the sandbox token file has not been written; refusing to start the sandbox");
+  return sandboxCredential.filePath;
+}
+
+export async function deleteSandboxTokenFile(): Promise<void> {
+  if (sandboxCredential.filePath !== null) await deleteTokenFile(sandboxCredential.filePath);
+}
+
 /**
  * Test-only: reset module state so a suite can simulate fresh startup
  * without reloading the module. Not exported to production callers.
  */
 export function __resetForTests(): void {
   currentToken = null;
+  sandboxCredential.token = null;
+  sandboxCredential.filePath = null;
 }

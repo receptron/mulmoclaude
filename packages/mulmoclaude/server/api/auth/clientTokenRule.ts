@@ -26,7 +26,7 @@ export interface ClientTokenRecord {
   scopes: ClientTokenScope[];
 }
 
-export type Principal = { kind: "owner" } | { kind: "client"; id: string; name: string; scopes: ClientTokenScope[] };
+export type Principal = { kind: "owner" } | { kind: "sandbox" } | { kind: "client"; id: string; name: string; scopes: ClientTokenScope[] };
 
 export const isClientTokenName = (name: string): boolean => CLIENT_TOKEN_NAME_RE.test(name);
 
@@ -78,9 +78,15 @@ function findClientToken(token: string, records: readonly ClientTokenRecord[]): 
 
 /** Owner first, so the store is read only for a token in the client format.
  *  No owner token yet (pre-bootstrap) refuses everything, client tokens too. */
-export function resolvePrincipal(provided: unknown, ownerToken: string | null, clientTokens: () => readonly ClientTokenRecord[]): Principal | null {
+export function resolvePrincipal(
+  provided: unknown,
+  ownerToken: string | null,
+  clientTokens: () => readonly ClientTokenRecord[],
+  sandboxToken: string | null = null,
+): Principal | null {
   if (ownerToken === null || ownerToken === "") return null;
   if (isAuthorizedToken(provided, ownerToken)) return { kind: "owner" };
+  if (sandboxToken !== null && sandboxToken !== "" && isAuthorizedToken(provided, sandboxToken)) return { kind: "sandbox" };
   if (typeof provided !== "string" || !provided.startsWith(CLIENT_TOKEN_PREFIX)) return null;
   const record = findClientToken(provided, clientTokens());
   return record === null ? null : { kind: "client", id: record.id, name: record.name, scopes: record.scopes };

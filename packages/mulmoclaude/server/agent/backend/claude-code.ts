@@ -38,6 +38,7 @@ import { errorMessage } from "../../utils/errors.js";
 import { EVENT_TYPES } from "../../../src/types/events.js";
 import { env } from "../../system/env.js";
 import { claudeBinPath } from "../../utils/claudeBin.js";
+import { requireSandboxTokenFile } from "../../api/auth/token.js";
 import type { AgentInput, LLMBackend } from "./types.js";
 
 type ClaudeProc = ChildProcessByStdio<Writable, Readable, Readable>;
@@ -77,6 +78,7 @@ function spawnClaude(useDocker: boolean, workspacePath: string, cliArgs: string[
       platform: process.platform,
       sandboxAuthArgs: [...sandboxAuth.args, ...refDirArgs, ...pluginLedger.args],
       sshAgentForward: env.sandboxSshAgentForward,
+      sandboxTokenFile: requireSandboxTokenFile(),
     });
     const proc = spawnDocker(sandbox.dockerArgs, sandbox.envFileText);
     // The container bind-mounts the staged ledgers, so they have to outlive its

@@ -11,7 +11,7 @@ import type { ChatModel, EffortLevel } from "../../src/config/models.js";
 import { startStdioHttpShim, type ShimHandle } from "./stdioHttpShim.js";
 import { claudeConfigDir, claudeConfigJson } from "../utils/claudeConfigPath.js";
 import { requiredMountArgs, toDockerSource, type DockerMountSpec } from "./dockerMount.js";
-import { getCurrentToken } from "../api/auth/token.js";
+import { getCurrentToken, getSandboxToken } from "../api/auth/token.js";
 import { ONE_MINUTE_MS } from "../utils/time.js";
 import type { Attachment } from "@mulmobridge/protocol";
 import { isImageMime, isNativeAttachmentMime } from "@mulmobridge/client";
@@ -20,7 +20,7 @@ import { log } from "../system/logger/index.js";
 import { isRecord } from "../utils/types.js";
 import { preflightUserServers, logPreflightResult } from "./mcpPreflight.js";
 import { CONTAINER_WORKSPACE_PATH } from "./containerPaths.js";
-import { WORKSPACE_DIRS } from "../workspace/paths.js";
+import { WORKSPACE_DIRS, WORKSPACE_FILES } from "../workspace/paths.js";
 import { nearestPackageRoot } from "../utils/packageRoot.js";
 
 // Lives in a leaf module so an mcp-tool can read it without importing this
@@ -539,10 +539,9 @@ export function buildMulmoclaudeServer(params: {
     : {};
 
   // Bearer token for MCP subprocess to call /api/* back to this server
-  // (#272). The MCP bridge also has a file-read fallback from
-  // <workspace>/.session-token, but env is faster and works in Docker
-  // where the token file may not be bind-mounted.
-  const token = getCurrentToken();
+  // (#272). Under Docker it is the sandbox token, never the owner's (#3855):
+  // this config is written into the workspace the sandbox mounts.
+  const token = useDocker ? getSandboxToken() : getCurrentToken();
   const authEnv: Record<string, string> = token ? { MULMOCLAUDE_AUTH_TOKEN: token } : {};
 
   return {
@@ -930,6 +929,9 @@ export interface DockerSpawnArgsParams {
    *  Overridable for tests. */
   workspaceRoot?: string | null;
   homeDir?: string;
+  /** Host file holding the sandbox token, mounted over the sandbox's
+   *  `.session-token` so the owner token stays out of reach (#3855). */
+  sandboxTokenFile: string;
   /** Extra `-v` / `-e` tokens for opt-in host credentials (#259).
    *  Built by `resolveSandboxAuth` in `sandboxMounts.ts`. Default []. */
   sandboxAuthArgs?: readonly string[];
@@ -1078,6 +1080,7 @@ interface DockerBindMountOpts {
   homeDir: string;
   packagesMount: string[];
   platform: Platform;
+  sandboxTokenFile: string;
 }
 
 /** A workspace subfolder mounted over its place in the sandbox's workspace. */
@@ -1110,6 +1113,8 @@ export function dockerBindMountArgs(opts: DockerBindMountOpts): string[] {
     // `plugins/src`, where the plugin-create skill builds one, stays writable.
     workspaceSubdirMount(opts.workspacePath, WORKSPACE_DIRS.plugins, true),
     workspaceSubdirMount(opts.workspacePath, WORKSPACE_DIRS.pluginsSrc, false),
+    // The workspace's own `.session-token` is the owner token (#3855).
+    { hostPath: opts.sandboxTokenFile, containerPath: `${CONTAINER_WORKSPACE_PATH}/${WORKSPACE_FILES.sessionToken}`, readOnly: true },
     { hostPath: claudeConfigDir(opts.homeDir), containerPath: "/home/node/.claude", readOnly: false },
     { hostPath: claudeConfigJson(opts.homeDir), containerPath: "/home/node/.claude.json", readOnly: false },
   ];
@@ -1136,6 +1141,7 @@ export function buildDockerSpawnArgs(params: DockerSpawnArgsParams): string[] {
     packageRoot = resolvePackageRoot(codeRoot),
     workspaceRoot = resolveWorkspaceRoot(packageRoot),
     homeDir = homedir(),
+    sandboxTokenFile,
     sandboxAuthArgs = [],
     sshAgentForward = false,
   } = params;
@@ -1185,7 +1191,7 @@ export function buildDockerSpawnArgs(params: DockerSpawnArgsParams): string[] {
     // knob was unreachable in the one environment that needs it (#2234).
     "-e",
     `MCP_CONNECT_TIMEOUT_MS=${MCP_CONNECT_TIMEOUT_MS}`,
-    ...dockerBindMountArgs({ projectRoot, packageRoot, codeRoot, workspaceRoot, workspacePath, homeDir, packagesMount, platform }),
+    ...dockerBindMountArgs({ projectRoot, packageRoot, codeRoot, workspaceRoot, workspacePath, homeDir, packagesMount, platform, sandboxTokenFile }),
     ...sandboxAuthArgs,
     ...extraHosts,
     SANDBOX_IMAGE,

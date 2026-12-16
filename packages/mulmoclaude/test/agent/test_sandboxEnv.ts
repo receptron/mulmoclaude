@@ -41,6 +41,7 @@ function sandboxArgv(sshAgentForward: boolean): string[] {
     projectRoot: "/proj",
     packageRoot: "/proj",
     homeDir: "/home/user",
+    sandboxTokenFile: "/home/user/.mulmoclaude/sandbox-token-3001",
     chatSessionId: "chat-test-session",
     sandboxAuthArgs: ["-e", "GH_TOKEN=secret"],
     sshAgentForward,
@@ -151,6 +152,7 @@ describe("dockerMountSources", () => {
       projectRoot: path.join(root, "proj"),
       packageRoot: path.join(root, "proj"),
       homeDir: path.join(root, "home"),
+      sandboxTokenFile: path.join(root, "home", ".mulmoclaude", "sandbox-token-3001"),
       chatSessionId: "s",
       sandboxAuthArgs: pluginMount.args,
     });

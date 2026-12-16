@@ -152,7 +152,14 @@ import { bearerAuth } from "./api/auth/bearerAuth.js";
 import { isBearerExempt } from "./api/auth/bearerExemption.js";
 import { flushClientTokenUsage, isSocketAuthorizedBearer } from "./api/auth/principal.js";
 import { isViewDataPath } from "./api/auth/viewToken.js";
-import { deleteTokenFile, generateAndWriteToken, getCurrentToken } from "./api/auth/token.js";
+import {
+  deleteSandboxTokenFile,
+  deleteTokenFile,
+  generateAndWriteSandboxToken,
+  generateAndWriteToken,
+  getCurrentToken,
+  sandboxTokenFilePath,
+} from "./api/auth/token.js";
 import { boundPortOf, deleteServerPort, publishServerPort, setBoundPort } from "./workspace/serverPort.js";
 import { log } from "./system/logger/index.js";
 import { logBackgroundError } from "./utils/logBackgroundError.js";
@@ -189,6 +196,17 @@ function ownerTokenForPage(req: Request): string {
   if (handoff.ok) return getCurrentToken() ?? "";
   log.warn("auth", "index.html served without the owner token: not a direct localhost load", { reason: handoff.reason, path: req.path });
   return "";
+}
+
+// Without it the sandbox refuses to start (`requireSandboxTokenFile`), which is
+// the outcome wanted: a sandbox must never fall back to the owner token (#3855).
+async function writeSandboxToken(port: number): Promise<void> {
+  const filePath = sandboxTokenFilePath(port);
+  try {
+    await generateAndWriteSandboxToken(filePath);
+  } catch (err) {
+    log.error("auth", "could not write the sandbox token; the Docker sandbox will not start", { path: filePath, error: errorMessage(err) });
+  }
 }
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1421,6 +1439,7 @@ async function gracefulShutdown(signal: string): Promise<void> {
     }
   }
   await deleteTokenFile();
+  await deleteSandboxTokenFile();
   await deleteServerPort();
   process.exit(0);
 }
@@ -1463,6 +1482,7 @@ process.on("SIGTERM", () => {
     path: WORKSPACE_PATHS.sessionToken,
     source: env.authTokenOverride ? "env" : "random",
   });
+  await writeSandboxToken(port);
 
   sandboxEnabled = await setupSandbox();
   logMcpStatus();

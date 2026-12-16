@@ -73,6 +73,7 @@ describe("buildDockerSpawnArgs in the layout after the move", () => {
     platform,
     chatSessionId: "s",
     homeDir: "/home/me",
+    sandboxTokenFile: "/home/me/.mulmoclaude/sandbox-token-3001",
     projectRoot: repo,
     packageRoot: app,
   });
@@ -142,6 +143,7 @@ describe("buildDockerSpawnArgs with the code compiled into the package's dist/",
       platform: HOST_PLATFORM,
       chatSessionId: "s",
       homeDir: "/home/me",
+      sandboxTokenFile: "/home/me/.mulmoclaude/sandbox-token-3001",
       projectRoot: consumer,
       codeRoot: code,
     });
