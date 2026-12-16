@@ -1,9 +1,9 @@
 // Retrieval engine: fetch a feed, upsert its records into the
 // collection's data dir (keyed by primaryKey, so re-fetches replace in
-// place / accumulate by id), and persist per-feed state. Per-feed
-// failures are isolated — `refreshOne` never throws; `refreshDue`
-// processes feeds sequentially to stay gentle on remote hosts (the
-// fetch client does no rate-limiting yet).
+// place / accumulate by id), and persist per-feed state. A fetch failure
+// becomes an errors result; a failed state read or write still rejects,
+// and `refreshDue` catches that per feed. It processes feeds sequentially
+// to stay gentle on remote hosts (the fetch client does no rate-limiting yet).
 
 import { discoverCollections, storeFor, type CollectionStore, type LoadedCollection } from "../../collection/server/index.js";
 import type { CollectionItem, CollectionSchema } from "../../collection/index.js";
@@ -169,7 +169,8 @@ async function pruneFeed(workspaceRoot: string, feed: LoadedCollection, fetched:
 }
 
 /** Fetch one feed now, upsert its records, then enforce the maxItems cap.
- *  Failure-isolated: returns an errors array rather than throwing. */
+ *  A fetch failure is returned as an errors array; a failed state read or
+ *  write rejects, so callers must catch it. */
 export async function refreshOne(workspaceRoot: string, feed: LoadedCollection, opts?: { hidden?: boolean }): Promise<RefreshResult> {
   const { slug } = feed;
   const ingest = feedIngest(feed.schema);

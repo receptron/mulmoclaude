@@ -208,6 +208,23 @@ describe("refreshViaAgent — outcomes that end together", () => {
     assert.equal(state.failureBellId, bells[0]?.id, "the state names the bell that is showing");
   });
 
+  it("ends clear when a failure and a later success end together", async () => {
+    const root = makeTempDir("agent-ingest-");
+    const collection = makeAgentCollection(root, "quotes-mixed", true);
+    const [failed, succeeded] = await dispatchRuns(root, collection, 2);
+
+    await raceAgainstHeldWrite(
+      async () => failed?.({ didError: true }),
+      async () => succeeded?.({ didError: false }),
+    );
+
+    const state = await readFeedState(root, collection);
+    assert.equal(state.consecutiveFailures, 0, "the success resets the count the failure raised");
+    assert.equal(state.failureBellId, undefined, "no bell id is left behind");
+    const bells = (await listAll()).filter((entry) => entry.navigateTarget === `/collections/${collection.slug}`);
+    assert.equal(bells.length, 0, "the success clears the bell the failure raised");
+  });
+
   it("keeps the failure count when a new dispatch stamps the state at the same moment", async () => {
     const root = makeTempDir("agent-ingest-");
     const collection = makeAgentCollection(root, "quotes-stamp", true);
