@@ -14,7 +14,7 @@ import { E2E_AUTH_TOKEN } from "./fixtures/authToken";
 //
 // Fewer workers were never slower and never flakier, so the parallelism was
 // buying nothing. CI is left on the default: it splits the suite with
-// `--shard=N/2` across runners with far fewer cores, so its worker count is
+// `--shard=N/M` across runners with far fewer cores, so its worker count is
 // already below this cap and it has never shown these timeouts.
 const LOCAL_MAX_WORKERS = 4;
 

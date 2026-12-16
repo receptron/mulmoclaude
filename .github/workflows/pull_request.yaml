@@ -127,7 +127,7 @@ jobs:
     - run: yarn run test:coverage:root
       env:
         NODE_OPTIONS: --test-shard=${{ matrix.shard }}/${{ matrix.shards }}
-    # Without NODE_OPTIONS each workspace's own `node --test` would be sharded too.
+    # NODE_OPTIONS stays on the root step: here it would shard each workspace's own `node --test` too.
     - if: matrix.shard == 1
       run: yarn run test:workspaces
     # Subprocess-mode env-bound smoke for `requireSameOrigin` (#1463).
