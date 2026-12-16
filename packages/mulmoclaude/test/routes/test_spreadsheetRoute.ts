@@ -13,7 +13,6 @@ import path from "path";
 import type { Request, Response } from "express";
 import { isolateHome } from "../helpers/isolatedHome.js";
 import { API_ROUTES } from "../../src/config/apiRoutes.js";
-import { WORKSPACE_DIRS } from "../../server/workspace/paths.js";
 import { ONE_SECOND_MS } from "../../server/utils/time.js";
 
 type Handler = (req: Request, res: Response) => Promise<void> | void;
@@ -60,6 +59,7 @@ const savedPath = (body: ResBody | undefined): string => {
 
 let tmpRoot: string;
 let workspaceDir: string;
+let spreadsheetsDir: string;
 let restoreHome: () => void = () => {};
 let handler: Handler;
 const published: string[] = [];
@@ -68,6 +68,8 @@ before(async () => {
   tmpRoot = await mkdtemp(path.join(tmpdir(), "mulmo-spreadsheet-route-"));
   restoreHome = isolateHome(tmpRoot);
   workspaceDir = (await import("../../server/workspace/workspace.js")).workspacePath;
+  assert.ok(workspaceDir.startsWith(tmpRoot), `workspace ${workspaceDir} is not under ${tmpRoot}`);
+  spreadsheetsDir = path.join(workspaceDir, (await import("../../server/workspace/paths.js")).WORKSPACE_DIRS.spreadsheets);
   const { initFileChangePublisher } = await import("../../server/events/file-change.js");
   initFileChangePublisher({ publish: (channel: string) => void published.push(channel) });
   handler = extractPostHandler(await import("../../server/api/routes/plugins.js"));
@@ -151,7 +153,6 @@ describe(`POST ${ROUTE}`, () => {
   });
 
   it("refuses a call that both creates and edits, writing nothing", async () => {
-    const spreadsheetsDir = path.join(workspaceDir, WORKSPACE_DIRS.spreadsheets);
     await mkdir(spreadsheetsDir, { recursive: true });
     const countFiles = async (): Promise<number> => (await readdir(spreadsheetsDir, { recursive: true })).length;
     const filesBefore = await countFiles();
