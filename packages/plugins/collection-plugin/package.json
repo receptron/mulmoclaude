@@ -56,10 +56,10 @@
     "gui-chat-protocol": "^2.3.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
-    "vite": "^8.4.3",
+    "vite": "^8.4.4",
     "vue": "^3.5.47",
-    "vue-i18n": "^11.5.0",
-    "vue-tsc": "^3.4.1"
+    "vue-i18n": "^11.5.1",
+    "vue-tsc": "^3.4.2"
   },
   "license": "MIT",
   "keywords": [
