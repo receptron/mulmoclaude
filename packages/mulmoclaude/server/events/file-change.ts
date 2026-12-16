@@ -37,6 +37,8 @@ export function initFileChangePublisher(instance: IPubSub): void {
       { scope: "html", matches: isHtmlPath },
       // A chart drawn from a spreadsheet range redraws when the workbook changes.
       { scope: "chart", matches: isSpreadsheetArtifactPath },
+      // An open spreadsheet View reloads its workbook when anything else changes it.
+      { scope: "spreadsheet", matches: isSpreadsheetArtifactPath },
     ],
     // Side-effect: keep the topic-format MEMORY.md index in sync when a user
     // edits a topic file via the file explorer (#1032). No-op for non-topic

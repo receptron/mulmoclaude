@@ -10,15 +10,16 @@ MulmoTerminal moved to 6.0.0 in receptron/mulmoterminal#4074. Both hosts read th
 ## Changes
 
 1. `packages/mulmoclaude/package.json`: `@gui-chat-plugin/spreadsheet` `^6.0.0`. Lockfile from `main` with a plain `yarn install`, so root `resolutions` stay applied.
-2. `server/plugins/spreadsheet-call.ts` (pure): `isSpreadsheetEditCall` (a defined `path`) / `isSpreadsheetCreateCall`, and `editedWorkbookPath` (the path an edit saved; a conflict leaves `data` unset).
-3. `server/api/routes/plugins.ts`: `POST /api/spreadsheet` sends edit calls to `executeSpreadsheetEditCall` and announces the saved file with `publishFileChange`, so an open View reloads. The package confines `path` itself.
+2. `server/plugins/spreadsheet-call.ts` (pure): `isSpreadsheetToolCall` (a plain object that is not the View's load/save dispatch), `reportingChanges` (wraps `FileOps` so each finished write or delete is reported), `failureAfterChanges` (an error naming the files written before a later step failed).
+3. `server/api/routes/plugins.ts`: `POST /api/spreadsheet` hands the call to the package's own `pluginCore.execute`, which picks create or edit and refuses a call that mixes them. Every file the call changed (workbook and exports) is announced with `publishFileChange`, also when a later export failed; the error then names those files so a retry does not repeat them. The package confines every path itself.
+3b. `server/events/file-change.ts`: workbook changes are forwarded to the `spreadsheet` plugin scope, where the v6 View subscribes, so an open View reloads (this also covers saves from another View through `spreadsheet-builtin.ts`).
 4. `packages/core/assets/helps/spreadsheet.md`: "Available Functions" regenerated from `registeredFunctionsByCategory()` (`test_helpFunctions.ts` requires an exact match).
 5. `e2e/tests/spreadsheet.spec.ts`: sheet tabs are `tab`s (a single sheet shows one, selected) and the formula input is a `combobox`.
 
 ## Tests
 
-- `test/plugins/spreadsheet/test_spreadsheetCall.ts`: both guards on normal, malformed and non-object bodies; `editedWorkbookPath` on a saved path, no data, and an inline workbook.
-- `test/routes/test_spreadsheetRoute.ts`: an edit changes the same file and creates no new one; a stale `baseVersion` writes nothing; the version from one reply is accepted by the next; a non-object body is refused. Routing edits back to `executeSpreadsheet` turns the edit cases red.
+- `test/plugins/spreadsheet/test_spreadsheetCall.ts`: the call guard on create, edit, mixed, dispatch-shaped and non-object bodies; `reportingChanges` reports finished writes and deletes only; `failureAfterChanges` keeps the cause and names the files.
+- `test/routes/test_spreadsheetRoute.ts`, with a recording publisher: an in-place edit changes the same file and is announced on the file channel and the spreadsheet scope; a stale `baseVersion` replies with the current version and writes and announces nothing; the reported version is accepted by the next call; a mixed call is refused with no files; an export is announced; a failing export still announces the workbook and names it in the error; non-calls are refused. Removing the scope forward, the announcements, or the file list each turns cases red.
 
 ## Not in scope
 

@@ -43,8 +43,10 @@ const DEFAULT_FETCH_TIMEOUT_MS = 10 * ONE_SECOND_MS;
  *  @mulmoclaude/chart-plugin's `executeChart`) — the plugin owns its
  *  category subdir (`charts/`, …) and all write logic; the host only
  *  provides this generic primitive. */
+export const ARTIFACTS_DIR = "artifacts";
+
 export function makeArtifactsFileOps(): FileOps {
-  return makeConfinedFileOps({ root: path.join(workspacePath, "artifacts"), trustedRoot: workspacePath });
+  return makeConfinedFileOps({ root: path.join(workspacePath, ARTIFACTS_DIR), trustedRoot: workspacePath });
 }
 
 // ─────────────────────────────────────────────────────────────────────

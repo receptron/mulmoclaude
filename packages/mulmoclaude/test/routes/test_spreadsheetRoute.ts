@@ -1,15 +1,19 @@
 // Route-level checks for presentSpreadsheet on POST /api/spreadsheet: a call without `path`
-// creates a workbook, and one naming the saved workbook by `path` edits that same file in place
-// (refusing a stale `baseVersion`). Driven with plain Request / Response mocks, as in
+// creates a workbook, one naming the saved workbook by `path` edits that same file in place, a
+// stale `baseVersion` or a mixed call writes nothing, and every file a call changes is announced
+// on the file channel and to the spreadsheet View's scope — including those written before a
+// later export failed. Driven with plain Request / Response mocks, as in
 // `test_presentDocumentRoute.ts`; HOME is redirected before the route module is imported.
 
-import { after, before, describe, it } from "node:test";
+import { after, before, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, readdir, rm } from "fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm } from "fs/promises";
 import { tmpdir } from "os";
 import path from "path";
 import type { Request, Response } from "express";
 import { isolateHome } from "../helpers/isolatedHome.js";
+import { API_ROUTES } from "../../src/config/apiRoutes.js";
+import { ONE_SECOND_MS } from "../../server/utils/time.js";
 
 type Handler = (req: Request, res: Response) => Promise<void> | void;
 interface RouterInternals {
@@ -20,7 +24,9 @@ interface ResBody {
   data?: { sheets: unknown };
 }
 
-const ROUTE = "/api/spreadsheet";
+const ROUTE = API_ROUTES.spreadsheet.create.url;
+const POLL_INTERVAL_MS = 10;
+const STALE_VERSION = "0".repeat(64);
 
 function extractPostHandler(mod: { default: unknown }): Handler {
   const router = mod.default as unknown as RouterInternals;
@@ -55,12 +61,19 @@ let tmpRoot: string;
 let workspaceDir: string;
 let restoreHome: () => void = () => {};
 let handler: Handler;
+const published: string[] = [];
 
 before(async () => {
   tmpRoot = await mkdtemp(path.join(tmpdir(), "mulmo-spreadsheet-route-"));
   restoreHome = isolateHome(tmpRoot);
   workspaceDir = (await import("../../server/workspace/workspace.js")).workspacePath;
+  const { initFileChangePublisher } = await import("../../server/events/file-change.js");
+  initFileChangePublisher({ publish: (channel: string) => void published.push(channel) });
   handler = extractPostHandler(await import("../../server/api/routes/plugins.js"));
+});
+
+beforeEach(() => {
+  published.length = 0;
 });
 
 after(async () => {
@@ -70,11 +83,17 @@ after(async () => {
 
 const readWorkbook = (rel: string): Promise<string> => readFile(path.join(workspaceDir, rel), "utf-8");
 
-async function createWorkbook(): Promise<string> {
-  const created = await call(handler, { title: "Budget", sheets: [{ name: "Data", data: [[{ v: 1 }, { v: "=A1*2" }]] }] });
-  assert.equal(created.status, 200, JSON.stringify(created.body));
-  return savedPath(created.body);
+/** Announcements are fire-and-forget after the reply, so wait for the expected channels. */
+async function waitForChannels(channels: string[]): Promise<void> {
+  const deadline = Date.now() + ONE_SECOND_MS;
+  while (!channels.every((channel) => published.includes(channel))) {
+    if (Date.now() > deadline) assert.fail(`missing ${channels.filter((channel) => !published.includes(channel)).join(", ")}; got ${published.join(", ")}`);
+    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+  }
 }
+
+/** Long enough for an announcement to have arrived had one been sent. */
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS * 10));
 
 const versionOf = (message: string | undefined): string => {
   const match = /\(version ([0-9a-f]+)\)/.exec(message ?? "");
@@ -82,8 +101,19 @@ const versionOf = (message: string | undefined): string => {
   return match[1] ?? "";
 };
 
-describe("POST /api/spreadsheet", () => {
-  it("edits the saved workbook in place when the call names its path", async () => {
+async function createWorkbookWithVersion(): Promise<{ workbook: string; version: string }> {
+  const created = await call(handler, { title: "Budget", sheets: [{ name: "Data", data: [[{ v: 1 }, { v: "=A1*2" }]] }] });
+  assert.equal(created.status, 200, JSON.stringify(created.body));
+  const workbook = savedPath(created.body);
+  await waitForChannels([`file:${workbook}`]);
+  published.length = 0;
+  return { workbook, version: versionOf(created.body?.message) };
+}
+
+const createWorkbook = async (): Promise<string> => (await createWorkbookWithVersion()).workbook;
+
+describe(`POST ${ROUTE}`, () => {
+  it("edits the saved workbook in place and announces it to the spreadsheet View", async () => {
     const workbook = await createWorkbook();
     const filesBefore = await readdir(path.join(workspaceDir, path.dirname(workbook)));
     const edited = await call(handler, { title: "Budget", path: workbook, edits: [{ op: "set", cell: "Data!A1", v: 5 }] });
@@ -91,14 +121,19 @@ describe("POST /api/spreadsheet", () => {
     assert.equal(savedPath(edited.body), workbook);
     assert.match(await readWorkbook(workbook), /"v":5/);
     assert.deepEqual(await readdir(path.join(workspaceDir, path.dirname(workbook))), filesBefore, "an edit creates no new workbook");
+    await waitForChannels([`file:${workbook}`, `plugin:spreadsheet:file:${workbook}`]);
   });
 
-  it("leaves the file untouched when the edit names a stale baseVersion", async () => {
-    const workbook = await createWorkbook();
+  it("refuses a stale baseVersion with a reply, writing and announcing nothing", async () => {
+    const { workbook, version } = await createWorkbookWithVersion();
     const contentBefore = await readWorkbook(workbook);
-    const stale = await call(handler, { title: "Budget", path: workbook, baseVersion: "0".repeat(64), edits: [{ op: "set", cell: "Data!A1", v: 9 }] });
+    const stale = await call(handler, { title: "Budget", path: workbook, baseVersion: STALE_VERSION, edits: [{ op: "set", cell: "Data!A1", v: 9 }] });
+    assert.equal(stale.status, 200, JSON.stringify(stale.body));
     assert.equal(stale.body?.data, undefined);
+    assert.match(stale.body?.message ?? "", new RegExp(`Its version is now ${version}`));
     assert.equal(await readWorkbook(workbook), contentBefore);
+    await settle();
+    assert.deepEqual(published, []);
   });
 
   it("accepts the version the previous call reported", async () => {
@@ -114,8 +149,40 @@ describe("POST /api/spreadsheet", () => {
     assert.match(await readWorkbook(workbook), /"v":3/);
   });
 
-  it("refuses a body that is not an object", async () => {
-    const refused = await call(handler, "not a call");
-    assert.equal(refused.status, 500);
+  it("refuses a call that both creates and edits, writing nothing", async () => {
+    const spreadsheetsDir = path.join(workspaceDir, "artifacts", "spreadsheets");
+    const countFiles = async (): Promise<number> => (await readdir(spreadsheetsDir, { recursive: true })).length;
+    const filesBefore = await countFiles();
+    const mixed = await call(handler, { title: "Budget", sheets: [{ name: "Data", data: [[1]] }], edits: [{ op: "set", cell: "Data!A1", v: 2 }] });
+    assert.equal(mixed.status, 500);
+    assert.match(mixed.body?.message ?? "", /not both/);
+    assert.equal(await countFiles(), filesBefore);
+    await settle();
+    assert.deepEqual(published, []);
+  });
+
+  it("announces an export the call wrote", async () => {
+    const workbook = await createWorkbook();
+    const exported = "artifacts/exports/budget.csv";
+    const result = await call(handler, { title: "Budget", path: workbook, edits: [{ op: "set", cell: "Data!A1", v: 7 }], export: [{ file: exported }] });
+    assert.equal(result.status, 200, JSON.stringify(result.body));
+    assert.match(await readWorkbook(exported), /7/);
+    await waitForChannels([`file:${workbook}`, `file:${exported}`]);
+  });
+
+  it("names and announces what was written when a later export fails", async () => {
+    const workbook = await createWorkbook();
+    const blocked = "artifacts/exports/blocked.csv";
+    await mkdir(path.join(workspaceDir, blocked), { recursive: true });
+    const failed = await call(handler, { title: "Budget", path: workbook, edits: [{ op: "set", cell: "Data!A1", v: 8 }], export: [{ file: blocked }] });
+    assert.equal(failed.status, 500);
+    assert.match(failed.body?.message ?? "", new RegExp(`already written before it failed: ${workbook.replaceAll(".", "\\.")}`));
+    assert.match(await readWorkbook(workbook), /"v":8/);
+    await waitForChannels([`file:${workbook}`, `plugin:spreadsheet:file:${workbook}`]);
+  });
+
+  it("refuses a body that is not a tool call", async () => {
+    assert.equal((await call(handler, "not a call")).status, 500);
+    assert.equal((await call(handler, { kind: "loadSpreadsheet", path: "artifacts/spreadsheets/x.json" })).status, 500);
   });
 });
