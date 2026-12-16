@@ -87,7 +87,7 @@ export function findContainingWorkspace(launchDir, workspaceDirs, pathApi = { re
 export function planLaunchEnv({ launchDir, processEnv, parsed, realPath = (value) => value }) {
   const workspaceDirs = [
     resolveAbsoluteWorkspacePath({ processEnv }, launchDir),
-    resolveAbsoluteWorkspacePath({ processEnv, envFileValues: parsed }, launchDir),
+    resolveAbsoluteWorkspacePath({ processEnv: mergeLaunchEnv(processEnv, parsed).env }, launchDir),
   ].map(realPath);
   const ignoredBy = findContainingWorkspace(realPath(launchDir), workspaceDirs);
   return { parsed: ignoredBy === null ? parsed : {}, ignoredBy };

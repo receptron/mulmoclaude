@@ -157,31 +157,44 @@ describe("launch-env findContainingWorkspace", () => {
 });
 
 describe("launch-env planLaunchEnv", () => {
+  const hostPath = (value: string) => path.resolve(value);
   const parsed = { FOO: "1" };
   it("loads the file when the launch dir is outside the workspace", () => {
-    const plan = planLaunchEnv({ launchDir: "/srv/app", processEnv: { MULMOCLAUDE_WORKSPACE_PATH: "/ws" }, parsed });
+    const plan = planLaunchEnv({ launchDir: hostPath("/srv/app"), processEnv: { MULMOCLAUDE_WORKSPACE_PATH: hostPath("/ws") }, parsed });
     assert.deepEqual(plan, { parsed, ignoredBy: null });
   });
 
   it("refuses the file when the shell puts the workspace at or above the launch dir", () => {
-    assert.deepEqual(planLaunchEnv({ launchDir: "/ws", processEnv: { MULMOCLAUDE_WORKSPACE_PATH: "/ws" }, parsed }), { parsed: {}, ignoredBy: "/ws" });
-    assert.deepEqual(planLaunchEnv({ launchDir: "/ws/a", processEnv: { MULMOCLAUDE_WORKSPACE_PATH: "/ws" }, parsed }), { parsed: {}, ignoredBy: "/ws" });
+    const processEnv = { MULMOCLAUDE_WORKSPACE_PATH: hostPath("/ws") };
+    assert.deepEqual(planLaunchEnv({ launchDir: hostPath("/ws"), processEnv, parsed }), { parsed: {}, ignoredBy: hostPath("/ws") });
+    assert.deepEqual(planLaunchEnv({ launchDir: hostPath("/ws/a"), processEnv, parsed }), { parsed: {}, ignoredBy: hostPath("/ws") });
   });
 
   it("refuses the file when it would itself make the launch dir the workspace", () => {
-    const plan = planLaunchEnv({ launchDir: "/srv/app", processEnv: {}, parsed: { MULMOCLAUDE_WORKSPACE_PATH: "." } });
-    assert.equal(plan.ignoredBy, "/srv/app");
+    const plan = planLaunchEnv({ launchDir: hostPath("/srv/app"), processEnv: {}, parsed: { MULMOCLAUDE_WORKSPACE_PATH: "." } });
+    assert.equal(plan.ignoredBy, hostPath("/srv/app"));
     assert.deepEqual(plan.parsed, {});
   });
 
   it("still refuses the file when it moves the workspace away from the shell's one", () => {
-    const plan = planLaunchEnv({ launchDir: "/ws", processEnv: { MULMOCLAUDE_WORKSPACE_PATH: "/ws" }, parsed: { MULMOCLAUDE_WORKSPACE_PATH: "/elsewhere" } });
-    assert.equal(plan.ignoredBy, "/ws");
+    const plan = planLaunchEnv({
+      launchDir: hostPath("/ws"),
+      processEnv: { MULMOCLAUDE_WORKSPACE_PATH: hostPath("/ws") },
+      parsed: { MULMOCLAUDE_WORKSPACE_PATH: hostPath("/elsewhere") },
+    });
+    assert.equal(plan.ignoredBy, hostPath("/ws"));
+  });
+
+  // The shell's empty value wins the merge, so the file's workspace never takes effect.
+  it("judges the file's workspace as the merge would apply it, an empty shell value included", () => {
+    const fileValues = { MULMOCLAUDE_WORKSPACE_PATH: ".", COLOR: "blue" };
+    const plan = planLaunchEnv({ launchDir: hostPath("/srv/app"), processEnv: { MULMOCLAUDE_WORKSPACE_PATH: "" }, parsed: fileValues });
+    assert.deepEqual(plan, { parsed: fileValues, ignoredBy: null });
   });
 
   it("compares through realPath, so a symlinked launch dir into the workspace is caught", () => {
-    const realPath = (value: string) => (value === "/link" ? "/ws/sub" : value);
-    const plan = planLaunchEnv({ launchDir: "/link", processEnv: { MULMOCLAUDE_WORKSPACE_PATH: "/ws" }, parsed, realPath });
-    assert.equal(plan.ignoredBy, "/ws");
+    const realPath = (value: string) => (value === hostPath("/link") ? hostPath("/ws/sub") : value);
+    const plan = planLaunchEnv({ launchDir: hostPath("/link"), processEnv: { MULMOCLAUDE_WORKSPACE_PATH: hostPath("/ws") }, parsed, realPath });
+    assert.equal(plan.ignoredBy, hostPath("/ws"));
   });
 });
