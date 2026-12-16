@@ -926,6 +926,19 @@ hammering the same workspace, or the lock file cannot be created at all
 (a read-only mount, a missing `data/calendar` directory, a full disk) —
 check those before treating it as a calendar problem.
 
+## Writing under `config/` or `plugins/` fails with `EROFS` / "Read-only file system"
+
+In the Docker sandbox, `config/` and `plugins/` are mounted read-only: the server acts on what
+they hold outside the sandbox (`config/mcp.json` starts host commands). This is intended, not a
+fault, and retrying, `chmod` or `sudo` will not help. Use the path that goes through the server:
+
+- settings and MCP servers — ask the user to change them in the Settings screen;
+- roles — `manageRoles`;
+- skills — write `data/skills/<slug>/SKILL.md` (see `mc-manage-skills`);
+- a plugin you are building — `plugins/src/` stays writable.
+
+`config/scheduler/` (user tasks, `tasks.json`) and `config/marp-themes/` stay writable.
+
 ## Fallback
 
 If none of the above matches the failing tool output:

@@ -13,6 +13,8 @@ MulmoClaude runs the Claude Code agent inside a **Docker sandbox** when Docker i
 | Mount | Container path | Mode |
 |---|---|---|
 | Workspace | `/home/node/mulmoclaude` | read-write |
+| Workspace `plugins/` | `/home/node/mulmoclaude/plugins` | read-only (`plugins/src/` read-write) |
+| Workspace `config/` | `/home/node/mulmoclaude/config` | read-only (`config/scheduler/` and `config/marp-themes/` read-write) |
 | `node_modules/` | `/app/node_modules` | read-only |
 | App `server/` | `/app/server` | read-only |
 | App `src/` | `/app/src` | read-only |
@@ -20,6 +22,8 @@ MulmoClaude runs the Claude Code agent inside a **Docker sandbox** when Docker i
 | `~/.claude.json` | `/home/node/.claude.json` | read-write |
 
 The app's `server/` and `src/` are `packages/mulmoclaude/server/` and `packages/mulmoclaude/src/` in a source checkout, and `dist/server/` and `dist/src/` inside the installed `mulmoclaude` package.
+
+`plugins/` and `config/` hold what the server runs or acts on outside the sandbox (installed plugins, `config/mcp.json`, `config/settings.json`), so the agent cannot change them from inside. Change settings and MCP servers in the Settings screen, and roles through `manageRoles`.
 
 The container runs with `--cap-drop ALL` and as the host user's UID/GID, so it has no elevated privileges.
 
