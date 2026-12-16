@@ -1,10 +1,12 @@
-// Importing _setup wires the feeds host that writeFeedState writes through.
-import "./_setup.ts";
+// _setup wires the feeds host that writeFeedState writes through, and can hold those writes.
+import { raceAgainstHeldWrite } from "./_setup.ts";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 
 import { readFeedState, type FeedState } from "../../src/feeds/server/index.ts";
 import { updateFeedState, type StateTarget } from "../../src/feeds/server/state.ts";
+import { ingestStatePath } from "../../src/feeds/paths.ts";
 import { makeTempDir } from "../helpers/tempDir.js";
 
 function deferred(): { promise: Promise<void>; resolve: () => void } {
@@ -22,23 +24,17 @@ const target = (slug: string): StateTarget => ({ slug, source: "user" });
 const countFailure = (state: FeedState): FeedState => ({ ...state, consecutiveFailures: state.consecutiveFailures + 1 });
 
 describe("updateFeedState", () => {
-  it("runs updates to one collection one at a time, in the order they were asked for", { timeout: TEST_TIMEOUT_MS }, async () => {
+  it("runs updates to one collection one at a time, each reading what the previous one wrote", { timeout: TEST_TIMEOUT_MS }, async () => {
     const root = makeTempDir("feed-state-");
-    const gate = deferred();
     const seen: number[] = [];
-    const first = updateFeedState(root, target("a"), async (state) => {
-      await gate.promise;
+    const recordAndCount = (state: FeedState): FeedState => {
       seen.push(state.consecutiveFailures);
       return countFailure(state);
-    });
-    const second = updateFeedState(root, target("a"), (state) => {
-      seen.push(state.consecutiveFailures);
-      return countFailure(state);
-    });
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    assert.deepEqual(seen, [], "the second update waits for the first");
-    gate.resolve();
-    await Promise.all([first, second]);
+    };
+    await raceAgainstHeldWrite(
+      () => updateFeedState(root, target("a"), recordAndCount),
+      () => updateFeedState(root, target("a"), recordAndCount),
+    );
     assert.deepEqual(seen, [0, 1], "the second reads what the first wrote");
     assert.equal((await readFeedState(root, target("a"))).consecutiveFailures, 2);
   });
@@ -56,8 +52,28 @@ describe("updateFeedState", () => {
     await blocked;
   });
 
+  it("does not hold a collection behind a same-named one in another workspace", { timeout: TEST_TIMEOUT_MS }, async () => {
+    const [first, second] = [makeTempDir("feed-state-"), makeTempDir("feed-state-")];
+    const gate = deferred();
+    const blocked = updateFeedState(first, target("a"), async (state) => {
+      await gate.promise;
+      return state;
+    });
+    await updateFeedState(second, target("a"), countFailure);
+    assert.equal((await readFeedState(second, target("a"))).consecutiveFailures, 1);
+    gate.resolve();
+    await blocked;
+  });
+
   it("rejects with a failed update's error, writes nothing for it, and runs the next one", { timeout: TEST_TIMEOUT_MS }, async () => {
     const root = makeTempDir("feed-state-");
+    await assert.rejects(
+      updateFeedState(root, target("a"), () => {
+        throw new Error("update failed");
+      }),
+      /update failed/,
+    );
+    assert.equal(existsSync(ingestStatePath("a", root)), false, "nothing was written for the failed update");
     const failing = updateFeedState(root, target("a"), () => {
       throw new Error("update failed");
     });

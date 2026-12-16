@@ -89,7 +89,10 @@ export async function refreshViaAgent(workspaceRoot: string, collection: LoadedC
     return result(slug, { errors: [launch.error], dispatched: false });
   }
 
-  await updateFeedState(workspaceRoot, collection, (state) => ({ ...state, lastFetchedAt: new Date().toISOString() }));
+  // Taken now, not inside the update: the stamp may wait behind another run's outcome, and the
+  // due check counts from the launch.
+  const lastFetchedAt = new Date().toISOString();
+  await updateFeedState(workspaceRoot, collection, (state) => ({ ...state, lastFetchedAt }));
   log.info("feeds", "agent ingest dispatched", { slug, role: ingest.role, chatId: launch.chatId, hidden, items: items.length });
   // Surface the chatId only for a visible run so the client can open it; a hidden
   // session is excluded from every listing and can't be navigated to anyway.

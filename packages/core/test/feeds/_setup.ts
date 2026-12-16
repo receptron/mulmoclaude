@@ -33,6 +33,40 @@ export function holdWrites(): (() => void)[] {
   return heldWrites;
 }
 
+// How long a race waits for the first state write; a correct run reaches it at once.
+const FIRST_WRITE_WAIT_MS = 10_000;
+// How long a race waits for the second operation's write. A queue never lets it
+// arrive (that is what is being tested), so this only bounds the time a BROKEN
+// queue gets to show itself; it can never fail a correct one.
+const SECOND_WRITE_WAIT_MS = 1_000;
+const POLL_MS = 5;
+
+async function waitFor(ready: () => boolean, limitMs: number): Promise<boolean> {
+  const deadline = Date.now() + limitMs;
+  while (!ready() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  return ready();
+}
+
+/** Run `first` until its state write is pending and held, THEN start `second`,
+ *  so `second` reads the state before `first`'s write lands unless something
+ *  orders them. Releases every write once `second` has reached its own write
+ *  or had the window to, and resolves when both have ended, with the time the
+ *  writes were released. */
+export async function raceAgainstHeldWrite(first: () => Promise<unknown>, second: () => Promise<unknown>): Promise<number> {
+  const held = holdWrites();
+  const firstEnded = first();
+  if (!(await waitFor(() => held.length > 0, FIRST_WRITE_WAIT_MS))) {
+    releaseWrites();
+    throw new Error("the first operation never reached its state write");
+  }
+  const secondEnded = second();
+  await waitFor(() => held.length > 1, SECOND_WRITE_WAIT_MS);
+  const releasedAtMs = Date.now();
+  releaseWrites();
+  await Promise.all([firstEnded, secondEnded]);
+  return releasedAtMs;
+}
+
 /** Release the held writes and stop holding new ones. */
 export function releaseWrites(): void {
   const held = heldWrites ?? [];
