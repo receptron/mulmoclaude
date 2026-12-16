@@ -29,3 +29,28 @@ export interface LaunchEnvLoadSummary {
 }
 
 export function describeLaunchEnvLoad(summary: LaunchEnvLoadSummary, maxKeysShown?: number): string | null;
+
+export interface PathApi {
+  relative: (from: string, to: string) => string;
+  isAbsolute: (value: string) => boolean;
+  sep: string;
+}
+
+export function findContainingWorkspace(launchDir: string, workspaceDirs: readonly string[], pathApi?: PathApi): string | null;
+
+export function describeIgnoredLaunchEnv(envPath: string, workspaceDir: string): string;
+
+export interface LaunchEnvPlanInput {
+  launchDir: string;
+  processEnv: Record<string, string | undefined>;
+  parsed: Record<string, string>;
+  realPath?: (value: string) => string;
+}
+
+export interface LaunchEnvPlan {
+  parsed: Record<string, string>;
+  /** The workspace the launch dir is in, when the file was refused; otherwise null. */
+  ignoredBy: string | null;
+}
+
+export function planLaunchEnv(input: LaunchEnvPlanInput): LaunchEnvPlan;

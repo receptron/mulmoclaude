@@ -74,3 +74,20 @@ describe("geminiKeyMissingMessage", () => {
     assert.doesNotMatch(icon, /the directory you launch/);
   });
 });
+
+// A `.env` the launcher refused (it sits in the workspace) must not be offered as the place for a key.
+describe("guidance when the launcher refused the .env", () => {
+  it("reports no env file and points at Settings instead", () => {
+    const facts = launchRouteFacts({ launchEnvPath: "/ws/.env", launchEnvIgnored: true, launchedFromIcon: false, cwd: "/repo" });
+    assert.equal(facts.envFilePath, null);
+    const message = geminiKeyMissingMessage(facts);
+    assert.ok(message.startsWith(GEMINI_KEY_MISSING_HEADLINE), message);
+    assert.ok(message.includes("Settings → Gemini") && message.includes("export GEMINI_API_KEY"), message);
+    assert.ok(!message.includes("/ws/.env"), message);
+  });
+
+  it("does not offer the shell to an icon launch", () => {
+    const message = geminiKeyMissingMessage(launchRouteFacts({ launchEnvPath: "/ws/.env", launchEnvIgnored: true, launchedFromIcon: true, cwd: "/" }));
+    assert.ok(message.includes("Settings → Gemini") && !message.includes("export"), message);
+  });
+});

@@ -13,6 +13,8 @@
 // as port.mjs / cli-flags.mjs.
 
 import { readFileSync as fsReadFileSync } from "fs";
+import { relative, isAbsolute, sep } from "node:path";
+import { resolveAbsoluteWorkspacePath } from "./workspace-path.mjs";
 import { parse as dotenvParse } from "dotenv";
 
 // Read + parse a `.env` file. Never throws on a missing / unreadable
@@ -66,4 +68,31 @@ export function describeLaunchEnvLoad({ path, exists, loadedKeys, skippedKeys },
   const shellKept = skippedKeys.length > 0 ? ` (${skippedKeys.length} kept from shell env)` : "";
   const shown = loadedKeys.length > maxKeysShown ? `${loadedKeys.slice(0, maxKeysShown).join(", ")}, …` : loadedKeys.join(", ");
   return `Loaded ${loadedKeys.length} var(s) from ${path}: ${shown}${shellKept}`;
+}
+
+const isSameOrInside = (child, parent, pathApi) => {
+  const rel = pathApi.relative(parent, child);
+  return rel !== ".." && !rel.startsWith(`..${pathApi.sep}`) && !pathApi.isAbsolute(rel);
+};
+
+// A `.env` in the workspace is writable from the agent's sandbox, so loading it would let the agent
+// choose the next launch's environment (`DISABLE_SANDBOX=1` among it). Returns the workspace dir the
+// launch dir is, or is inside, or null.
+export function findContainingWorkspace(launchDir, workspaceDirs, pathApi = { relative, isAbsolute, sep }) {
+  return workspaceDirs.find((workspaceDir) => isSameOrInside(launchDir, workspaceDir, pathApi)) ?? null;
+}
+
+// What the launcher merges from `<launchDir>/.env`. The workspace is read both as the shell sets it
+// and as the file itself would set it, so a file cannot move the workspace away to get loaded.
+export function planLaunchEnv({ launchDir, processEnv, parsed, realPath = (value) => value }) {
+  const workspaceDirs = [
+    resolveAbsoluteWorkspacePath({ processEnv }, launchDir),
+    resolveAbsoluteWorkspacePath({ processEnv: mergeLaunchEnv(processEnv, parsed).env }, launchDir),
+  ].map(realPath);
+  const ignoredBy = findContainingWorkspace(realPath(launchDir), workspaceDirs);
+  return { parsed: ignoredBy === null ? parsed : {}, ignoredBy };
+}
+
+export function describeIgnoredLaunchEnv(envPath, workspaceDir) {
+  return `Ignored ${envPath}: it is inside the workspace (${workspaceDir}), which the agent's sandbox can write. Do not reuse it as is — the agent may have changed it: write a new .env outside the workspace with values you know (an absolute MULMOCLAUDE_WORKSPACE_PATH, if you set one) and launch from there, or, from a terminal, export the variables instead.`;
 }

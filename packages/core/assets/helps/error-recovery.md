@@ -1338,6 +1338,16 @@ Do NOT tell the user to re-check the spelling in `.env`, add the key
 again, or move it elsewhere; the file is already correct, and it is being
 read. The conflict is the whole problem.
 
+### Also: a `.env` inside the workspace is never loaded
+
+If the launcher log says `Ignored <path>/.env: it is inside the workspace`, the user started
+MulmoClaude from the workspace folder (or below it). That file is writable from the sandbox, so
+the launcher refuses it on purpose. Do not suggest moving or copying it: the agent may have changed
+it. Ask the user to write a new `.env` in a folder outside the workspace, with values they know,
+and launch from there. If they set `MULMOCLAUDE_WORKSPACE_PATH`, it must be the workspace's
+absolute path — a relative one (such as `.`) makes the launch folder the workspace again. A terminal user can export the variables
+instead; for a Gemini key, Settings → Gemini works on every launch route, the icon included.
+
 ## A `putItems` batch is too large to pass inline — use `itemsFile`, never the MCP bridge
 
 ### Symptoms

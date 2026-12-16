@@ -18,8 +18,8 @@ import { hasControlCharacter } from "../utils/text.js";
 import { env } from "./env.js";
 
 export interface LaunchRouteFacts {
-  /** Absolute path of the `.env` this process reads a key from. */
-  envFilePath: string;
+  /** Absolute path of the `.env` this process reads a key from; null when the launcher refused it. */
+  envFilePath: string | null;
   /** Whether a shell `export` can reach this process at all. */
   shellExportReaches: boolean;
 }
@@ -37,24 +37,41 @@ function isRenderablePath(value: string): boolean {
  *  `launchEnvPath` absent means nothing launched us — a direct
  *  `tsx server/index.ts` or `yarn dev` — and there the server's own load
  *  reads `<cwd>/.env` (`loadEnv.ts`), so the cwd is the honest answer. */
-export function launchRouteFacts(options: { launchEnvPath?: string | undefined; launchedFromIcon: boolean; cwd: string }): LaunchRouteFacts {
+export function launchRouteFacts(options: {
+  launchEnvPath?: string | undefined;
+  launchEnvIgnored?: boolean;
+  launchedFromIcon: boolean;
+  cwd: string;
+}): LaunchRouteFacts {
   const handed = options.launchEnvPath?.trim();
+  const envFilePath = handed && isRenderablePath(handed) ? handed : path.join(options.cwd, ".env");
   return {
-    envFilePath: handed && isRenderablePath(handed) ? handed : path.join(options.cwd, ".env"),
+    envFilePath: options.launchEnvIgnored === true ? null : envFilePath,
     shellExportReaches: !options.launchedFromIcon,
   };
 }
 
 /** The facts for the running process. */
 export function currentLaunchRouteFacts(): LaunchRouteFacts {
-  return launchRouteFacts({ launchEnvPath: env.launchEnvPath, launchedFromIcon: env.launchedFromIcon, cwd: process.cwd() });
+  return launchRouteFacts({
+    launchEnvPath: env.launchEnvPath,
+    launchEnvIgnored: env.launchEnvIgnored,
+    launchedFromIcon: env.launchedFromIcon,
+    cwd: process.cwd(),
+  });
 }
 
 /** Kept verbatim because `packages/core/assets/helps/gemini.md` tells the
  *  user to look for it in the log. */
 export const GEMINI_KEY_MISSING_HEADLINE = "GEMINI_API_KEY not set — image / audio / video generation is unavailable.";
 
+const IGNORED_ENV_FILE_NOTE = "A .env inside the workspace is not loaded.";
+
 export function geminiKeyMissingMessage(facts: LaunchRouteFacts): string {
+  if (facts.envFilePath === null) {
+    const shell = facts.shellExportReaches ? ", or export GEMINI_API_KEY before starting" : "";
+    return `${GEMINI_KEY_MISSING_HEADLINE} Paste it into Settings → Gemini${shell}. ${IGNORED_ENV_FILE_NOTE}`;
+  }
   const where = facts.shellExportReaches
     ? `Put it in ${facts.envFilePath}, or export GEMINI_API_KEY before starting.`
     : `Put it in ${facts.envFilePath} — an icon launch has no launch directory, and a shell export never reaches it.`;

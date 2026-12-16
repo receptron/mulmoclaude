@@ -21,6 +21,13 @@ interface HealthResponse {
   cpu?: CpuPayload;
 }
 
+/** `null` means the server refused its launch `.env`, so a path kept from an earlier poll must go;
+ *  a field an older server never sends leaves the current value alone. */
+export function nextGeminiEnvFilePath(current: string, incoming: unknown): string {
+  if (typeof incoming === "string") return incoming;
+  return incoming === null ? "" : current;
+}
+
 export function useHealth(): {
   geminiAvailable: Ref<boolean>;
   geminiEnvFilePath: Ref<string>;
@@ -54,7 +61,7 @@ export function useHealth(): {
       return;
     }
     geminiAvailable.value = Boolean(result.data.geminiAvailable);
-    if (typeof result.data.geminiEnvFilePath === "string") geminiEnvFilePath.value = result.data.geminiEnvFilePath;
+    geminiEnvFilePath.value = nextGeminiEnvFilePath(geminiEnvFilePath.value, result.data.geminiEnvFilePath);
     sandboxEnabled.value = Boolean(result.data.sandboxEnabled);
     bootFetchCompleted = true;
     const { cpu } = result.data;

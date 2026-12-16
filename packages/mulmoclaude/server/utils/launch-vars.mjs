@@ -14,6 +14,10 @@
  *  only honest answer is the path itself (#2626). */
 export const LAUNCH_ENV_PATH_VAR = "MULMOCLAUDE_LAUNCH_ENV_PATH";
 
+/** "1" when the launcher refused that `.env` because it sits in the workspace, so the server must
+ *  not tell the user to put a key there. */
+export const LAUNCH_ENV_IGNORED_VAR = "MULMOCLAUDE_LAUNCH_ENV_IGNORED";
+
 /** How the chain was started. Absent for a terminal launch. */
 export const LAUNCHED_FROM_VAR = "MULMOCLAUDE_LAUNCHED_FROM";
 
