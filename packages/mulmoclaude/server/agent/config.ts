@@ -1115,6 +1115,11 @@ export function dockerBindMountArgs(opts: DockerBindMountOpts): string[] {
     workspaceSubdirMount(opts.workspacePath, WORKSPACE_DIRS.pluginsSrc, false),
     // The workspace's own `.session-token` is the owner token (#3855).
     { hostPath: opts.sandboxTokenFile, containerPath: `${CONTAINER_WORKSPACE_PATH}/${WORKSPACE_FILES.sessionToken}`, readOnly: true },
+    // config/ holds what the host acts on (mcp.json starts host commands, settings.json); only the
+    // agent's own writable parts stay open: user tasks run as sandboxed chats, themes are CSS.
+    workspaceSubdirMount(opts.workspacePath, WORKSPACE_DIRS.configs, true),
+    workspaceSubdirMount(opts.workspacePath, WORKSPACE_DIRS.schedulerConfig, false),
+    workspaceSubdirMount(opts.workspacePath, WORKSPACE_DIRS.marpThemes, false),
     { hostPath: claudeConfigDir(opts.homeDir), containerPath: "/home/node/.claude", readOnly: false },
     { hostPath: claudeConfigJson(opts.homeDir), containerPath: "/home/node/.claude.json", readOnly: false },
   ];

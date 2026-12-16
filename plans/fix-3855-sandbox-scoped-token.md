@@ -73,7 +73,8 @@ Routes by which the token reaches the sandbox, traced on `main`:
 
 - `<workspace>/config/` is writable from the sandbox, and `config/mcp.json`
   accepts `stdio` + `hostExecInDocker: true`, which the host then runs. That
-  path needs no token at all — #3856.
+  path needs no token at all — #3856 (fixed separately while this PR was open:
+  `config/` is now mounted read-only).
 - HTML the agent writes and the browser renders on the app's origin.
 
 ## Verification

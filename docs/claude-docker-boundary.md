@@ -103,7 +103,7 @@ Two things to know when debugging this:
   the ledger's spelling and binding the ledger's spelling would let
   `~/dev/mp -> ~/.ssh` walk straight in. The rule is the one reference
   directories use (`packages/mulmoclaude/server/utils/sensitiveMountPaths.ts`) — `$HOME` itself,
-  `.ssh`, `.aws`, `.gnupg`, `.config/gh`, `.kube`, `.docker`, the system
+  `.ssh`, `.aws`, `.gnupg`, `.config/gh`, `.kube`, `.docker`, `.mulmoclaude`, the system
   directories and the filesystem root — and a refused entry is left untranslated
   rather than mounted. That helper is LEXICAL by contract; a caller that mounts
   a user-supplied path must resolve it first.
@@ -199,10 +199,10 @@ in the sandbox reads untrusted text.
   environment at startup and forgets it once used. With Docker on and
   `MULMOCLAUDE_AUTH_TOKEN` pinned, the dev server does not require pairing.
 
-Not covered here: the workspace's `config/` is still writable from the sandbox
-([#3856](https://github.com/receptron/mulmoclaude/issues/3856)), and the tools the
-agent is given still do what they do on the host — `presentBrep` runs code in
-the server process by design.
+Not covered here: the tools the agent is given still do what they do on the
+host — `presentBrep` runs code in the server process by design. (`config/`,
+which the host acts on, is mounted read-only since
+[#3856](https://github.com/receptron/mulmoclaude/issues/3856).)
 
 ## Where-what summary
 
