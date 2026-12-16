@@ -6,7 +6,7 @@ import { META as PRESENT_FORM_META } from "../../../src/plugins/presentForm/meta
 import { META as PRESENT_COLLECTION_META } from "../../../src/plugins/presentCollection/meta.js";
 import type { FileOps, ToolContext } from "gui-chat-protocol";
 import { executeMindMap } from "@gui-chat-plugin/mindmap";
-import { executeSpreadsheet, type SpreadsheetArgs } from "@gui-chat-plugin/spreadsheet";
+import { executeSpreadsheet, executeSpreadsheetEditCall } from "@gui-chat-plugin/spreadsheet";
 import { executeQuiz } from "@mulmochat-plugin/quiz";
 import { executeForm } from "../../../src/plugins/presentForm/plugin.js";
 import { executePresentCollection } from "../../../src/plugins/presentCollection/plugin.js";
@@ -32,6 +32,7 @@ import { log } from "../../system/logger/index.js";
 import { previewSnippet } from "../../utils/logPreview.js";
 import { publishFileChange } from "../../events/file-change.js";
 import { makeArtifactsFileOps } from "../../plugins/runtime.js";
+import { editedWorkbookPath, isSpreadsheetCreateCall, isSpreadsheetEditCall } from "../../plugins/spreadsheet-call.js";
 import { isAblated } from "../../system/env.js";
 import { executeKenteiScript } from "../../plugins/kentei-builtin.js";
 import { META as KENTEI_META } from "../../../src/plugins/manageKenteiScript/meta.js";
@@ -254,16 +255,25 @@ export function sessionToolContext(req: Request<object, unknown, unknown>, toolN
   return currentResult ? { currentResult } : SERVER_TOOL_CONTEXT;
 }
 
-// presentSpreadsheet — validation and the write to artifacts/spreadsheets/ live in
+// presentSpreadsheet — validation and the writes under artifacts/ live in
 // @gui-chat-plugin/spreadsheet; the result's data.sheets is the saved file's path.
-// Cell edits come back through the View's dispatch (server/plugins/spreadsheet-builtin.ts).
+// The View's own cell edits come back through its dispatch (server/plugins/spreadsheet-builtin.ts).
+async function runSpreadsheetCall(body: unknown) {
+  const context: ToolContext & { files: { artifacts: FileOps } } = { files: { artifacts: makeArtifactsFileOps() } };
+  if (isSpreadsheetEditCall(body)) {
+    const result = await executeSpreadsheetEditCall(context, body);
+    const written = editedWorkbookPath(result.data);
+    if (written) void publishFileChange(written);
+    return result;
+  }
+  if (isSpreadsheetCreateCall(body)) return executeSpreadsheet(context, body);
+  throw new Error("presentSpreadsheet: the request body is not an object");
+}
+
 bindRoute(
   router,
   API_ROUTES.spreadsheet.create,
-  wrapPluginExecute<SpreadsheetArgs, unknown>((req) => {
-    const context: ToolContext & { files: { artifacts: FileOps } } = { files: { artifacts: makeArtifactsFileOps() } };
-    return executeSpreadsheet(context, req.body);
-  }),
+  wrapPluginExecute<unknown, unknown>((req) => runSpreadsheetCall(req.body)),
 );
 
 // createMindMap — uses package execute for node layout computation

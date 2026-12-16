@@ -4,8 +4,8 @@ export const META = definePluginMeta({
   toolName: "presentSpreadsheet",
   apiNamespace: "spreadsheet",
   apiRoutes: {
-    /** POST /api/spreadsheet — create a new spreadsheet. Cell edits are
-     *  saved through the View's dispatch (server/plugins/spreadsheet-builtin.ts). */
+    /** POST /api/spreadsheet — create a spreadsheet, or edit a saved one when the call names its `path`.
+     *  The View's own cell edits are saved through its dispatch (server/plugins/spreadsheet-builtin.ts). */
     create: { method: "POST", path: "" },
   },
   mcpDispatch: "create",

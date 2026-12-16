@@ -137,12 +137,13 @@ test.describe("spreadsheet — rendering", () => {
 });
 
 test.describe("spreadsheet — multi-sheet", () => {
-  test("sheet tabs appear only when there is more than one sheet", async ({ page }) => {
+  test("a single sheet shows its one tab, selected", async ({ page }) => {
     const sheets = [{ name: "Single", data: [[{ v: "only" }]] }];
     await setupSpreadsheetSession(page, { sheets });
     await openSpreadsheetView(page);
     await expect(page.getByText("only").first()).toBeVisible({ timeout: 5 * ONE_SECOND_MS });
-    await expect(page.getByRole("button", { name: "Single", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("tab")).toHaveCount(1);
+    await expect(page.getByRole("tab", { name: "Single", exact: true })).toHaveAttribute("aria-selected", "true");
   });
 
   test("multiple sheets show tabs and switching changes the rendered data", async ({ page }) => {
@@ -154,7 +155,7 @@ test.describe("spreadsheet — multi-sheet", () => {
     await setupSpreadsheetSession(page, { sheets });
     await openSpreadsheetView(page);
 
-    const tab = (name: string) => page.getByRole("button", { name, exact: true });
+    const tab = (name: string) => page.getByRole("tab", { name, exact: true });
     await Promise.all(["Q1", "Q2", "Q3"].map((name) => expect(tab(name)).toBeVisible()));
     await expect(page.getByText("January-Q1").first()).toBeVisible();
     await expect(page.getByText("April-Q2")).toHaveCount(0);
@@ -311,7 +312,7 @@ test.describe("spreadsheet — saving a file-backed sheet", () => {
     await expect(page.locator("td", { hasText: "200" }).first()).toBeVisible({ timeout: 5 * ONE_SECOND_MS });
 
     await page.locator("td", { hasText: "100" }).first().click();
-    await page.getByRole("textbox", { name: /^Value or Formula/ }).fill("150");
+    await page.getByRole("combobox", { name: /^Value or Formula/ }).fill("150");
     await page.getByRole("button", { name: "Update" }).click();
 
     await expect(page.locator("td", { hasText: "300" }).first()).toBeVisible({ timeout: 5 * ONE_SECOND_MS });
