@@ -94,5 +94,5 @@ export function planLaunchEnv({ launchDir, processEnv, parsed, realPath = (value
 }
 
 export function describeIgnoredLaunchEnv(envPath, workspaceDir) {
-  return `Ignored ${envPath}: it is inside the workspace (${workspaceDir}), which the agent's sandbox can write. Move it to the folder you launch from, outside the workspace, or export the variables in your shell.`;
+  return `Ignored ${envPath}: it is inside the workspace (${workspaceDir}), which the agent's sandbox can write. Move it to a folder outside the workspace and launch from there (a relative MULMOCLAUDE_WORKSPACE_PATH in it moves with it, so make that absolute), or, from a terminal, export the variables instead.`;
 }

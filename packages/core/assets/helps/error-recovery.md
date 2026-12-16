@@ -1316,7 +1316,10 @@ read. The conflict is the whole problem.
 If the launcher log says `Ignored <path>/.env: it is inside the workspace`, the user started
 MulmoClaude from the workspace folder (or below it). That file is writable from the sandbox, so
 the launcher refuses it on purpose. Ask the user to move it to a folder outside the workspace
-and launch from there, or to export the variables in the shell.
+and launch from there. If the file sets `MULMOCLAUDE_WORKSPACE_PATH` to a relative path (such as
+`.`), that path moves with the file and the new folder becomes the workspace again — the user
+should write the workspace's absolute path instead. A terminal user can export the variables
+instead; for a Gemini key, Settings → Gemini works on every launch route, the icon included.
 
 ## A `putItems` batch is too large to pass inline — use `itemsFile`, never the MCP bridge
 
