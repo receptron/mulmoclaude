@@ -2,7 +2,7 @@
 // creates a workbook, one naming the saved workbook by `path` edits that same file in place, a
 // stale `baseVersion` or a mixed call writes nothing, and every file a call changes is announced
 // on the file channel and to the spreadsheet View's scope — including those written before a
-// later export failed. Driven with plain Request / Response mocks, as in
+// later export failed, which the reply then names. Driven with plain Request / Response mocks, as in
 // `test_presentDocumentRoute.ts`; HOME is redirected before the route module is imported.
 
 import { after, before, beforeEach, describe, it } from "node:test";
@@ -13,6 +13,7 @@ import path from "path";
 import type { Request, Response } from "express";
 import { isolateHome } from "../helpers/isolatedHome.js";
 import { API_ROUTES } from "../../src/config/apiRoutes.js";
+import { WORKSPACE_DIRS } from "../../server/workspace/paths.js";
 import { ONE_SECOND_MS } from "../../server/utils/time.js";
 
 type Handler = (req: Request, res: Response) => Promise<void> | void;
@@ -150,7 +151,8 @@ describe(`POST ${ROUTE}`, () => {
   });
 
   it("refuses a call that both creates and edits, writing nothing", async () => {
-    const spreadsheetsDir = path.join(workspaceDir, "artifacts", "spreadsheets");
+    const spreadsheetsDir = path.join(workspaceDir, WORKSPACE_DIRS.spreadsheets);
+    await mkdir(spreadsheetsDir, { recursive: true });
     const countFiles = async (): Promise<number> => (await readdir(spreadsheetsDir, { recursive: true })).length;
     const filesBefore = await countFiles();
     const mixed = await call(handler, { title: "Budget", sheets: [{ name: "Data", data: [[1]] }], edits: [{ op: "set", cell: "Data!A1", v: 2 }] });
@@ -170,15 +172,24 @@ describe(`POST ${ROUTE}`, () => {
     await waitForChannels([`file:${workbook}`, `file:${exported}`]);
   });
 
-  it("names and announces what was written when a later export fails", async () => {
-    const workbook = await createWorkbook();
+  it("replies with every file written when a later export fails, and announces only those", async () => {
+    const written = "artifacts/exports/first.csv";
     const blocked = "artifacts/exports/blocked.csv";
     await mkdir(path.join(workspaceDir, blocked), { recursive: true });
-    const failed = await call(handler, { title: "Budget", path: workbook, edits: [{ op: "set", cell: "Data!A1", v: 8 }], export: [{ file: blocked }] });
-    assert.equal(failed.status, 500);
-    assert.match(failed.body?.message ?? "", new RegExp(`already written before it failed: ${workbook.replaceAll(".", "\\.")}`));
+    const failed = await call(handler, {
+      title: "Budget",
+      sheets: [{ name: "Data", data: [[{ v: 8 }]] }],
+      export: [{ file: written }, { file: blocked }],
+    });
+    assert.equal(failed.status, 200, JSON.stringify(failed.body));
+    assert.equal(failed.body?.data, undefined);
+    const message = failed.body?.message ?? "";
+    const workbook = /(artifacts\/spreadsheets\/\S+\.json)/.exec(message)?.[1] ?? "";
+    assert.match(message, new RegExp(`^Stopped partway\\. .*${written.replaceAll(".", "\\.")}.*Then it failed`));
     assert.match(await readWorkbook(workbook), /"v":8/);
-    await waitForChannels([`file:${workbook}`, `plugin:spreadsheet:file:${workbook}`]);
+    assert.match(await readWorkbook(written), /8/);
+    await waitForChannels([`file:${workbook}`, `plugin:spreadsheet:file:${workbook}`, `file:${written}`]);
+    assert.ok(!published.includes(`file:${blocked}`), published.join(", "));
   });
 
   it("refuses a body that is not a tool call", async () => {

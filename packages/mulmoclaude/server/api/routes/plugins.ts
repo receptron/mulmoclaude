@@ -33,7 +33,7 @@ import { log } from "../../system/logger/index.js";
 import { previewSnippet } from "../../utils/logPreview.js";
 import { publishFileChange } from "../../events/file-change.js";
 import { ARTIFACTS_DIR, makeArtifactsFileOps } from "../../plugins/runtime.js";
-import { failureAfterChanges, isSpreadsheetToolCall, reportingChanges } from "../../plugins/spreadsheet-call.js";
+import { isSpreadsheetToolCall, partialChangeReply, reportingChanges } from "../../plugins/spreadsheet-call.js";
 import { META as SPREADSHEET_META } from "../../../src/plugins/spreadsheet/meta.js";
 import { isAblated } from "../../system/env.js";
 import { executeKenteiScript } from "../../plugins/kentei-builtin.js";
@@ -259,7 +259,7 @@ export function sessionToolContext(req: Request<object, unknown, unknown>, toolN
 
 // presentSpreadsheet — create or in-place edit; validation and every write under artifacts/
 // live in @gui-chat-plugin/spreadsheet. Each file a call changes is announced so an open View or
-// a chart drawn from the workbook reloads, even when a later export fails.
+// a chart drawn from the workbook reloads, even when a later export fails; that reply then names them.
 // The View's own cell edits come back through its dispatch (server/plugins/spreadsheet-builtin.ts).
 async function runSpreadsheetCall(body: unknown) {
   if (!isSpreadsheetToolCall(body)) throw new Error(`${SPREADSHEET_META.toolName}: the request body is not a tool call`);
@@ -269,7 +269,9 @@ async function runSpreadsheetCall(body: unknown) {
   try {
     return await spreadsheetPluginCore.execute(context, body);
   } catch (err) {
-    throw failureAfterChanges(err, changed);
+    if (changed.length === 0) throw err;
+    log.warn("plugins", "presentSpreadsheet: failed after writing files", { changed, error: errorMessage(err) });
+    return partialChangeReply(err, changed);
   } finally {
     changed.forEach((relPath) => void publishFileChange(relPath));
   }

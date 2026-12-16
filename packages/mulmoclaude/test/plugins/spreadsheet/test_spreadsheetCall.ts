@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { FileOps } from "gui-chat-protocol";
-import { failureAfterChanges, isSpreadsheetToolCall, reportingChanges } from "../../../server/plugins/spreadsheet-call.js";
+import { isSpreadsheetToolCall, partialChangeReply, reportingChanges } from "../../../server/plugins/spreadsheet-call.js";
 
 const SAVED = "artifacts/spreadsheets/2026/12/abc.json";
 
@@ -79,24 +79,24 @@ describe("reportingChanges", () => {
   });
 });
 
-describe("failureAfterChanges", () => {
-  it("returns the cause unchanged when nothing was written", () => {
-    const cause = new Error("bad");
-    assert.equal(failureAfterChanges(cause, []), cause);
-    assert.equal(failureAfterChanges("text", []), "text");
+describe("partialChangeReply", () => {
+  it("names the files already written before the reason", () => {
+    const reply = partialChangeReply(new Error("export failed."), [SAVED, "artifacts/out.csv"]);
+    assert.equal(
+      reply.message,
+      `Stopped partway. These files were already written, so do not repeat the change that wrote them: ${SAVED}, artifacts/out.csv. Then it failed: export failed.`,
+    );
   });
 
-  it("names the files already written, keeping the reason and the cause", () => {
-    const cause = new Error("export failed.");
-    const failure = failureAfterChanges(cause, [SAVED, "artifacts/out.csv"]);
-    assert.ok(failure instanceof Error);
-    assert.equal(failure.message, `export failed. These files were already written before it failed: ${SAVED}, artifacts/out.csv.`);
-    assert.equal(failure.cause, cause);
+  it("states a non-Error cause as text and carries no data", () => {
+    const reply = partialChangeReply("boom", [SAVED]);
+    assert.match(reply.message, /Then it failed: boom$/);
+    assert.deepEqual(Object.keys(reply), ["message"]);
   });
 
-  it("states a non-Error cause as text", () => {
-    const failure = failureAfterChanges("boom", [SAVED]);
-    assert.ok(failure instanceof Error);
-    assert.match(failure.message, /^boom These files/);
+  it("keeps every file name ahead of a long reason", () => {
+    const LONG_REASON_CHARS = 1000;
+    const reply = partialChangeReply(new Error("x".repeat(LONG_REASON_CHARS)), [SAVED, "artifacts/out.csv"]);
+    assert.ok(reply.message.indexOf("artifacts/out.csv") < reply.message.indexOf("Then it failed"));
   });
 });

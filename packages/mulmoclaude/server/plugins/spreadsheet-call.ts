@@ -23,9 +23,12 @@ export const reportingChanges = (files: FileOps, onChange: (relPath: string) => 
   },
 });
 
-/** Why a call failed, naming the files it had already changed so a retry does not repeat them. */
-export const failureAfterChanges = (cause: unknown, changed: readonly string[]): unknown => {
-  if (changed.length === 0) return cause;
+/** The reply for a call that failed after it had already changed files. It is a normal reply,
+ *  not an error: an HTTP error's body is dropped by the browser and truncated by the MCP bridge,
+ *  and the caller must learn which files changed before it retries. Files come first for that reason. */
+export const partialChangeReply = (cause: unknown, changed: readonly string[]): { message: string } => {
   const reason = cause instanceof Error ? cause.message : String(cause);
-  return new Error(`${reason} These files were already written before it failed: ${changed.join(", ")}.`, { cause });
+  return {
+    message: `Stopped partway. These files were already written, so do not repeat the change that wrote them: ${changed.join(", ")}. Then it failed: ${reason}`,
+  };
 };
