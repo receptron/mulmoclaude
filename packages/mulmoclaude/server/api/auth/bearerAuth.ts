@@ -20,18 +20,22 @@
 //   client token (#3618), shared with the `/ws/pubsub` and `/ws/chat`
 //   handshake guards, so every surface refuses the same way. A client token
 //   is then refused (403) on the owner-only paths in `./clientTokenAccess.ts`,
-//   and outside its scopes (`./clientTokenScope.ts`).
+//   and outside its scopes (`./clientTokenScope.ts`). The sandbox token reaches
+//   only the routes code inside the Docker sandbox calls (`./sandboxTokenAccess.ts`).
 
 import type { Request, Response, NextFunction } from "express";
 import { rememberRequestPrincipal, resolveTokenPrincipal } from "./principal.js";
 import { isOwnerOnlyApiPath } from "./clientTokenAccess.js";
 import { isWithinClientTokenScopes, type ClientTokenScope } from "./clientTokenScope.js";
+import { isSandboxApiRequest, SANDBOX_FIXED_ROUTES, sandboxToolRoutes } from "./sandboxTokenAccess.js";
+import { TOOL_ENDPOINTS } from "../../agent/plugin-names.js";
 import type { Principal } from "./clientTokenRule.js";
 import { UNAUTHORIZED_MESSAGE } from "@mulmoclaude/common/token-guard";
 import { forbidden, unauthorized } from "../../utils/httpError.js";
 import { log } from "../../system/logger/index.js";
 
 const BEARER_PREFIX = "Bearer ";
+const SANDBOX_ROUTES = [...SANDBOX_FIXED_ROUTES, ...sandboxToolRoutes(Object.values(TOOL_ENDPOINTS))];
 
 function clientRefusalReason(scopes: ClientTokenScope[], req: Request): string | null {
   if (isOwnerOnlyApiPath(req.path)) return "client token refused on an owner-only path";
@@ -39,12 +43,20 @@ function clientRefusalReason(scopes: ClientTokenScope[], req: Request): string |
   return null;
 }
 
+function refusalReason(principal: Principal, req: Request): string | null {
+  if (principal.kind === "client") return clientRefusalReason(principal.scopes, req);
+  if (principal.kind === "sandbox" && !isSandboxApiRequest({ method: req.method, path: req.path }, SANDBOX_ROUTES)) {
+    return "sandbox token refused outside the sandbox's routes";
+  }
+  return null;
+}
+
 /** True when the request was refused; the owner is never refused here. */
-function refuseClientOutOfReach(principal: Principal, req: Request, res: Response): boolean {
-  if (principal.kind !== "client") return false;
-  const reason = clientRefusalReason(principal.scopes, req);
+function refuseOutOfReach(principal: Principal, req: Request, res: Response): boolean {
+  const reason = refusalReason(principal, req);
   if (reason === null) return false;
-  log.warn("auth", reason, { client: principal.name, method: req.method, path: req.path });
+  const who = principal.kind === "client" ? { client: principal.name } : { principal: principal.kind };
+  log.warn("auth", reason, { ...who, method: req.method, path: req.path });
   forbidden(res, "forbidden");
   return true;
 }
@@ -62,7 +74,7 @@ export function bearerAuth(req: Request, res: Response, next: NextFunction): voi
     unauthorized(res, UNAUTHORIZED_MESSAGE);
     return;
   }
-  if (refuseClientOutOfReach(principal, req, res)) return;
+  if (refuseOutOfReach(principal, req, res)) return;
   rememberRequestPrincipal(req, principal);
   next();
 }

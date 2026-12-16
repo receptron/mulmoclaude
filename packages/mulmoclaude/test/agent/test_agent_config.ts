@@ -458,6 +458,7 @@ describe("buildDockerSpawnArgs", () => {
       // layout" test below covers that case.
       packageRoot: "/proj",
       homeDir: "/home/user",
+      sandboxTokenFile: "/home/user/.mulmoclaude/sandbox-token-3001",
       chatSessionId: "chat-test-session",
     };
   }
@@ -688,6 +689,7 @@ describe("buildDockerSpawnArgs", () => {
         // run under the platform that spelled it (#3218).
         platform: HOST_PLATFORM,
         chatSessionId: "test",
+        sandboxTokenFile: "/home/user/.mulmoclaude/sandbox-token-3001",
       });
       const nmMount = args.find((arg) => typeof arg === "string" && arg.endsWith(":/app/node_modules:ro"));
       assert.ok(nmMount, "expected a node_modules mount");
@@ -1280,6 +1282,7 @@ describe("dockerBindMountArgs", () => {
     packageRoot: "/pkg",
     workspacePath: "/ws",
     homeDir: "/home/u",
+    sandboxTokenFile: "/home/u/.mulmoclaude/sandbox-token-3001",
     packagesMount: ["-v", "/pkg/packages:/app/packages:ro"],
     platform: HOST_PLATFORM,
   };

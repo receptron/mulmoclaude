@@ -74,6 +74,7 @@ function probeScript(): string {
       workspacePath: "/ws",
       homeDir: ${JSON.stringify(HOME)},
       packagesMount: [],
+      sandboxTokenFile: "/home/user/.mulmoclaude/sandbox-token-3001",
       platform: ${JSON.stringify(process.platform)},
     });
     process.stdout.write(JSON.stringify({

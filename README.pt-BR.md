@@ -39,6 +39,8 @@ npx mulmoclaude@latest
 
 O lançador inicia o servidor e abre [http://localhost:3001](http://localhost:3001) no seu navegador. É isso — comece a conversar.
 
+> **Outro navegador?** Enquanto o sandbox do Docker estiver ativo, o MulmoClaude só conecta um navegador aberto pelo link que o lançador exibe (ele termina em `?pair=…`). Abra esse link uma vez no outro navegador e ele continuará conectado.
+
 > **Mantendo em execução**: fechar o terminal encerra o servidor. Para rodar em segundo plano, inicie-o dentro de `tmux` / `screen` (macOS/Linux) ou registre-o como tarefa de inicialização no Agendador de Tarefas do Windows.
 
 ### Pré-requisitos

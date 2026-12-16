@@ -7,7 +7,7 @@
 
 import { execSync, spawn, spawnSync } from "child_process";
 import { existsSync } from "fs";
-import { constants as osConstants } from "os";
+import { constants as osConstants, homedir } from "os";
 import { createRequire } from "module";
 import { join, dirname, delimiter as PATH_DELIMITER } from "path";
 import { fileURLToPath } from "url";
@@ -24,6 +24,7 @@ import { findLiveInstancePort, instanceGuardMessage, serverPortPathIn, shouldSto
 import { resolveAbsoluteWorkspacePath } from "../dist/server/utils/workspace-path.mjs";
 import { slowStartMessage, waitUntilReady } from "../dist/server/utils/wait-ready.mjs";
 import { exitCodeOf } from "../dist/server/utils/exit-codes.mjs";
+import { launchUrl } from "../dist/server/utils/browser-key.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -51,10 +52,12 @@ function checkClaude() {
   }
 }
 
-function pickOpenCommand() {
-  if (process.platform === "darwin") return "open";
-  if (process.platform === "win32") return "start";
-  return "xdg-open";
+// The link carries a query string, so it is quoted: `?` is a glob in sh, and
+// `start` takes a first quoted argument as the window title.
+function openCommandFor(target) {
+  if (process.platform === "darwin") return `open "${target}"`;
+  if (process.platform === "win32") return `start "" "${target}"`;
+  return `xdg-open "${target}"`;
 }
 
 function printReadyBanner(url) {
@@ -292,15 +295,17 @@ const server = spawn(process.execPath, [SERVER_ENTRY], {
 // right when the UI is reachable.
 const url = `http://localhost:${port}`;
 
+// The pairing link (#3855): a browser opened from it stays signed in while the
+// Docker sandbox runs. Read once the server answers, which is after it wrote the key.
 function openBrowserWhenReady() {
-  printReadyBanner(url);
+  const target = launchUrl(url, homedir());
+  printReadyBanner(target);
   if (noOpen) return;
-  const openCmd = pickOpenCommand();
   try {
-    // openCmd is a hard-coded literal; url is http://localhost:<numeric-port>.
-    execSync(`${openCmd} ${url}`, { stdio: "pipe" });
+    // url is http://localhost:<numeric-port>; the key is 64 hex characters.
+    execSync(openCommandFor(target), { stdio: "pipe" });
   } catch {
-    log(`Open your browser: ${url}`);
+    log(`Open your browser: ${target}`);
   }
 }
 

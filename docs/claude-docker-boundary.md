@@ -103,7 +103,7 @@ Two things to know when debugging this:
   the ledger's spelling and binding the ledger's spelling would let
   `~/dev/mp -> ~/.ssh` walk straight in. The rule is the one reference
   directories use (`packages/mulmoclaude/server/utils/sensitiveMountPaths.ts`) — `$HOME` itself,
-  `.ssh`, `.aws`, `.gnupg`, `.config/gh`, `.kube`, `.docker`, the system
+  `.ssh`, `.aws`, `.gnupg`, `.config/gh`, `.kube`, `.docker`, `.mulmoclaude`, the system
   directories and the filesystem root — and a refused entry is left untranslated
   rather than mounted. That helper is LEXICAL by contract; a caller that mounts
   a user-supplied path must resolve it first.
@@ -163,6 +163,47 @@ symlink is repointed deliberately; only what is bound and read follows the link.
 Without Docker there is no mount and the hole is the same size, because the
 prompt hands the agent that host path and the agent's own reads follow the link
 — which is why the check runs before the Docker branch, not inside it.
+
+## Which token the sandbox holds
+
+The sandbox calls back into the host's `/api`, so it needs a bearer token — but
+never the owner's ([#3855](https://github.com/receptron/mulmoclaude/issues/3855)).
+The owner token passes every route, secrets and settings included, and the agent
+in the sandbox reads untrusted text.
+
+- **A separate sandbox token**, generated per startup and mirrored to
+  `~/.mulmoclaude/sandbox-token-<pid>` (outside the workspace). The broker's MCP
+  config carries it under Docker, and the file is mounted read-only over the
+  sandbox's `<workspace>/.session-token`, so the workspace hooks and the agent's
+  own `curl` read it where they always did.
+- **An allow list**: `bearerAuth` admits the sandbox token only on the routes
+  code in the container calls — the broker's (`tool-result`, the built-in tool
+  endpoints, `/mcp-tools/*`, runtime-plugin dispatch, `/skills`), the hooks'
+  (`/hooks/log`, `/wiki/internal/snapshot`, `/config/refresh`), and what the
+  shipped helps tell the agent to call (`GET /diagnostics/report`,
+  `GET /health`, `GET /sandbox`, `PUT /config/scheduler-overrides`). The list is
+  `packages/mulmoclaude/server/api/auth/sandboxTokenAccess.ts`; a route added
+  later stays closed to the sandbox until it is listed there. The sockets refuse
+  the sandbox token.
+- **Browser pairing**: on Docker Desktop the container reaches the host's
+  `127.0.0.1` as a loopback peer, and `Host` is its to write, so the #3627
+  checks on `GET /` would hand it the owner token. While the sandbox may run, a
+  page load gets the token only from a browser holding the pairing cookie, which
+  the launcher's `?pair=<key>` link sets. The key lives in
+  `~/.mulmoclaude/browser-key` (never mountable: `.mulmoclaude` is on the
+  sensitive-mount list); the rule is `server/api/auth/browserPairing.ts`,
+  applied by the server and by the dev server's Vite plugin. The desktop icon's
+  progress page cannot carry the key, since it is a file on disk, so the icon
+  hands the server it spawns a single-use code in `MULMOCLAUDE_LAUNCH_PAIR_CODE`
+  and the page lands on `?pair=<code>`; the server drops the code from its
+  environment at startup and forgets it once used. With Docker on and
+  `MULMOCLAUDE_AUTH_TOKEN` pinned, the dev server does not require pairing.
+
+Not covered here: the tools the agent is given still do what they do on the
+host — `presentBrep` runs code in the server process by design (only when the
+agent runs on the host; it refuses while sandboxed). (`config/`,
+which the host acts on, is mounted read-only since
+[#3856](https://github.com/receptron/mulmoclaude/issues/3856).)
 
 ## Where-what summary
 

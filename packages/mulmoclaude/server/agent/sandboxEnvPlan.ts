@@ -59,6 +59,10 @@ export const ENTRYPOINT_ENV_NAMES: readonly string[] = ["HOST_UID", "HOST_GID", 
 // image's stops the container from starting at all.
 export const IMAGE_ENV_NAMES: readonly string[] = ["PATH", "NODE_VERSION", "YARN_VERSION"];
 
+// A pinned owner token on the host: forwarded by name, it would hand the sandbox
+// the credential its own sandbox token exists to replace.
+export const OWNER_CREDENTIAL_ENV_NAMES: readonly string[] = ["MULMOCLAUDE_AUTH_TOKEN"];
+
 // Docker's own rule for an env-file name: not empty, no whitespace. `=` cannot
 // occur in a parsed name, and in a `SANDBOX_ENV` entry it would turn `-e NAME`
 // into an assignment whose value sits in the argv.
@@ -78,6 +82,11 @@ function envFileEntry(rawLine: string, lineNumber: number): EnvFileEntry | null 
 
 export function parseEnvFileText(text: string): EnvFileEntry[] {
   return text.split("\n").flatMap((rawLine, index) => envFileEntry(rawLine, index + 1) ?? []);
+}
+
+/** Names `SANDBOX_ENV` may not forward: what the argv already sets, and the groups above. */
+export function sandboxReservedNames(dockerArgs: readonly string[], image: string): Set<string> {
+  return new Set([...dockerEnvNames(dockerArgs, image), ...ENTRYPOINT_ENV_NAMES, ...IMAGE_ENV_NAMES, ...OWNER_CREDENTIAL_ENV_NAMES]);
 }
 
 /** Every variable name a `-e` / `--env` flag sets before `image` in a docker argv. */
