@@ -197,6 +197,7 @@ You never set these by hand; the server constructs them when spawning Claude ins
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `yarn test`                                          | Node `node:test` unit suite. Globs across `test/*/test_*.ts` and 1–3 levels deep.                                                     |
 | `yarn test:coverage`                                 | Same but with `--experimental-test-coverage`. CI uses this.                                                                           |
+| `test:coverage:root` / `test:workspaces`             | Halves of `test:coverage`. CI shards the root half via `NODE_OPTIONS=--test-shard=N/M` (an appended flag is ignored).                 |
 | `yarn test:e2e`                                      | Playwright (Chromium headless). Auto-starts Vite dev client.                                                                          |
 | `yarn test:e2e -- tests/smoke.spec.ts`               | Single file.                                                                                                                          |
 | `yarn test:e2e -- --headed`                          | Visible browser, useful for debugging.                                                                                                |

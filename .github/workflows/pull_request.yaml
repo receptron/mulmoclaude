@@ -105,8 +105,10 @@ jobs:
       fail-fast: false
       # macOS x Node 26 runs on push to main only: macOS runners are the
       # scarce resource PRs queue behind, so a PR takes one macOS cell (#3730).
+      # Each cell is split by `shard`/`shards` (#3870); macOS takes fewer
+      # shards than ubuntu for the same reason.
       matrix:
-        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-latest","node-version":"24.x"},{"os":"ubuntu-latest","node-version":"26.x"},{"os":"macos-latest","node-version":"24.x"}]' || '[{"os":"ubuntu-latest","node-version":"24.x"},{"os":"ubuntu-latest","node-version":"26.x"},{"os":"macos-latest","node-version":"24.x"},{"os":"macos-latest","node-version":"26.x"}]') }}
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-latest","node-version":"24.x","shard":1,"shards":3},{"os":"ubuntu-latest","node-version":"24.x","shard":2,"shards":3},{"os":"ubuntu-latest","node-version":"24.x","shard":3,"shards":3},{"os":"ubuntu-latest","node-version":"26.x","shard":1,"shards":3},{"os":"ubuntu-latest","node-version":"26.x","shard":2,"shards":3},{"os":"ubuntu-latest","node-version":"26.x","shard":3,"shards":3},{"os":"macos-latest","node-version":"24.x","shard":1,"shards":2},{"os":"macos-latest","node-version":"24.x","shard":2,"shards":2}]' || '[{"os":"ubuntu-latest","node-version":"24.x","shard":1,"shards":3},{"os":"ubuntu-latest","node-version":"24.x","shard":2,"shards":3},{"os":"ubuntu-latest","node-version":"24.x","shard":3,"shards":3},{"os":"ubuntu-latest","node-version":"26.x","shard":1,"shards":3},{"os":"ubuntu-latest","node-version":"26.x","shard":2,"shards":3},{"os":"ubuntu-latest","node-version":"26.x","shard":3,"shards":3},{"os":"macos-latest","node-version":"24.x","shard":1,"shards":2},{"os":"macos-latest","node-version":"24.x","shard":2,"shards":2},{"os":"macos-latest","node-version":"26.x","shard":1,"shards":2},{"os":"macos-latest","node-version":"26.x","shard":2,"shards":2}]') }}
     steps:
     - uses: actions/checkout@v7
       with:
@@ -119,7 +121,15 @@ jobs:
     # in one job. Both are gitignored; test_provision asserts the dispatcher exists.
     - run: yarn run build:hooks
     - run: yarn run build:mcp-broker
-    - run: yarn run test:coverage
+    # `--test-shard` goes through NODE_OPTIONS, not as an argument: `yarn run`
+    # appends arguments after the file list, where node ignores the flag and
+    # every shard silently runs the whole suite (#3870).
+    - run: yarn run test:coverage:root
+      env:
+        NODE_OPTIONS: --test-shard=${{ matrix.shard }}/${{ matrix.shards }}
+    # Without NODE_OPTIONS each workspace's own `node --test` would be sharded too.
+    - if: matrix.shard == 1
+      run: yarn run test:workspaces
     # Subprocess-mode env-bound smoke for `requireSameOrigin` (#1463).
     # The main `test:coverage` glob exercises the env-UNSET path; this
     # step re-runs the same spec with `MULMOCLAUDE_TRUSTED_ORIGINS` set
@@ -127,7 +137,8 @@ jobs:
     # origin. Catches a typo like `requireSameOriginWith([])` at the
     # export site that the in-process suite cannot see (Node's ESM
     # resolver caches `env.ts` on first import).
-    - run: yarn run test:csrf-wiring
+    - if: matrix.shard == 1
+      run: yarn run test:csrf-wiring
 
   # Single Yarn 4 cell — Yarn 1 stays the primary tool for the lint_test
   # matrix, but this guards against duplicate-workspace-name (Yarn 4 is
@@ -180,15 +191,14 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Split the 268-test e2e suite across 2 parallel runners via
-    # Playwright's --shard. Wall clock drops from ~8 min to ~4-5 min
-    # at the cost of running twice the runner-minutes (no impact for
-    # OSS / free tier). fail-fast off so a flake on shard 1 doesn't
-    # mask a real failure on shard 2.
+    # Split the e2e suite across parallel runners via Playwright's --shard;
+    # the extra runner-minutes cost nothing on the OSS / free tier (#3870).
+    # fail-fast off so a flake on one shard doesn't mask a real failure on another.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
+        shards: [4]
     steps:
     - uses: actions/checkout@v7
       with:
@@ -252,8 +262,8 @@ jobs:
     - name: Install Playwright OS dependencies
       timeout-minutes: 3
       run: npx playwright install-deps chromium webkit > "$RUNNER_TEMP/install-deps.log" 2>&1 || { cat "$RUNNER_TEMP/install-deps.log"; exit 1; }
-    - name: Run E2E tests (shard ${{ matrix.shard }}/2)
-      run: yarn test:e2e --shard=${{ matrix.shard }}/2
+    - name: Run E2E tests (shard ${{ matrix.shard }}/${{ matrix.shards }})
+      run: yarn test:e2e --shard=${{ matrix.shard }}/${{ matrix.shards }}
     - name: Upload test results on failure
       if: failure()
       uses: actions/upload-artifact@v7

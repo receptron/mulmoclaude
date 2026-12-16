@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-// CI runs `test:coverage`, developers run `test`. A test file neither glob reaches never runs anywhere,
+// CI runs `test:coverage:root`, developers run `test`. A test file neither glob reaches never runs anywhere,
 // and one only `test` reaches passes locally but never in CI (#3715).
 const ROOT = path.resolve(import.meta.dirname, "..", "..");
 const SCRIPTS: Record<string, string> = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")).scripts;
@@ -46,8 +46,8 @@ describe("root test script globs", () => {
     assert.ok(testGlobs(SCRIPTS.test).length > 0, "no test_*.ts glob in `test` — the parser or the script changed shape");
   });
 
-  it("runs the same test files under `test` and `test:coverage`", () => {
-    assert.deepEqual(testGlobs(SCRIPTS["test:coverage"]), testGlobs(SCRIPTS.test));
+  it("runs the same test files under `test` and `test:coverage:root`", () => {
+    assert.deepEqual(testGlobs(SCRIPTS["test:coverage:root"]), testGlobs(SCRIPTS.test));
   });
 
   it("reaches every tracked test file", () => {
@@ -57,7 +57,7 @@ describe("root test script globs", () => {
     assert.deepEqual(
       files.filter((file) => !globs.some((glob) => globMatches(glob, file))),
       [],
-      "test files no glob in `test` / `test:coverage` runs",
+      "test files no glob in `test` / `test:coverage:root` runs",
     );
   });
 });

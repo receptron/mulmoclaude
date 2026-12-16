@@ -27,6 +27,12 @@ jobs:
   test_windows:
     runs-on: windows-latest
     timeout-minutes: 30
+    # Split like the `test` job in pull_request.yaml (#3870).
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+        shards: [2]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -74,6 +80,12 @@ jobs:
       # The gitignored bundles the tests need; test_provision asserts the dispatcher exists.
       - run: yarn run build:hooks
       - run: yarn run build:mcp-broker
-      - run: yarn run test:coverage
+      # NODE_OPTIONS, not an argument: `yarn run` appends it after the file list, where node ignores it.
+      - run: yarn run test:coverage:root
+        env:
+          NODE_OPTIONS: --test-shard=${{ matrix.shard }}/${{ matrix.shards }}
+      - if: matrix.shard == 1
+        run: yarn run test:workspaces
       # Subprocess-mode env-bound smoke for `requireSameOrigin` (#1463).
-      - run: yarn run test:csrf-wiring
+      - if: matrix.shard == 1
+        run: yarn run test:csrf-wiring
