@@ -27,6 +27,7 @@ import {
 } from "../../server/agent/config.js";
 import { shimProbeUrl, shimSseUrl } from "../../server/agent/stdioHttpShim.js";
 import type { McpServerSpec } from "../../server/system/config.js";
+import { EAGER_WORKSPACE_DIRS } from "../../server/workspace/paths.js";
 
 describe("buildMcpConfig", () => {
   it("returns correct structure", async () => {
@@ -1309,6 +1310,27 @@ describe("dockerBindMountArgs", () => {
     const pluginsAt = args.indexOf(`/ws/plugins:${CONTAINER_WORKSPACE_PATH}/plugins:ro`);
     const srcAt = args.indexOf(`/ws/plugins/src:${CONTAINER_WORKSPACE_PATH}/plugins/src`);
     assert.ok(workspaceAt >= 0 && pluginsAt > workspaceAt && srcAt > pluginsAt, JSON.stringify(args));
+  });
+
+  // config/mcp.json starts host commands, so config/ is read-only inside; the scheduler's tasks
+  // (run as sandboxed chats) and Marp themes (CSS) stay writable over it.
+  it("mounts config/ read-only over the workspace, and config/scheduler + config/marp-themes writable over that", () => {
+    const args = dockerBindMountArgs(opts);
+    const workspaceAt = args.indexOf(`/ws:${CONTAINER_WORKSPACE_PATH}`);
+    const configAt = args.indexOf(`/ws/config:${CONTAINER_WORKSPACE_PATH}/config:ro`);
+    const schedulerAt = args.indexOf(`/ws/config/scheduler:${CONTAINER_WORKSPACE_PATH}/config/scheduler`);
+    const themesAt = args.indexOf(`/ws/config/marp-themes:${CONTAINER_WORKSPACE_PATH}/config/marp-themes`);
+    assert.ok(workspaceAt >= 0 && configAt > workspaceAt, JSON.stringify(args));
+    assert.ok(schedulerAt > configAt && themesAt > configAt, JSON.stringify(args));
+  });
+
+  it("lists every workspace mount source in EAGER_WORKSPACE_DIRS, so Docker never creates one owned by root", () => {
+    ["plugins", "pluginsSrc", "configs", "schedulerConfig", "marpThemes"].forEach((key) => {
+      assert.ok(
+        EAGER_WORKSPACE_DIRS.some((eager) => eager === key),
+        key,
+      );
+    });
   });
 
   it("converts Windows backslash host paths to forward slashes for -v", () => {

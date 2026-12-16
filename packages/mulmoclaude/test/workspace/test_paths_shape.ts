@@ -99,6 +99,7 @@ describe("WORKSPACE_DIRS expected keys", () => {
     "pluginsSrc",
     "roles",
     "scheduler",
+    "schedulerConfig",
     "searches",
     "shapes",
     "skillsCatalog",

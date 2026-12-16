@@ -1110,6 +1110,11 @@ export function dockerBindMountArgs(opts: DockerBindMountOpts): string[] {
     // `plugins/src`, where the plugin-create skill builds one, stays writable.
     workspaceSubdirMount(opts.workspacePath, WORKSPACE_DIRS.plugins, true),
     workspaceSubdirMount(opts.workspacePath, WORKSPACE_DIRS.pluginsSrc, false),
+    // config/ holds what the host acts on (mcp.json starts host commands, settings.json); only the
+    // agent's own writable parts stay open: user tasks run as sandboxed chats, themes are CSS.
+    workspaceSubdirMount(opts.workspacePath, WORKSPACE_DIRS.configs, true),
+    workspaceSubdirMount(opts.workspacePath, WORKSPACE_DIRS.schedulerConfig, false),
+    workspaceSubdirMount(opts.workspacePath, WORKSPACE_DIRS.marpThemes, false),
     { hostPath: claudeConfigDir(opts.homeDir), containerPath: "/home/node/.claude", readOnly: false },
     { hostPath: claudeConfigJson(opts.homeDir), containerPath: "/home/node/.claude.json", readOnly: false },
   ];

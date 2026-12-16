@@ -183,6 +183,8 @@ const HOST_WORKSPACE_DIRS = {
   // shared Marp themeSet at preview-render and PDF-export time so
   // the same look applies to both surfaces.
   marpThemes: "config/marp-themes",
+  // User scheduler tasks + overrides (`tasks.json`, `overrides.json`).
+  schedulerConfig: "config/scheduler",
   // Project-scope Claude Code skills root — both user-authored and
   // launcher-managed presets live here. Path is hardcoded by Claude
   // Code's slash-command resolver (it scans `<cwd>/.claude/skills/`
@@ -328,4 +330,6 @@ export const EAGER_WORKSPACE_DIRS: readonly WorkspaceDirKey[] = [
   // be created by Docker, owned by root.
   "plugins",
   "pluginsSrc",
+  "schedulerConfig",
+  "marpThemes",
 ];
