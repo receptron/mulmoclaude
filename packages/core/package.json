@@ -270,10 +270,10 @@
     "gui-chat-protocol": "^2.3.1",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3",
-    "vite": "^8.4.3",
+    "vite": "^8.4.4",
     "vite-plugin-dts": "^5.1.2",
     "vue": "^3.5.47",
-    "vue-i18n": "^11.5.0"
+    "vue-i18n": "^11.5.1"
   },
   "license": "MIT",
   "keywords": [
