@@ -18,7 +18,9 @@ const PAIRING_COOKIE_MAX_AGE_S = Math.floor((PAIRING_COOKIE_MAX_AGE_DAYS * ONE_D
 const PLACEHOLDER_ORIGIN = "http://localhost";
 
 export type PageAuthDecision =
-  { kind: "pair"; location: string } | { kind: "serve"; embedToken: true } | { kind: "serve"; embedToken: false; reason: "handoff-refused" | "unpaired" };
+  | { kind: "pair"; location: string; usedLaunchCode: boolean }
+  | { kind: "serve"; embedToken: true }
+  | { kind: "serve"; embedToken: false; reason: "handoff-refused" | "unpaired" };
 
 export interface PageAuthInput {
   /** `decideOwnerTokenHandoff(...).ok` — the #3627 checks. */
@@ -30,6 +32,8 @@ export interface PageAuthInput {
   cookieHeader: string | undefined;
   /** Null when it could not be read or created: no browser is then paired. */
   browserKey: string | null;
+  /** The desktop launcher's single-use code, accepted like the key until used. */
+  launchCode: string | null;
 }
 
 function parseTarget(target: string | undefined): URL | null {
@@ -63,8 +67,10 @@ function locationWithoutKey(url: URL): string {
 function pairingRedirect(input: PageAuthInput): PageAuthDecision | null {
   const url = parseTarget(input.target);
   const offered = url?.searchParams.get(PAIRING_QUERY_PARAM) ?? null;
-  if (url === null || offered === null || !isAuthorizedToken(offered, input.browserKey)) return null;
-  return { kind: "pair", location: locationWithoutKey(url) };
+  if (url === null || offered === null || input.browserKey === null) return null;
+  const usedLaunchCode = isAuthorizedToken(offered, input.launchCode);
+  if (!usedLaunchCode && !isAuthorizedToken(offered, input.browserKey)) return null;
+  return { kind: "pair", location: locationWithoutKey(url), usedLaunchCode };
 }
 
 export function decidePageAuth(input: PageAuthInput): PageAuthDecision {

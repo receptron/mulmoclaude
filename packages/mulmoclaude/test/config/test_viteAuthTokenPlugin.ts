@@ -5,8 +5,7 @@
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { mulmoclaudeAuthTokenPlugin } from "../../../../vite.config.js";
-import { readOrCreateBrowserKey } from "../../server/api/auth/browserKeyStore.js";
-import { browserKeyPath } from "../../server/utils/browser-key.mjs";
+import { browserKeyPath, readOrCreateBrowserKey } from "../../server/utils/browser-key.mjs";
 import { isolateHome } from "../helpers/isolatedHome.js";
 import { makeTempDir } from "../helpers/tempDir.js";
 
@@ -113,13 +112,15 @@ describe("mulmoclaudeAuthTokenPlugin — browser pairing", () => {
   const saved = { token: process.env.MULMOCLAUDE_AUTH_TOKEN, disable: process.env.DISABLE_SANDBOX, restoreHome: (): void => undefined };
   before(() => {
     delete process.env.MULMOCLAUDE_AUTH_TOKEN;
-    delete process.env.DISABLE_SANDBOX;
+    // Set rather than deleted: deleting it would fall back to the developer's `.env`.
+    process.env.DISABLE_SANDBOX = "0";
     saved.restoreHome = isolateHome(makeTempDir("mulmo-vite-pairing-"));
   });
   after(() => {
     saved.restoreHome();
     if (saved.token !== undefined) process.env.MULMOCLAUDE_AUTH_TOKEN = saved.token;
-    if (saved.disable !== undefined) process.env.DISABLE_SANDBOX = saved.disable;
+    if (saved.disable === undefined) delete process.env.DISABLE_SANDBOX;
+    else process.env.DISABLE_SANDBOX = saved.disable;
   });
 
   it("serves an unpaired browser without the token, and says how to pair", () => {

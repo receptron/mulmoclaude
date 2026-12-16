@@ -12,8 +12,7 @@ import { assertProxyablePort, describeRejection, parsePublishedPort, resolveProx
 import { parseEnvFile } from './packages/mulmoclaude/server/utils/launch-env.mjs'
 import { decideOwnerTokenHandoff, isLoopbackAddress } from './packages/mulmoclaude/server/api/auth/ownerTokenHandoff.ts'
 import { decidePageAuth, pairingSetCookie } from './packages/mulmoclaude/server/api/auth/browserPairing.ts'
-import { pairingUrl } from './packages/mulmoclaude/server/utils/browser-key.mjs'
-import { readOrCreateBrowserKey } from './packages/mulmoclaude/server/api/auth/browserKeyStore.ts'
+import { browserKeyPath, pairingUrl, readOrCreateBrowserKey } from './packages/mulmoclaude/server/utils/browser-key.mjs'
 
 // `.env` as the launcher's parser sees it — the same `dotenv.parse` the server's
 // own loader uses. Read once, here, because BOTH things the dev client takes out
@@ -220,7 +219,7 @@ function devPairingRequired(): boolean {
 function devBrowserKey(pairingRequired: boolean): string | null {
   if (!pairingRequired) return null
   try {
-    return readOrCreateBrowserKey()
+    return readOrCreateBrowserKey(browserKeyPath(os.homedir()))
   } catch (err) {
     console.warn(`[vite] no browser can be paired: ${err instanceof Error ? err.message : String(err)}`)
     return null
@@ -301,7 +300,7 @@ export function mulmoclaudeAuthTokenPlugin({ readToken = readDevToken }: { readT
         if (!handoff.ok && isPageLoad(req.headers.accept)) {
           server.config.logger.warn(`[auth] index.html served without the token: not a direct localhost load (${handoff.reason})`)
         }
-        const decision = decidePageAuth({ handoffOk: handoff.ok, pairingRequired, target: req.url, cookieHeader: req.headers.cookie, browserKey })
+        const decision = decidePageAuth({ handoffOk: handoff.ok, pairingRequired, target: req.url, cookieHeader: req.headers.cookie, browserKey, launchCode: null })
         if (decision.kind === 'pair' && browserKey !== null) {
           res.statusCode = 302
           res.setHeader('Set-Cookie', pairingSetCookie(browserKey))

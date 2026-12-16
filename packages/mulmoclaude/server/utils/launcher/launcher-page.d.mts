@@ -13,6 +13,8 @@ export interface LauncherPageOptions {
   port: number;
   logPath: string;
   locale: string;
+  /** The spawned server's single-use pairing code; the page then lands on the pairing link. */
+  pairCode?: string | null;
 }
 
 export function renderLauncherPage(options: LauncherPageOptions): string;

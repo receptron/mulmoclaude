@@ -101,10 +101,11 @@ export function getSandboxToken(): string | null {
   return sandboxCredential.token;
 }
 
-/** Outside the workspace, which the sandbox mounts read-write. Keyed by port so
- *  two servers on one machine do not overwrite each other's. */
-export function sandboxTokenFilePath(port: number, home: string = homedir()): string {
-  return path.join(home, ".mulmoclaude", `sandbox-token-${port}`);
+/** Outside the workspace, which the sandbox mounts read-write. Keyed by process,
+ *  not port: two servers can be handed the same port (`PORT=0`, or racing for a
+ *  free one) before either binds, and must not overwrite or delete each other's. */
+export function sandboxTokenFilePath(processId: number = process.pid, home: string = homedir()): string {
+  return path.join(home, ".mulmoclaude", `sandbox-token-${processId}`);
 }
 
 /** Generate this startup's sandbox token and mirror it to `filePath` (0600),

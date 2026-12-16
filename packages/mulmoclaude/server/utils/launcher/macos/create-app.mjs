@@ -38,6 +38,7 @@ const BUNDLED_FILES = [
   "launcher/macos/message-file.sh",
   "launch-vars.mjs",
   "port.mjs",
+  "browser-key.mjs",
 ];
 
 function escapeXml(value) {

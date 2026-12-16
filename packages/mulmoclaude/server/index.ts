@@ -116,7 +116,8 @@ import { serverError } from "./utils/httpError.js";
 import { browserVisibleOrigin } from "./utils/forwardedOrigin.js";
 import { decideOwnerTokenHandoff } from "./api/auth/ownerTokenHandoff.js";
 import { decidePageAuth, pairingSetCookie, type PageAuthDecision } from "./api/auth/browserPairing.js";
-import { browserKeyPath, readOrCreateBrowserKey } from "./api/auth/browserKeyStore.js";
+import { homedir } from "node:os";
+import { browserKeyPath, readOrCreateBrowserKey, takeLaunchPairCode } from "./utils/browser-key.mjs";
 import { UNPAIRED_PAGE_HTML } from "./api/auth/unpairedPage.js";
 import { makeUuid } from "./utils/id.js";
 import { mcpToolsRouter, mcpTools, isMcpToolEnabled, MCP_TOOL_PROMPT_FILE_SOURCES } from "./agent/mcp-tools/index.js";
@@ -190,14 +191,16 @@ const HTML_TOKEN_PLACEHOLDER = "__MULMOCLAUDE_AUTH_TOKEN__";
 // Null when it can be neither read nor created: then no browser is paired, and
 // while the sandbox runs no page load receives the owner token (#3855).
 function loadBrowserKey(): string | null {
+  const filePath = browserKeyPath(homedir());
   try {
-    return readOrCreateBrowserKey();
+    return readOrCreateBrowserKey(filePath);
   } catch (err) {
-    log.error("auth", "could not read or create the browser key; no browser can be paired", { path: browserKeyPath(), error: errorMessage(err) });
+    log.error("auth", "could not read or create the browser key; no browser can be paired", { path: filePath, error: errorMessage(err) });
     return null;
   }
 }
 const browserKey = loadBrowserKey();
+const launchPairing: { code: string | null } = { code: takeLaunchPairCode(process.env) };
 
 // Withheld from a page load that came through a tunnel or proxy (#3627), and,
 // while the Docker sandbox may be running, from a browser that is not paired
@@ -216,6 +219,7 @@ function pageAuthFor(req: Request): PageAuthDecision {
     target: req.originalUrl,
     cookieHeader: req.headers.cookie,
     browserKey,
+    launchCode: launchPairing.code,
   });
   if (decision.kind === "serve" && !decision.embedToken && decision.reason === "unpaired") {
     log.warn("auth", "index.html withheld: this browser is not paired", { path: req.path });
@@ -226,6 +230,7 @@ function pageAuthFor(req: Request): PageAuthDecision {
 // True when the response was sent: a pairing redirect, or the unpaired page.
 function answeredWithoutApp(decision: PageAuthDecision, res: Response): boolean {
   if (decision.kind === "pair" && browserKey !== null) {
+    if (decision.usedLaunchCode) launchPairing.code = null;
     res.set("Set-Cookie", pairingSetCookie(browserKey));
     res.set("Cache-Control", "no-store");
     res.redirect(decision.location);
@@ -241,8 +246,8 @@ function answeredWithoutApp(decision: PageAuthDecision, res: Response): boolean 
 
 // Without it the sandbox refuses to start (`requireSandboxTokenFile`), which is
 // the outcome wanted: a sandbox must never fall back to the owner token (#3855).
-async function writeSandboxToken(port: number): Promise<void> {
-  const filePath = sandboxTokenFilePath(port);
+async function writeSandboxToken(): Promise<void> {
+  const filePath = sandboxTokenFilePath();
   try {
     await generateAndWriteSandboxToken(filePath);
   } catch (err) {
@@ -1526,7 +1531,7 @@ process.on("SIGTERM", () => {
     path: WORKSPACE_PATHS.sessionToken,
     source: env.authTokenOverride ? "env" : "random",
   });
-  await writeSandboxToken(port);
+  await writeSandboxToken();
 
   sandboxEnabled = await setupSandbox();
   logMcpStatus();

@@ -38,6 +38,7 @@ const BUNDLED_FILES = [
   "launcher/preflight.mjs",
   "launch-vars.mjs",
   "port.mjs",
+  "browser-key.mjs",
 ];
 
 function copyBundledFiles(rootDir) {

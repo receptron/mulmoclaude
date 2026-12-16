@@ -172,7 +172,7 @@ The owner token passes every route, secrets and settings included, and the agent
 in the sandbox reads untrusted text.
 
 - **A separate sandbox token**, generated per startup and mirrored to
-  `~/.mulmoclaude/sandbox-token-<port>` (outside the workspace). The broker's MCP
+  `~/.mulmoclaude/sandbox-token-<pid>` (outside the workspace). The broker's MCP
   config carries it under Docker, and the file is mounted read-only over the
   sandbox's `<workspace>/.session-token`, so the workspace hooks and the agent's
   own `curl` read it where they always did.
@@ -189,8 +189,14 @@ in the sandbox reads untrusted text.
   checks on `GET /` would hand it the owner token. While the sandbox may run, a
   page load gets the token only from a browser holding the pairing cookie, which
   the launcher's `?pair=<key>` link sets. The key lives in
-  `~/.mulmoclaude/browser-key`; the rule is `server/api/auth/browserPairing.ts`,
-  applied by the server and by the dev server's Vite plugin.
+  `~/.mulmoclaude/browser-key` (never mountable: `.mulmoclaude` is on the
+  sensitive-mount list); the rule is `server/api/auth/browserPairing.ts`,
+  applied by the server and by the dev server's Vite plugin. The desktop icon's
+  progress page cannot carry the key, since it is a file on disk, so the icon
+  hands the server it spawns a single-use code in `MULMOCLAUDE_LAUNCH_PAIR_CODE`
+  and the page lands on `?pair=<code>`; the server drops the code from its
+  environment at startup and forgets it once used. With Docker on and
+  `MULMOCLAUDE_AUTH_TOKEN` pinned, the dev server does not require pairing.
 
 Not covered here: the workspace's `config/` is still writable from the sandbox
 ([#3856](https://github.com/receptron/mulmoclaude/issues/3856)), and the tools the

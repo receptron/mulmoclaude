@@ -18,6 +18,7 @@
 // missing Node.js, since without node nothing here can run at all.
 
 import { fileUrl } from "./platform.mjs";
+import { pairingUrl } from "../browser-key.mjs";
 
 const POLL_INTERVAL_MS = 500;
 const GIVE_UP_AFTER_MS = 120_000;
@@ -89,7 +90,7 @@ export function linkify(text) {
  * @param {import("./launcher-page.d.mts").LauncherPageOptions} options
  * @returns {string}
  */
-export function renderLauncherPage({ messages, port, logPath, locale }) {
+export function renderLauncherPage({ messages, port, logPath, locale, pairCode = null }) {
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error(`renderLauncherPage: invalid port ${port}`);
   }
@@ -108,7 +109,7 @@ export function renderLauncherPage({ messages, port, logPath, locale }) {
     ${logLink(messages, logPath)}
     <button type="button" id="retry">${escapeHtml(messages.retry)}</button>
   </div>`;
-  return page({ locale, title: messages.starting.title, body, script: pollScript(port) });
+  return page({ locale, title: messages.starting.title, body, script: pollScript(port, pairCode) });
 }
 
 /**
@@ -200,9 +201,18 @@ ${script ? `<script>${script}</script>` : ""}
 `;
 }
 
-function pollScript(port) {
+// With the server's single-use pairing code the page lands on the pairing link,
+// so a browser the icon opens for the first time is signed in while the Docker
+// sandbox runs (#3855). The code is dead once used, so the page keeps no key.
+function landingPath(pairCode) {
+  const target = pairCode === null ? "/" : pairingUrl("", pairCode);
+  return JSON.stringify(target).replace(/</g, "\\u003c");
+}
+
+function pollScript(port, pairCode) {
   return `
 const PORT = ${port};
+const LANDING_PATH = ${landingPath(pairCode)};
 const INTERVAL_MS = ${POLL_INTERVAL_MS};
 const GIVE_UP_MS = ${GIVE_UP_AFTER_MS};
 const starting = document.getElementById("state-starting");
@@ -217,7 +227,7 @@ const show = (element) => {
 const poll = async () => {
   try {
     await fetch("http://127.0.0.1:" + PORT + "/api/health", { mode: "no-cors", cache: "no-store" });
-    location.replace("http://localhost:" + PORT + "/");
+    location.replace("http://localhost:" + PORT + LANDING_PATH);
     return;
   } catch {
     if (Date.now() > deadline) {

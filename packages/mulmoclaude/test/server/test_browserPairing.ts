@@ -3,15 +3,22 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import { cookieValue, decidePageAuth, pairingSetCookie, PAIRING_COOKIE_NAME, type PageAuthInput } from "../../server/api/auth/browserPairing.js";
-import { readOrCreateBrowserKey } from "../../server/api/auth/browserKeyStore.js";
-import { browserKeyPath, launchUrl, pairingUrl } from "../../server/utils/browser-key.mjs";
+import { LAUNCH_PAIR_CODE_VAR, browserKeyPath, launchUrl, pairingUrl, readOrCreateBrowserKey, takeLaunchPairCode } from "../../server/utils/browser-key.mjs";
 import { makeTempDir } from "../helpers/tempDir.js";
+
+const KEY_MODULE_URL = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../server/utils/browser-key.mjs")).href;
+const CONCURRENT_STARTS = 8;
+const runFile = promisify(execFile);
 
 const KEY = "a".repeat(64);
 const OTHER_KEY = "b".repeat(64);
+const LAUNCH_CODE = "d".repeat(64);
 const paired = `${PAIRING_COOKIE_NAME}=${KEY}`;
 
 const input = (overrides: Partial<PageAuthInput> = {}): PageAuthInput => ({
@@ -20,6 +27,7 @@ const input = (overrides: Partial<PageAuthInput> = {}): PageAuthInput => ({
   target: "/",
   cookieHeader: undefined,
   browserKey: KEY,
+  launchCode: null,
   ...overrides,
 });
 
@@ -55,8 +63,26 @@ describe("decidePageAuth — who gets the owner token", () => {
 
 describe("decidePageAuth — the pairing link", () => {
   it("redirects to the same page without the key", () => {
-    assert.deepEqual(decidePageAuth(input({ target: `/?pair=${KEY}` })), { kind: "pair", location: "/" });
-    assert.deepEqual(decidePageAuth(input({ target: `/chat/abc?x=1&pair=${KEY}&y=2` })), { kind: "pair", location: "/chat/abc?x=1&y=2" });
+    assert.deepEqual(decidePageAuth(input({ target: `/?pair=${KEY}` })), { kind: "pair", location: "/", usedLaunchCode: false });
+    assert.deepEqual(decidePageAuth(input({ target: `/chat/abc?x=1&pair=${KEY}&y=2` })), {
+      kind: "pair",
+      location: "/chat/abc?x=1&y=2",
+      usedLaunchCode: false,
+    });
+  });
+
+  it("accepts the launcher's single-use code and says it was used", () => {
+    assert.deepEqual(decidePageAuth(input({ launchCode: LAUNCH_CODE, target: `/?pair=${LAUNCH_CODE}` })), {
+      kind: "pair",
+      location: "/",
+      usedLaunchCode: true,
+    });
+    assert.deepEqual(decidePageAuth(input({ launchCode: null, target: `/?pair=${LAUNCH_CODE}` })), { kind: "serve", embedToken: false, reason: "unpaired" });
+  });
+
+  it("pairs through the launch code only when there is a key to set as the cookie", () => {
+    const decision = decidePageAuth(input({ browserKey: null, launchCode: LAUNCH_CODE, target: `/?pair=${LAUNCH_CODE}` }));
+    assert.deepEqual(decision, { kind: "serve", embedToken: false, reason: "unpaired" });
   });
 
   it("pairs even when pairing is not required yet, so a later sandbox finds the browser paired", () => {
@@ -120,11 +146,36 @@ describe("the browser key on disk", () => {
     assert.equal(readFileSync(filePath, "utf-8"), "not a key");
   });
 
+  it("gives every process starting at once the same complete key, leaving no drafts", async () => {
+    const filePath = browserKeyPath(makeTempDir("mulmo-browser-key-"));
+    const script = `const m = await import(${JSON.stringify(KEY_MODULE_URL)}); process.stdout.write(m.readOrCreateBrowserKey(${JSON.stringify(filePath)}));`;
+    const starts = Array.from({ length: CONCURRENT_STARTS }, () => runFile(process.execPath, ["--input-type=module", "-e", script]));
+    const keys = (await Promise.all(starts)).map(({ stdout }) => stdout);
+    assert.equal(new Set(keys).size, 1);
+    assert.equal(keys[0], readFileSync(filePath, "utf-8"));
+    assert.deepEqual(readdirSync(path.dirname(filePath)), ["browser-key"]);
+  });
+
   it("gives the launcher the pairing link once a key exists, the bare origin before", () => {
     const home = makeTempDir("mulmo-browser-key-");
     assert.equal(launchUrl("http://localhost:3001", home), "http://localhost:3001");
     const key = readOrCreateBrowserKey(browserKeyPath(home));
     assert.equal(launchUrl("http://localhost:3001", home), pairingUrl("http://localhost:3001", key));
     assert.equal(pairingUrl("http://localhost:3001", key), `http://localhost:3001/?pair=${key}`);
+  });
+});
+
+describe("takeLaunchPairCode", () => {
+  it("returns a well-formed code and removes it from the environment", () => {
+    const env: Record<string, string | undefined> = { [LAUNCH_PAIR_CODE_VAR]: LAUNCH_CODE, OTHER: "x" };
+    assert.equal(takeLaunchPairCode(env), LAUNCH_CODE);
+    assert.deepEqual(env, { OTHER: "x" });
+  });
+
+  it("returns null for an absent or malformed code, and still removes it", () => {
+    assert.equal(takeLaunchPairCode({}), null);
+    const env: Record<string, string | undefined> = { [LAUNCH_PAIR_CODE_VAR]: "short" };
+    assert.equal(takeLaunchPairCode(env), null);
+    assert.equal(LAUNCH_PAIR_CODE_VAR in env, false);
   });
 });

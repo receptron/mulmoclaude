@@ -3,7 +3,7 @@
 
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import express from "express";
 import { isSandboxApiRequest, SANDBOX_FIXED_ROUTES, sandboxToolRoutes } from "../../server/api/auth/sandboxTokenAccess.js";
@@ -12,6 +12,7 @@ import { bearerAuth } from "../../server/api/auth/bearerAuth.js";
 import { isSocketAuthorizedBearer } from "../../server/api/auth/principal.js";
 import {
   __resetForTests,
+  deleteSandboxTokenFile,
   generateAndWriteSandboxToken,
   generateAndWriteToken,
   getSandboxToken,
@@ -131,9 +132,9 @@ describe("sandbox token file", () => {
   it("writes a 0600 file outside the workspace, distinct from the owner token", async () => {
     const home = makeTempDir("mulmo-sandbox-token-");
     const owner = await generateAndWriteToken(path.join(home, "ws", ".session-token"));
-    const filePath = sandboxTokenFilePath(3001, home);
+    const filePath = sandboxTokenFilePath(4242, home);
     const sandbox = await generateAndWriteSandboxToken(filePath);
-    assert.equal(filePath, path.join(home, ".mulmoclaude", "sandbox-token-3001"));
+    assert.equal(filePath, path.join(home, ".mulmoclaude", "sandbox-token-4242"));
     assert.equal(readFileSync(filePath, "utf-8"), sandbox);
     assert.notEqual(sandbox, owner);
     assert.equal(getSandboxToken(), sandbox);
@@ -141,8 +142,16 @@ describe("sandbox token file", () => {
     if (process.platform !== "win32") assert.equal(statSync(filePath).mode & 0o777, 0o600);
   });
 
-  it("keys the file by port so two servers do not share one", () => {
-    assert.notEqual(sandboxTokenFilePath(3001, "/h"), sandboxTokenFilePath(3002, "/h"));
+  it("deletes its own file on shutdown", async () => {
+    const filePath = sandboxTokenFilePath(4243, makeTempDir("mulmo-sandbox-token-"));
+    await generateAndWriteSandboxToken(filePath);
+    await deleteSandboxTokenFile();
+    assert.equal(existsSync(filePath), false);
+  });
+
+  it("keys the file by process, so two servers handed the same port do not share one", () => {
+    assert.notEqual(sandboxTokenFilePath(101, "/h"), sandboxTokenFilePath(102, "/h"));
+    assert.equal(sandboxTokenFilePath(undefined, "/h"), sandboxTokenFilePath(process.pid, "/h"));
   });
 });
 
