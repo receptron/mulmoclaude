@@ -39,8 +39,9 @@ function result(slug: string, patch: Partial<RefreshResult>): RefreshResult {
  *  completion. That's what gates the due-loop, so a slow worker can't cause a
  *  double-dispatch. `opts.hidden` (default true) runs an invisible system worker
  *  for SCHEDULED refreshes; a MANUAL Refresh passes `hidden:false` for a visible,
- *  debuggable session. Failure-isolated: never throws; cap-miss / template-miss /
- *  launch error leave state untouched and report via `errors`. */
+ *  debuggable session. Cap-miss / template-miss / launch error leave state
+ *  untouched and report via `errors`; a failed state write still rejects, so
+ *  callers (`refreshDue`, the manual-refresh route) catch it. */
 export async function refreshViaAgent(workspaceRoot: string, collection: LoadedCollection, opts?: { hidden?: boolean }): Promise<RefreshResult> {
   const hidden = opts?.hidden ?? true;
   const { slug } = collection;
@@ -102,8 +103,8 @@ export async function refreshViaAgent(workspaceRoot: string, collection: LoadedC
 /** Completion hook: reconcile failure tracking when a dispatched worker
  *  finishes. On error, bump `consecutiveFailures` and raise a single failure
  *  bell (deduped via the persisted `failureBellId`). On success, reset the
- *  counter and clear any standing bell. Best-effort + failure-isolated — it
- *  runs inside the agent run's teardown, so it must never throw. */
+ *  counter and clear any standing bell. A failed state write rejects; the host
+ *  runs this from the agent run's teardown and catches it there. */
 async function recordOutcome(workspaceRoot: string, collection: LoadedCollection, didError: boolean): Promise<void> {
   await updateFeedState(workspaceRoot, collection, (state) => (didError ? onWorkerError(state, collection) : onWorkerSuccess(state, collection)));
 }
