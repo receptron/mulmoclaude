@@ -8,6 +8,7 @@ import { join } from "node:path";
 
 import { launcherLogPath, serverSpawnEnv, serverSpawnPlan } from "../../../server/utils/launcher/start.mjs";
 import { LAUNCHED_FROM_ICON, LAUNCHED_FROM_VAR } from "../../../server/utils/launch-vars.mjs";
+import { LAUNCH_PAIR_CODE_VAR } from "../../../server/utils/browser-key.mjs";
 
 describe("serverSpawnPlan", () => {
   it("asks npx for the latest release on the chosen port, without opening a browser", () => {
@@ -46,6 +47,12 @@ describe("serverSpawnEnv", () => {
     assert.equal(env[LAUNCHED_FROM_VAR], LAUNCHED_FROM_ICON);
     assert.equal(env.PATH, "/usr/bin");
     assert.equal(env.HOME, "/Users/example");
+  });
+
+  it("hands the server the progress page's pairing code, and only when there is one", () => {
+    const code = "e".repeat(64);
+    assert.equal(serverSpawnEnv({}, code)[LAUNCH_PAIR_CODE_VAR], code);
+    assert.equal(LAUNCH_PAIR_CODE_VAR in serverSpawnEnv({}), false);
   });
 
   it("does not mutate the environment it was handed", () => {

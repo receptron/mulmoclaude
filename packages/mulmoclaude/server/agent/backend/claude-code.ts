@@ -24,7 +24,7 @@ import {
 import { writeFileAtomic } from "../../utils/files/atomic.js";
 import { resolveSandboxAuth } from "../sandboxMounts.js";
 import { ENV_FILE_FD, resolveSandboxEnv } from "../sandboxEnv.js";
-import { dockerEnvNames, dockerMountSources, ENTRYPOINT_ENV_NAMES, IMAGE_ENV_NAMES, insertDockerOptions } from "../sandboxEnvPlan.js";
+import { dockerMountSources, insertDockerOptions, sandboxReservedNames } from "../sandboxEnvPlan.js";
 import { pluginLedgerMountArgs, removePluginLedgerStaging, withPluginLedgerCleanup } from "../pluginLedgerMount.js";
 import { getCachedReferenceDirs, referenceDirMountArgs } from "../../workspace/reference-dirs.js";
 import { createStreamParser, type AgentEvent, type RawStreamEvent } from "../stream.js";
@@ -38,6 +38,7 @@ import { errorMessage } from "../../utils/errors.js";
 import { EVENT_TYPES } from "../../../src/types/events.js";
 import { env } from "../../system/env.js";
 import { claudeBinPath } from "../../utils/claudeBin.js";
+import { requireSandboxTokenFile } from "../../api/auth/token.js";
 import type { AgentInput, LLMBackend } from "./types.js";
 
 type ClaudeProc = ChildProcessByStdio<Writable, Readable, Readable>;
@@ -77,6 +78,7 @@ function spawnClaude(useDocker: boolean, workspacePath: string, cliArgs: string[
       platform: process.platform,
       sandboxAuthArgs: [...sandboxAuth.args, ...refDirArgs, ...pluginLedger.args],
       sshAgentForward: env.sandboxSshAgentForward,
+      sandboxTokenFile: requireSandboxTokenFile(),
     });
     const proc = spawnDocker(sandbox.dockerArgs, sandbox.envFileText);
     // The container bind-mounts the staged ledgers, so they have to outlive its
@@ -115,7 +117,7 @@ function withSandboxEnv(params: DockerSpawnArgsParams): { dockerArgs: string[]; 
     names: env.sandboxEnvNames,
     envFilePath: env.sandboxEnvFile,
     hostEnv: process.env,
-    reservedNames: new Set([...dockerEnvNames(dockerArgs, SANDBOX_IMAGE), ...ENTRYPOINT_ENV_NAMES, ...IMAGE_ENV_NAMES]),
+    reservedNames: sandboxReservedNames(dockerArgs, SANDBOX_IMAGE),
     mountedHostPaths: dockerMountSources(dockerArgs, SANDBOX_IMAGE),
   });
   return { dockerArgs: insertDockerOptions(dockerArgs, SANDBOX_IMAGE, sandboxEnv.args), envFileText: sandboxEnv.envFileText };

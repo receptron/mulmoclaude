@@ -39,6 +39,8 @@ npx mulmoclaude@latest
 
 启动器会启动服务器并在浏览器中打开 [http://localhost:3001](http://localhost:3001)。就这么简单 —— 开始聊天吧。
 
+> **换一个浏览器？** Docker 沙箱开启期间，MulmoClaude 只让通过启动器打印的链接（以 `?pair=…` 结尾）打开的浏览器登录。在另一个浏览器中打开一次该链接，之后它会保持登录。
+
 > **保持后台运行**：关闭终端会停止服务器。如需后台运行，请在 `tmux` / `screen` (macOS/Linux) 中启动，或在 Windows 上注册为任务计划程序的启动任务。
 
 ### 前置条件

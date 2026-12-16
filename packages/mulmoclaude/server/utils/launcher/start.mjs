@@ -8,7 +8,7 @@
 // `claude --version` probe.
 
 import { execFileSync, spawn } from "node:child_process";
-import { appendFileSync, closeSync, mkdirSync, openSync, statSync, truncateSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, mkdirSync, openSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -19,6 +19,9 @@ import { browserOpenArgv, launcherPaths, npxCommand } from "./platform.mjs";
 import { runPreflight } from "./preflight.mjs";
 import { findAvailablePort } from "../port.mjs";
 import { LAUNCHED_FROM_ICON, LAUNCHED_FROM_VAR } from "../launch-vars.mjs";
+import { LAUNCH_PAIR_CODE_VAR, launchUrl, newPairingSecret } from "../browser-key.mjs";
+
+const OWNER_ONLY_MODE = 0o600;
 
 const DEFAULT_PORT = 3001;
 const LOG_SIZE_CAP_BYTES = 1_000_000;
@@ -92,7 +95,9 @@ function openInBrowser(target, platform = process.platform) {
 function showPage(html, { tmpDir, name }) {
   const path = join(tmpDir, name);
   mkdirSync(tmpDir, { recursive: true });
-  writeFileSync(path, html);
+  // Created owner-only, never left readable for a moment: it carries a pairing code.
+  rmSync(path, { force: true });
+  writeFileSync(path, html, { mode: OWNER_ONLY_MODE });
   openInBrowser(path);
   return path;
 }
@@ -165,17 +170,18 @@ export function serverSpawnPlan({ port, home = homedir(), platform = process.pla
  * @param {Record<string, string | undefined>} env
  * @returns {Record<string, string | undefined>}
  */
-export function serverSpawnEnv(env) {
-  return { ...env, [LAUNCHED_FROM_VAR]: LAUNCHED_FROM_ICON };
+export function serverSpawnEnv(env, pairCode = null) {
+  const launched = { ...env, [LAUNCHED_FROM_VAR]: LAUNCHED_FROM_ICON };
+  return pairCode === null ? launched : { ...launched, [LAUNCH_PAIR_CODE_VAR]: pairCode };
 }
 
-function spawnServer({ port, logPath, env }) {
+function spawnServer({ port, logPath, env, pairCode }) {
   mkdirSync(dirname(logPath), { recursive: true });
   const logFd = openSync(logPath, "a");
   const { command, args, cwd } = serverSpawnPlan({ port });
   try {
     const child = spawn(command, args, {
-      env: serverSpawnEnv(env),
+      env: serverSpawnEnv(env, pairCode),
       cwd,
       detached: true,
       stdio: ["ignore", logFd, logFd],
@@ -201,7 +207,7 @@ export async function startLauncher({ env = process.env, tmpDir, localeRunner } 
   const runningPort = await findRunningServerPort(DEFAULT_PORT);
   if (runningPort !== null) {
     log(logPath, `already running on ${runningPort} — opening browser`);
-    openInBrowser(`http://localhost:${runningPort}/`);
+    openInBrowser(launchUrl(`http://localhost:${runningPort}`, homedir()));
     return "opened-existing";
   }
 
@@ -222,7 +228,8 @@ export async function startLauncher({ env = process.env, tmpDir, localeRunner } 
   }
 
   log(logPath, `starting server on ${port}`);
-  showPage(renderLauncherPage({ messages, port, logPath, locale }), { tmpDir: pageDir, name: "mulmoclaude-starting.html" });
-  spawnServer({ port, logPath, env });
+  const pairCode = newPairingSecret();
+  showPage(renderLauncherPage({ messages, port, logPath, locale, pairCode }), { tmpDir: pageDir, name: "mulmoclaude-starting.html" });
+  spawnServer({ port, logPath, env, pairCode });
   return "starting";
 }

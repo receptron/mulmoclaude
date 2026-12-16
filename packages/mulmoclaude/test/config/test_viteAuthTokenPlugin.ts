@@ -5,6 +5,9 @@
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { mulmoclaudeAuthTokenPlugin } from "../../../../vite.config.js";
+import { browserKeyPath, readOrCreateBrowserKey } from "../../server/utils/browser-key.mjs";
+import { isolateHome } from "../helpers/isolatedHome.js";
+import { makeTempDir } from "../helpers/tempDir.js";
 
 const DEV_TOKEN = "dev-token-for-test";
 const PAGE = '<meta name="mulmoclaude-auth" content="__MULMOCLAUDE_AUTH_TOKEN__" />';
@@ -29,8 +32,8 @@ const isHooks = (plugin: unknown): plugin is Hooks =>
   typeof Reflect.get(plugin, "configureServer") === "function" &&
   typeof Reflect.get(plugin, "transformIndexHtml") === "function";
 
-function loadPlugin(): { middleware: Middleware; transform: (html: string) => string; warnings: string[] } {
-  const plugin = mulmoclaudeAuthTokenPlugin();
+function loadPlugin(readToken?: () => string): { middleware: Middleware; transform: (html: string) => string; warnings: string[] } {
+  const plugin = mulmoclaudeAuthTokenPlugin(readToken === undefined ? {} : { readToken });
   assert.ok(isHooks(plugin));
   const warnings: string[] = [];
   const registered: Middleware[] = [];
@@ -51,8 +54,8 @@ interface PageLoad {
   rawHeaders: string[];
 }
 
-function servePage(load: PageLoad): { html: string; warnings: string[] } {
-  const { middleware, transform, warnings } = loadPlugin();
+function servePage(load: PageLoad, readToken?: () => string): { html: string; warnings: string[] } {
+  const { middleware, transform, warnings } = loadPlugin(readToken);
   const headers = Object.fromEntries(
     load.rawHeaders.flatMap((value, index, all) => (index % 2 === 0 ? [[value.toLowerCase(), all[index + 1]]] : [])).reverse(),
   );
@@ -98,5 +101,67 @@ describe("mulmoclaudeAuthTokenPlugin", () => {
       assert.match(html, /content=""/);
       assert.equal(warnings.length, 1);
     });
+  });
+});
+
+// While the backend may run the Docker sandbox, which reaches this dev server
+// as a loopback peer too, a page load gets the token only from a paired browser
+// (#3855). Pairing is assumed required unless a token is pinned or the sandbox
+// is disabled.
+describe("mulmoclaudeAuthTokenPlugin — browser pairing", () => {
+  const saved = { token: process.env.MULMOCLAUDE_AUTH_TOKEN, disable: process.env.DISABLE_SANDBOX, restoreHome: (): void => undefined };
+  before(() => {
+    delete process.env.MULMOCLAUDE_AUTH_TOKEN;
+    // Set rather than deleted: deleting it would fall back to the developer's `.env`.
+    process.env.DISABLE_SANDBOX = "0";
+    saved.restoreHome = isolateHome(makeTempDir("mulmo-vite-pairing-"));
+  });
+  after(() => {
+    saved.restoreHome();
+    if (saved.token !== undefined) process.env.MULMOCLAUDE_AUTH_TOKEN = saved.token;
+    if (saved.disable === undefined) delete process.env.DISABLE_SANDBOX;
+    else process.env.DISABLE_SANDBOX = saved.disable;
+  });
+
+  it("serves an unpaired browser without the token, and says how to pair", () => {
+    const { html, warnings } = servePage(browserLoad(), () => DEV_TOKEN);
+    assert.match(html, /content=""/);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0] ?? "", /not paired/);
+  });
+
+  it("serves a paired browser the token", () => {
+    const key = readOrCreateBrowserKey(browserKeyPath(process.env.HOME ?? ""));
+    const { html, warnings } = servePage(browserLoad(["Cookie", `mulmoclaude_pair=${key}`]), () => DEV_TOKEN);
+    assert.match(html, new RegExp(`content="${DEV_TOKEN}"`));
+    assert.deepEqual(warnings, []);
+  });
+
+  it("pairs a browser from the link: cookie set, key dropped from the address", () => {
+    const { middleware } = loadPlugin();
+    const key = readOrCreateBrowserKey(browserKeyPath(process.env.HOME ?? ""));
+    const sent: { status: number; headers: Record<string, string>; ended: boolean } = { status: 0, headers: {}, ended: false };
+    const res = {
+      set statusCode(code: number) {
+        sent.status = code;
+      },
+      setHeader: (name: string, value: string) => {
+        sent.headers[name.toLowerCase()] = value;
+      },
+      end: () => {
+        sent.ended = true;
+      },
+    };
+    const load = { ...browserLoad(), url: `/chat?pair=${key}` };
+    const headers = { host: "localhost:5173", accept: "text/html" };
+    const nextCalled = { value: false };
+    middleware({ url: load.url, headers, rawHeaders: load.rawHeaders, socket: { remoteAddress: load.remoteAddress } }, res, () => {
+      nextCalled.value = true;
+    });
+    assert.equal(nextCalled.value, false);
+    assert.equal(sent.status, 302);
+    assert.equal(sent.headers.location, "/chat");
+    assert.match(sent.headers["set-cookie"] ?? "", new RegExp(`^mulmoclaude_pair=${key};`));
+    assert.equal(sent.ended, true);
   });
 });

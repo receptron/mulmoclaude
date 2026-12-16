@@ -115,6 +115,10 @@ import { resolveClientDir } from "./utils/clientDir.js";
 import { serverError } from "./utils/httpError.js";
 import { browserVisibleOrigin } from "./utils/forwardedOrigin.js";
 import { decideOwnerTokenHandoff } from "./api/auth/ownerTokenHandoff.js";
+import { decidePageAuth, pairingSetCookie, type PageAuthDecision } from "./api/auth/browserPairing.js";
+import { homedir } from "node:os";
+import { browserKeyPath, readOrCreateBrowserKey, takeLaunchPairCode } from "./utils/browser-key.mjs";
+import { UNPAIRED_PAGE_HTML } from "./api/auth/unpairedPage.js";
 import { makeUuid } from "./utils/id.js";
 import { mcpToolsRouter, mcpTools, isMcpToolEnabled, MCP_TOOL_PROMPT_FILE_SOURCES } from "./agent/mcp-tools/index.js";
 import { preflightUserServers, logPreflightResult } from "./agent/mcpPreflight.js";
@@ -131,7 +135,7 @@ import { realpath as fsRealpath, stat as fsStat } from "fs/promises";
 import { makeCachedRealpath } from "./utils/files/safe.js";
 import { artifactMount, sendArtifactFile } from "./utils/files/artifactMount.js";
 import { cpus, loadavg } from "os";
-import { isDockerAvailable, ensureSandboxImage } from "./system/docker.js";
+import { agentRunsOnHost, isDockerAvailable, ensureSandboxImage } from "./system/docker.js";
 import { maybeRunJournal } from "./workspace/journal/index.js";
 import { backfillAllSessions } from "./workspace/chat-index/index.js";
 import { feedRefreshTaskDef } from "@mulmoclaude/core/feeds/server";
@@ -152,7 +156,14 @@ import { bearerAuth } from "./api/auth/bearerAuth.js";
 import { isBearerExempt } from "./api/auth/bearerExemption.js";
 import { flushClientTokenUsage, isSocketAuthorizedBearer } from "./api/auth/principal.js";
 import { isViewDataPath } from "./api/auth/viewToken.js";
-import { deleteTokenFile, generateAndWriteToken, getCurrentToken } from "./api/auth/token.js";
+import {
+  deleteSandboxTokenFile,
+  deleteTokenFile,
+  generateAndWriteSandboxToken,
+  generateAndWriteToken,
+  getCurrentToken,
+  sandboxTokenFilePath,
+} from "./api/auth/token.js";
 import { boundPortOf, deleteServerPort, publishServerPort, setBoundPort } from "./workspace/serverPort.js";
 import { log } from "./system/logger/index.js";
 import { logBackgroundError } from "./utils/logBackgroundError.js";
@@ -177,18 +188,71 @@ import { SCHEDULE_TYPES, MISSED_RUN_POLICIES } from "@receptron/task-scheduler";
 
 const HTML_TOKEN_PLACEHOLDER = "__MULMOCLAUDE_AUTH_TOKEN__";
 
-// Withheld from a page load that came through a tunnel or proxy (#3627); the
-// page then treats itself as signed out.
-function ownerTokenForPage(req: Request): string {
+// Null when it can be neither read nor created: then no browser is paired, and
+// while the sandbox runs no page load receives the owner token (#3855).
+function loadBrowserKey(): string | null {
+  const filePath = browserKeyPath(homedir());
+  try {
+    return readOrCreateBrowserKey(filePath);
+  } catch (err) {
+    log.error("auth", "could not read or create the browser key; no browser can be paired", { path: filePath, error: errorMessage(err) });
+    return null;
+  }
+}
+const browserKey = loadBrowserKey();
+const launchPairing: { code: string | null } = { code: takeLaunchPairCode(process.env) };
+
+// Withheld from a page load that came through a tunnel or proxy (#3627), and,
+// while the Docker sandbox may be running, from a browser that is not paired
+// (#3855) — the sandbox reaches this server as a loopback peer too.
+function pageAuthFor(req: Request): PageAuthDecision {
   const handoff = decideOwnerTokenHandoff({
     remoteAddress: req.socket.remoteAddress,
     target: req.originalUrl,
     headers: req.headers,
     rawHeaders: req.rawHeaders,
   });
-  if (handoff.ok) return getCurrentToken() ?? "";
-  log.warn("auth", "index.html served without the owner token: not a direct localhost load", { reason: handoff.reason, path: req.path });
-  return "";
+  if (!handoff.ok) log.warn("auth", "index.html served without the owner token: not a direct localhost load", { reason: handoff.reason, path: req.path });
+  const decision = decidePageAuth({
+    handoffOk: handoff.ok,
+    pairingRequired: !agentRunsOnHost(),
+    target: req.originalUrl,
+    cookieHeader: req.headers.cookie,
+    browserKey,
+    launchCode: launchPairing.code,
+  });
+  if (decision.kind === "serve" && !decision.embedToken && decision.reason === "unpaired") {
+    log.warn("auth", "index.html withheld: this browser is not paired", { path: req.path });
+  }
+  return decision;
+}
+
+// True when the response was sent: a pairing redirect, or the unpaired page.
+function answeredWithoutApp(decision: PageAuthDecision, res: Response): boolean {
+  if (decision.kind === "pair" && browserKey !== null) {
+    if (decision.usedLaunchCode) launchPairing.code = null;
+    res.set("Set-Cookie", pairingSetCookie(browserKey));
+    res.set("Cache-Control", "no-store");
+    res.redirect(decision.location);
+    return true;
+  }
+  if (decision.kind === "serve" && !decision.embedToken && decision.reason === "unpaired") {
+    res.set("Cache-Control", "no-store");
+    res.type("html").send(UNPAIRED_PAGE_HTML);
+    return true;
+  }
+  return false;
+}
+
+// Without it the sandbox refuses to start (`requireSandboxTokenFile`), which is
+// the outcome wanted: a sandbox must never fall back to the owner token (#3855).
+async function writeSandboxToken(): Promise<void> {
+  const filePath = sandboxTokenFilePath();
+  try {
+    await generateAndWriteSandboxToken(filePath);
+  } catch (err) {
+    log.error("auth", "could not write the sandbox token; the Docker sandbox will not start", { path: filePath, error: errorMessage(err) });
+  }
 }
 
 const __filename = fileURLToPath(import.meta.url);
@@ -797,7 +861,10 @@ if (env.isProduction) {
       serverError(res, "Internal Server Error");
       return;
     }
-    html = html.replace(HTML_TOKEN_PLACEHOLDER, ownerTokenForPage(req));
+    const decision = pageAuthFor(req);
+    if (answeredWithoutApp(decision, res)) return;
+    const embedToken = decision.kind === "serve" && decision.embedToken;
+    html = html.replace(HTML_TOKEN_PLACEHOLDER, embedToken ? (getCurrentToken() ?? "") : "");
     res.set("Content-Type", "text/html; charset=utf-8");
     // The page may carry the owner token, so no proxy or browser cache may keep it.
     res.set("Cache-Control", "no-store");
@@ -1421,6 +1488,7 @@ async function gracefulShutdown(signal: string): Promise<void> {
     }
   }
   await deleteTokenFile();
+  await deleteSandboxTokenFile();
   await deleteServerPort();
   process.exit(0);
 }
@@ -1463,6 +1531,7 @@ process.on("SIGTERM", () => {
     path: WORKSPACE_PATHS.sessionToken,
     source: env.authTokenOverride ? "env" : "random",
   });
+  await writeSandboxToken();
 
   sandboxEnabled = await setupSandbox();
   logMcpStatus();

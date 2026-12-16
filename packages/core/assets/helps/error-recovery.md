@@ -279,6 +279,33 @@ inherits the user's full environment. Recommend this only when the
 credential mount approach didn't resolve the issue — the sandbox is
 the safer default.
 
+## `403 forbidden` from `/api/...` inside the sandbox
+
+### Symptoms
+
+- `curl -H "Authorization: Bearer $(cat .session-token)" .../api/<route>`
+  answers `403` with `{"error":"forbidden"}`, while a MulmoClaude tool that
+  reaches the same server works.
+
+### Cause
+
+Inside the Docker sandbox, `.session-token` holds the **sandbox token**, not
+the owner's. It reaches only what code in the sandbox needs: the MulmoClaude
+tools, the workspace hooks, `GET /api/diagnostics/report` (Step 4 of the
+bug-report flow above), the status reads `GET /api/health` and
+`GET /api/sandbox`, and `PUT /api/config/scheduler-overrides`
+(`scheduling.md`). Settings, secrets, MCP configuration, client tokens
+and shutdown are refused by design, so that text the agent reads
+cannot steer it into changing them.
+
+### What to do
+
+- Use the MulmoClaude tool for the job instead of calling the route.
+- If the change is a setting, tell the user where it lives in the Settings UI
+  and let them make it.
+- Do not look for another token: there is none in the sandbox, and the refusal
+  is the intended behaviour, not a fault to work around.
+
 ## Collection registry — Contribute / Discover failures
 
 ### Symptoms

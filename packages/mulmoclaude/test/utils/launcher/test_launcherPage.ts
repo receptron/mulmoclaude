@@ -51,7 +51,14 @@ describe("renderLauncherPage", () => {
   it("polls and redirects to the port it was given", () => {
     assert.match(page, /const PORT = 3001;/);
     assert.match(page, /mode: "no-cors"/);
-    assert.match(page, /location\.replace\("http:\/\/localhost:" \+ PORT/);
+    assert.match(page, /location\.replace\("http:\/\/localhost:" \+ PORT \+ LANDING_PATH\)/);
+  });
+
+  it("lands on the app root without a pairing code, and on the pairing link with one", () => {
+    assert.match(page, /const LANDING_PATH = "\/";/);
+    const code = "c".repeat(64);
+    const withCode = renderLauncherPage({ messages, port: 3001, logPath: "/tmp/launcher.log", locale: "en", pairCode: code });
+    assert.ok(withCode.includes(`const LANDING_PATH = "/?pair=${code}";`));
   });
 
   it("ships the failure state hidden, ready to reveal without another page load", () => {

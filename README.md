@@ -39,6 +39,8 @@ npx mulmoclaude@latest
 
 The launcher boots the server and opens [http://localhost:3001](http://localhost:3001) in your browser. That's it — start chatting.
 
+> **Another browser?** While the Docker sandbox is on, MulmoClaude signs in only a browser opened from the link the launcher prints (it ends with `?pair=…`). Open that link once in the other browser and it stays signed in.
+
 > **Keep it running**: closing the terminal stops the server. To run in the background, launch inside `tmux` / `screen` (macOS/Linux) or as a startup task (Windows Task Scheduler).
 
 ### Start it from an icon (macOS / Windows)

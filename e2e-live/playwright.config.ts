@@ -1,8 +1,11 @@
+import { homedir } from "node:os";
 import path from "node:path";
 
 import { defineConfig } from "@playwright/test";
 
 import { ONE_MINUTE_MS } from "../packages/mulmoclaude/server/utils/time.ts";
+import { PAIRING_COOKIE_NAME } from "../packages/mulmoclaude/server/api/auth/browserPairing.ts";
+import { browserKeyPath, readBrowserKey } from "../packages/mulmoclaude/server/utils/browser-key.mjs";
 
 // e2e-live runs against a live mulmoclaude instance — *not* a
 // self-contained suite like `e2e/`. The real Claude API is
@@ -36,6 +39,34 @@ const REPORT_SUBDIR = process.env.E2E_LIVE_REPORT_SUBDIR ?? "";
 const TEST_RESULTS_DIR = REPORT_SUBDIR ? path.join("..", "test-results-live", REPORT_SUBDIR) : path.join("..", "test-results-live");
 const REPORT_OUTPUT_DIR = REPORT_SUBDIR ? path.join("..", "playwright-report-live", REPORT_SUBDIR) : path.join("..", "playwright-report-live");
 
+const BASE_URL = process.env.E2E_LIVE_BASE_URL ?? "http://localhost:5173";
+
+// The live server runs as this user, so its browser key is this user's. While
+// the Docker sandbox may run, an unpaired browser is served no token (#3855);
+// start every context paired, as a browser opened from the launcher link is.
+function pairedStorageState(): {
+  cookies: { name: string; value: string; domain: string; path: string; expires: number; httpOnly: boolean; secure: boolean; sameSite: "Lax" }[];
+  origins: [];
+} {
+  const browserKey = readBrowserKey(browserKeyPath(homedir()));
+  const cookies =
+    browserKey === null
+      ? []
+      : [
+          {
+            name: PAIRING_COOKIE_NAME,
+            value: browserKey,
+            domain: new URL(BASE_URL).hostname,
+            path: "/",
+            expires: -1,
+            httpOnly: true,
+            secure: false,
+            sameSite: "Lax" as const,
+          },
+        ];
+  return { cookies, origins: [] };
+}
+
 export default defineConfig({
   testDir: "./tests",
   outputDir: TEST_RESULTS_DIR,
@@ -51,7 +82,8 @@ export default defineConfig({
   retries: 0,
   reporter: [["list"], ["html", { outputFolder: REPORT_OUTPUT_DIR, open: "on-failure" }]],
   use: {
-    baseURL: process.env.E2E_LIVE_BASE_URL ?? "http://localhost:5173",
+    baseURL: BASE_URL,
+    storageState: pairedStorageState(),
     headless: !HEADED,
     launchOptions: { slowMo: HEADED ? 200 : 0 },
     trace: "on",

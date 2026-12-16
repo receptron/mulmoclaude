@@ -1,8 +1,8 @@
 // The one check every bearer surface on the host applies — `/api/*`,
-// `/ws/pubsub`, `/ws/chat`: the owner token, or a named client token from the
-// store (#3618).
+// `/ws/pubsub`, `/ws/chat`: the owner token, a named client token from the
+// store (#3618), or the sandbox token (#3855), which the sockets refuse.
 
-import { getCurrentToken } from "./token.js";
+import { getCurrentToken, getSandboxToken } from "./token.js";
 import { resolvePrincipal, type ClientTokenRecord, type Principal } from "./clientTokenRule.js";
 import { clientTokenUsagePath, clientTokensPath, createClientTokenSource, readClientTokenFile } from "./clientTokenStore.js";
 import { hasFullScope, isCollectionInScope } from "./clientTokenScope.js";
@@ -51,7 +51,7 @@ function noteUse(tokenId: string): void {
 }
 
 export function resolveTokenPrincipal(provided: unknown): Principal | null {
-  const principal = resolvePrincipal(provided, getCurrentToken(), storedClientTokens);
+  const principal = resolvePrincipal(provided, getCurrentToken(), storedClientTokens, getSandboxToken());
   if (principal?.kind === "client") noteUse(principal.id);
   return principal;
 }
@@ -72,10 +72,11 @@ export function listStoredClientTokens(): StoredClientTokenListing {
 export const flushClientTokenUsage = (): void => usageTracker().flush();
 
 /** The sockets carry every collection's events and the bridge chat, which no
- *  scope narrows, so only the owner and a `full` client token connect (#3636). */
+ *  scope narrows, so only the owner and a `full` client token connect (#3636);
+ *  nothing in the sandbox uses them, so its token does not (#3855). */
 export function isSocketAuthorizedBearer(provided: unknown): boolean {
   const principal = resolveTokenPrincipal(provided);
-  return principal !== null && (principal.kind === "owner" || hasFullScope(principal.scopes));
+  return principal !== null && (principal.kind === "owner" || (principal.kind === "client" && hasFullScope(principal.scopes)));
 }
 
 // Who `bearerAuth` let in, for a handler whose rule depends on more than the

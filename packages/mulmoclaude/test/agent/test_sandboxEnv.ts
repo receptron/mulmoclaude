@@ -14,6 +14,7 @@ import {
   dockerMountSources,
   ENTRYPOINT_ENV_NAMES,
   IMAGE_ENV_NAMES,
+  sandboxReservedNames,
   insertDockerOptions,
   isEnvName,
   parseEnvFileText,
@@ -41,6 +42,7 @@ function sandboxArgv(sshAgentForward: boolean): string[] {
     projectRoot: "/proj",
     packageRoot: "/proj",
     homeDir: "/home/user",
+    sandboxTokenFile: "/home/user/.mulmoclaude/sandbox-token-3001",
     chatSessionId: "chat-test-session",
     sandboxAuthArgs: ["-e", "GH_TOKEN=secret"],
     sshAgentForward,
@@ -151,6 +153,7 @@ describe("dockerMountSources", () => {
       projectRoot: path.join(root, "proj"),
       packageRoot: path.join(root, "proj"),
       homeDir: path.join(root, "home"),
+      sandboxTokenFile: path.join(root, "home", ".mulmoclaude", "sandbox-token-3001"),
       chatSessionId: "s",
       sandboxAuthArgs: pluginMount.args,
     });
@@ -189,6 +192,19 @@ describe("ENTRYPOINT_ENV_NAMES", () => {
     const external = [...referenced].filter((name) => name !== undefined && !assigned.has(name));
     assert.ok(external.length > 0, "the scan found no variables — it has stopped working");
     external.forEach((name) => assert.ok(ENTRYPOINT_ENV_NAMES.includes(name ?? ""), `${name} is read by the entrypoint but not reserved`));
+  });
+});
+
+describe("sandboxReservedNames", () => {
+  const reserved = sandboxReservedNames(sandboxArgv(false), SANDBOX_IMAGE);
+
+  it("keeps a pinned owner token from being forwarded by name", () => {
+    const plan = planSandboxEnv(input({ names: ["MULMOCLAUDE_AUTH_TOKEN"], hostEnv: { MULMOCLAUDE_AUTH_TOKEN: "owner" }, reservedNames: reserved }));
+    assert.deepEqual(plan.nameArgs, []);
+  });
+
+  it("reserves the argv's own names, the entrypoint's and the image's", () => {
+    [...ENTRYPOINT_ENV_NAMES, ...IMAGE_ENV_NAMES, "HOME", "MULMOCLAUDE_HOST"].forEach((name) => assert.ok(reserved.has(name), name));
   });
 });
 

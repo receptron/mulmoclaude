@@ -24,7 +24,7 @@ describe("isSensitiveMountPath", () => {
     assert.equal(isSensitiveMountPath(HOME, POSIX), true);
   });
 
-  [".ssh", ".aws", ".gnupg", ".config/gh", ".kube", ".docker"].forEach((blocked) => {
+  [".ssh", ".aws", ".gnupg", ".config/gh", ".kube", ".docker", ".mulmoclaude"].forEach((blocked) => {
     it(`refuses ~/${blocked} and anything under it`, () => {
       assert.equal(isSensitiveMountPath(`${HOME}/${blocked}`, POSIX), true);
       assert.equal(isSensitiveMountPath(`${HOME}/${blocked}/nested/deeper`, POSIX), true);
