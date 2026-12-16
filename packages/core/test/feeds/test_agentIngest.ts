@@ -1,6 +1,6 @@
 // Importing for these named bindings also runs _setup's host-configuration side
 // effects (collection + feeds hosts), so no separate side-effect import is needed.
-import { setTestWorker, resetNotifierForTest } from "./_setup.ts";
+import { setTestWorker, resetNotifierForTest, raceAgainstHeldWrite } from "./_setup.ts";
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -8,6 +8,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { refreshViaAgent, readFeedState, type AgentWorkerResult } from "../../src/feeds/server/index.ts";
 import type { LoadedCollection } from "../../src/collection/server/index.ts";
+import { listAll } from "../../src/notifier/index.ts";
 import { makeTempDir } from "../helpers/tempDir.js";
 
 // Hand-build a skill-backed collection with agent ingest. `withTemplate`
@@ -173,5 +174,64 @@ describe("refreshViaAgent — completion outcome", () => {
     state = await readFeedState(root, collection);
     assert.equal(state.consecutiveFailures, 0);
     assert.equal(state.failureBellId, undefined, "bell cleared on success");
+  });
+});
+
+// Hand out each dispatch's completion hook, so a test can end several runs at once.
+async function dispatchRuns(root: string, collection: LoadedCollection, count: number): Promise<((o: { didError: boolean }) => void | Promise<void>)[]> {
+  const hooks: ((o: { didError: boolean }) => void | Promise<void>)[] = [];
+  setTestWorker(async (args): Promise<AgentWorkerResult> => {
+    if (args.onComplete) hooks.push(args.onComplete);
+    return { ok: true, chatId: `chat-${hooks.length}` };
+  });
+  for (let run = 0; run < count; run += 1) await refreshViaAgent(root, collection);
+  return hooks;
+}
+
+describe("refreshViaAgent — outcomes that end together", () => {
+  it("counts both failures and raises one bell when two runs fail at once", async () => {
+    const root = makeTempDir("agent-ingest-");
+    const collection = makeAgentCollection(root, "quotes-race", true);
+    const hooks = await dispatchRuns(root, collection, 2);
+    assert.equal(hooks.length, 2);
+
+    const [first, second] = hooks;
+    await raceAgainstHeldWrite(
+      async () => first?.({ didError: true }),
+      async () => second?.({ didError: true }),
+    );
+
+    const state = await readFeedState(root, collection);
+    assert.equal(state.consecutiveFailures, 2, "neither failure is lost");
+    const bells = (await listAll()).filter((entry) => entry.navigateTarget === `/collections/${collection.slug}`);
+    assert.equal(bells.length, 1, "one bell for the collection");
+    assert.equal(state.failureBellId, bells[0]?.id, "the state names the bell that is showing");
+  });
+
+  it("keeps the failure count when a new dispatch stamps the state at the same moment", async () => {
+    const root = makeTempDir("agent-ingest-");
+    const collection = makeAgentCollection(root, "quotes-stamp", true);
+    const [hook] = await dispatchRuns(root, collection, 1);
+    const before = (await readFeedState(root, collection)).lastFetchedAt;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    // The second dispatch's window starts only once its worker has launched, so the
+    // stamp it takes right after is always before the release, however slow the disk.
+    let launched = false;
+    setTestWorker(async (): Promise<AgentWorkerResult> => {
+      launched = true;
+      return { ok: true, chatId: "chat-stamp" };
+    });
+    const releasedAtMs = await raceAgainstHeldWrite(
+      async () => hook?.({ didError: true }),
+      async () => refreshViaAgent(root, collection),
+      () => launched,
+    );
+
+    const state = await readFeedState(root, collection);
+    assert.equal(state.consecutiveFailures, 1, "the outcome is not overwritten by the stamp");
+    assert.notEqual(state.lastFetchedAt, before, "the stamp is not overwritten by the outcome");
+    // The stamp waited behind the outcome's held write; it still records the launch.
+    assert.ok(Date.parse(state.lastFetchedAt ?? "") < releasedAtMs, "the stamp is the launch time, not the time it got its turn");
   });
 });

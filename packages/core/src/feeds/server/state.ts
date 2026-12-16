@@ -15,6 +15,7 @@ import path from "node:path";
 import type { CollectionSource } from "../../collection/index.js";
 import { log, requireFeedsHost } from "./host.js";
 import { feedStatePath, ingestStatePath } from "../paths.js";
+import { withKeyedLock } from "../../utils/keyedLock.js";
 
 /** Minimal shape needed to locate a collection's state file. `LoadedCollection`
  *  satisfies it. */
@@ -91,4 +92,22 @@ export async function writeFeedState(workspaceRoot: string, target: StateTarget,
   const file = stateFilePath(target, workspaceRoot);
   await mkdir(path.dirname(file), { recursive: true });
   await requireFeedsHost().writeFileAtomic(file, `${JSON.stringify(state, null, 2)}\n`);
+}
+
+/** In-flight updates per state file; an entry is dropped once nothing is queued behind it. */
+const stateUpdates = new Map<string, Promise<unknown>>();
+
+/** Read a collection's state, change it and write it back, one update at a time
+ *  per state file, in the order asked. Outcomes of overlapping runs and a new
+ *  dispatch's stamp all change the same file, and each must read what the
+ *  previous one wrote: two failures read together would count once and raise
+ *  two bells. An update that throws skips the state write (anything it already
+ *  did, such as publishing a bell, stays done) and does not stop the next one.
+ *
+ *  NOT reentrant: an update must not await another update of the same
+ *  collection, or it waits on itself. */
+export async function updateFeedState(workspaceRoot: string, target: StateTarget, update: (state: FeedState) => FeedState | Promise<FeedState>): Promise<void> {
+  await withKeyedLock(stateUpdates, stateFilePath(target, workspaceRoot), async () =>
+    writeFeedState(workspaceRoot, target, await update(await readFeedState(workspaceRoot, target))),
+  );
 }
