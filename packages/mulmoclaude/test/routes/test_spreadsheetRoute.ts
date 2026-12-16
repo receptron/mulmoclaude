@@ -192,8 +192,34 @@ describe(`POST ${ROUTE}`, () => {
     assert.ok(!published.includes(`file:${blocked}`), published.join(", "));
   });
 
-  it("refuses a body that is not a tool call", async () => {
-    assert.equal((await call(handler, "not a call")).status, 500);
-    assert.equal((await call(handler, { kind: "loadSpreadsheet", path: "artifacts/spreadsheets/x.json" })).status, 500);
+  it("replies with the edited workbook when its only export fails", async () => {
+    const workbook = await createWorkbook();
+    const blocked = "artifacts/exports/blocked-edit.csv";
+    await mkdir(path.join(workspaceDir, blocked), { recursive: true });
+    const failed = await call(handler, { title: "Budget", path: workbook, edits: [{ op: "set", cell: "Data!A1", v: 8 }], export: [{ file: blocked }] });
+    assert.equal(failed.status, 200, JSON.stringify(failed.body));
+    assert.equal(failed.body?.data, undefined);
+    assert.match(failed.body?.message ?? "", new RegExp(`^Stopped partway\\. .*${workbook.replaceAll(".", "\\.")}\\. Then it failed`));
+    assert.match(await readWorkbook(workbook), /"v":8/);
+    await waitForChannels([`file:${workbook}`, `plugin:spreadsheet:file:${workbook}`]);
+    assert.ok(!published.includes(`file:${blocked}`), published.join(", "));
+  });
+
+  it("refuses a body that is not a tool call, including the View's dispatch shapes", async () => {
+    const workbook = await createWorkbook();
+    const contentBefore = await readWorkbook(workbook);
+    const bodies = [
+      "not a call",
+      { kind: "loadSpreadsheet", path: workbook },
+      { kind: "saveSpreadsheet", path: workbook, sheets: [{ name: "Data", data: [[{ v: 99 }]] }] },
+    ];
+    const replies = await Promise.all(bodies.map((body) => call(handler, body)));
+    replies.forEach((reply) => {
+      assert.equal(reply.status, 500);
+      assert.match(reply.body?.message ?? "", /the request body is not a tool call/);
+    });
+    assert.equal(await readWorkbook(workbook), contentBefore);
+    await settle();
+    assert.deepEqual(published, []);
   });
 });
