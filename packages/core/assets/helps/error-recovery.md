@@ -291,8 +291,10 @@ the safer default.
 
 Inside the Docker sandbox, `.session-token` holds the **sandbox token**, not
 the owner's. It reaches only what code in the sandbox needs: the MulmoClaude
-tools, the workspace hooks, and `GET /api/diagnostics/report` (Step 4 of the
-bug-report flow above). Settings, secrets, MCP configuration, client tokens
+tools, the workspace hooks, `GET /api/diagnostics/report` (Step 4 of the
+bug-report flow above), the status reads `GET /api/health` and
+`GET /api/sandbox`, and `PUT /api/config/scheduler-overrides`
+(`scheduling.md`). Settings, secrets, MCP configuration, client tokens
 and shutdown are refused by design, so that text the agent reads
 cannot steer it into changing them.
 

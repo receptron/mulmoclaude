@@ -1,4 +1,5 @@
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, type Connect, type Logger, type Plugin, type ViteDevServer } from 'vite'
+import type { ServerResponse } from 'node:http'
 import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -216,14 +217,49 @@ function devPairingRequired(): boolean {
 
 // Read only when the dev server starts and pairing is required: importing this
 // config (as its tests do) must not create a key under the real home directory.
-function devBrowserKey(pairingRequired: boolean): string | null {
+function devBrowserKey(pairingRequired: boolean, logger: Logger): string | null {
   if (!pairingRequired) return null
   try {
     return readOrCreateBrowserKey(browserKeyPath(os.homedir()))
   } catch (err) {
-    console.warn(`[vite] no browser can be paired: ${err instanceof Error ? err.message : String(err)}`)
+    logger.warn(`[auth] no browser can be paired: ${err instanceof Error ? err.message : String(err)}`)
     return null
   }
+}
+
+interface PairingContext {
+  pairingRequired: boolean
+  browserKey: string | null
+  logger: Logger
+}
+
+// The #3627 checks and the pairing rule for one request: a pairing link is
+// answered here with its redirect; otherwise the result says whether this page
+// load may receive the token.
+function decideDevPageAuth(req: Connect.IncomingMessage, res: ServerResponse, ctx: PairingContext): { answered: true } | { answered: false; mayReceiveToken: boolean } {
+  const handoff = decideOwnerTokenHandoff({ remoteAddress: req.socket.remoteAddress, target: req.url, headers: req.headers, rawHeaders: req.rawHeaders })
+  const pageLoad = isPageLoad(req.headers.accept)
+  if (!handoff.ok && pageLoad) ctx.logger.warn(`[auth] index.html served without the token: not a direct localhost load (${handoff.reason})`)
+  const decision = decidePageAuth({ handoffOk: handoff.ok, pairingRequired: ctx.pairingRequired, target: req.url, cookieHeader: req.headers.cookie, browserKey: ctx.browserKey, launchCode: null })
+  if (decision.kind === 'pair' && ctx.browserKey !== null) {
+    res.statusCode = 302
+    res.setHeader('Set-Cookie', pairingSetCookie(ctx.browserKey))
+    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('Location', decision.location)
+    res.end()
+    return { answered: true }
+  }
+  if (decision.kind === 'serve' && !decision.embedToken && decision.reason === 'unpaired' && pageLoad) {
+    ctx.logger.warn('[auth] index.html served without the token: this browser is not paired — open the pairing link printed at startup')
+  }
+  return { answered: false, mayReceiveToken: decision.kind === 'serve' && decision.embedToken }
+}
+
+function logPairingLink(server: ViteDevServer, browserKey: string | null): void {
+  const address = server.httpServer?.address()
+  if (browserKey === null || address === null || address === undefined || typeof address === 'string') return
+  const origin = `http://localhost:${address.port}`
+  server.config.logger.info(`[auth] pair this browser: ${pairingUrl(origin, browserKey)}`)
 }
 
 // Carries "may this page load receive the token?" from the connect
@@ -274,7 +310,7 @@ export function mulmoclaudeAuthTokenPlugin({ readToken = readDevToken }: { readT
     // so it runs BEFORE Vite's own html-serving middleware, and therefore
     // before `transformIndexHtml` reads the store.
     configureServer(server) {
-      const browserKey = devBrowserKey(pairingRequired)
+      const ctx: PairingContext = { pairingRequired, browserKey: devBrowserKey(pairingRequired, server.config.logger), logger: server.config.logger }
       server.middlewares.use((req, res, next) => {
         const fromLoopback = isLoopbackAddress(req.socket.remoteAddress)
         // Backend surface stays loopback-only even when the dev server is
@@ -291,35 +327,12 @@ export function mulmoclaudeAuthTokenPlugin({ readToken = readDevToken }: { readT
           res.end(JSON.stringify({ error: 'Forbidden: backend access is loopback-only' }))
           return
         }
-        const handoff = decideOwnerTokenHandoff({
-          remoteAddress: req.socket.remoteAddress,
-          target: req.url,
-          headers: req.headers,
-          rawHeaders: req.rawHeaders
-        })
-        if (!handoff.ok && isPageLoad(req.headers.accept)) {
-          server.config.logger.warn(`[auth] index.html served without the token: not a direct localhost load (${handoff.reason})`)
-        }
-        const decision = decidePageAuth({ handoffOk: handoff.ok, pairingRequired, target: req.url, cookieHeader: req.headers.cookie, browserKey, launchCode: null })
-        if (decision.kind === 'pair' && browserKey !== null) {
-          res.statusCode = 302
-          res.setHeader('Set-Cookie', pairingSetCookie(browserKey))
-          res.setHeader('Cache-Control', 'no-store')
-          res.setHeader('Location', decision.location)
-          res.end()
-          return
-        }
-        if (decision.kind === 'serve' && !decision.embedToken && decision.reason === 'unpaired' && isPageLoad(req.headers.accept)) {
-          server.config.logger.warn('[auth] index.html served without the token: this browser is not paired — open the pairing link printed at startup')
-        }
-        requestMayReceiveToken.run(decision.kind === 'serve' && decision.embedToken, next)
+        const pageAuth = decideDevPageAuth(req, res, ctx)
+        if (pageAuth.answered) return
+        requestMayReceiveToken.run(pageAuth.mayReceiveToken, next)
       })
 
-      server.httpServer?.once('listening', () => {
-        const address = server.httpServer?.address()
-        if (browserKey === null || address === null || address === undefined || typeof address === 'string') return
-        server.config.logger.info(`[auth] pair this browser: ${pairingUrl(`http://localhost:${address.port}`, browserKey)}`)
-      })
+      server.httpServer?.once('listening', () => logPairingLink(server, ctx.browserKey))
 
       // WebSocket handshakes never reach the middleware above — Node routes
       // them to the http server's `upgrade` event instead. Without this the

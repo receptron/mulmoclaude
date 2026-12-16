@@ -179,8 +179,9 @@ in the sandbox reads untrusted text.
 - **An allow list**: `bearerAuth` admits the sandbox token only on the routes
   code in the container calls — the broker's (`tool-result`, the built-in tool
   endpoints, `/mcp-tools/*`, runtime-plugin dispatch, `/skills`), the hooks'
-  (`/hooks/log`, `/wiki/internal/snapshot`, `/config/refresh`) and
-  `GET /diagnostics/report`. The list is
+  (`/hooks/log`, `/wiki/internal/snapshot`, `/config/refresh`), and what the
+  shipped helps tell the agent to call (`GET /diagnostics/report`,
+  `GET /health`, `GET /sandbox`, `PUT /config/scheduler-overrides`). The list is
   `packages/mulmoclaude/server/api/auth/sandboxTokenAccess.ts`; a route added
   later stays closed to the sandbox until it is listed there. The sockets refuse
   the sandbox token.

@@ -21,7 +21,7 @@
 // setting it once on both sides survives restarts.
 
 import { randomBytes } from "crypto";
-import { promises } from "fs";
+import { promises, rmSync } from "fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { writeFileAtomic } from "../../utils/files/index.js";
@@ -115,7 +115,19 @@ export async function generateAndWriteSandboxToken(filePath: string): Promise<st
   await writeFileAtomic(filePath, token, { mode: 0o600 });
   sandboxCredential.token = token;
   sandboxCredential.filePath = filePath;
+  removeSandboxTokenFileOnExit();
   return token;
+}
+
+// Every exit, not only a graceful shutdown: the file is named by pid, so one
+// left behind by a failed start is never overwritten by a later one.
+const sandboxExitCleanup = { registered: false };
+function removeSandboxTokenFileOnExit(): void {
+  if (sandboxExitCleanup.registered) return;
+  sandboxExitCleanup.registered = true;
+  process.once("exit", () => {
+    if (sandboxCredential.filePath !== null) rmSync(sandboxCredential.filePath, { force: true });
+  });
 }
 
 /** The file to overlay the sandbox's `.session-token` with. Throws until it is

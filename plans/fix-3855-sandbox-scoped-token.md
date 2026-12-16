@@ -18,8 +18,8 @@ Routes by which the token reaches the sandbox, traced on `main`:
    Desktop a container reaches the host's `127.0.0.1`-bound server through
    `host.docker.internal`, so the peer is loopback; `Host` is the client's to
    write, so `curl -H 'Host: localhost:<port>' http://host.docker.internal:<port>/`
-   satisfies every check. Inferred (the server binds `127.0.0.1` only and the
-   broker reaches it), not yet run.
+   satisfies every check. Inferred from the code when the plan was written;
+   confirmed by the run under Verification.
 
 ## Fix
 
@@ -34,19 +34,22 @@ Routes by which the token reaches the sandbox, traced on `main`:
     `/plugins/runtime/:pkg/dispatch`, `/mcp/broker-ready`, `/mcp/broker-starting`
   - workspace hooks (`hooks/shared/sidecar.ts`): `/hooks/log`,
     `/wiki/internal/snapshot`, `/config/refresh`
-  - agent-facing help (`error-recovery.md` Step 4): `GET /diagnostics/report`
+  - what the shipped helps tell the agent to call: `GET /diagnostics/report`,
+    `GET /health`, `GET /sandbox`, `PUT /config/scheduler-overrides`
   - anything else → 403, logged.
 - Sockets (`/ws/pubsub`, `/ws/chat`) refuse the sandbox token.
 - Under Docker, the broker's MCP config env carries the sandbox token, and the
   container's `.session-token` is overlaid read-only with a host file holding
-  the sandbox token (kept outside the workspace), so hooks and the help's
-  `curl` keep working unchanged. Native (no-Docker) runs are unchanged.
+  the sandbox token (`~/.mulmoclaude/sandbox-token-<pid>`, outside the
+  workspace, removed on exit), so hooks and the help's `curl` keep working
+  unchanged. Native (no-Docker) runs are unchanged.
 
 ### B. Browser pairing (route 3), only while the Docker sandbox may run
 
 - A persistent random browser key in `~/.mulmoclaude/browser-key` (outside the
-  workspace, not mounted), created with `wx` so the server and the dev server
-  cannot each create their own.
+  workspace; `.mulmoclaude` is on the sensitive-mount list). A complete draft is
+  published with `link`, so of several processes starting at once one wins and
+  the rest read its whole key.
 - `GET /…?pair=<key>` (with the #3627 checks passing) sets an
   `HttpOnly; SameSite=Lax` cookie and redirects to the same URL without the
   parameter. `Lax`, not `Strict`: a link to the app from another site must still
@@ -56,8 +59,11 @@ Routes by which the token reaches the sandbox, traced on `main`:
   `!agentRunsOnHost()`, so before Docker is probed pairing is required.
 - An unpaired browser gets a small static page saying to open the launcher's
   link, instead of an app that fails every request.
-- The launcher opens and prints the pairing link (`server/utils/browser-key.mjs`,
-  shared because the launcher boots before tsx).
+- The npm launcher opens and prints the pairing link (`server/utils/browser-key.mjs`,
+  shared because the launcher boots before tsx). The desktop icon opens it for a
+  running server; on a cold start it hands the server a single-use code
+  (`MULMOCLAUDE_LAUNCH_PAIR_CODE`) and its progress page lands on `?pair=<code>`,
+  so the page file never holds the key.
 - The dev server cannot see whether the backend runs the sandbox, so it requires
   pairing unless `DISABLE_SANDBOX=1` or a token is pinned through
   `MULMOCLAUDE_AUTH_TOKEN` (the mock e2e suite), and prints the link at startup.

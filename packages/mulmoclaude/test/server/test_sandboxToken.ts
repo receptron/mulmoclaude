@@ -4,7 +4,10 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { execFile } from "node:child_process";
 import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import express from "express";
 import { isSandboxApiRequest, SANDBOX_FIXED_ROUTES, sandboxToolRoutes } from "../../server/api/auth/sandboxTokenAccess.js";
 import { resolvePrincipal } from "../../server/api/auth/clientTokenRule.js";
@@ -22,6 +25,8 @@ import {
 import { buildMulmoclaudeServer, dockerBindMountArgs } from "../../server/agent/config.js";
 import { CONTAINER_WORKSPACE_PATH } from "../../server/agent/containerPaths.js";
 import { makeTempDir } from "../helpers/tempDir.js";
+
+const runFile = promisify(execFile);
 
 const ROUTES = [...SANDBOX_FIXED_ROUTES, ...sandboxToolRoutes(["/api/chart", "/api/brep"])];
 const allowed = (method: string, apiPath: string): boolean => isSandboxApiRequest({ method, path: apiPath }, ROUTES);
@@ -43,6 +48,9 @@ describe("isSandboxApiRequest — what in-container code calls", () => {
     ["POST", "/config/refresh"],
     ["GET", "/diagnostics/report"],
     ["HEAD", "/diagnostics/report"],
+    ["GET", "/health"],
+    ["GET", "/sandbox"],
+    ["PUT", "/config/scheduler-overrides"],
     ["POST", "/chart"],
     ["POST", "/brep"],
   ];
@@ -62,6 +70,8 @@ describe("isSandboxApiRequest — everything else is refused", () => {
     ["PUT", "/secrets"],
     ["PUT", "/config/mcp"],
     ["PUT", "/config/settings"],
+    ["POST", "/config/scheduler-overrides"],
+    ["PUT", "/sandbox"],
     ["POST", "/shutdown"],
     ["GET", "/remote-host"],
     ["POST", "/agent"],
@@ -146,6 +156,14 @@ describe("sandbox token file", () => {
     const filePath = sandboxTokenFilePath(4243, makeTempDir("mulmo-sandbox-token-"));
     await generateAndWriteSandboxToken(filePath);
     await deleteSandboxTokenFile();
+    assert.equal(existsSync(filePath), false);
+  });
+
+  it("removes its file when the process exits without a graceful shutdown", async () => {
+    const filePath = sandboxTokenFilePath(4244, makeTempDir("mulmo-sandbox-token-"));
+    const tokenModule = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../server/api/auth/token.ts")).href;
+    const script = `const m = await import(${JSON.stringify(tokenModule)}); await m.generateAndWriteSandboxToken(${JSON.stringify(filePath)}); process.exit(1);`;
+    await assert.rejects(runFile(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script]));
     assert.equal(existsSync(filePath), false);
   });
 

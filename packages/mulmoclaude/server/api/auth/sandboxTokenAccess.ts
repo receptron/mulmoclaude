@@ -34,8 +34,13 @@ export const SANDBOX_FIXED_ROUTES: readonly SandboxRoute[] = [
   post(API_ROUTES.hooks.log),
   post(API_ROUTES.wiki.internalSnapshot),
   post(API_ROUTES.config.refresh),
-  // The bug-report step of `error-recovery.md`, which the agent runs itself.
+  // What the shipped helps tell the agent to call itself: the bug-report step
+  // and the status reads of `error-recovery.md` / `bug-report-faq.md`, and the
+  // scheduler overrides `scheduling.md` has it set (an agent-managed file).
   { method: GET, url: API_ROUTES.diagnosticsReport },
+  { method: GET, url: API_ROUTES.health },
+  { method: GET, url: API_ROUTES.sandbox },
+  { method: "PUT", url: API_ROUTES.config.schedulerOverrides },
 ];
 
 /** The built-in tools' endpoints, which the broker POSTs each tool call to. */
