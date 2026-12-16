@@ -41,7 +41,7 @@ Routes by which the token reaches the sandbox, traced on `main`:
 - Under Docker, the broker's MCP config env carries the sandbox token, and the
   container's `.session-token` is overlaid read-only with a host file holding
   the sandbox token (`~/.mulmoclaude/sandbox-token-<pid>`, outside the
-  workspace, removed on exit), so hooks and the help's `curl` keep working
+  workspace, removed when Node exits, failed starts included), so hooks and the help's `curl` keep working
   unchanged. Native (no-Docker) runs are unchanged.
 
 ### B. Browser pairing (route 3), only while the Docker sandbox may run

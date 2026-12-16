@@ -119,8 +119,8 @@ export async function generateAndWriteSandboxToken(filePath: string): Promise<st
   return token;
 }
 
-// Every exit, not only a graceful shutdown: the file is named by pid, so one
-// left behind by a failed start is never overwritten by a later one.
+// Any Node exit, failed starts included, not only a graceful shutdown: the file is
+// named by pid, so a later start would not overwrite it. A hard kill still leaves it.
 const sandboxExitCleanup = { registered: false };
 function removeSandboxTokenFileOnExit(): void {
   if (sandboxExitCleanup.registered) return;

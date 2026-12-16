@@ -200,7 +200,8 @@ in the sandbox reads untrusted text.
   `MULMOCLAUDE_AUTH_TOKEN` pinned, the dev server does not require pairing.
 
 Not covered here: the tools the agent is given still do what they do on the
-host — `presentBrep` runs code in the server process by design. (`config/`,
+host — `presentBrep` runs code in the server process by design (only when the
+agent runs on the host; it refuses while sandboxed). (`config/`,
 which the host acts on, is mounted read-only since
 [#3856](https://github.com/receptron/mulmoclaude/issues/3856).)
 
