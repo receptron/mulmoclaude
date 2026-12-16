@@ -1,11 +1,14 @@
-// The launcher's progress and error pages: one file per launch, and old ones
-// swept, touching nothing but what the launcher itself writes.
+// The launcher's progress and error pages: one file per page shown, and old ones
+// swept. The sweep trusts names: in the launcher's private cache dir, a regular
+// file named like one it writes is taken to be one.
 
 import { describe, it, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { launcherPageName, publishPage, removeStalePages, STALE_PAGE_AGE_MS, stalePageNames } from "../../../server/utils/launcher/page-file.mjs";
 import { showPage } from "../../../server/utils/launcher/start.mjs";
@@ -15,6 +18,7 @@ const NOW_MS = 1_800_000_000_000;
 const OWNER_ONLY_MODE = 0o600;
 const PERMISSION_BITS = 0o777;
 const LAUNCH_ID = "0123456789abcdef";
+const LARGE_PAGE_BYTES = 1_000_000;
 const posixOnly = { skip: process.platform === "win32" };
 
 const dirs: string[] = [];
@@ -114,6 +118,49 @@ describe("publishPage", () => {
   });
 });
 
+describe("publishPage — failures", () => {
+  it("removes a page whose write failed after it was created, and reports the write's error", () => {
+    const dir = makeDir();
+    const failure = new Error("disk full");
+    const failingWrite = () => {
+      throw failure;
+    };
+    assert.throws(
+      () => publishPage(dir, "starting", "x", { write: failingWrite }),
+      (err: unknown) => err === failure,
+    );
+    assert.deepEqual(readdirSync(dir), []);
+  });
+
+  it("leaves a page that already has the name alone, with its contents", () => {
+    const dir = makeDir();
+    const taken = publishPage(dir, "error", "first", { launchId: LAUNCH_ID });
+    assert.throws(() => publishPage(dir, "error", "second", { launchId: LAUNCH_ID }), /EEXIST/);
+    assert.equal(readFileSync(taken, "utf-8"), "first");
+  });
+
+  it("never returns a page cut short by a write the system stopped early", posixOnly, () => {
+    const dir = makeDir();
+    const pageFile = pathToFileURL(fileURLToPath(new URL("../../../server/utils/launcher/page-file.mjs", import.meta.url))).href;
+    const script = [
+      `const { publishPage } = await import(${JSON.stringify(pageFile)});`,
+      `try { publishPage(${JSON.stringify(dir)}, "starting", "x".repeat(${LARGE_PAGE_BYTES})); console.log("returned"); }`,
+      `catch (err) { console.log("threw " + err.code); }`,
+    ].join(" ");
+    // A file-size limit with SIGXFSZ ignored makes the kernel accept only part of a write.
+    const output = execFileSync("bash", ["-c", `trap '' XFSZ; ulimit -f 1; exec "$0" --input-type=module -e "$1"`, process.execPath, script], {
+      encoding: "utf-8",
+    });
+    assert.equal(output.trim(), "threw EFBIG");
+    assert.deepEqual(readdirSync(dir), []);
+  });
+
+  it("writes a large page whole", () => {
+    const html = "x".repeat(LARGE_PAGE_BYTES);
+    assert.equal(readFileSync(publishPage(makeDir(), "starting", html), "utf-8"), html);
+  });
+});
+
 describe("removeStalePages", () => {
   it("removes old pages of both kinds that the launcher wrote", () => {
     const dir = makeDir();
@@ -163,6 +210,21 @@ describe("removeStalePages", () => {
     } finally {
       chmodSync(dir, 0o700);
     }
+  });
+
+  it("goes on to the next stale page when one removal fails", () => {
+    const dir = makeDir();
+    const pages = [publishPage(dir, "error", "a"), publishPage(dir, "starting", "b")];
+    pages.forEach(ageFile);
+    const attempted: string[] = [];
+    const failFirst = (path: string, options: { force: boolean }) => {
+      attempted.push(path);
+      if (attempted.length === 1) throw new Error("busy");
+      rmSync(path, options);
+    };
+    removeStalePages(dir, Date.now(), failFirst);
+    assert.equal(attempted.length, pages.length);
+    assert.equal(readdirSync(dir).length, 1);
   });
 
   it("does nothing when the directory does not exist", () => {

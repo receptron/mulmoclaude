@@ -3,7 +3,7 @@
 // before the first browser has read it.
 
 import { randomBytes } from "node:crypto";
-import { closeSync, lstatSync, mkdirSync, openSync, readdirSync, rmSync, writeSync } from "node:fs";
+import { closeSync, lstatSync, mkdirSync, openSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const OWNER_ONLY_MODE = 0o600;
@@ -45,43 +45,53 @@ function listDir(dir) {
   }
 }
 
-function removeQuietly(path) {
+function removeQuietly(path, remove = rmSync) {
   try {
-    rmSync(path, { force: true });
+    remove(path, { force: true });
   } catch {
     /* left for a later sweep */
   }
 }
 
 /** Best effort: a page left behind costs only disk, so nothing here stops a launch. */
-export function removeStalePages(dir, now_ms = Date.now()) {
+export function removeStalePages(dir, now_ms = Date.now(), remove = rmSync) {
   const candidates = listDir(dir).filter((name) => PAGE_FILE.test(name));
   stalePageNames(
     candidates.flatMap((name) => entryOf(dir, name)),
     now_ms,
-  ).forEach((name) => removeQuietly(join(dir, name)));
+  ).forEach((name) => removeQuietly(join(dir, name), remove));
 }
 
-function writeNewFile(path, content) {
-  const descriptor = openSync(path, "wx", OWNER_ONLY_MODE);
+function closeQuietly(descriptor) {
   try {
-    writeSync(descriptor, content);
-  } finally {
     closeSync(descriptor);
+  } catch {
+    /* the write error is the one to report */
   }
+}
+
+const newLaunchId = () => randomBytes(PAGE_ID_BYTES).toString("hex");
+
+// `writeFileSync` on a descriptor keeps writing until every byte is down, where
+// one `writeSync` may stop short and hand the browser half a page.
+function writeOpened(descriptor, path, content, write) {
+  try {
+    write(descriptor, content);
+  } catch (err) {
+    closeQuietly(descriptor);
+    removeQuietly(path);
+    throw err;
+  }
+  closeSync(descriptor);
 }
 
 /** Write `html` as a new page of `kind` under `dir` and return its path. The
  *  name is new and random and nothing opens it before this returns, so no
- *  reader sees it half written. 0600 on POSIX; on Windows the directory's ACL decides. */
-export function publishPage(dir, kind, html) {
+ *  reader sees it half written. 0600 on POSIX; on Windows the directory's ACL
+ *  decides. A name already taken fails with EEXIST and is left untouched. */
+export function publishPage(dir, kind, html, { launchId = newLaunchId(), write = writeFileSync } = {}) {
   mkdirSync(dir, { recursive: true });
-  const path = join(dir, launcherPageName(kind, randomBytes(PAGE_ID_BYTES).toString("hex")));
-  try {
-    writeNewFile(path, html);
-  } catch (err) {
-    if (!(err instanceof Error && "code" in err && err.code === "EEXIST")) removeQuietly(path);
-    throw err;
-  }
+  const path = join(dir, launcherPageName(kind, launchId));
+  writeOpened(openSync(path, "wx", OWNER_ONLY_MODE), path, html, write);
   return path;
 }
