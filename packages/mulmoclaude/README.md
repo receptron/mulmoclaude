@@ -103,6 +103,12 @@ To hand the agent other host environment variables, name them with `SANDBOX_ENV=
 `SANDBOX_ENV_FILE` at a docker-style env file kept outside the workspace. Values never appear on the docker command line
 (see [`docs/sandbox-credentials.md`](https://github.com/receptron/mulmoclaude/blob/main/docs/sandbox-credentials.md)).
 
+While the sandbox is on:
+
+- **Another browser?** MulmoClaude signs in only a browser opened from the link the launcher prints (it ends with `?pair=…`). Open that link once in the other browser and it stays signed in. An older desktop icon needs `npx mulmoclaude@latest create-shortcut` once.
+- `config/` in the workspace is read-only to the agent (except `config/scheduler/` and `config/marp-themes/`); change settings through the app.
+- A `.env` in the workspace, or in a folder inside it, is ignored at launch with a warning. Keep it outside the workspace, or `export` the variables.
+
 Or run directly on the host (no sandbox, full access):
 
 ```bash

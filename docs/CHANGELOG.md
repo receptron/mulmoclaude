@@ -8,11 +8,31 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
+## [2.22.0] - 2026-12-17
+
+**The Docker sandbox no longer holds the owner token, cannot rewrite `config/`, and cannot plant a `.env` the launcher would load; spreadsheets move to v6.**
+
 Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.13.6`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@8.0.2`, `@mulmoclaude/markdown-utils@3.0.5`, `@mulmoclaude/mulmoscript-plugin@8.0.1`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
 
-`@mulmoclaude/core@7.13.6` carries the agent help pages for the two fixes below and corrected failure-handling comments in the feeds engine. `create-mulmoclaude-plugin@0.2.2` (not a launcher dependency) moves the scaffold template's `vite` / `vue-tsc` ranges to the repo's.
+### Changed
+
+#### Spreadsheets use `@gui-chat-plugin/spreadsheet` 6 (#3850, #3853)
+
+MulmoTerminal already wrote v6 workbooks into the shared workspace, so MulmoClaude on 5.2 showed `#NAME?` for v6-only functions. The agent can now edit a workbook in place (`path` + `edits`, optional `baseVersion`); every file a call writes is announced, so an open spreadsheet view reloads.
+
+#### Only a paired browser is signed in while the sandbox is on (#3855, #3858)
+
+With Docker on, the page embeds the owner token only for a browser opened from the launcher's `?pair=…` link (or the desktop icon). Typing `localhost:3001` into another browser shows a page asking you to open the launcher link. Older desktop icons need `npx mulmoclaude@latest create-shortcut` once.
+
+#### Dependency updates (#3849, #3859, #3860, #3861)
+
+`@gui-chat-plugin/brep` ^0.2.0, `@gui-chat-plugin/shapescript` ^8.4.1, and the routine dependency refresh.
 
 ### Fixed
+
+#### The sandbox no longer gets the owner token (#3855, #3858)
+
+The agent in the sandbox could read the owner token from `<workspace>/.session-token`, from the broker's MCP config, or by loading `/` itself, and that token passes every `/api` route. The sandbox now gets its own per-startup token, admitted only on the routes in-container code calls; `MULMOCLAUDE_AUTH_TOKEN` can no longer be forwarded with `SANDBOX_ENV`.
 
 #### The Docker sandbox can no longer rewrite `config/` (#3862)
 
