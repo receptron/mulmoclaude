@@ -72,11 +72,11 @@ const PACKAGE_JSON = `{
     "gui-chat-protocol": "^2.3.1",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.0.0",
-    "vite": "^8.4.3",
+    "vite": "^8.4.4",
     "vite-plugin-dts": "^5.1.2",
     "vue": "^3.5.47",
     "vue-eslint-parser": "^10.0.0",
-    "vue-tsc": "^3.4.1",
+    "vue-tsc": "^3.4.2",
     "zod": "^4.6.7"
   },
   "license": "MIT"
