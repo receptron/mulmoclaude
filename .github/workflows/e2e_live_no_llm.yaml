@@ -43,51 +43,52 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
+    # Specs are grouped into a few jobs instead of one job each: setup (install,
+    # package build, browser) dominated every per-spec job and each job held a
+    # slot of the org's shared concurrency cap (#3873). The script still gives
+    # every spec its own HOME, workspace and dev server.
+    #
+    # Specs that have at least one CI-eligible test. The dev server runs with
+    # `MULMOCLAUDE_FAKE_AGENT=1` so chat turns are served by the echo-stub
+    # backend; tests that need a real reasoning LLM (presentForm tool-call,
+    # session resume context recall, skills/media tool dispatch, etc.) still
+    # self-skip on `E2E_LIVE_NO_LLM=1`.
+    #   wiki                    4 tests, no Claude needed
+    #   wiki-nav                L-14 / L-15 / L-15b / L-16 (B-23/B-24 + #1194 + bullet-link round-trip)
+    #   wiki-piped-links        L-WIKI-PIPE / L-WIKI-LINT-PIPE-CLEAN (PR #1312 / issue #1297)
+    #   wiki-lint               L-WIKI-LINT-{EMPTY-TARGET,BROKEN,ORPHAN,MISSING,TAG-DRIFT}
+    #   workspace-link-routing  L-23 / L-24 / linkify-codespan
+    #   ui                      L-18 / L-19 / L-20 (L-18 via plugin-dispatch)
+    #   roles                   4 turns via fake-echo
+    #   session                 L-11 / L-12 (history-aware fake-echo)
+    #   skills                  L-21 (presentChart) / L-22 (slash-command)
+    #   mulmo-script-edit       L-EDIT via plugin-dispatch
+    #   media                   L-01 only (L-02..L-05 need real LLM / external tools)
+    #   error-banner            L-ERR: forced error event → [Error] card
+    #   happy-tour              L-HAPPY-TOUR: capability sweep (chat turn skips on E2E_LIVE_NO_LLM=1, the other 15 steps run)
     strategy:
       fail-fast: false
       matrix:
-        spec:
-          # Specs that have at least one CI-eligible test. The dev
-          # server runs with `MULMOCLAUDE_FAKE_AGENT=1` so chat turns
-          # are served by the echo-stub backend; tests that need a
-          # real reasoning LLM (presentForm tool-call, session
-          # resume context recall, skills/media tool dispatch, etc.)
-          # still self-skip on `E2E_LIVE_NO_LLM=1`.
-          - wiki                     # 4 tests, no Claude needed
-          - wiki-nav                 # L-14 / L-15 / L-15b / L-16 (B-23/B-24 + #1194 + bullet-link round-trip)
-          - wiki-piped-links         # L-WIKI-PIPE / L-WIKI-LINT-PIPE-CLEAN (PR #1312 / issue #1297)
-          - wiki-lint                # L-WIKI-LINT-{EMPTY-TARGET,BROKEN,ORPHAN,MISSING,TAG-DRIFT}
-          - workspace-link-routing   # L-23 / L-24 / linkify-codespan
-          - ui                       # L-18 / L-19 / L-20 (L-18 via plugin-dispatch)
-          - roles                    # 4 turns via fake-echo
-          - session                  # L-11 / L-12 (history-aware fake-echo)
-          - skills                   # L-21 (presentChart) / L-22 (slash-command)
-          - mulmo-script-edit        # L-EDIT via plugin-dispatch
-          - media                    # L-01 only (L-02..L-05 need real LLM / external tools)
-          - error-banner             # L-ERR: forced error event → [Error] card
-          - happy-tour               # L-HAPPY-TOUR: capability sweep (chat turn skips on E2E_LIVE_NO_LLM=1, the other 15 steps run)
+        include:
+          - group: 1
+            specs: roles error-banner happy-tour ui
+          - group: 2
+            specs: wiki mulmo-script-edit wiki-nav media workspace-link-routing
+          - group: 3
+            specs: wiki-lint skills wiki-piped-links session
 
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false  # no git push; zizmor artipacked
 
-      - uses: actions/setup-node@v7
+      # yarn install plus the cached build:packages output `yarn dev` needs.
+      - uses: ./.github/actions/setup-workspace
         with:
-          node-version: "24"
-          cache: "yarn"
-
-      - name: Install dependencies
-        run: yarn install --frozen-lockfile --network-timeout 120000
-
-      - name: Build internal packages (required by yarn dev)
-        run: yarn build:packages
+          node-version: 24.x
 
       - name: Install Playwright (chromium only)
         run: npx playwright install chromium --with-deps
-
-      - name: Create workspace dir
-        run: mkdir -p "$HOME/mulmoclaude"
 
       # Pin the bearer token so the backend (which enforces it) and Vite's
       # transformIndexHtml (which injects it into `<meta name="mulmoclaude-auth">`)
@@ -104,70 +105,38 @@ jobs:
           echo "::add-mask::$TOKEN"
           echo "MULMOCLAUDE_AUTH_TOKEN=$TOKEN" >> "$GITHUB_ENV"
 
-      - name: Start mulmoclaude dev server (background)
+      - name: Run specs (group ${{ matrix.group }})
         env:
           DISABLE_SANDBOX: "1"
           # Swap the claude-code backend for the echo-stub
           # (server/agent/backend/fake-echo.ts), lazy-loaded via
           # dynamic import so production never touches this code.
           MULMOCLAUDE_FAKE_AGENT: "1"
-        run: |
-          yarn dev > dev-server.log 2>&1 &
-          echo $! > dev-server.pid
-          echo "Started yarn dev with PID $(cat dev-server.pid)"
-
-      - name: Wait for Vite (5173) to be ready
-        run: |
-          for i in $(seq 1 90); do
-            if curl -fsS http://localhost:5173 > /dev/null 2>&1; then
-              echo "Vite ready after $((i*2))s"
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "Vite did not come up in 180s — dumping tail of dev-server.log"
-          tail -200 dev-server.log
-          exit 1
-
-      - name: Run ${{ matrix.spec }}.spec.ts
-        env:
           E2E_LIVE_BASE_URL: http://localhost:5173
           E2E_LIVE_WORKERS: "2"
-          E2E_LIVE_REPORT_SUBDIR: ${{ matrix.spec }}
           # Tells Claude-dependent suites to test.skip themselves.
           E2E_LIVE_NO_LLM: "1"
+          SPECS: ${{ matrix.specs }}
+        # --project=chromium inside the script: e2e-live's playwright config
+        # also defines a webkit project, but only chromium is installed above.
         run: |
-          # --project=chromium: e2e-live's playwright config also
-          # defines a webkit project, but we only install chromium
-          # in the step above to keep the runner image lean.
-          npx playwright test \
-            --config e2e-live/playwright.config.ts \
-            --project=chromium \
-            ${{ matrix.spec }}.spec.ts
+          read -ra spec_names <<< "$SPECS"
+          scripts/ci/e2e-live-run-specs.sh "${spec_names[@]}"
 
-      - name: Stop dev server
-        if: always()
-        run: |
-          if [ -f dev-server.pid ]; then
-            kill "$(cat dev-server.pid)" 2>/dev/null || true
-            sleep 2
-            kill -9 "$(cat dev-server.pid)" 2>/dev/null || true
-          fi
-
-      - name: Upload Playwright report
+      - name: Upload Playwright reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report-${{ matrix.spec }}
-          path: playwright-report-live/${{ matrix.spec }}/
+          name: playwright-report-group-${{ matrix.group }}
+          path: playwright-report-live/
           retention-days: 14
           if-no-files-found: ignore
 
-      - name: Upload dev server log
+      - name: Upload dev server logs
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: dev-server-log-${{ matrix.spec }}
-          path: dev-server.log
+          name: dev-server-logs-group-${{ matrix.group }}
+          path: dev-server-logs/
           retention-days: 7
           if-no-files-found: ignore

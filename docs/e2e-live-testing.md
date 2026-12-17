@@ -231,12 +231,17 @@ The `.github/workflows/e2e_live_no_llm.yaml` workflow:
 
 - Boots `yarn dev` with `MULMOCLAUDE_FAKE_AGENT=1` and
   `DISABLE_SANDBOX=1`.
-- Runs each spec file as its own matrix job (`fail-fast: false`).
+- Runs the specs in a few grouped jobs (`fail-fast: false`).
+  `scripts/ci/e2e-live-run-specs.sh` runs a group's specs one after
+  another, each with its own empty `HOME`, workspace and dev server,
+  and fails the job if any spec failed.
 - Triggers: weekly Monday 00:00 UTC cron, `workflow_dispatch`, and
   `pull_request` when paths touch the workflow / e2e-live / server
   agent backend / server index.
 
 Specs currently in the matrix and what they cover under fake-echo
-are tracked in the workflow's `matrix.spec:` block. When you add a
-new spec file, add it there too if at least one of its tests is
-fake-friendly.
+are tracked in the workflow's `specs:` groups. When you add a new
+spec file, add it to a group if at least one of its tests is
+fake-friendly, or to `NOT_IN_NO_LLM_WORKFLOW` in
+`test/scripts/test_e2eLiveGroups.ts` if not — that test fails until
+you pick one.
