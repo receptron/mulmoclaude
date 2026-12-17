@@ -10,7 +10,7 @@ import { ONE_SECOND_MS, SUBPROCESS_PROBE_TIMEOUT_MS } from "../utils/time.js";
 import { writeFileAtomic } from "../utils/files/atomic.js";
 import { readSmallRegularFile, type SmallFileRead } from "../utils/files/smallRegularFile.js";
 import { claudeConfigDir, claudeCredentialsPath } from "../utils/claudeConfigPath.js";
-import { createCredentialsRefresher } from "./credentialsRefresh.js";
+import { createCredentialsRefresher, type CliRenewal } from "./credentialsRefresh.js";
 import {
   classifyCredentials,
   credentialStoreKind,
@@ -124,8 +124,8 @@ export interface PtyRenewalDeps {
 }
 
 // Only the allowlisted environment: whatever the CLI authenticates with first would be billed instead.
-function spawnClaude(spawn: SpawnPty, deps: PtyRenewalDeps): RenewalPty {
-  return spawn(deps.binPath(), [], { name: "xterm-color", cols: 80, rows: 30, cwd: deps.cwd, env: renewalEnv(process.env, process.platform) });
+function spawnClaude(spawn: SpawnPty, binPath: string, cwd: string): RenewalPty {
+  return spawn(binPath, [], { name: "xterm-color", cols: 80, rows: 30, cwd, env: renewalEnv(process.env, process.platform) });
 }
 
 /**
@@ -134,8 +134,7 @@ function spawnClaude(spawn: SpawnPty, deps: PtyRenewalDeps): RenewalPty {
  * to its store. Success is judged by the store holding a valid token, not by the CLI's reply, so the reply's language does not matter and
  * the CLI is stopped as soon as the token is in.
  */
-async function awaitTokenRenewal(spawn: SpawnPty, deps: PtyRenewalDeps, read: CredentialStore["read"]): Promise<boolean> {
-  const proc = spawnClaude(spawn, deps);
+async function awaitTokenRenewal(proc: RenewalPty, read: CredentialStore["read"]): Promise<boolean> {
   const state = { exited: false };
   proc.onExit(() => {
     state.exited = true;
@@ -251,19 +250,22 @@ async function loadNodePtySpawn(): Promise<SpawnPty | null> {
 
 const productionPtyDeps = (): PtyRenewalDeps => ({ loadSpawn: loadNodePtySpawn, binPath: claudeBinPath, cwd: process.cwd(), configDir: claudeConfigDir() });
 
-/** Renew the host login by launching its `claude` CLI in a PTY. True once the store holds a valid token. */
-export async function renewTokenViaPty(read: CredentialStore["read"], deps: PtyRenewalDeps = productionPtyDeps()): Promise<boolean> {
-  const blocked = settingsBlockingRenewal(deps);
-  if (blocked !== null) {
-    log.warn("credentials", `not renewing the login through the CLI: ${blocked}`);
-    return false;
-  }
+/** Renew the host login by launching its `claude` CLI in a PTY: "responded" once the store holds a valid token. */
+export async function renewTokenViaPty(read: CredentialStore["read"], deps: PtyRenewalDeps = productionPtyDeps()): Promise<CliRenewal> {
   const spawn = await deps.loadSpawn();
   if (spawn === null) {
     log.error("credentials", "node-pty not available, cannot renew token");
-    return false;
+    return "failed";
   }
-  return awaitTokenRenewal(spawn, deps, read);
+  // Resolving the CLI can run probe processes; settings saved meanwhile are judged below.
+  const binPath = deps.binPath();
+  // Last before the launch, with nothing awaited or probed in between.
+  const blocked = settingsBlockingRenewal(deps);
+  if (blocked !== null) {
+    log.warn("credentials", `not renewing the login through the CLI: ${blocked}`);
+    return "blocked";
+  }
+  return (await awaitTokenRenewal(spawnClaude(spawn, binPath, deps.cwd), read)) ? "responded" : "failed";
 }
 
 export async function writeCredentialsFile(credentials: string): Promise<void> {

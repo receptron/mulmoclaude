@@ -12,6 +12,7 @@ const root = mkdtempSync(path.join(tmpdir(), "pty-renewal-"));
 after(() => rmSync(root, { recursive: true, force: true }));
 
 const VALID_LOGIN = JSON.stringify({ claudeAiOauth: { accessToken: "a", refreshToken: "r", expiresAt: Date.now() + ONE_HOUR_MS } });
+const EXPIRED_LOGIN = JSON.stringify({ claudeAiOauth: { accessToken: "a", refreshToken: "r", expiresAt: Date.now() - ONE_HOUR_MS } });
 const RESOLVED_CLI = path.join(root, "resolved", "claude.exe");
 
 interface Launch {
@@ -54,7 +55,7 @@ describe("renewTokenViaPty", () => {
     const { deps, launches } = recordingDeps();
     process.env.ANTHROPIC_API_KEY = "must-not-reach-the-cli";
     try {
-      assert.equal(await renewTokenViaPty(async () => VALID_LOGIN, deps), true);
+      assert.equal(await renewTokenViaPty(async () => VALID_LOGIN, deps), "responded");
     } finally {
       delete process.env.ANTHROPIC_API_KEY;
     }
@@ -72,7 +73,7 @@ describe("renewTokenViaPty", () => {
       [0, 1, 2].map(async (index) => {
         const { deps, launches } = recordingDeps();
         writeFileSync(settingsPaths(deps)[index] ?? "", JSON.stringify({ env: { CLAUDE_CODE_USE_VERTEX: "1" } }));
-        assert.equal(await renewTokenViaPty(async () => VALID_LOGIN, deps), false);
+        assert.equal(await renewTokenViaPty(async () => VALID_LOGIN, deps), "blocked");
         assert.equal(launches.length, 0, `settings file ${index}`);
       }),
     );
@@ -83,7 +84,7 @@ describe("renewTokenViaPty", () => {
       [0, 1, 2].map(async (index) => {
         const { deps, launches } = recordingDeps();
         writeFileSync(settingsPaths(deps)[index] ?? "", "{");
-        assert.equal(await renewTokenViaPty(async () => VALID_LOGIN, deps), false);
+        assert.equal(await renewTokenViaPty(async () => VALID_LOGIN, deps), "blocked");
         assert.equal(launches.length, 0, `settings file ${index}`);
       }),
     );
@@ -93,12 +94,53 @@ describe("renewTokenViaPty", () => {
   it("launches nothing when a settings path is not a regular file", async () => {
     const { deps, launches } = recordingDeps();
     mkdirSync(settingsPaths(deps)[2] ?? "");
-    assert.equal(await renewTokenViaPty(async () => VALID_LOGIN, deps), false);
+    assert.equal(await renewTokenViaPty(async () => VALID_LOGIN, deps), "blocked");
     assert.equal(launches.length, 0);
   });
 
-  it("is false without node-pty", async () => {
+  it("judges the settings after node-pty has loaded, so a change during the load blocks the launch", async () => {
+    const { deps, launches } = recordingDeps();
+    const { loadSpawn } = deps;
+    const changingDeps: PtyRenewalDeps = {
+      ...deps,
+      loadSpawn: async () => {
+        writeFileSync(settingsPaths(deps)[0] ?? "", "{");
+        return loadSpawn();
+      },
+    };
+    assert.equal(await renewTokenViaPty(async () => VALID_LOGIN, changingDeps), "blocked");
+    assert.equal(launches.length, 0);
+  });
+
+  it("judges the settings after resolving the CLI, so a change during the lookup blocks the launch", async () => {
+    const { deps, launches } = recordingDeps();
+    const resolvingDeps: PtyRenewalDeps = {
+      ...deps,
+      binPath: () => {
+        writeFileSync(settingsPaths(deps)[1] ?? "", JSON.stringify({ env: { CLAUDE_CODE_USE_VERTEX: "1" } }));
+        return RESOLVED_CLI;
+      },
+    };
+    assert.equal(await renewTokenViaPty(async () => VALID_LOGIN, resolvingDeps), "blocked");
+    assert.equal(launches.length, 0);
+  });
+
+  it("fails when the CLI exits before the store holds a valid token", async () => {
+    const { deps, launches } = recordingDeps();
+    const exitingPty: RenewalPty = { onExit: (listener) => listener(), onData: () => undefined, write: () => undefined, kill: () => undefined };
+    const exitingDeps: PtyRenewalDeps = {
+      ...deps,
+      loadSpawn: async () => (file, _args, options) => {
+        launches.push({ file, options });
+        return exitingPty;
+      },
+    };
+    assert.equal(await renewTokenViaPty(async () => EXPIRED_LOGIN, exitingDeps), "failed");
+    assert.equal(launches.length, 1);
+  });
+
+  it("fails without node-pty", async () => {
     const { deps } = recordingDeps();
-    assert.equal(await renewTokenViaPty(async () => VALID_LOGIN, { ...deps, loadSpawn: async () => null }), false);
+    assert.equal(await renewTokenViaPty(async () => VALID_LOGIN, { ...deps, loadSpawn: async () => null }), "failed");
   });
 });
