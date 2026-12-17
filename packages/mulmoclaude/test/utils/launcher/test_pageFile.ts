@@ -148,9 +148,15 @@ describe("publishPage — failures", () => {
       `catch (err) { console.log("threw " + err.code); }`,
     ].join(" ");
     // A file-size limit with SIGXFSZ ignored makes the kernel accept only part of a write.
-    const output = execFileSync("bash", ["-c", `trap '' XFSZ; ulimit -f 1; exec "$0" --input-type=module -e "$1"`, process.execPath, script], {
-      encoding: "utf-8",
-    });
+    // Node re-adds NODE_V8_COVERAGE to a child's env, so it is unset in the shell: under
+    // the same limit the child's coverage file would be cut and fail the coverage run.
+    const output = execFileSync(
+      "bash",
+      ["-c", `trap '' XFSZ; ulimit -f 1; unset NODE_V8_COVERAGE; exec "$0" --input-type=module -e "$1"`, process.execPath, script],
+      {
+        encoding: "utf-8",
+      },
+    );
     assert.equal(output.trim(), "threw EFBIG");
     assert.deepEqual(readdirSync(dir), []);
   });
