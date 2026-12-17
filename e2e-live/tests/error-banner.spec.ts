@@ -20,7 +20,7 @@ test.describe("agent error banner (fake-echo forced error)", () => {
     // `server/agent/backend/fake-echo.ts`'s `defaultResponse` —
     // there is no equivalent shortcut in the real-Claude backend.
     // The matching CI job (`.github/workflows/e2e_live_no_llm.yaml`,
-    // `error-banner` matrix entry) boots the dev server with
+    // `error-banner` in a spec group) boots the dev server with
     // `MULMOCLAUDE_FAKE_AGENT=1` and sets `E2E_LIVE_NO_LLM=1` on the
     // test process; gate on that env var so local `yarn test:e2e:live`
     // runs (real Claude backend, where the marker has no meaning and
