@@ -1,5 +1,6 @@
 import { isRecord } from "../utils/types.js";
 import { ONE_MINUTE_MS } from "../utils/time.js";
+import { CLAUDE_OAUTH_TOKEN_ENV } from "../utils/claudeOauthEnv.js";
 
 /** Safety margin — treat tokens as expired 60s before actual expiry. */
 const EXPIRY_MARGIN_MS = ONE_MINUTE_MS;
@@ -61,6 +62,19 @@ export function classifyCredentials(raw: string, nowMs: number): CredentialsVerd
   if (isNonEmptyString(oauth.accessToken) && expiresMs !== null && nowMs < expiresMs - EXPIRY_MARGIN_MS) return { kind: "valid", expiresMs };
   if (!isNonEmptyString(oauth.refreshToken)) return { kind: "unusable", reason: "the token needs renewing and the refresh token is empty" };
   return { kind: "expired", expiresMs };
+}
+
+/** Where Claude Code keeps the host's login: the Keychain on macOS, the credentials file elsewhere. */
+export function credentialStoreKind(platform: typeof process.platform): "keychain" | "file" {
+  return platform === "darwin" ? "keychain" : "file";
+}
+
+/** The renewal CLI's environment: without the OAuth variable, which it would
+ *  authenticate with instead of renewing the stored login. */
+export function renewalEnv(hostEnv: Readonly<Record<string, string | undefined>>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(hostEnv).filter((entry): entry is [string, string] => entry[0] !== CLAUDE_OAUTH_TOKEN_ENV && typeof entry[1] === "string"),
+  );
 }
 
 /** The access token, while it is valid, for a process that is to use it

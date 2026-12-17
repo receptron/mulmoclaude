@@ -6,6 +6,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { ONE_SECOND_MS } from "../../server/utils/time.js";
 
 import {
   classifyCredentials,
@@ -16,6 +17,8 @@ import {
   recordRenewal,
   renewalDecision,
   RENEWAL_RETRY_COOLDOWN_MS,
+  credentialStoreKind,
+  renewalEnv,
   validAccessToken,
 } from "../../server/system/credentialsState.js";
 
@@ -206,7 +209,7 @@ describe("validAccessToken", () => {
 
   it("returns null once the token is expired or inside the expiry margin", () => {
     assert.equal(validAccessToken(blob({ expiresAt: NOW_MS - ONE_HOUR_MS }), NOW_MS), null);
-    assert.equal(validAccessToken(blob({ expiresAt: NOW_MS + 1_000 }), NOW_MS), null);
+    assert.equal(validAccessToken(blob({ expiresAt: NOW_MS + ONE_SECOND_MS }), NOW_MS), null);
   });
 
   it("returns null for a missing, empty or non-string token", () => {
@@ -219,5 +222,33 @@ describe("validAccessToken", () => {
 
   it("never hands out the refresh token", () => {
     assert.notEqual(validAccessToken(blob({}), NOW_MS), "sk-ant-ort");
+  });
+});
+
+describe("credentialStoreKind", () => {
+  it("reads the Keychain on macOS", () => {
+    assert.equal(credentialStoreKind("darwin"), "keychain");
+  });
+
+  it("reads the credentials file everywhere else", () => {
+    const others: (typeof process.platform)[] = ["linux", "win32", "freebsd"];
+    others.forEach((platform) => assert.equal(credentialStoreKind(platform), "file"));
+  });
+});
+
+describe("renewalEnv", () => {
+  it("drops the OAuth variable, which the CLI would use instead of renewing", () => {
+    assert.deepEqual(renewalEnv({ PATH: "/bin", CLAUDE_CODE_OAUTH_TOKEN: "server-wide" }), { PATH: "/bin" });
+  });
+
+  it("keeps the config paths that pick which login is renewed", () => {
+    const env = renewalEnv({ CLAUDE_CONFIG_DIR: "/cfg", HOME: "/home/user" });
+    assert.deepEqual(env, { CLAUDE_CONFIG_DIR: "/cfg", HOME: "/home/user" });
+  });
+
+  it("drops unset variables and leaves the input alone", () => {
+    const hostEnv = { PATH: "/bin", UNSET: undefined, CLAUDE_CODE_OAUTH_TOKEN: "server-wide" };
+    assert.deepEqual(renewalEnv(hostEnv), { PATH: "/bin" });
+    assert.equal(hostEnv.CLAUDE_CODE_OAUTH_TOKEN, "server-wide");
   });
 });

@@ -11,7 +11,8 @@ import { ONE_SECOND_MS, SUBPROCESS_PROBE_TIMEOUT_MS } from "../utils/time.js";
 import { writeFileAtomic } from "../utils/files/atomic.js";
 import { claudeCredentialsPath } from "../utils/claudeConfigPath.js";
 import { createCredentialsRefresher } from "./credentialsRefresh.js";
-import { classifyCredentials, pickCredentials, validAccessToken } from "./credentialsState.js";
+import { classifyCredentials, credentialStoreKind, pickCredentials, renewalEnv, validAccessToken } from "./credentialsState.js";
+import { claudeBinPath } from "../utils/claudeBin.js";
 import { pollUntil } from "../utils/pollUntil.js";
 
 const execFileAsync = promisify(execFile);
@@ -72,7 +73,7 @@ interface CredentialStore {
 }
 
 const credentialStore = (): CredentialStore =>
-  process.platform === "darwin"
+  credentialStoreKind(process.platform) === "keychain"
     ? { name: "the macOS Keychain", read: readFromKeychain, write: writeCredentialsFile }
     : { name: CREDENTIALS_PATH, read: readCredentialsFile, write: async () => {} };
 
@@ -81,8 +82,10 @@ async function storeHasValidToken(read: CredentialStore["read"]): Promise<boolea
   return credentials !== null && classifyCredentials(credentials, Date.now()).kind === "valid";
 }
 
+// The resolved binary, not a bare `claude`: node-pty on Windows does not append `.exe`.
+// A server-wide CLAUDE_CODE_OAUTH_TOKEN would make the CLI use it and leave the store expired.
 function spawnClaude(pty: typeof import("node-pty")): import("node-pty").IPty {
-  return pty.spawn("claude", [], { name: "xterm-color", cols: 80, rows: 30, cwd: process.cwd() });
+  return pty.spawn(claudeBinPath(), [], { name: "xterm-color", cols: 80, rows: 30, cwd: process.cwd(), env: renewalEnv(process.env) });
 }
 
 /**

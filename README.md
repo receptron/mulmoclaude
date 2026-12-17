@@ -219,7 +219,7 @@ MulmoClaude uses Claude Code as its AI backend, which has access to tools includ
 
 **Without Docker**, Claude can access any file your user account can reach, including SSH keys and credentials stored outside your workspace. This is acceptable for personal local use, but worth understanding.
 
-**With Docker Desktop installed**, MulmoClaude automatically runs Claude inside a sandboxed container. Only your workspace and a sandbox-only Claude config are mounted (your `~/.claude` settings, plugins and skills are shared read-only; your login is never mounted) — the rest of your filesystem is invisible to Claude. No configuration is required: the app detects Docker on startup and enables the sandbox automatically.
+**With Docker Desktop installed**, MulmoClaude automatically runs Claude inside a sandboxed container. Only your workspace, MulmoClaude's own code (read-only) and a sandbox-only Claude config are mounted (your `~/.claude` settings, plugins and skills are shared read-only; your login is never mounted) — the rest of your filesystem is invisible to Claude. No configuration is required: the app detects Docker on startup and enables the sandbox automatically.
 
 **Bearer token auth**: every `/api/*` endpoint requires an `Authorization: Bearer <token>` header. The token is auto-generated on server startup and injected into the browser via a `<meta>` tag — no manual setup. The HTTP exceptions are requests the browser makes itself without a header — chiefly `GET /api/files/*` (`<img>` tags in rendered documents); writes under `/api/files/` need the token, and the `/ws/pubsub` socket.io handshake presents the same token as `auth.token`. See [`docs/developer.md`](docs/developer.md#auth-bearer-token-on-api) for details.
 

@@ -5,10 +5,13 @@ import { chmodSync, closeSync, copyFileSync, lstatSync, mkdirSync, openSync, rmS
 import { randomUUID } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
+import type { EventEmitter } from "node:events";
 import { claudeConfigDir, claudeConfigJson } from "../utils/claudeConfigPath.js";
 import { log } from "../system/logger/index.js";
 import { errorMessage } from "../utils/errors.js";
+import { isErrorWithCode } from "../utils/types.js";
 import type { DockerMountSpec } from "./dockerMount.js";
+import { CLAUDE_OAUTH_TOKEN_ENV } from "../utils/claudeOauthEnv.js";
 import { SHARED_CLAUDE_ENTRIES, sandboxClaudeConfigMounts, sharedEntriesToMount, type HostConfigEntry, type HostEntryKind } from "./sandboxClaudeConfigPlan.js";
 
 const OWNER_ONLY_DIR_MODE = 0o700;
@@ -46,13 +49,15 @@ export function sandboxClaudeConfigPaths(home?: string): SandboxClaudeConfigPath
   };
 }
 
+/** Null only when nothing is there: any other failure would silently drop an overlay. */
 function entryKind(entryPath: string): HostEntryKind | null {
   try {
     const stats = lstatSync(entryPath);
     if (stats.isFile()) return "file";
     return stats.isDirectory() ? "directory" : "other";
-  } catch {
-    return null;
+  } catch (error) {
+    if (isErrorWithCode(error) && error.code === "ENOENT") return null;
+    throw error;
   }
 }
 
@@ -63,15 +68,27 @@ function hostEntries(hostConfigDir: string): HostConfigEntry[] {
   });
 }
 
-// Docker needs each overlay's target to exist, and would otherwise create it
-// itself (as root on Linux). The sandbox can replace one between runs, so a
-// target of the wrong kind is recreated rather than trusted.
-function ensureOverlayTarget(sandboxConfigDir: string, { name, kind }: HostConfigEntry): void {
-  const target = path.join(sandboxConfigDir, name);
-  if (entryKind(target) === kind) return;
-  rmSync(target, { recursive: true, force: true });
+// Exclusive and non-following: a link planted at the target is never written through.
+function createTarget(target: string, kind: HostEntryKind): void {
   if (kind === "directory") mkdirSync(target);
   else closeSync(openSync(target, "wx", OWNER_ONLY_FILE_MODE));
+}
+
+// Docker needs each overlay's target to exist, and would otherwise create it
+// itself (as root on Linux). The sandbox can replace one between runs, so a
+// target of the wrong kind is recreated rather than trusted. Another server on
+// the same home may create it at the same moment; that is fine if the kind is right.
+function ensureOverlayTarget(sandboxConfigDir: string, { name, kind }: HostConfigEntry): void {
+  const target = path.join(sandboxConfigDir, name);
+  const existing = entryKind(target);
+  if (existing === kind) return;
+  // Only a wrong kind is removed: an absent target may be one another server is creating now.
+  if (existing !== null) rmSync(target, { recursive: true, force: true });
+  try {
+    createTarget(target, kind);
+  } catch (error) {
+    if (!(isErrorWithCode(error) && error.code === "EEXIST" && entryKind(target) === kind)) throw error;
+  }
 }
 
 function stageClaudeJson(hostClaudeJson: string, stagingDir: string): string {
@@ -111,4 +128,16 @@ export function removeSandboxClaudeStaging(stagingDir: string): void {
   } catch (error) {
     log.warn("sandbox", "could not remove the staged .claude.json copy", { path: stagingDir, error: errorMessage(error) });
   }
+}
+
+/** Docker's own environment for a sandbox spawn: the access token is passed by
+ *  name in the argv, so docker reads its value from here. Without one, the host's
+ *  variables stay as they are, for a `SANDBOX_ENV` that names the variable itself. */
+export function dockerSpawnEnv(hostEnv: Readonly<Record<string, string | undefined>>, oauthToken: string | null): Record<string, string | undefined> {
+  return oauthToken === null ? { ...hostEnv } : { ...hostEnv, [CLAUDE_OAUTH_TOKEN_ENV]: oauthToken };
+}
+
+/** Run each cleanup once the container has exited, each on its own. */
+export function removeOnClose(proc: Pick<EventEmitter, "once">, cleanups: readonly (() => unknown)[]): void {
+  proc.once("close", () => cleanups.forEach((cleanup) => cleanup()));
 }

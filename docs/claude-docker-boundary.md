@@ -186,7 +186,7 @@ the agent plant code that ran outside the sandbox.
 
 Chats started before this change were recorded in the host's config, so the
 sandbox cannot `--resume` them; `resumeFailover.ts` retries without `--resume`
-and passes the transcript instead.
+and replays the chat's recent messages in the prompt instead.
 
 ## Which token the sandbox holds
 

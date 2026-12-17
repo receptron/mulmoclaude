@@ -2,7 +2,6 @@ import { mkdir, unlink } from "fs/promises";
 import { writeJsonAtomic } from "../utils/files/json.js";
 import { dirname } from "path";
 import { isDockerAvailable } from "../system/docker.js";
-import { refreshCredentials } from "../system/credentials.js";
 import { isClaudeUserSettingsEnabled, loadMcpConfig, loadSettings } from "../system/config.js";
 import type { Role } from "../../src/config/roles.js";
 import { resolveChatModel } from "../../src/config/chatModelSource.js";
@@ -131,11 +130,6 @@ async function prepareAgentRun(input: RunAgentInput, deps: AgentRunDeps): Promis
   // Catches the "catalog entry pinned to a non-existent npm package" failure where the MCP subprocess never starts and
   // Claude silently falls back to WebSearch. Fire-and-forget; per-package cache amortizes the network round-trip.
   validateStdioPackages(userServers).catch(() => {});
-
-  // The sandbox runs on the host's access token and cannot renew it (#3865), so the host renews it first.
-  if (useDocker) {
-    await refreshCredentials();
-  }
 
   const systemPrompt = await buildFullSystemPrompt(input, useDocker);
   // Probed once for the turn. The MCP config and the `broker=` log line must

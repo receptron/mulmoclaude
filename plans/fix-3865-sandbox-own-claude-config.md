@@ -35,8 +35,13 @@ outside it, or take the refresh token.
 
 - A turn that outlives the access token fails instead of renewing.
 - Chats recorded in the host's config cannot be `--resume`d by the sandbox;
-  `resumeFailover.ts` retries without `--resume` and passes the transcript.
-- `CLAUDE_CODE_OAUTH_TOKEN` in the server's own environment is not forwarded.
+  `resumeFailover.ts` retries without `--resume` and replays the chat's recent messages.
+- The host login takes the place of a `CLAUDE_CODE_OAUTH_TOKEN` in the server's own
+  environment; the renewal CLI runs without that variable, so it renews the stored login.
+- Renewal moved from `prepareAgentRun` into the sandboxed Claude spawn, so a fake or
+  host-run turn never launches it. A Stop pressed during renewal drops the turn.
+- Renewal launches the resolved CLI binary (`claudeBinPath()`), as node-pty on Windows
+  does not append `.exe`.
 
 ## Verification
 

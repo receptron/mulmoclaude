@@ -2,11 +2,14 @@
 
 import { after, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { EventEmitter } from "node:events";
 import {
+  dockerSpawnEnv,
   prepareSandboxClaudeConfig,
+  removeOnClose,
   removeSandboxClaudeStaging,
   sandboxClaudeConfigPaths,
   type SandboxClaudeConfigPaths,
@@ -28,7 +31,8 @@ function freshHome(): SandboxClaudeConfigPaths {
   writeFileSync(path.join(hostConfigDir, "settings.json"), "{}");
   writeFileSync(path.join(hostConfigDir, ".credentials.json"), "{}");
   writeFileSync(path.join(home, ".claude.json"), CLAUDE_JSON);
-  return { ...sandboxClaudeConfigPaths(home), stagingRoot: path.join(home, "staging") };
+  // Explicit host paths: the defaults follow CLAUDE_CONFIG_DIR, and these tests write and delete under them.
+  return { ...sandboxClaudeConfigPaths(home), hostConfigDir, hostClaudeJson: path.join(home, ".claude.json"), stagingRoot: path.join(home, "staging") };
 }
 
 // Everything under a directory, with each entry's kind, so "unchanged" means the whole tree.
@@ -122,5 +126,75 @@ describe("prepareSandboxClaudeConfig", () => {
     assert.throws(() => prepareSandboxClaudeConfig(state.paths), { code: "ENOENT" });
     const staged = existsSync(state.paths.stagingRoot) ? readdirSync(state.paths.stagingRoot) : [];
     assert.deepEqual(staged, []);
+  });
+});
+
+describe("prepareSandboxClaudeConfig — an unreadable host entry", () => {
+  // Root reads through any mode, so the case cannot be set up there.
+  it("fails instead of silently dropping the overlay", { skip: process.platform === "win32" || process.getuid?.() === 0 }, () => {
+    const paths = freshHome();
+    chmodSync(paths.hostConfigDir, 0);
+    try {
+      assert.throws(() => prepareSandboxClaudeConfig(paths), { code: "EACCES" });
+    } finally {
+      chmodSync(paths.hostConfigDir, PERMISSION_BITS);
+    }
+  });
+});
+
+describe("dockerSpawnEnv", () => {
+  const TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN";
+
+  it("hands docker the access token under the name the argv passes", () => {
+    const env = dockerSpawnEnv({ PATH: "/bin" }, "access-token");
+    assert.deepEqual(env, { PATH: "/bin", [TOKEN_ENV]: "access-token" });
+  });
+
+  it("replaces a token already in the server's environment with the host login", () => {
+    assert.equal(dockerSpawnEnv({ [TOKEN_ENV]: "server-wide" }, "access-token")[TOKEN_ENV], "access-token");
+  });
+
+  it("leaves the environment as it is without a login", () => {
+    assert.deepEqual(dockerSpawnEnv({ PATH: "/bin", [TOKEN_ENV]: "server-wide" }, null), { PATH: "/bin", [TOKEN_ENV]: "server-wide" });
+  });
+
+  it("does not change the environment it was given", () => {
+    const hostEnv = { PATH: "/bin" };
+    dockerSpawnEnv(hostEnv, "access-token");
+    assert.deepEqual(hostEnv, { PATH: "/bin" });
+  });
+});
+
+describe("removeOnClose", () => {
+  it("runs every cleanup when the container exits, not before", () => {
+    const child = new EventEmitter();
+    const ran: string[] = [];
+    removeOnClose(child, [() => ran.push("claude-json"), () => ran.push("plugin-ledger")]);
+    assert.deepEqual(ran, []);
+    child.emit("exit", 0);
+    assert.deepEqual(ran, []);
+    child.emit("close", 0);
+    assert.deepEqual(ran, ["claude-json", "plugin-ledger"]);
+  });
+
+  it("keeps two containers' cleanups apart", () => {
+    const first = new EventEmitter();
+    const second = new EventEmitter();
+    const ran: string[] = [];
+    removeOnClose(first, [() => ran.push("first")]);
+    removeOnClose(second, [() => ran.push("second")]);
+    second.emit("close", 0);
+    assert.deepEqual(ran, ["second"]);
+    first.emit("close", 0);
+    assert.deepEqual(ran, ["second", "first"]);
+  });
+
+  it("runs them once even if close fires twice", () => {
+    const child = new EventEmitter();
+    const ran: string[] = [];
+    removeOnClose(child, [() => ran.push("claude-json")]);
+    child.emit("close", 0);
+    child.emit("close", 0);
+    assert.deepEqual(ran, ["claude-json"]);
   });
 });

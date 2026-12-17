@@ -10,6 +10,7 @@ import type { McpServerSpec, PreparedMcpServerSpec } from "../system/config.js";
 import type { ChatModel, EffortLevel } from "../../src/config/models.js";
 import { startStdioHttpShim, type ShimHandle } from "./stdioHttpShim.js";
 import { requiredMountArgs, toDockerSource, type DockerMountSpec } from "./dockerMount.js";
+import { CLAUDE_OAUTH_TOKEN_ENV } from "../utils/claudeOauthEnv.js";
 import { getCurrentToken, getSandboxToken } from "../api/auth/token.js";
 import { ONE_MINUTE_MS } from "../utils/time.js";
 import type { Attachment } from "@mulmobridge/protocol";
@@ -946,9 +947,6 @@ export interface DockerSpawnArgsParams {
   passOauthToken?: boolean;
 }
 
-/** The variable the sandbox's `claude` reads its login from (#3865). */
-export const SANDBOX_OAUTH_TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN";
-
 // Every workspace-package dir under `packages/`, matching the root manifest's
 // `packages/*` + `packages/<group>/*` globs structurally: a child that carries a
 // package.json IS a package; one that doesn't is a grouping dir (`plugins/`,
@@ -1203,7 +1201,7 @@ export function buildDockerSpawnArgs(params: DockerSpawnArgsParams): string[] {
     // knob was unreachable in the one environment that needs it (#2234).
     "-e",
     `MCP_CONNECT_TIMEOUT_MS=${MCP_CONNECT_TIMEOUT_MS}`,
-    ...(passOauthToken ? ["-e", SANDBOX_OAUTH_TOKEN_ENV] : []),
+    ...(passOauthToken ? ["-e", CLAUDE_OAUTH_TOKEN_ENV] : []),
     ...dockerBindMountArgs({ projectRoot, packageRoot, codeRoot, workspaceRoot, workspacePath, packagesMount, platform, sandboxTokenFile, claudeConfigMounts }),
     ...sandboxAuthArgs,
     ...extraHosts,

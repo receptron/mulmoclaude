@@ -46,7 +46,7 @@ export function sharedEntriesToMount(hostEntries: readonly HostConfigEntry[]): H
 export function sandboxClaudeConfigMounts(input: SandboxClaudeConfigInput): DockerMountSpec[] {
   const shared = sharedEntriesToMount(input.hostEntries).map(({ name }) => ({
     hostPath: path.join(input.hostConfigDir, name),
-    containerPath: `${CONTAINER_CLAUDE_CONFIG_DIR}/${name}`,
+    containerPath: path.posix.join(CONTAINER_CLAUDE_CONFIG_DIR, name),
     readOnly: true,
   }));
   return [
