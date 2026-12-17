@@ -163,11 +163,11 @@ async function assertAuthedJsonOk(page: Page, url: string, validator: (body: unk
   expect(result.ok, result.ok ? "" : result.reason).toBe(true);
 }
 
-// Step 5 is the only LLM-bearing step. The CI no-LLM matrix entry
+// Step 5 is the only LLM-bearing step. The CI no-LLM workflow
 // uses `MULMOCLAUDE_FAKE_AGENT=1` which returns a stub response, so
 // the marker echo wouldn't hold. We early-return out of the step
 // body — `test.skip()` here would skip the *entire* happy-tour test
-// (Playwright semantics), defeating the matrix entry that exists
+// (Playwright semantics), defeating the CI run that exists
 // specifically to run the other 15 non-LLM steps under
 // `E2E_LIVE_NO_LLM=1` (Codex iter-2).
 async function runChatSmokeStep(page: Page): Promise<void> {

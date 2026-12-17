@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs e2e-live specs one after another in one CI job. Each spec gets its own
-# empty HOME (workspace, browser key, secrets, caches all live under it) and its
-# own dev server, so a spec sees the same fresh state it had as a job of its own.
+# empty HOME (workspace, browser key, ~/.mulmoclaude, ~/.cache) and its own dev
+# server. Files under the checkout (build output, server/system/logs) are shared.
 #
 # Usage: scripts/ci/e2e-live-run-specs.sh <spec> [<spec> ...]   (names without .spec.ts)
 set -uo pipefail
@@ -9,8 +9,9 @@ set -uo pipefail
 readonly VITE_URL="http://localhost:5173"
 readonly VITE_PORT=5173
 readonly SERVER_PORT=3001
-readonly READY_POLLS=90
+readonly READY_TIMEOUT_S=180
 readonly READY_POLL_INTERVAL_S=2
+readonly READY_REQUEST_TIMEOUT_S=5
 readonly PORT_FREE_POLLS=30
 readonly STOP_GRACE_S=2
 readonly LOG_TAIL_LINES=200
@@ -51,15 +52,17 @@ start_server() {
   echo $!
 }
 
+# --max-time: a server that accepts the connection but never answers must not hold the rest of the group.
 wait_for_vite() {
-  for i in $(seq 1 "$READY_POLLS"); do
-    if curl -fsS "$VITE_URL" > /dev/null 2>&1; then
-      echo "Vite ready after $((i * READY_POLL_INTERVAL_S))s"
+  local started=$SECONDS
+  while [ $((SECONDS - started)) -lt "$READY_TIMEOUT_S" ]; do
+    if curl -fsS --max-time "$READY_REQUEST_TIMEOUT_S" "$VITE_URL" > /dev/null 2>&1; then
+      echo "Vite ready after $((SECONDS - started))s"
       return 0
     fi
     sleep "$READY_POLL_INTERVAL_S"
   done
-  echo "::error::Vite did not come up in $((READY_POLLS * READY_POLL_INTERVAL_S))s"
+  echo "::error::Vite did not come up in ${READY_TIMEOUT_S}s"
   return 1
 }
 

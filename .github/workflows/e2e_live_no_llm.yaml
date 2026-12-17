@@ -1,11 +1,11 @@
 name: E2E Live (no LLM)
 
-# Runs every e2e-live spec file as its own job. Each spec gates its
+# Runs the e2e-live spec files, grouped into a few jobs. Each spec gates its
 # Claude-dependent suites behind `process.env.E2E_LIVE_NO_LLM === "1"`
 # via a `test.skip()` at the describe scope, so this workflow ends up
 # running the workspace / wiki / routing checks while skipping the
-# real-LLM scenarios. `fail-fast: false` keeps the matrix going so a
-# single broken spec doesn't hide the rest.
+# real-LLM scenarios. `fail-fast: false` and the group script keep going
+# past a failure so a single broken spec doesn't hide the rest.
 #
 # DISABLE_SANDBOX=1 is set on the dev server because CI runners have
 # no logged-in Claude CLI; without it `assertClaudeFiles()` in
@@ -48,24 +48,11 @@ jobs:
     # slot of the org's shared concurrency cap (#3873). The script still gives
     # every spec its own HOME, workspace and dev server.
     #
-    # Specs that have at least one CI-eligible test. The dev server runs with
-    # `MULMOCLAUDE_FAKE_AGENT=1` so chat turns are served by the echo-stub
-    # backend; tests that need a real reasoning LLM (presentForm tool-call,
-    # session resume context recall, skills/media tool dispatch, etc.) still
-    # self-skip on `E2E_LIVE_NO_LLM=1`.
-    #   wiki                    4 tests, no Claude needed
-    #   wiki-nav                L-14 / L-15 / L-15b / L-16 (B-23/B-24 + #1194 + bullet-link round-trip)
-    #   wiki-piped-links        L-WIKI-PIPE / L-WIKI-LINT-PIPE-CLEAN (PR #1312 / issue #1297)
-    #   wiki-lint               L-WIKI-LINT-{EMPTY-TARGET,BROKEN,ORPHAN,MISSING,TAG-DRIFT}
-    #   workspace-link-routing  L-23 / L-24 / linkify-codespan
-    #   ui                      L-18 / L-19 / L-20 (L-18 via plugin-dispatch)
-    #   roles                   4 turns via fake-echo
-    #   session                 L-11 / L-12 (history-aware fake-echo)
-    #   skills                  L-21 (presentChart) / L-22 (slash-command)
-    #   mulmo-script-edit       L-EDIT via plugin-dispatch
-    #   media                   L-01 only (L-02..L-05 need real LLM / external tools)
-    #   error-banner            L-ERR: forced error event → [Error] card
-    #   happy-tour              L-HAPPY-TOUR: capability sweep (chat turn skips on E2E_LIVE_NO_LLM=1, the other 15 steps run)
+    # Listed specs have at least one CI-eligible test; what each covers is in
+    # the spec file. With `MULMOCLAUDE_FAKE_AGENT=1` chat turns are served by
+    # the echo-stub backend, and tests that need a real reasoning LLM still
+    # self-skip on `E2E_LIVE_NO_LLM=1`. A new spec joins a group here or the
+    # exclusion list in test/scripts/test_e2eLiveGroups.ts.
     strategy:
       fail-fast: false
       matrix:

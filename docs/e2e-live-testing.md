@@ -235,9 +235,8 @@ The `.github/workflows/e2e_live_no_llm.yaml` workflow:
   `scripts/ci/e2e-live-run-specs.sh` runs a group's specs one after
   another, each with its own empty `HOME`, workspace and dev server,
   and fails the job if any spec failed.
-- Triggers: weekly Monday 00:00 UTC cron, `workflow_dispatch`, and
-  `pull_request` when paths touch the workflow / e2e-live / server
-  agent backend / server index.
+- Triggers: daily 18:00 UTC cron, `workflow_dispatch`, and every
+  `pull_request` except docs / plans / markdown-only changes.
 
 Specs currently in the matrix and what they cover under fake-echo
 are tracked in the workflow's `specs:` groups. When you add a new
