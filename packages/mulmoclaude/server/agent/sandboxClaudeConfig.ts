@@ -237,6 +237,11 @@ export function prepareSandboxClaudeConfig(workspacePath: string, paths: Sandbox
   mkdirSync(paths.sandboxConfigDir, { recursive: true, mode: OWNER_ONLY_DIR_MODE });
   const entries = hostEntries(paths.hostConfigDir);
   sharedEntriesToMount(entries).forEach((entry) => ensureOverlayTarget(paths.sandboxConfigDir, entry));
+  return stageMounts(paths, entries);
+}
+
+// The private `.claude.json` copy, and the mounts that use it; the copy is removed when this fails.
+function stageMounts(paths: SandboxClaudeConfigPaths, entries: HostConfigEntry[]): PreparedSandboxClaudeConfig {
   // mkdtemp makes it 0700 and unique, directly under the root.
   const stagingDir = mkdtempSync(path.join(paths.stagingRoot, STAGING_PREFIX));
   try {
