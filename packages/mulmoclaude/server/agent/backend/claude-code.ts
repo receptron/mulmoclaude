@@ -54,6 +54,17 @@ import type { AgentInput, LLMBackend } from "./types.js";
 
 type ClaudeProc = ChildProcessByStdio<Writable, Readable, Readable>;
 
+interface ProcessClose {
+  code: number | null;
+  signal: string | null;
+}
+
+// `close` fires once, and the turn is still being prepared after the spawn (attachments
+// are converted then), so it is captured the moment the process exists.
+function closeOf(proc: ClaudeProc): Promise<ProcessClose> {
+  return new Promise((resolve) => proc.on("close", (code, sig) => resolve({ code, signal: sig })));
+}
+
 function spawnClaude(useDocker: boolean, workspacePath: string, cliArgs: string[], chatSessionId: string, oauthToken: string | null): ClaudeProc {
   if (!useDocker) {
     // MULMOCLAUDE_CHAT_SESSION_ID is the chat-session id our wiki-history
@@ -428,7 +439,7 @@ function logIfMcpUnavailable(turn: TurnMcpContext, builtinMcpToolsCalled: number
   });
 }
 
-async function* readAgentEvents(proc: ClaudeProc, turn: TurnMcpContext, abortSignal?: AbortSignal): AsyncGenerator<AgentEvent> {
+async function* readAgentEvents(proc: ClaudeProc, closed: Promise<ProcessClose>, turn: TurnMcpContext, abortSignal?: AbortSignal): AsyncGenerator<AgentEvent> {
   let stderrOutput = "";
   let stderrBuffer = "";
   proc.stderr.on("data", (chunk: Buffer) => {
@@ -453,11 +464,6 @@ async function* readAgentEvents(proc: ClaudeProc, turn: TurnMcpContext, abortSig
   // "MCP never invoked" check, the monitor spots the
   // "MCP invoked but consistently failing" pattern.
   const mcpFailureMonitor = createMcpFailureMonitor();
-
-  // Attach the close listener BEFORE draining stdout. The `close` event
-  // can fire on the same tick stdout ends; registering it only after the
-  // read loop risks missing it and hanging on the await below.
-  const closed = new Promise<{ code: number | null; signal: string | null }>((resolve) => proc.on("close", (code, sig) => resolve({ code, signal: sig })));
 
   let streamErrorSurfaced = false;
   let buffer = "";
@@ -599,7 +605,7 @@ async function* runClaudeAgent(input: AgentInput): AsyncGenerator<AgentEvent> {
     };
     return;
   }
-
+  const closed = closeOf(proc);
   // Wait for the kernel to confirm the spawn before piping anything
   // into stdin. Without this guard, a missing `claude` (or `docker`)
   // binary emits a delayed `error` event with no listener attached —
@@ -615,10 +621,7 @@ async function* runClaudeAgent(input: AgentInput): AsyncGenerator<AgentEvent> {
     const target = input.useDocker ? "docker" : "claude";
     const message = errorMessage(err);
     log.error("agent", `failed to spawn ${target}`, { error: message });
-    yield {
-      type: EVENT_TYPES.error,
-      message: `Failed to spawn ${target}: ${message}`,
-    };
+    yield { type: EVENT_TYPES.error, message: `Failed to spawn ${target}: ${message}` };
     return;
   }
   if (!(await sendUserTurn(proc, input))) return;
@@ -631,6 +634,7 @@ async function* runClaudeAgent(input: AgentInput): AsyncGenerator<AgentEvent> {
   try {
     yield* readAgentEvents(
       proc,
+      closed,
       { chatSessionId: input.sessionId, mcpConfigured: input.mcpConfigPath !== undefined, startMarkerPath: input.startMarkerPath, spawnId: input.spawnId },
       input.abortSignal,
     );
