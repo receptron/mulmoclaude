@@ -103,3 +103,19 @@ describe("claude-code backend — Stop before the turn is sent", () => {
     assert.equal(child.stdin.write.mock.callCount(), 1);
   });
 });
+
+// `close` fires once; a listener attached after it, while the turn is still being
+// prepared (attachments are converted after the spawn), would wait for ever.
+describe("claude-code backend — a CLI that exits before the turn is read", () => {
+  it("ends the turn when the CLI closes right after it starts", TURN_TIMEOUT, async () => {
+    const child = new FakeChild();
+    const events = await runWithSpawn(agentInput(new AbortController().signal), () => {
+      setImmediate(() => {
+        child.emit("spawn");
+        child.emit("close", 1, null);
+      });
+      return child;
+    });
+    assert.ok(events.some((event) => typeof event === "object" && event !== null && "type" in event && event.type === "error"));
+  });
+});
