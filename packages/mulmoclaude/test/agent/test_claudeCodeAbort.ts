@@ -14,6 +14,7 @@ import { claudeCodeBackend } from "../../server/agent/backend/claude-code.js";
 import type { AgentInput } from "../../server/agent/backend/types.js";
 import { ROLES } from "../../src/config/roles.js";
 import { ONE_SECOND_MS } from "../../server/utils/time.js";
+import { EVENT_TYPES } from "../../src/types/events.js";
 import { claudeBinPath } from "../../server/utils/claudeBin.js";
 
 class FakeChild extends EventEmitter {
@@ -93,7 +94,7 @@ describe("claude-code backend — Stop before the turn is sent", () => {
   it("writes the message when nothing was stopped", TURN_TIMEOUT, async () => {
     const controller = new AbortController();
     const child = new FakeChild();
-    await runWithSpawn(agentInput(controller.signal), () => {
+    const events = await runWithSpawn(agentInput(controller.signal), () => {
       setImmediate(() => {
         child.emit("spawn");
         setImmediate(() => child.emit("close", 0));
@@ -101,6 +102,7 @@ describe("claude-code backend — Stop before the turn is sent", () => {
       return child;
     });
     assert.equal(child.stdin.write.mock.callCount(), 1);
+    assert.deepEqual(events, []);
   });
 });
 
@@ -116,6 +118,6 @@ describe("claude-code backend — a CLI that exits before the turn is read", () 
       });
       return child;
     });
-    assert.ok(events.some((event) => typeof event === "object" && event !== null && "type" in event && event.type === "error"));
+    assert.deepEqual(events, [{ type: EVENT_TYPES.error, message: "claude exited with code 1" }]);
   });
 });
