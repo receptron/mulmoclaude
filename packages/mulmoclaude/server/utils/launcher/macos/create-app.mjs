@@ -31,6 +31,7 @@ const BUNDLED_FILES = [
   "launcher/start.mjs",
   "launcher/detect-server.mjs",
   "launcher/launcher-page.mjs",
+  "launcher/page-file.mjs",
   "launcher/messages.mjs",
   "launcher/platform.mjs",
   "launcher/preflight.mjs",

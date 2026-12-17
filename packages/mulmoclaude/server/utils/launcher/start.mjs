@@ -8,20 +8,19 @@
 // `claude --version` probe.
 
 import { execFileSync, spawn } from "node:child_process";
-import { appendFileSync, closeSync, mkdirSync, openSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, mkdirSync, openSync, statSync, truncateSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 
 import { findRunningServerPort } from "./detect-server.mjs";
 import { fillPlaceholders, launcherMessages, pickLauncherLocale } from "./messages.mjs";
 import { renderErrorPage, renderLauncherPage } from "./launcher-page.mjs";
+import { publishPage, removeStalePages } from "./page-file.mjs";
 import { browserOpenArgv, launcherPaths, npxCommand } from "./platform.mjs";
 import { runPreflight } from "./preflight.mjs";
 import { findAvailablePort } from "../port.mjs";
 import { LAUNCHED_FROM_ICON, LAUNCHED_FROM_VAR } from "../launch-vars.mjs";
 import { LAUNCH_PAIR_CODE_VAR, launchUrl, newPairingSecret } from "../browser-key.mjs";
-
-const OWNER_ONLY_MODE = 0o600;
 
 const DEFAULT_PORT = 3001;
 const LOG_SIZE_CAP_BYTES = 1_000_000;
@@ -92,19 +91,17 @@ function openInBrowser(target, platform = process.platform) {
   spawn(command, args, { stdio: "ignore", detached: true }).unref();
 }
 
-function showPage(html, { tmpDir, name }) {
-  const path = join(tmpDir, name);
-  mkdirSync(tmpDir, { recursive: true });
-  // Created owner-only, never left readable for a moment: it carries a pairing code.
-  rmSync(path, { force: true });
-  writeFileSync(path, html, { mode: OWNER_ONLY_MODE });
-  openInBrowser(path);
+/** Sweep old pages, write this one, and open it. */
+export function showPage(html, { tmpDir, kind }, open = openInBrowser) {
+  removeStalePages(tmpDir);
+  const path = publishPage(tmpDir, kind, html);
+  open(path);
   return path;
 }
 
 function showFailure({ failure, messages, locale, logPath, tmpDir }) {
   const html = renderErrorPage({ messages, failure, logPath, locale });
-  showPage(html, { tmpDir, name: "mulmoclaude-error.html" });
+  showPage(html, { tmpDir, kind: "error" });
 }
 
 // The prerequisite failures carry `{required}` / `{found}`, and the
@@ -229,7 +226,7 @@ export async function startLauncher({ env = process.env, tmpDir, localeRunner } 
 
   log(logPath, `starting server on ${port}`);
   const pairCode = newPairingSecret();
-  showPage(renderLauncherPage({ messages, port, logPath, locale, pairCode }), { tmpDir: pageDir, name: "mulmoclaude-starting.html" });
+  showPage(renderLauncherPage({ messages, port, logPath, locale, pairCode }), { tmpDir: pageDir, kind: "starting" });
   spawnServer({ port, logPath, env, pairCode });
   return "starting";
 }
