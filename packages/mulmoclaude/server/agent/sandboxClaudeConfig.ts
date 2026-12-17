@@ -1,7 +1,7 @@
 // The fs half of the sandbox's Claude config (#3865); what it mounts is
 // decided in `sandboxClaudeConfigPlan.ts`.
 
-import { chmodSync, closeSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
+import { chmodSync, closeSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, openSync, realpathSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import type { EventEmitter } from "node:events";
@@ -11,7 +11,14 @@ import { errorMessage } from "../utils/errors.js";
 import { isErrorWithCode } from "../utils/types.js";
 import type { DockerMountSpec } from "./dockerMount.js";
 import { CLAUDE_OAUTH_TOKEN_ENV, withoutOauthTokenEnv } from "../utils/claudeOauthEnv.js";
-import { SHARED_CLAUDE_ENTRIES, sandboxClaudeConfigMounts, sharedEntriesToMount, type HostConfigEntry, type HostEntryKind } from "./sandboxClaudeConfigPlan.js";
+import {
+  SHARED_CLAUDE_ENTRIES,
+  hostConfigOverlap,
+  sandboxClaudeConfigMounts,
+  sharedEntriesToMount,
+  type HostConfigEntry,
+  type HostEntryKind,
+} from "./sandboxClaudeConfigPlan.js";
 
 const OWNER_ONLY_DIR_MODE = 0o700;
 const OWNER_ONLY_FILE_MODE = 0o600;
@@ -37,6 +44,8 @@ export interface PreparedSandboxClaudeConfig {
   mounts: DockerMountSpec[];
   /** Remove once the container has exited: it bind-mounts the copy. */
   stagingDir: string;
+  /** The shared entries overlaid as directories, for translating plugin paths. */
+  sharedDirectories: string[];
 }
 
 /** The paths for this host. The host side follows `CLAUDE_CONFIG_DIR` /
@@ -60,6 +69,16 @@ function entryKind(entryPath: string): HostEntryKind | null {
     if (isErrorWithCode(error) && error.code === "ENOENT") return null;
     throw error;
   }
+}
+
+const sharedDirectoryNames = (entries: readonly HostConfigEntry[]): string[] =>
+  sharedEntriesToMount(entries)
+    .filter((entry) => entry.kind === "directory")
+    .map((entry) => entry.name);
+
+/** The shared entries overlaid as directories: the only ones a path can be under. */
+export function mountedSharedDirectories(hostConfigDir: string): string[] {
+  return sharedDirectoryNames(hostEntries(hostConfigDir));
 }
 
 function hostEntries(hostConfigDir: string): HostConfigEntry[] {
@@ -99,9 +118,27 @@ function stageClaudeJson(hostClaudeJson: string, stagingDir: string): string {
   return copy;
 }
 
+const realOrAsIs = (hostPath: string): string => {
+  try {
+    return realpathSync.native(hostPath);
+  } catch {
+    return hostPath;
+  }
+};
+
+// Before anything is created: a sandbox dir inside the host config would be created there.
+function refuseOverlap(paths: SandboxClaudeConfigPaths, workspacePath: string): void {
+  const spell = (hostPath: string): string[] => [...new Set([hostPath, realOrAsIs(hostPath)])];
+  const overlap = hostConfigOverlap([paths.hostConfigDir, paths.hostClaudeJson].flatMap(spell), [workspacePath, paths.sandboxConfigDir].flatMap(spell));
+  if (overlap !== null) {
+    throw new Error(`the Claude config ${overlap.config} overlaps ${overlap.writable}, which the sandbox can write; move one of them`);
+  }
+}
+
 /** Make the sandbox's config dir ready for one spawn and return its mounts.
  *  Throws when it cannot: a sandbox started without them would have no config. */
-export function prepareSandboxClaudeConfig(paths: SandboxClaudeConfigPaths = sandboxClaudeConfigPaths()): PreparedSandboxClaudeConfig {
+export function prepareSandboxClaudeConfig(workspacePath: string, paths: SandboxClaudeConfigPaths = sandboxClaudeConfigPaths()): PreparedSandboxClaudeConfig {
+  refuseOverlap(paths, workspacePath);
   mkdirSync(paths.sandboxConfigDir, { recursive: true, mode: OWNER_ONLY_DIR_MODE });
   const entries = hostEntries(paths.hostConfigDir);
   sharedEntriesToMount(entries).forEach((entry) => ensureOverlayTarget(paths.sandboxConfigDir, entry));
@@ -115,7 +152,7 @@ export function prepareSandboxClaudeConfig(paths: SandboxClaudeConfigPaths = san
       hostEntries: entries,
       claudeJsonCopy,
     });
-    return { mounts, stagingDir };
+    return { mounts, stagingDir, sharedDirectories: sharedDirectoryNames(entries) };
   } catch (error) {
     removeSandboxClaudeStaging(stagingDir);
     throw error;

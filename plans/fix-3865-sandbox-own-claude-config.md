@@ -50,6 +50,16 @@ outside it, or take the refresh token.
   fake or host-run turn never launches it (the macOS startup refresh is unchanged). A Stop pressed during renewal drops the turn.
 - Renewal launches the resolved CLI binary (`claudeBinPath()`), as node-pty on Windows
   does not append `.exe`.
+- The config is prepared before the plugin ledgers, and only the shared entries it
+  actually overlays as directories carry a recorded plugin path into the sandbox;
+  any other recorded path is mounted on its own or left as it was.
+- Nothing that holds the host's login file is mounted: the sensitive-path list
+  covers it (as configured and as resolved), so reference dirs and plugin trees
+  are refused too. A plugin root that is not a directory is not mounted.
+- The host config and `.claude.json` must not overlap the workspace or the
+  sandbox's own dir (real paths, either way round); the spawn refuses before
+  creating anything.
+- A turn already stopped does not renew the login (renewal can launch a billed CLI).
 
 ## Verification
 

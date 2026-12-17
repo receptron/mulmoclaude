@@ -3,7 +3,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
-import { SHARED_CLAUDE_ENTRIES, sandboxClaudeConfigMounts, sharedEntriesToMount, type HostConfigEntry } from "../../server/agent/sandboxClaudeConfigPlan.js";
+import {
+  SHARED_CLAUDE_ENTRIES,
+  hostConfigOverlap,
+  sandboxClaudeConfigMounts,
+  sharedEntriesToMount,
+  type HostConfigEntry,
+} from "../../server/agent/sandboxClaudeConfigPlan.js";
 
 const HOST = "/home/u/.claude";
 const SANDBOX = "/home/u/.mulmoclaude/sandbox-claude";
@@ -60,5 +66,35 @@ describe("sandboxClaudeConfigMounts", () => {
 
   it("mounts only the sandbox's own dir and the copy when the host config is empty", () => {
     assert.equal(plan([]).length, 2);
+  });
+});
+
+describe("hostConfigOverlap", () => {
+  const CONFIG = path.join(path.sep, "home", "user", ".claude");
+  const JSON_FILE = path.join(path.sep, "home", "user", ".claude.json");
+  const WORKSPACE = path.join(path.sep, "home", "user", "mulmoclaude");
+
+  it("is null when the config and every writable source are apart", () => {
+    assert.equal(hostConfigOverlap([CONFIG, JSON_FILE], [WORKSPACE, path.join(path.sep, "home", "user", ".mulmoclaude", "sandbox-claude")]), null);
+  });
+
+  it("finds a config inside a writable source", () => {
+    const workspaceWithConfig = path.join(path.sep, "home", "user");
+    assert.deepEqual(hostConfigOverlap([CONFIG], [workspaceWithConfig]), { config: CONFIG, writable: workspaceWithConfig });
+    assert.deepEqual(hostConfigOverlap([JSON_FILE], [workspaceWithConfig]), { config: JSON_FILE, writable: workspaceWithConfig });
+  });
+
+  it("finds a writable source inside the config", () => {
+    const inside = path.join(CONFIG, "workspace");
+    assert.deepEqual(hostConfigOverlap([CONFIG], [inside]), { config: CONFIG, writable: inside });
+  });
+
+  it("finds the same path on both sides", () => {
+    assert.deepEqual(hostConfigOverlap([CONFIG], [CONFIG]), { config: CONFIG, writable: CONFIG });
+  });
+
+  it("does not mistake a shared name prefix for containment", () => {
+    assert.equal(hostConfigOverlap([CONFIG], [`${CONFIG}-backup`]), null);
+    assert.equal(hostConfigOverlap([CONFIG], [path.join(path.sep, "home", "user", ".cla")]), null);
   });
 });

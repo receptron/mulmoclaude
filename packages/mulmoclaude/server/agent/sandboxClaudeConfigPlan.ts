@@ -42,6 +42,19 @@ export function sharedEntriesToMount(hostEntries: readonly HostConfigEntry[]): H
   return hostEntries.filter(({ name, kind }) => SHARED.has(name) && (kind === "file" || kind === "directory"));
 }
 
+const isAtOrUnder = (candidate: string, root: string): boolean => {
+  const relative = path.relative(root, candidate);
+  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+};
+
+/** A host Claude config path that a writable sandbox mount would reach, either
+ *  way round, or null. Written through such a mount, the host's config — and its
+ *  login — would be the sandbox's to change. Compare real paths. */
+export function hostConfigOverlap(hostConfigPaths: readonly string[], writableSources: readonly string[]): { config: string; writable: string } | null {
+  const pairs = hostConfigPaths.flatMap((config) => writableSources.map((writable) => ({ config, writable })));
+  return pairs.find(({ config, writable }) => isAtOrUnder(config, writable) || isAtOrUnder(writable, config)) ?? null;
+}
+
 /** The mounts: the sandbox's own dir, what is layered over it, and `.claude.json`. */
 export function sandboxClaudeConfigMounts(input: SandboxClaudeConfigInput): DockerMountSpec[] {
   const shared = sharedEntriesToMount(input.hostEntries).map(({ name }) => ({

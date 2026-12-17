@@ -93,13 +93,13 @@ If the popup isn't showing what you expect, grep the startup log for `[sandbox]`
 
 ## First-Time Setup (macOS)
 
-On macOS, Claude Code keeps the login in the Keychain. The server reads it from there before each sandboxed turn; if that fails, run:
+On macOS, Claude Code keeps the login in the Keychain. The server reads it from there before each sandboxed turn and hands the container the access token. If a turn logs `no valid Claude login on the host to hand the sandbox`, run `claude /login` on the host, and check that the server can read the Keychain (a prompt may be waiting for it).
+
+At startup the server also copies the login to `~/.claude/.credentials.json` on the host when that file is missing (the container never sees it). Only if that startup copy fails:
 
 ```
 yarn sandbox:login
 ```
-
-This copies the Claude Code login from the macOS Keychain to `~/.claude/.credentials.json` on the host (the container never sees that file). The server also does this at startup when the file is missing, so the command is only needed when that fails; run `claude /login` on the host first if the login itself has expired.
 
 ## Building the Image
 

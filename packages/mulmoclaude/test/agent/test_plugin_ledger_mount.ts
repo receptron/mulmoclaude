@@ -98,6 +98,29 @@ describe("pluginLedgerMountArgs", () => {
     });
   });
 
+  // The spawn passes the overlays it actually prepared; a path under a shared
+  // name it did not overlay must not be pointed into the sandbox's own dir.
+  it("translates only into the overlays the spawn prepared", () => {
+    const root = makeRoot();
+    const configDir = join(root, "cfg");
+    const inPlugins = join(configDir, "plugins", "marketplaces", "mp");
+    const inSkills = join(configDir, "skills", "mp");
+    mkdirSync(inPlugins, { recursive: true });
+    writeLedgers(configDir, { mp: { installLocation: inPlugins }, sk: { installLocation: inSkills } }, { version: 2, plugins: {} });
+
+    pluginLedgerMountArgs({
+      platform: HOST_PLATFORM,
+      hostConfigDir: configDir,
+      sharedDirectories: ["plugins"],
+      outputDir: join(root, "out"),
+      home: root,
+      systemBlocked: [],
+    });
+
+    const staged: unknown = JSON.parse(readFileSync(join(root, "out", "known_marketplaces.json"), "utf-8"));
+    assert.deepEqual(staged, { mp: { installLocation: "/home/node/.claude/plugins/marketplaces/mp" }, sk: { installLocation: inSkills } });
+  });
+
   it("mounts a marketplace kept elsewhere in the config dir and points the ledger at that mount", () => {
     const root = makeRoot();
     const configDir = join(root, "cfg");
@@ -396,8 +419,12 @@ describe("externalPluginMounts — what has to be mounted beyond the config dir"
     (hostPath: string): string | null =>
       missing.includes(hostPath) ? null : (links[hostPath] ?? hostPath);
 
-  const plan = (candidates: string[], links?: Record<string, string>, missing?: readonly string[]) =>
-    externalPluginMounts(candidates, CONFIG, "/", POSIX_PLATFORM, { home: HOME, resolveRealPath: resolver(links, missing) });
+  // The overlays a typical host has: `plugins` and `skills` as directories.
+  const VIEW = { hostConfigDir: CONFIG, sharedDirectories: ["plugins", "skills"] };
+  // A path ending `.file` stands for a regular file; everything else is a directory.
+  const isDirectory = (hostPath: string): boolean => !hostPath.endsWith(".file");
+  const plan = (candidates: string[], links?: Record<string, string>, missing?: readonly string[], view = VIEW) =>
+    externalPluginMounts(candidates, view, "/", POSIX_PLATFORM, { home: HOME, resolveRealPath: resolver(links, missing), isDirectory, claudeLogin: [] });
   const roots = (candidates: string[], links?: Record<string, string>, missing?: readonly string[]): string[] =>
     plan(candidates, links, missing).mounts.map((mount) => mount.hostPath);
   const mappingFor = (result: ReturnType<typeof plan>, alias: string): string | undefined =>
@@ -513,6 +540,44 @@ describe("externalPluginMounts — what has to be mounted beyond the config dir"
     assert.deepEqual(result.mappings, []);
   });
 
+  // Only an overlay that is actually mounted carries a path in (#3865 review):
+  // `commands` is a shared name, but this host has no such directory.
+  it("does not translate into a shared name that is not overlaid on this host", () => {
+    const result = plan([`${CONFIG}/commands/mp`], {}, [`${CONFIG}/commands/mp`]);
+
+    assert.deepEqual(result.mounts, []);
+    assert.equal(mappingFor(result, `${CONFIG}/commands/mp`), undefined);
+  });
+
+  it("mounts a tree under a shared name that is not overlaid on its own, when it exists", () => {
+    const linked = "/Users/fake/dev/skills-mp";
+    const result = plan([`${CONFIG}/commands/mp`], { [`${CONFIG}/commands/mp`]: linked });
+
+    assert.deepEqual(
+      result.mounts.map((mount) => mount.hostPath),
+      [linked],
+    );
+    assert.ok(!mappingFor(result, `${CONFIG}/commands/mp`)?.startsWith(CONTAINER_CONFIG));
+  });
+
+  it("mounts a link into a shared name that is not overlaid as its own tree", () => {
+    const alias = "/Users/fake/dev/mp-link";
+    const result = plan([alias], { [alias]: `${CONFIG}/commands/mp` });
+
+    assert.deepEqual(
+      result.mounts.map((mount) => mount.hostPath),
+      [`${CONFIG}/commands/mp`],
+    );
+    assert.ok(!mappingFor(result, alias)?.startsWith(CONTAINER_CONFIG));
+  });
+
+  it("does not mount a plugin root that is a file", () => {
+    const result = plan(["/Users/fake/dev/archive.file"]);
+
+    assert.deepEqual(result.mounts, []);
+    assert.deepEqual(result.mappings, []);
+  });
+
   // A marketplace kept elsewhere in the config dir is not under a shared entry,
   // so nothing carries it unless it is mounted on its own — read-only, like any
   // other local marketplace.
@@ -532,9 +597,11 @@ describe("externalPluginMounts — what has to be mounted beyond the config dir"
   // "inside" the other — and the nesting filter dropped BOTH, mounting nothing.
   it("keeps one representative when two Windows spellings differ only in case", () => {
     const winHome = "C:\\Users\\fake";
-    const result = externalPluginMounts(["C:\\Dev\\MP", "c:\\dev\\mp"], `${winHome}\\.claude`, "\\", "win32", {
+    const view = { hostConfigDir: `${winHome}\\.claude`, sharedDirectories: ["plugins"] };
+    const result = externalPluginMounts(["C:\\Dev\\MP", "c:\\dev\\mp"], view, "\\", "win32", {
       home: winHome,
       resolveRealPath: (hostPath: string) => hostPath,
+      isDirectory: () => true,
     });
 
     assert.equal(result.mounts.length, 1, "two spellings of one tree must still be mounted");

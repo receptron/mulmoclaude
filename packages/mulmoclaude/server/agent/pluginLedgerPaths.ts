@@ -12,6 +12,7 @@
 // argument so the Windows rule can be asserted from a POSIX runner, which is the
 // only way that rule stays honest on a repo whose maintainers are on macOS.
 
+import { posix } from "node:path";
 import { hasTraversalSegment } from "../utils/files/safe.js";
 import { isNonEmptyString, isRecord, isUnknownArray } from "../utils/types.js";
 
@@ -88,7 +89,7 @@ export function toContainerPath(mappings: readonly HostPathMapping[], value: unk
  *  rest of the host config — credentials, transcripts — is not mounted. */
 export function sharedConfigMappings(hostConfigDir: string, sharedNames: readonly string[], sep: string): HostPathMapping[] {
   const dirSegments = splitSegments(hostConfigDir, sep);
-  return sharedNames.map((name) => ({ hostRoot: [...dirSegments, name].join(sep), containerRoot: `${CONTAINER_CLAUDE_CONFIG_DIR}/${name}` }));
+  return sharedNames.map((name) => ({ hostRoot: [...dirSegments, name].join(sep), containerRoot: posix.join(CONTAINER_CLAUDE_CONFIG_DIR, name) }));
 }
 
 /** A host path under one of the shared config entries, in its container spelling. */

@@ -7,7 +7,7 @@
 // would put CONTAINER paths into the file the HOST reads, which is the same bug
 // this fixes, pointing the other way.
 
-import { closeSync, constants, fstatSync, mkdirSync, openSync, readSync, realpathSync, rmSync } from "node:fs";
+import { closeSync, constants, fstatSync, mkdirSync, openSync, readSync, realpathSync, rmSync, statSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { join, posix as posixPath, win32 as win32Path } from "node:path";
 import { tmpdir } from "node:os";
@@ -28,7 +28,7 @@ import {
   type HostPathMapping,
 } from "./pluginLedgerPaths.js";
 import { dockerMountArgs } from "./dockerMount.js";
-import { SHARED_CLAUDE_ENTRIES } from "./sandboxClaudeConfigPlan.js";
+import { mountedSharedDirectories } from "./sandboxClaudeConfig.js";
 import type { Platform } from "./config.js";
 
 /** A ledger is a short index the CLI maintains, not a data file — a megabyte of
@@ -149,6 +149,18 @@ export interface ExternalTreeOptions {
   /** Defaults to `realpathSync.native`. Injected by tests so the symlink rule
    *  is assertable without building a symlink farm. */
   resolveRealPath?: RealPathResolver | undefined;
+  /** Defaults to the real login file. Injected by tests. */
+  claudeLogin?: readonly string[] | undefined;
+  /** Defaults to a real `stat`. A plugin root is a directory; anything else is not mounted. */
+  isDirectory?: ((hostPath: string) => boolean) | undefined;
+}
+
+function isRealDirectory(hostPath: string): boolean {
+  try {
+    return statSync(hostPath).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 function realPathOrNull(hostPath: string): string | null {
@@ -216,6 +228,19 @@ function mappingUnderRoots(candidate: ResolvedCandidate, roots: readonly HostPat
   return containerPath === null ? [] : [{ hostRoot: candidate.alias, containerRoot: containerPath }];
 }
 
+/** The host config dir, and which of its shared entries are overlaid as
+ *  directories for this spawn — only those carry a recorded path into the sandbox. */
+export interface SandboxConfigView {
+  hostConfigDir: string;
+  sharedDirectories: readonly string[];
+}
+
+function isPluginRoot(candidate: ResolvedCandidate, isDirectory: (hostPath: string) => boolean): boolean {
+  const directory = isDirectory(candidate.mountSource);
+  if (!directory) log.info("sandbox", "plugin tree not mounted (not a directory)", { path: candidate.alias });
+  return directory;
+}
+
 // The whole config dir holds the login; a tree containing it is never mounted.
 function containsConfigDir(candidate: ResolvedCandidate, configDirSpellings: readonly string[], sep: string): boolean {
   const contains = configDirSpellings.some((configDir) => isUnder(configDir, candidate.mountSource, sep));
@@ -240,26 +265,27 @@ function containsConfigDir(candidate: ResolvedCandidate, configDirSpellings: rea
  */
 export function externalPluginMounts(
   candidates: readonly string[],
-  hostConfigDir: string,
+  { hostConfigDir, sharedDirectories }: SandboxConfigView,
   sep: string,
   platform: Platform,
   options: ExternalTreeOptions = {},
 ): ExternalPluginMounts {
   const outside = candidates.filter((candidate) => {
     if (!pathRules(platform).isAbsolute(candidate) || hasTraversalSegment(candidate)) return false;
-    return toContainerSharedConfigPath(hostConfigDir, SHARED_CLAUDE_ENTRIES, candidate, sep) === null;
+    return toContainerSharedConfigPath(hostConfigDir, sharedDirectories, candidate, sep) === null;
   });
   const resolveRealPath = options.resolveRealPath ?? realPathOrNull;
-  const sensitivity: SensitivePathOptions = { home: options.home, platform, systemBlocked: options.systemBlocked };
+  const sensitivity: SensitivePathOptions = { home: options.home, platform, systemBlocked: options.systemBlocked, claudeLogin: options.claudeLogin };
   const configDirSpellings = [...new Set([hostConfigDir, resolveRealPath(hostConfigDir) ?? hostConfigDir])];
+  const isDirectory = options.isDirectory ?? isRealDirectory;
   const resolved = [...new Set(outside)]
     .flatMap((alias) => resolveCandidate(alias, resolveRealPath, sensitivity) ?? [])
-    .filter((candidate) => !containsConfigDir(candidate, configDirSpellings, sep));
+    .filter((candidate) => !containsConfigDir(candidate, configDirSpellings, sep) && isPluginRoot(candidate, isDirectory));
 
   // A spelling whose REAL location is under a shared config entry needs no
   // mount of its own — that entry is already overlaid. Only the spelling has to
   // be translated.
-  const sharedMappings = configDirSpellings.flatMap((configDir) => sharedConfigMappings(configDir, SHARED_CLAUDE_ENTRIES, sep));
+  const sharedMappings = configDirSpellings.flatMap((configDir) => sharedConfigMappings(configDir, sharedDirectories, sep));
   const landsInShared = (candidate: ResolvedCandidate): boolean => toContainerPath(sharedMappings, candidate.mountSource, sep) !== null;
   const configMappings = resolved.filter(landsInShared).flatMap((candidate) => mappingUnderRoots(candidate, sharedMappings, sep));
   const external = resolved.filter((candidate) => !landsInShared(candidate));
@@ -277,6 +303,9 @@ export interface PluginLedgerMountParams {
   platform: Platform;
   /** Test seam. Production passes nothing and gets the real config dir. */
   hostConfigDir?: string;
+  /** The shared config entries overlaid as directories for this spawn. The
+   *  spawn passes what it prepared; omitted, they are read off the host now. */
+  sharedDirectories?: readonly string[];
   /** Test seam for where the rewritten copies land. */
   outputDir?: string;
   /** Test seam for the sensitive-path blocklist's idea of `$HOME`. */
@@ -376,10 +405,11 @@ interface LedgerPlan {
 // mount is a property of the pair: a marketplace's `installLocation` and its
 // plugins' `installPath`s are in different files and have to agree about where
 // the tree landed.
-function planLedgers(hostConfigDir: string, sep: string, params: PluginLedgerMountParams): LedgerPlan {
+function planLedgers(view: SandboxConfigView, sep: string, params: PluginLedgerMountParams): LedgerPlan {
+  const { hostConfigDir, sharedDirectories } = view;
   const read = LEDGERS.map((spec) => ({ spec, ledger: readLedgerTolerant(join(hostConfigDir, "plugins", spec.file)) }));
   const recorded = read.flatMap(({ spec, ledger }) => (ledger === null ? [] : spec.recordedPaths(ledger)));
-  const external = externalPluginMounts(recorded, hostConfigDir, sep, params.platform, {
+  const external = externalPluginMounts(recorded, view, sep, params.platform, {
     home: params.home,
     systemBlocked: params.systemBlocked,
     resolveRealPath: params.resolveRealPath,
@@ -388,7 +418,7 @@ function planLedgers(hostConfigDir: string, sep: string, params: PluginLedgerMou
   // One mapping per recorded SPELLING, not per mount: the two ledgers may spell
   // one directory differently (a symlink in one, its target in the other), and a
   // spelling may sit BELOW a mount root rather than at it.
-  const mappings: HostPathMapping[] = [...sharedConfigMappings(hostConfigDir, SHARED_CLAUDE_ENTRIES, sep), ...external.mappings];
+  const mappings: HostPathMapping[] = [...sharedConfigMappings(hostConfigDir, sharedDirectories, sep), ...external.mappings];
 
   const staged = read.flatMap(({ spec, ledger }) => {
     if (ledger === null) return [];
@@ -432,7 +462,8 @@ function mountArg(outputDir: string, file: string, platform: Platform): string[]
 export function pluginLedgerMountArgs(params: PluginLedgerMountParams): PluginLedgerMounts {
   const hostConfigDir = params.hostConfigDir ?? claudeConfigDir();
   const sep = params.platform === "win32" ? "\\" : "/";
-  const { staged, externalMounts } = planLedgers(hostConfigDir, sep, params);
+  const sharedDirectories = params.sharedDirectories ?? mountedSharedDirectories(hostConfigDir);
+  const { staged, externalMounts } = planLedgers({ hostConfigDir, sharedDirectories }, sep, params);
   if (staged.length === 0) return { args: [], stagingDir: null };
 
   // One directory per SPAWN, not per session: a turn then owns its staging

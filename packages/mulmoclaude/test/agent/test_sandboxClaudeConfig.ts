@@ -24,6 +24,7 @@ const SHARED_TMP_MODE = 0o755;
 const CLAUDE_JSON = JSON.stringify({ hasCompletedOnboarding: true, projects: {} });
 
 const root = mkdtempSync(path.join(tmpdir(), "sandbox-claude-config-"));
+const WORKSPACE = path.join(root, "workspace");
 after(() => rmSync(root, { recursive: true, force: true }));
 
 function freshHome(): SandboxClaudeConfigPaths {
@@ -60,7 +61,7 @@ describe("prepareSandboxClaudeConfig", () => {
   });
 
   it("creates the sandbox dir and a target for each shared entry, of the same kind", () => {
-    prepareSandboxClaudeConfig(state.paths);
+    prepareSandboxClaudeConfig(WORKSPACE, state.paths);
     const { sandboxConfigDir } = state.paths;
     assert.ok(statSync(path.join(sandboxConfigDir, "plugins")).isDirectory());
     assert.ok(statSync(path.join(sandboxConfigDir, "settings.json")).isFile());
@@ -70,12 +71,12 @@ describe("prepareSandboxClaudeConfig", () => {
 
   it("leaves the host's config untouched", () => {
     const before = snapshot(state.paths.hostConfigDir);
-    prepareSandboxClaudeConfig(state.paths);
+    prepareSandboxClaudeConfig(WORKSPACE, state.paths);
     assert.deepEqual(snapshot(state.paths.hostConfigDir), before);
   });
 
   it("hands the container a private copy of .claude.json, not the host's file", () => {
-    const { mounts } = prepareSandboxClaudeConfig(state.paths);
+    const { mounts } = prepareSandboxClaudeConfig(WORKSPACE, state.paths);
     const copy = mounts.find((mount) => mount.containerPath === "/home/node/.claude.json");
     assert.ok(copy);
     assert.notEqual(copy.hostPath, state.paths.hostClaudeJson);
@@ -83,15 +84,15 @@ describe("prepareSandboxClaudeConfig", () => {
   });
 
   it("writes the copy owner-only", posixOnly, () => {
-    const { mounts } = prepareSandboxClaudeConfig(state.paths);
+    const { mounts } = prepareSandboxClaudeConfig(WORKSPACE, state.paths);
     const copy = mounts.find((mount) => mount.containerPath === "/home/node/.claude.json");
     assert.ok(copy);
     assert.equal(statSync(copy.hostPath).mode & PERMISSION_BITS, OWNER_ONLY_FILE_MODE);
   });
 
   it("gives each spawn its own copy, and removing one leaves the other", () => {
-    const first = prepareSandboxClaudeConfig(state.paths);
-    const second = prepareSandboxClaudeConfig(state.paths);
+    const first = prepareSandboxClaudeConfig(WORKSPACE, state.paths);
+    const second = prepareSandboxClaudeConfig(WORKSPACE, state.paths);
     assert.notEqual(first.stagingDir, second.stagingDir);
     removeSandboxClaudeStaging(first.stagingDir);
     assert.equal(existsSync(first.stagingDir), false);
@@ -102,7 +103,7 @@ describe("prepareSandboxClaudeConfig", () => {
     const { sandboxConfigDir } = state.paths;
     mkdirSync(path.join(sandboxConfigDir, "settings.json"), { recursive: true });
     writeFileSync(path.join(sandboxConfigDir, "plugins"), "not a dir");
-    prepareSandboxClaudeConfig(state.paths);
+    prepareSandboxClaudeConfig(WORKSPACE, state.paths);
     assert.ok(statSync(path.join(sandboxConfigDir, "settings.json")).isFile());
     assert.ok(statSync(path.join(sandboxConfigDir, "plugins")).isDirectory());
   });
@@ -111,7 +112,7 @@ describe("prepareSandboxClaudeConfig", () => {
     const { sandboxConfigDir, hostConfigDir } = state.paths;
     mkdirSync(sandboxConfigDir, { recursive: true });
     symlinkSync(path.join(hostConfigDir, "settings.json"), path.join(sandboxConfigDir, "settings.json"));
-    prepareSandboxClaudeConfig(state.paths);
+    prepareSandboxClaudeConfig(WORKSPACE, state.paths);
     assert.ok(lstatSync(path.join(sandboxConfigDir, "settings.json")).isFile());
     assert.equal(readFileSync(path.join(hostConfigDir, "settings.json"), "utf-8"), "{}");
   });
@@ -119,7 +120,7 @@ describe("prepareSandboxClaudeConfig", () => {
   it("does not share a host entry that is a link", posixOnly, () => {
     const { hostConfigDir } = state.paths;
     symlinkSync(path.join(hostConfigDir, "plugins"), path.join(hostConfigDir, "skills"));
-    const { mounts } = prepareSandboxClaudeConfig(state.paths);
+    const { mounts } = prepareSandboxClaudeConfig(WORKSPACE, state.paths);
     assert.equal(
       mounts.some((mount) => mount.containerPath.endsWith("/skills")),
       false,
@@ -128,7 +129,7 @@ describe("prepareSandboxClaudeConfig", () => {
 
   it("throws and leaves no staging behind when the host has no .claude.json", () => {
     rmSync(state.paths.hostClaudeJson);
-    assert.throws(() => prepareSandboxClaudeConfig(state.paths), { code: "ENOENT" });
+    assert.throws(() => prepareSandboxClaudeConfig(WORKSPACE, state.paths), { code: "ENOENT" });
     const staged = existsSync(state.paths.stagingRoot) ? readdirSync(state.paths.stagingRoot) : [];
     assert.deepEqual(staged, []);
   });
@@ -140,7 +141,7 @@ describe("prepareSandboxClaudeConfig — an unreadable host entry", () => {
     const paths = freshHome();
     chmodSync(paths.hostConfigDir, 0);
     try {
-      assert.throws(() => prepareSandboxClaudeConfig(paths), { code: "EACCES" });
+      assert.throws(() => prepareSandboxClaudeConfig(WORKSPACE, paths), { code: "EACCES" });
     } finally {
       chmodSync(paths.hostConfigDir, PERMISSION_BITS);
     }
@@ -220,9 +221,30 @@ describe("prepareSandboxClaudeConfig — the shared temp dir", () => {
   it("stages each spawn directly under the root and leaves the root as it was", posixOnly, () => {
     const paths = freshHome();
     const rootMode = statSync(paths.stagingRoot).mode & PERMISSION_BITS;
-    const { stagingDir } = prepareSandboxClaudeConfig(paths);
+    const { stagingDir } = prepareSandboxClaudeConfig(WORKSPACE, paths);
     assert.equal(path.dirname(stagingDir), paths.stagingRoot);
     assert.equal(statSync(paths.stagingRoot).mode & PERMISSION_BITS, rootMode);
     assert.equal(statSync(stagingDir).mode & PERMISSION_BITS, OWNER_ONLY_DIR_MODE);
+  });
+});
+
+describe("prepareSandboxClaudeConfig — a config the sandbox could write", () => {
+  it("refuses a workspace that contains the host config, before creating anything", () => {
+    const paths = freshHome();
+    const home = path.dirname(paths.hostConfigDir);
+    assert.throws(() => prepareSandboxClaudeConfig(home, paths), /overlaps/);
+    assert.equal(existsSync(paths.sandboxConfigDir), false);
+    assert.deepEqual(readdirSync(paths.stagingRoot), []);
+  });
+
+  it("refuses a sandbox dir inside the host config", () => {
+    const paths = freshHome();
+    assert.throws(() => prepareSandboxClaudeConfig(WORKSPACE, { ...paths, sandboxConfigDir: path.join(paths.hostConfigDir, "sandbox") }), /overlaps/);
+    assert.equal(existsSync(path.join(paths.hostConfigDir, "sandbox")), false);
+  });
+
+  it("reports which shared entries are overlaid as directories", () => {
+    const paths = freshHome();
+    assert.deepEqual(prepareSandboxClaudeConfig(WORKSPACE, paths).sharedDirectories, ["plugins"]);
   });
 });

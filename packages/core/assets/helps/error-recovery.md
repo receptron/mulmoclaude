@@ -187,7 +187,8 @@ invalid`), what to check depends on the sandbox:
   `~/.claude/.credentials.json`) and hands the container its access token alone as
   `CLAUDE_CODE_OAUTH_TOKEN`, which takes the place of any token set in the server's
   own environment. Do not chase the environment variable here — the host login is the one that
-  counts. The server log line `no valid Claude login on the host to hand the sandbox`
+  counts. (Only with no valid host login does a token the server itself has reach the
+  container, and only when `SANDBOX_ENV` names the variable.) The server log line `no valid Claude login on the host to hand the sandbox`
   means that login is missing or expired and could not be renewed.
 
 With the sandbox on, when the host token has expired and a refresh token exists,

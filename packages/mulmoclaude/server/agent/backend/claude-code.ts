@@ -40,7 +40,13 @@ import { env } from "../../system/env.js";
 import { claudeBinPath } from "../../utils/claudeBin.js";
 import { requireSandboxTokenFile } from "../../api/auth/token.js";
 import { refreshCredentials, sandboxAccessToken } from "../../system/credentials.js";
-import { dockerSpawnEnv, prepareSandboxClaudeConfig, removeOnClose, removeSandboxClaudeStaging } from "../sandboxClaudeConfig.js";
+import {
+  dockerSpawnEnv,
+  prepareSandboxClaudeConfig,
+  removeOnClose,
+  removeSandboxClaudeStaging,
+  type PreparedSandboxClaudeConfig,
+} from "../sandboxClaudeConfig.js";
 import type { DockerMountSpec } from "../dockerMount.js";
 import type { AgentInput, LLMBackend } from "./types.js";
 
@@ -69,18 +75,28 @@ function spawnClaude(useDocker: boolean, workspacePath: string, cliArgs: string[
   // nothing under the container's HOME — without this every installed plugin is
   // silently inert (#3186). Must follow the config-dir mount, which the
   // `sandboxAuthArgs` splice point guarantees.
-  const pluginLedger = pluginLedgerMountArgs({ platform: process.platform });
-  const { stagingDir } = pluginLedger;
-  return withPluginLedgerCleanup(stagingDir, () =>
-    spawnSandbox({
-      workspacePath,
-      cliArgs,
-      chatSessionId,
-      oauthToken,
-      authArgs: [...sandboxAuth.args, ...refDirArgs, ...pluginLedger.args],
-      pluginLedgerStaging: stagingDir,
-    }),
-  );
+  // The config first: plugin paths translate only into the overlays it mounts.
+  const claudeConfig = prepareSandboxClaudeConfig(workspacePath);
+  try {
+    const pluginLedger = pluginLedgerMountArgs({ platform: process.platform, sharedDirectories: claudeConfig.sharedDirectories });
+    const { stagingDir } = pluginLedger;
+    return withPluginLedgerCleanup(stagingDir, () =>
+      spawnSandbox(
+        {
+          workspacePath,
+          cliArgs,
+          chatSessionId,
+          oauthToken,
+          authArgs: [...sandboxAuth.args, ...refDirArgs, ...pluginLedger.args],
+          pluginLedgerStaging: stagingDir,
+        },
+        claudeConfig,
+      ),
+    );
+  } catch (error) {
+    removeSandboxClaudeStaging(claudeConfig.stagingDir);
+    throw error;
+  }
 }
 
 interface SandboxSpawn {
@@ -92,20 +108,15 @@ interface SandboxSpawn {
   pluginLedgerStaging: string | null;
 }
 
-function spawnSandbox(spawnParams: SandboxSpawn): ClaudeProc {
-  const claudeConfig = prepareSandboxClaudeConfig();
-  try {
-    const proc = spawnSandboxWithConfig(spawnParams, claudeConfig.mounts);
-    // Both stagings are bind-mounted, so they have to outlive the container's start.
-    removeOnClose(proc, [
-      () => removeSandboxClaudeStaging(claudeConfig.stagingDir),
-      () => spawnParams.pluginLedgerStaging !== null && removePluginLedgerStaging(spawnParams.pluginLedgerStaging),
-    ]);
-    return proc;
-  } catch (error) {
-    removeSandboxClaudeStaging(claudeConfig.stagingDir);
-    throw error;
-  }
+// A throw here is cleaned up by the caller; once a child exists, its close does it.
+function spawnSandbox(spawnParams: SandboxSpawn, claudeConfig: PreparedSandboxClaudeConfig): ClaudeProc {
+  const proc = spawnSandboxWithConfig(spawnParams, claudeConfig.mounts);
+  // Both stagings are bind-mounted, so they have to outlive the container's start.
+  removeOnClose(proc, [
+    () => removeSandboxClaudeStaging(claudeConfig.stagingDir),
+    () => spawnParams.pluginLedgerStaging !== null && removePluginLedgerStaging(spawnParams.pluginLedgerStaging),
+  ]);
+  return proc;
 }
 
 function spawnSandboxWithConfig(
@@ -546,6 +557,8 @@ async function* runClaudeAgent(input: AgentInput): AsyncGenerator<AgentEvent> {
   const systemPromptPath = await writeSystemPromptFile(input);
   const cliArgs = buildCliArgs(cliArgsForInput(input, systemPromptPath));
 
+  // Before the login too: renewing it can launch a billed CLI session.
+  if (input.abortSignal?.aborted) return;
   const oauthToken = input.useDocker ? await sandboxLogin() : null;
   // Renewal can take a while; a Stop pressed meanwhile must not still send the turn.
   if (input.abortSignal?.aborted) return;
