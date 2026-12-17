@@ -187,6 +187,16 @@ describe("createCredentialsRefresher", () => {
     assert.equal(fakeRefreshIo.renewals, 2);
   });
 
+  it("counts a CLI that responded but left the store expired: no relaunch before the wait, then the cap", async () => {
+    const fakeRefreshIo = makeFakeRefreshIo([EXPIRED], true);
+    const refresh = createCredentialsRefresher(fakeRefreshIo);
+    assert.equal(await refresh(), false);
+    assert.equal(await refresh(), false);
+    assert.equal(fakeRefreshIo.renewals, 1);
+    await refreshPastCooldowns(refresh, fakeRefreshIo, MAX_CONSECUTIVE_RENEWAL_FAILURES + 2);
+    assert.equal(fakeRefreshIo.renewals, MAX_CONSECUTIVE_RENEWAL_FAILURES);
+  });
+
   it("launches the CLI once for concurrent calls", async () => {
     const fakeRefreshIo = makeFakeRefreshIo([EXPIRED], false);
     const refresh = createCredentialsRefresher(fakeRefreshIo);

@@ -124,8 +124,8 @@ export interface PtyRenewalDeps {
 }
 
 // Only the allowlisted environment: whatever the CLI authenticates with first would be billed instead.
-function spawnClaude(spawn: SpawnPty, deps: PtyRenewalDeps): RenewalPty {
-  return spawn(deps.binPath(), [], { name: "xterm-color", cols: 80, rows: 30, cwd: deps.cwd, env: renewalEnv(process.env, process.platform) });
+function spawnClaude(spawn: SpawnPty, binPath: string, cwd: string): RenewalPty {
+  return spawn(binPath, [], { name: "xterm-color", cols: 80, rows: 30, cwd, env: renewalEnv(process.env, process.platform) });
 }
 
 /**
@@ -134,8 +134,7 @@ function spawnClaude(spawn: SpawnPty, deps: PtyRenewalDeps): RenewalPty {
  * to its store. Success is judged by the store holding a valid token, not by the CLI's reply, so the reply's language does not matter and
  * the CLI is stopped as soon as the token is in.
  */
-async function awaitTokenRenewal(spawn: SpawnPty, deps: PtyRenewalDeps, read: CredentialStore["read"]): Promise<boolean> {
-  const proc = spawnClaude(spawn, deps);
+async function awaitTokenRenewal(proc: RenewalPty, read: CredentialStore["read"]): Promise<boolean> {
   const state = { exited: false };
   proc.onExit(() => {
     state.exited = true;
@@ -258,13 +257,15 @@ export async function renewTokenViaPty(read: CredentialStore["read"], deps: PtyR
     log.error("credentials", "node-pty not available, cannot renew token");
     return "failed";
   }
-  // After the load, with nothing awaited before the launch, so the CLI starts with the settings judged here.
+  // Resolving the CLI can run probe processes; settings saved meanwhile are judged below.
+  const binPath = deps.binPath();
+  // Last before the launch, with nothing awaited or probed in between.
   const blocked = settingsBlockingRenewal(deps);
   if (blocked !== null) {
     log.warn("credentials", `not renewing the login through the CLI: ${blocked}`);
     return "blocked";
   }
-  return (await awaitTokenRenewal(spawn, deps, read)) ? "responded" : "failed";
+  return (await awaitTokenRenewal(spawnClaude(spawn, binPath, deps.cwd), read)) ? "responded" : "failed";
 }
 
 export async function writeCredentialsFile(credentials: string): Promise<void> {
