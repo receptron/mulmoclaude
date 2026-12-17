@@ -2,8 +2,8 @@
 // spelling (#3186).
 //
 // The CLI records where each marketplace and each installed plugin lives as an
-// absolute path on the machine that installed it. The Docker sandbox mounts the
-// config dir at a different place and runs with a different `HOME`, so every one
+// absolute path on the machine that installed it. The Docker sandbox overlays the
+// config dir's shared entries at a different place and runs with a different `HOME`, so every one
 // of those paths is ENOENT inside the container and the CLI answers `cache-miss`
 // for the marketplace — which takes the plugin's skills, slash commands, MCP
 // servers and hooks with it, silently.
@@ -15,9 +15,8 @@
 import { hasTraversalSegment } from "../utils/files/safe.js";
 import { isNonEmptyString, isRecord, isUnknownArray } from "../utils/types.js";
 
-/** Where `dockerBindMountArgs` mounts the host's Claude config dir. The
- *  container's `HOME` is `/home/node`, so this is what `~/.claude` resolves to
- *  for the CLI running inside the sandbox. */
+/** The sandbox's Claude config dir. The container's `HOME` is `/home/node`, so
+ *  this is what `~/.claude` resolves to for the CLI running inside the sandbox. */
 export const CONTAINER_CLAUDE_CONFIG_DIR = "/home/node/.claude";
 
 /** The ledger key naming where a marketplace was cloned to. */
@@ -84,9 +83,17 @@ export function toContainerPath(mappings: readonly HostPathMapping[], value: unk
   return null;
 }
 
-/** The config dir alone — the mapping every sandbox has. */
-export function toContainerConfigPath(hostConfigDir: string, value: unknown, sep: string): string | null {
-  return toContainerPath([{ hostRoot: hostConfigDir, containerRoot: CONTAINER_CLAUDE_CONFIG_DIR }], value, sep);
+/** The parts of the host config dir the sandbox sees: each shared entry,
+ *  overlaid read-only at the same place under its own config dir (#3865). The
+ *  rest of the host config — credentials, transcripts — is not mounted. */
+export function sharedConfigMappings(hostConfigDir: string, sharedNames: readonly string[], sep: string): HostPathMapping[] {
+  const dirSegments = splitSegments(hostConfigDir, sep);
+  return sharedNames.map((name) => ({ hostRoot: [...dirSegments, name].join(sep), containerRoot: `${CONTAINER_CLAUDE_CONFIG_DIR}/${name}` }));
+}
+
+/** A host path under one of the shared config entries, in its container spelling. */
+export function toContainerSharedConfigPath(hostConfigDir: string, sharedNames: readonly string[], value: unknown, sep: string): string | null {
+  return toContainerPath(sharedConfigMappings(hostConfigDir, sharedNames, sep), value, sep);
 }
 
 function underRoot(mapping: HostPathMapping, value: string, sep: string): string | null {

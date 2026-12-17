@@ -85,7 +85,7 @@ async function storeHasValidToken(read: CredentialStore["read"]): Promise<boolea
 // The resolved binary, not a bare `claude`: node-pty on Windows does not append `.exe`.
 // A server-wide CLAUDE_CODE_OAUTH_TOKEN would make the CLI use it and leave the store expired.
 function spawnClaude(pty: typeof import("node-pty")): import("node-pty").IPty {
-  return pty.spawn(claudeBinPath(), [], { name: "xterm-color", cols: 80, rows: 30, cwd: process.cwd(), env: renewalEnv(process.env) });
+  return pty.spawn(claudeBinPath(), [], { name: "xterm-color", cols: 80, rows: 30, cwd: process.cwd(), env: renewalEnv(process.env, process.platform) });
 }
 
 /**

@@ -22,11 +22,13 @@ import {
   CONTAINER_CLAUDE_CONFIG_DIR,
   rewriteInstalledPlugins,
   rewriteKnownMarketplaces,
-  toContainerConfigPath,
+  sharedConfigMappings,
   toContainerPath,
+  toContainerSharedConfigPath,
   type HostPathMapping,
 } from "./pluginLedgerPaths.js";
 import { dockerMountArgs } from "./dockerMount.js";
+import { SHARED_CLAUDE_ENTRIES } from "./sandboxClaudeConfigPlan.js";
 import type { Platform } from "./config.js";
 
 /** A ledger is a short index the CLI maintains, not a data file — a megabyte of
@@ -214,20 +216,27 @@ function mappingUnderRoots(candidate: ResolvedCandidate, roots: readonly HostPat
   return containerPath === null ? [] : [{ hostRoot: candidate.alias, containerRoot: containerPath }];
 }
 
+// The whole config dir holds the login; a tree containing it is never mounted.
+function containsConfigDir(candidate: ResolvedCandidate, configDirSpellings: readonly string[], sep: string): boolean {
+  const contains = configDirSpellings.some((configDir) => isUnder(configDir, candidate.mountSource, sep));
+  if (contains) log.warn("sandbox", "plugin tree not mounted (it contains the Claude config dir)", { path: candidate.alias });
+  return contains;
+}
+
 /**
  * The host trees that must be mounted for the ledgers to resolve, beyond the
- * config dir the sandbox already carries, and where every recorded spelling
- * then lives.
+ * shared config entries the sandbox already carries, and where every recorded
+ * spelling then lives. A tree elsewhere in the config dir is one of them.
  *
  * A path qualifies only when it is absolute, free of `.`/`..` segments, outside
- * the config dir, resolvable, and NOT sensitive once resolved. The blocklist is
+ * the shared config entries, resolvable, NOT sensitive once resolved, and not a
+ * tree containing the config dir. The blocklist is
  * the one reference directories already use: both are "a host path the user
  * chose", and keeping one rule is what stops the second copy acquiring an entry
  * six months late.
  *
- * Read-only, and a smaller exposure than what the sandbox already has — it
- * mounts `~/.claude`, credentials included. A plugin tree is also code the agent
- * already runs when it lives in the config dir, so this is not a new class.
+ * Read-only. A plugin tree is also code the agent already runs when it lives in
+ * the shared `plugins/` entry, so this is not a new class.
  */
 export function externalPluginMounts(
   candidates: readonly string[],
@@ -238,20 +247,22 @@ export function externalPluginMounts(
 ): ExternalPluginMounts {
   const outside = candidates.filter((candidate) => {
     if (!pathRules(platform).isAbsolute(candidate) || hasTraversalSegment(candidate)) return false;
-    return toContainerConfigPath(hostConfigDir, candidate, sep) === null;
+    return toContainerSharedConfigPath(hostConfigDir, SHARED_CLAUDE_ENTRIES, candidate, sep) === null;
   });
   const resolveRealPath = options.resolveRealPath ?? realPathOrNull;
   const sensitivity: SensitivePathOptions = { home: options.home, platform, systemBlocked: options.systemBlocked };
-  const resolved = [...new Set(outside)].flatMap((alias) => resolveCandidate(alias, resolveRealPath, sensitivity) ?? []);
+  const configDirSpellings = [...new Set([hostConfigDir, resolveRealPath(hostConfigDir) ?? hostConfigDir])];
+  const resolved = [...new Set(outside)]
+    .flatMap((alias) => resolveCandidate(alias, resolveRealPath, sensitivity) ?? [])
+    .filter((candidate) => !containsConfigDir(candidate, configDirSpellings, sep));
 
-  // A spelling whose REAL location is inside the config dir needs no mount of
-  // its own — that directory is already bind-mounted, and mounting it again
-  // would put the user's credentials at a second container path. Only the
-  // spelling has to be translated.
-  const configMapping: HostPathMapping = { hostRoot: hostConfigDir, containerRoot: CONTAINER_CLAUDE_CONFIG_DIR };
-  const landsInConfig = (candidate: ResolvedCandidate): boolean => toContainerConfigPath(hostConfigDir, candidate.mountSource, sep) !== null;
-  const configMappings = resolved.filter(landsInConfig).flatMap((candidate) => mappingUnderRoots(candidate, [configMapping], sep));
-  const external = resolved.filter((candidate) => !landsInConfig(candidate));
+  // A spelling whose REAL location is under a shared config entry needs no
+  // mount of its own — that entry is already overlaid. Only the spelling has to
+  // be translated.
+  const sharedMappings = configDirSpellings.flatMap((configDir) => sharedConfigMappings(configDir, SHARED_CLAUDE_ENTRIES, sep));
+  const landsInShared = (candidate: ResolvedCandidate): boolean => toContainerPath(sharedMappings, candidate.mountSource, sep) !== null;
+  const configMappings = resolved.filter(landsInShared).flatMap((candidate) => mappingUnderRoots(candidate, sharedMappings, sep));
+  const external = resolved.filter((candidate) => !landsInShared(candidate));
 
   const roots = mountRoots(external, sep).map((hostPath) => ({ hostRoot: hostPath, containerRoot: externalContainerRoot(hostPath, platform) }));
   return {
@@ -377,7 +388,7 @@ function planLedgers(hostConfigDir: string, sep: string, params: PluginLedgerMou
   // One mapping per recorded SPELLING, not per mount: the two ledgers may spell
   // one directory differently (a symlink in one, its target in the other), and a
   // spelling may sit BELOW a mount root rather than at it.
-  const mappings: HostPathMapping[] = [{ hostRoot: hostConfigDir, containerRoot: CONTAINER_CLAUDE_CONFIG_DIR }, ...external.mappings];
+  const mappings: HostPathMapping[] = [...sharedConfigMappings(hostConfigDir, SHARED_CLAUDE_ENTRIES, sep), ...external.mappings];
 
   const staged = read.flatMap(({ spec, ledger }) => {
     if (ledger === null) return [];

@@ -77,8 +77,8 @@ path on the machine that installed them:
 
 Those are HOST paths (`/Users/you/.claude/...`) pointing into whatever
 `claudeConfigDir()` resolves to — `~/.claude`, or the directory
-`CLAUDE_CONFIG_DIR` names when it is set, which is the same source
-`dockerBindMountArgs` bind-mounts. The container's `HOME` is `/home/node`, so
+`CLAUDE_CONFIG_DIR` names when it is set, which is the same source the
+sandbox's shared entries are overlaid from. The container's `HOME` is `/home/node`, so
 read verbatim they are ENOENT. The CLI answers `cache-miss`
 for the marketplace and the plugin goes with it — **every surface at once**:
 skills, slash commands, MCP servers and hooks, with no error and no warning
@@ -113,9 +113,10 @@ Two things to know when debugging this:
   recorded spelling need not sit AT a mount root: it can resolve BELOW one (it
   then maps to that root's container path plus the offset, and adds no mount —
   two overlapping mounts let the inner one shadow the outer's files), or it can
-  resolve INTO the config dir, which is already mounted (it then maps into that
-  mount, because a second mount of the config dir would put
-  `.credentials.json` at a second container path).
+  resolve INTO one of the config dir's shared entries, which is already overlaid
+  (it then maps into that overlay). A tree elsewhere in the config dir is mounted
+  on its own like any other, and a tree containing the config dir is never
+  mounted: the host's login is in it.
 
 ## How a host path becomes a mount argument
 

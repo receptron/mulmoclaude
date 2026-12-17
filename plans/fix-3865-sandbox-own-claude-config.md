@@ -31,6 +31,14 @@ outside it, or take the refresh token.
 - Pure rules: `sandboxClaudeConfigPlan.ts` (what is mounted) and
   `validAccessToken` in `credentialsState.ts`. fs half: `sandboxClaudeConfig.ts`.
 
+- Plugin ledgers: a path is "already in the container" only under a shared entry.
+  A marketplace elsewhere in the config dir is mounted read-only on its own; a tree
+  containing the config dir is never mounted.
+- Each spawn's `.claude.json` staging dir is a `mkdtemp` directly under the temp dir,
+  so no shared parent is created with one user's private mode.
+- A token that is not printable ASCII is treated as no login (spawn would put it in
+  its error message). On Windows the OAuth variable is matched ignoring case.
+
 ## Consequences
 
 - A turn that outlives the access token fails instead of renewing.
@@ -38,8 +46,8 @@ outside it, or take the refresh token.
   `resumeFailover.ts` retries without `--resume` and replays the chat's recent messages.
 - The host login takes the place of a `CLAUDE_CODE_OAUTH_TOKEN` in the server's own
   environment; the renewal CLI runs without that variable, so it renews the stored login.
-- Renewal moved from `prepareAgentRun` into the sandboxed Claude spawn, so a fake or
-  host-run turn never launches it. A Stop pressed during renewal drops the turn.
+- Per-turn renewal moved from `prepareAgentRun` into the sandboxed Claude spawn, so a
+  fake or host-run turn never launches it (the macOS startup refresh is unchanged). A Stop pressed during renewal drops the turn.
 - Renewal launches the resolved CLI binary (`claudeBinPath()`), as node-pty on Windows
   does not append `.exe`.
 

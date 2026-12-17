@@ -1,6 +1,6 @@
 import { isRecord } from "../utils/types.js";
 import { ONE_MINUTE_MS } from "../utils/time.js";
-import { CLAUDE_OAUTH_TOKEN_ENV } from "../utils/claudeOauthEnv.js";
+import { withoutOauthTokenEnv } from "../utils/claudeOauthEnv.js";
 
 /** Safety margin — treat tokens as expired 60s before actual expiry. */
 const EXPIRY_MARGIN_MS = ONE_MINUTE_MS;
@@ -71,18 +71,20 @@ export function credentialStoreKind(platform: typeof process.platform): "keychai
 
 /** The renewal CLI's environment: without the OAuth variable, which it would
  *  authenticate with instead of renewing the stored login. */
-export function renewalEnv(hostEnv: Readonly<Record<string, string | undefined>>): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(hostEnv).filter((entry): entry is [string, string] => entry[0] !== CLAUDE_OAUTH_TOKEN_ENV && typeof entry[1] === "string"),
-  );
+export function renewalEnv(hostEnv: Readonly<Record<string, string | undefined>>, platform: typeof process.platform): Record<string, string> {
+  return withoutOauthTokenEnv(hostEnv, platform);
 }
+
+// Printable ASCII without spaces: anything else cannot be an OAuth token, and a
+// control character would make spawn throw with the value in its message.
+const TOKEN_SHAPE = /^[\x21-\x7e]+$/;
 
 /** The access token, while it is valid, for a process that is to use it
  *  without ever seeing the refresh token. */
 export function validAccessToken(raw: string, nowMs: number): string | null {
   if (classifyCredentials(raw, nowMs).kind !== "valid") return null;
   const accessToken = readOauth(raw)?.accessToken;
-  return typeof accessToken === "string" ? accessToken : null;
+  return typeof accessToken === "string" && TOKEN_SHAPE.test(accessToken) ? accessToken : null;
 }
 
 export function renewalDecision(history: RenewalHistory, nowMs: number): RenewalDecision {

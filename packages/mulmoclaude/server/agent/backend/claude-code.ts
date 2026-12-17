@@ -125,7 +125,7 @@ function spawnSandboxWithConfig(
     claudeConfigMounts,
     passOauthToken: oauthToken !== null,
   });
-  return spawnDocker(sandbox.dockerArgs, sandbox.envFileText, dockerSpawnEnv(process.env, oauthToken));
+  return spawnDocker(sandbox.dockerArgs, sandbox.envFileText, dockerSpawnEnv(process.env, oauthToken, process.platform));
 }
 
 const isClaudeProc = (proc: ChildProcess): proc is ClaudeProc => proc.stdin !== null && proc.stdout !== null && proc.stderr !== null;

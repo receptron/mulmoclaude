@@ -17,7 +17,10 @@ import {
 
 const posixOnly = { skip: process.platform === "win32" };
 const OWNER_ONLY_FILE_MODE = 0o600;
+const OWNER_ONLY_DIR_MODE = 0o700;
 const PERMISSION_BITS = 0o777;
+/** What a shared temp dir looks like to its other users: traversable. */
+const SHARED_TMP_MODE = 0o755;
 const CLAUDE_JSON = JSON.stringify({ hasCompletedOnboarding: true, projects: {} });
 
 const root = mkdtempSync(path.join(tmpdir(), "sandbox-claude-config-"));
@@ -31,8 +34,10 @@ function freshHome(): SandboxClaudeConfigPaths {
   writeFileSync(path.join(hostConfigDir, "settings.json"), "{}");
   writeFileSync(path.join(hostConfigDir, ".credentials.json"), "{}");
   writeFileSync(path.join(home, ".claude.json"), CLAUDE_JSON);
+  const stagingRoot = path.join(home, "staging");
+  mkdirSync(stagingRoot, { mode: SHARED_TMP_MODE });
   // Explicit host paths: the defaults follow CLAUDE_CONFIG_DIR, and these tests write and delete under them.
-  return { ...sandboxClaudeConfigPaths(home), hostConfigDir, hostClaudeJson: path.join(home, ".claude.json"), stagingRoot: path.join(home, "staging") };
+  return { ...sandboxClaudeConfigPaths(home), hostConfigDir, hostClaudeJson: path.join(home, ".claude.json"), stagingRoot };
 }
 
 // Everything under a directory, with each entry's kind, so "unchanged" means the whole tree.
@@ -146,21 +151,31 @@ describe("dockerSpawnEnv", () => {
   const TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN";
 
   it("hands docker the access token under the name the argv passes", () => {
-    const env = dockerSpawnEnv({ PATH: "/bin" }, "access-token");
+    const env = dockerSpawnEnv({ PATH: "/bin" }, "access-token", "linux");
     assert.deepEqual(env, { PATH: "/bin", [TOKEN_ENV]: "access-token" });
   });
 
   it("replaces a token already in the server's environment with the host login", () => {
-    assert.equal(dockerSpawnEnv({ [TOKEN_ENV]: "server-wide" }, "access-token")[TOKEN_ENV], "access-token");
+    assert.equal(dockerSpawnEnv({ [TOKEN_ENV]: "server-wide" }, "access-token", "linux")[TOKEN_ENV], "access-token");
   });
 
   it("leaves the environment as it is without a login", () => {
-    assert.deepEqual(dockerSpawnEnv({ PATH: "/bin", [TOKEN_ENV]: "server-wide" }, null), { PATH: "/bin", [TOKEN_ENV]: "server-wide" });
+    assert.deepEqual(dockerSpawnEnv({ PATH: "/bin", [TOKEN_ENV]: "server-wide" }, null, "linux"), { PATH: "/bin", [TOKEN_ENV]: "server-wide" });
+  });
+
+  it("on Windows, replaces the variable under any spelling of its name", () => {
+    const env = dockerSpawnEnv({ Path: "C:\\bin", claude_code_oauth_token: "server-wide" }, "access-token", "win32");
+    assert.deepEqual(env, { Path: "C:\\bin", [TOKEN_ENV]: "access-token" });
+  });
+
+  it("elsewhere, leaves a differently spelled variable alone: it is another variable", () => {
+    const env = dockerSpawnEnv({ claude_code_oauth_token: "other" }, "access-token", "linux");
+    assert.deepEqual(env, { claude_code_oauth_token: "other", [TOKEN_ENV]: "access-token" });
   });
 
   it("does not change the environment it was given", () => {
     const hostEnv = { PATH: "/bin" };
-    dockerSpawnEnv(hostEnv, "access-token");
+    dockerSpawnEnv(hostEnv, "access-token", "linux");
     assert.deepEqual(hostEnv, { PATH: "/bin" });
   });
 });
@@ -196,5 +211,18 @@ describe("removeOnClose", () => {
     child.emit("close", 0);
     child.emit("close", 0);
     assert.deepEqual(ran, ["claude-json"]);
+  });
+});
+
+describe("prepareSandboxClaudeConfig — the shared temp dir", () => {
+  // Another user on the host spawns into the same temp dir; a private parent
+  // made by the first user would lock every other user out (#3865 review).
+  it("stages each spawn directly under the root and leaves the root as it was", posixOnly, () => {
+    const paths = freshHome();
+    const rootMode = statSync(paths.stagingRoot).mode & PERMISSION_BITS;
+    const { stagingDir } = prepareSandboxClaudeConfig(paths);
+    assert.equal(path.dirname(stagingDir), paths.stagingRoot);
+    assert.equal(statSync(paths.stagingRoot).mode & PERMISSION_BITS, rootMode);
+    assert.equal(statSync(stagingDir).mode & PERMISSION_BITS, OWNER_ONLY_DIR_MODE);
   });
 });

@@ -220,6 +220,13 @@ describe("validAccessToken", () => {
     ["", "not json", "[]", JSON.stringify({}), JSON.stringify({ claudeAiOauth: "x" })].forEach((raw) => assert.equal(validAccessToken(raw, NOW_MS), null, raw));
   });
 
+  // spawn throws on a control character and puts the value in its message.
+  it("returns null for a token that is not printable ASCII", () => {
+    ["dummy\u0000example", "with space", "tab\there", "line\nbreak", "ünicode"].forEach((accessToken) => {
+      assert.equal(validAccessToken(blob({ accessToken, expiresAt: NOW_MS + ONE_HOUR_MS }), NOW_MS), null, JSON.stringify(accessToken));
+    });
+  });
+
   it("never hands out the refresh token", () => {
     assert.notEqual(validAccessToken(blob({}), NOW_MS), "sk-ant-ort");
   });
@@ -238,17 +245,21 @@ describe("credentialStoreKind", () => {
 
 describe("renewalEnv", () => {
   it("drops the OAuth variable, which the CLI would use instead of renewing", () => {
-    assert.deepEqual(renewalEnv({ PATH: "/bin", CLAUDE_CODE_OAUTH_TOKEN: "server-wide" }), { PATH: "/bin" });
+    assert.deepEqual(renewalEnv({ PATH: "/bin", CLAUDE_CODE_OAUTH_TOKEN: "server-wide" }, "linux"), { PATH: "/bin" });
   });
 
   it("keeps the config paths that pick which login is renewed", () => {
-    const env = renewalEnv({ CLAUDE_CONFIG_DIR: "/cfg", HOME: "/home/user" });
+    const env = renewalEnv({ CLAUDE_CONFIG_DIR: "/cfg", HOME: "/home/user" }, "linux");
     assert.deepEqual(env, { CLAUDE_CONFIG_DIR: "/cfg", HOME: "/home/user" });
+  });
+
+  it("on Windows, drops the variable under any spelling of its name", () => {
+    assert.deepEqual(renewalEnv({ Path: "C:\\bin", claude_code_oauth_token: "server-wide" }, "win32"), { Path: "C:\\bin" });
   });
 
   it("drops unset variables and leaves the input alone", () => {
     const hostEnv = { PATH: "/bin", UNSET: undefined, CLAUDE_CODE_OAUTH_TOKEN: "server-wide" };
-    assert.deepEqual(renewalEnv(hostEnv), { PATH: "/bin" });
+    assert.deepEqual(renewalEnv(hostEnv, "linux"), { PATH: "/bin" });
     assert.equal(hostEnv.CLAUDE_CODE_OAUTH_TOKEN, "server-wide");
   });
 });

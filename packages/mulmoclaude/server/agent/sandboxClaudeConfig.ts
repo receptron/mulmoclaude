@@ -1,8 +1,7 @@
 // The fs half of the sandbox's Claude config (#3865); what it mounts is
 // decided in `sandboxClaudeConfigPlan.ts`.
 
-import { chmodSync, closeSync, copyFileSync, lstatSync, mkdirSync, openSync, rmSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { chmodSync, closeSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import type { EventEmitter } from "node:events";
@@ -11,12 +10,13 @@ import { log } from "../system/logger/index.js";
 import { errorMessage } from "../utils/errors.js";
 import { isErrorWithCode } from "../utils/types.js";
 import type { DockerMountSpec } from "./dockerMount.js";
-import { CLAUDE_OAUTH_TOKEN_ENV } from "../utils/claudeOauthEnv.js";
+import { CLAUDE_OAUTH_TOKEN_ENV, withoutOauthTokenEnv } from "../utils/claudeOauthEnv.js";
 import { SHARED_CLAUDE_ENTRIES, sandboxClaudeConfigMounts, sharedEntriesToMount, type HostConfigEntry, type HostEntryKind } from "./sandboxClaudeConfigPlan.js";
 
 const OWNER_ONLY_DIR_MODE = 0o700;
 const OWNER_ONLY_FILE_MODE = 0o600;
 const CLAUDE_JSON_COPY = ".claude.json";
+const STAGING_PREFIX = "mulmoclaude-sandbox-claude-json-";
 
 /** The sandbox's own Claude config dir. Under `~/.mulmoclaude`, which is never
  *  mountable as a reference dir, so nothing else exposes it to the sandbox. */
@@ -28,7 +28,8 @@ export interface SandboxClaudeConfigPaths {
   hostConfigDir: string;
   hostClaudeJson: string;
   sandboxConfigDir: string;
-  /** Where each spawn's `.claude.json` copy is staged. */
+  /** The shared directory each spawn's own staging dir is created in. Never
+   *  created or changed here: on a shared /tmp another user may own it. */
   stagingRoot: string;
 }
 
@@ -45,7 +46,7 @@ export function sandboxClaudeConfigPaths(home?: string): SandboxClaudeConfigPath
     hostConfigDir: claudeConfigDir(home),
     hostClaudeJson: claudeConfigJson(home),
     sandboxConfigDir: sandboxClaudeConfigDir(home),
-    stagingRoot: path.join(tmpdir(), "mulmoclaude-sandbox-claude-json"),
+    stagingRoot: tmpdir(),
   };
 }
 
@@ -92,7 +93,6 @@ function ensureOverlayTarget(sandboxConfigDir: string, { name, kind }: HostConfi
 }
 
 function stageClaudeJson(hostClaudeJson: string, stagingDir: string): string {
-  mkdirSync(stagingDir, { recursive: true, mode: OWNER_ONLY_DIR_MODE });
   const copy = path.join(stagingDir, CLAUDE_JSON_COPY);
   copyFileSync(hostClaudeJson, copy);
   chmodSync(copy, OWNER_ONLY_FILE_MODE);
@@ -105,7 +105,8 @@ export function prepareSandboxClaudeConfig(paths: SandboxClaudeConfigPaths = san
   mkdirSync(paths.sandboxConfigDir, { recursive: true, mode: OWNER_ONLY_DIR_MODE });
   const entries = hostEntries(paths.hostConfigDir);
   sharedEntriesToMount(entries).forEach((entry) => ensureOverlayTarget(paths.sandboxConfigDir, entry));
-  const stagingDir = path.join(paths.stagingRoot, randomUUID());
+  // mkdtemp makes it 0700 and unique, directly under the root.
+  const stagingDir = mkdtempSync(path.join(paths.stagingRoot, STAGING_PREFIX));
   try {
     const claudeJsonCopy = stageClaudeJson(paths.hostClaudeJson, stagingDir);
     const mounts = sandboxClaudeConfigMounts({
@@ -133,8 +134,12 @@ export function removeSandboxClaudeStaging(stagingDir: string): void {
 /** Docker's own environment for a sandbox spawn: the access token is passed by
  *  name in the argv, so docker reads its value from here. Without one, the host's
  *  variables stay as they are, for a `SANDBOX_ENV` that names the variable itself. */
-export function dockerSpawnEnv(hostEnv: Readonly<Record<string, string | undefined>>, oauthToken: string | null): Record<string, string | undefined> {
-  return oauthToken === null ? { ...hostEnv } : { ...hostEnv, [CLAUDE_OAUTH_TOKEN_ENV]: oauthToken };
+export function dockerSpawnEnv(
+  hostEnv: Readonly<Record<string, string | undefined>>,
+  oauthToken: string | null,
+  platform: typeof process.platform,
+): Record<string, string | undefined> {
+  return oauthToken === null ? { ...hostEnv } : { ...withoutOauthTokenEnv(hostEnv, platform), [CLAUDE_OAUTH_TOKEN_ENV]: oauthToken };
 }
 
 /** Run each cleanup once the container has exited, each on its own. */

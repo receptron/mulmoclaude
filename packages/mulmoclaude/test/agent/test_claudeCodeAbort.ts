@@ -1,7 +1,7 @@
 // A Stop pressed before the turn reaches the CLI must not still send it (#3865):
 // the abort listener is attached only after the user message is written.
 
-import { after, describe, it, mock } from "node:test";
+import { after, before, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import { EventEmitter } from "node:events";
@@ -14,6 +14,7 @@ import { claudeCodeBackend } from "../../server/agent/backend/claude-code.js";
 import type { AgentInput } from "../../server/agent/backend/types.js";
 import { ROLES } from "../../src/config/roles.js";
 import { ONE_SECOND_MS } from "../../server/utils/time.js";
+import { claudeBinPath } from "../../server/utils/claudeBin.js";
 
 class FakeChild extends EventEmitter {
   readonly stdin = Object.assign(new EventEmitter(), { write: mock.fn(), end: mock.fn() });
@@ -29,6 +30,9 @@ class FakeChild extends EventEmitter {
 
 const workspacePath = mkdtempSync(path.join(tmpdir(), "claude-abort-"));
 after(() => rmSync(workspacePath, { recursive: true, force: true }));
+// `spawn` is mocked, so no CLI is needed — but on Windows the resolver throws
+// before spawn when none is installed. Resolving as on POSIX fills its cache.
+before(() => claudeBinPath({ resetCache: true, platform: "linux" }));
 
 function agentInput(abortSignal: AbortSignal): AgentInput {
   return {
