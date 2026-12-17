@@ -201,7 +201,15 @@ A sandboxed turn can also stop before the container starts:
   or `… is writable and overlaps the host's Claude config` — something the
   sandbox would mount (a reference directory, a plugin tree, a workspace folder
   that is a link, a `SANDBOX_MOUNT_CONFIGS` entry) reaches the host's login or
-  config, judged where links lead. Remove or re-point that entry.
+  config, judged where links lead. The host config includes where its top-level
+  entries link to (a `settings.json` kept in a dotfiles checkout counts) and the
+  CLI's own `.claude.json`. Remove or re-point that entry.
+- `refusing to start the sandbox: <path> is the host's Claude login, not its .claude.json`
+  — `CLAUDE_CONFIG_JSON` names the login file (or a link to it). Point it at the real
+  `.claude.json`.
+- `refusing to start the sandbox: the host's Claude login <path> has another hard link`
+  — the login file has a second name somewhere a mount could expose. Remove the
+  extra hard link (`ls -i` shows which files share it).
 
 With the sandbox on, when the host token has expired and a refresh token exists,
 MulmoClaude launches the `claude` CLI on the host to renew it (on macOS it also copies

@@ -2,7 +2,20 @@
 
 import { after, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  linkSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
@@ -40,7 +53,13 @@ function freshHome(): SandboxClaudeConfigPaths {
   const stagingRoot = path.join(home, "staging");
   mkdirSync(stagingRoot, { mode: SHARED_TMP_MODE });
   // Explicit host paths: the defaults follow CLAUDE_CONFIG_DIR, and these tests write and delete under them.
-  return { ...sandboxClaudeConfigPaths(home), hostConfigDir, hostClaudeJson: path.join(home, ".claude.json"), stagingRoot };
+  return {
+    ...sandboxClaudeConfigPaths(home),
+    hostConfigDir,
+    hostClaudeJson: path.join(home, ".claude.json"),
+    cliClaudeJson: path.join(home, ".claude.json"),
+    stagingRoot,
+  };
 }
 
 // Everything under a directory, with each entry's kind, so "unchanged" means the whole tree.
@@ -298,5 +317,47 @@ describe("assertMountBoundary — the finished docker argv", () => {
     writeFileSync(path.join(vault, "login.json"), "{}");
     symlinkSync(path.join(vault, "login.json"), loginFile);
     assert.throws(() => assertMountBoundary(argv(`${vault}:/ref:ro`), IMAGE, paths), /holds the host's Claude login/);
+  });
+});
+
+describe("the host config the sandbox must not write — beyond the config dir", () => {
+  it("covers where a top-level entry links to, such as settings kept in a workspace checkout", posixOnly, () => {
+    const paths = freshHome();
+    const workspace = mkdtempSync(path.join(root, "ws-"));
+    writeFileSync(path.join(workspace, "settings.json"), "{}");
+    rmSync(path.join(paths.hostConfigDir, "settings.json"));
+    symlinkSync(path.join(workspace, "settings.json"), path.join(paths.hostConfigDir, "settings.json"));
+    assert.match(sandboxConfigOverlap(workspace, paths) ?? "", /overlaps/);
+    const IMAGE = "image";
+    assert.throws(() => assertMountBoundary(["-v", `${workspace}:/home/node/workspace`, IMAGE], IMAGE, paths), /writable and overlaps/);
+  });
+
+  it("covers the CLI's own .claude.json when CLAUDE_CONFIG_JSON points elsewhere", () => {
+    const paths = freshHome();
+    const workspace = mkdtempSync(path.join(root, "ws-"));
+    writeFileSync(path.join(workspace, ".claude.json"), CLAUDE_JSON);
+    assert.equal(sandboxConfigOverlap(workspace, paths), null);
+    assert.match(sandboxConfigOverlap(workspace, { ...paths, cliClaudeJson: path.join(workspace, ".claude.json") }) ?? "", /overlaps/);
+  });
+});
+
+describe("the host login reaching the sandbox by another name", () => {
+  it("refuses a .claude.json that is the login file, and leaves no copy", posixOnly, () => {
+    const paths = freshHome();
+    const loginFile = path.join(paths.hostConfigDir, ".credentials.json");
+    const alias = path.join(path.dirname(paths.hostConfigDir), "json-alias");
+    symlinkSync(loginFile, alias);
+    [loginFile, alias].forEach((hostClaudeJson) =>
+      assert.throws(() => prepareSandboxClaudeConfig(WORKSPACE, { ...paths, hostClaudeJson }), /is the host's Claude login/),
+    );
+    assert.deepEqual(readdirSync(paths.stagingRoot), []);
+  });
+
+  it("refuses a login with a second hard link", posixOnly, () => {
+    const paths = freshHome();
+    const IMAGE = "image";
+    assert.doesNotThrow(() => assertMountBoundary([IMAGE], IMAGE, paths));
+    linkSync(path.join(paths.hostConfigDir, ".credentials.json"), path.join(mkdtempSync(path.join(root, "ws-")), "copy"));
+    assert.throws(() => assertMountBoundary([IMAGE], IMAGE, paths), /another hard link/);
   });
 });

@@ -52,6 +52,10 @@ function isNonEmptyString(value: unknown): boolean {
   return typeof value === "string" && value.length > 0;
 }
 
+// What can travel as an environment value and an HTTP header; anything else is not a token.
+const TOKEN_SHAPE = /^[\x21-\x7e]+$/;
+const isUsableToken = (value: unknown): value is string => typeof value === "string" && TOKEN_SHAPE.test(value);
+
 /** Decide what the Keychain blob allows. Renewal is the CLI spending its
  *  refresh token, so without one no renewal can succeed and none is worth
  *  a billed session. */
@@ -59,7 +63,7 @@ export function classifyCredentials(raw: string, nowMs: number): CredentialsVerd
   const oauth = readOauth(raw);
   if (oauth === null) return { kind: "unusable", reason: "no claudeAiOauth block" };
   const expiresMs = readExpiresAt(raw);
-  if (isNonEmptyString(oauth.accessToken) && expiresMs !== null && nowMs < expiresMs - EXPIRY_MARGIN_MS) return { kind: "valid", expiresMs };
+  if (isUsableToken(oauth.accessToken) && expiresMs !== null && nowMs < expiresMs - EXPIRY_MARGIN_MS) return { kind: "valid", expiresMs };
   if (!isNonEmptyString(oauth.refreshToken)) return { kind: "unusable", reason: "the token needs renewing and the refresh token is empty" };
   return { kind: "expired", expiresMs };
 }
@@ -150,6 +154,25 @@ export function settingsSelectOtherAuth(settingsText: string | null): boolean {
   }
 }
 
+export interface KeychainOrFileIo {
+  readKeychain: () => Promise<string | null>;
+  readFile: () => Promise<string | null>;
+  writeFile: (credentials: string) => Promise<void>;
+  nowMs: () => number;
+}
+
+/** macOS: the Keychain and the credentials file read as one store, the better
+ *  login winning. Only a Keychain login is mirrored to the file: writing back
+ *  what came from the file could replace a newer login saved there meanwhile. */
+export function keychainOrFileStore(storeIo: KeychainOrFileIo): { read: () => Promise<string | null>; write: (credentials: string) => Promise<void> } {
+  return {
+    read: () => readBestCredentials([storeIo.readKeychain, storeIo.readFile], storeIo.nowMs),
+    write: async (credentials) => {
+      if ((await storeIo.readKeychain()) === credentials) await storeIo.writeFile(credentials);
+    },
+  };
+}
+
 /** The best login among several stores, ranked as `pickCredentials` ranks them. */
 export async function readBestCredentials(reads: readonly (() => Promise<string | null>)[], nowMs: () => number): Promise<string | null> {
   const candidates = await Promise.all(reads.map((read) => read()));
@@ -158,14 +181,13 @@ export async function readBestCredentials(reads: readonly (() => Promise<string 
 
 // Printable ASCII without spaces: anything else cannot be an OAuth token, and a
 // control character would make spawn throw with the value in its message.
-const TOKEN_SHAPE = /^[\x21-\x7e]+$/;
 
 /** The access token, while it is valid, for a process that is to use it
  *  without ever seeing the refresh token. */
 export function validAccessToken(raw: string, nowMs: number): string | null {
   if (classifyCredentials(raw, nowMs).kind !== "valid") return null;
   const accessToken = readOauth(raw)?.accessToken;
-  return typeof accessToken === "string" && TOKEN_SHAPE.test(accessToken) ? accessToken : null;
+  return isUsableToken(accessToken) ? accessToken : null;
 }
 
 export function renewalDecision(history: RenewalHistory, nowMs: number): RenewalDecision {

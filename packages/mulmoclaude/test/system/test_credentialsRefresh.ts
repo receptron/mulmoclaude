@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import { createCredentialsRefresher, type CredentialsRefreshIo } from "../../server/system/credentialsRefresh.js";
-import { MAX_CONSECUTIVE_RENEWAL_FAILURES, RENEWAL_RETRY_COOLDOWN_MS, readBestCredentials } from "../../server/system/credentialsState.js";
+import { MAX_CONSECUTIVE_RENEWAL_FAILURES, RENEWAL_RETRY_COOLDOWN_MS, keychainOrFileStore } from "../../server/system/credentialsState.js";
 
 const START_MS = Date.parse("2026-09-26T00:00:00Z");
 const ONE_HOUR_MS = 3_600_000;
@@ -167,11 +167,20 @@ describe("createCredentialsRefresher", () => {
 });
 
 // macOS reads the Keychain and the credentials file as one store (#3865): a login
-// kept only in the file is renewed and handed over like a Keychain one.
-describe("createCredentialsRefresher — Keychain and file read together", () => {
+// kept only in the file is renewed and handed over like a Keychain one, and is never written back.
+describe("createCredentialsRefresher — the macOS Keychain-or-file store", () => {
   function twoStoreIo(keychain: string | null, file: { text: string | null }): FakeRefreshIo {
     const fake = makeFakeRefreshIo([]);
-    fake.readCredentials = () => readBestCredentials([async () => keychain, async () => file.text], () => fake.clockMs);
+    const store = keychainOrFileStore({
+      readKeychain: async () => keychain,
+      readFile: async () => file.text,
+      writeFile: async (text) => {
+        fake.written.push(text);
+      },
+      nowMs: () => fake.clockMs,
+    });
+    fake.readCredentials = store.read;
+    fake.writeCredentials = store.write;
     fake.renewViaCli = async () => {
       fake.renewals += 1;
       file.text = blob({});
@@ -180,15 +189,17 @@ describe("createCredentialsRefresher — Keychain and file read together", () =>
     return fake;
   }
 
-  it("renews an expired login that only the file holds", async () => {
+  it("renews an expired login that only the file holds, without rewriting the file", async () => {
     const fake = twoStoreIo(null, { text: EXPIRED });
     assert.equal(await createCredentialsRefresher(fake)(), true);
     assert.equal(fake.renewals, 1);
+    assert.deepEqual(fake.written, []);
   });
 
   it("launches nothing when the file is valid and the Keychain expired", async () => {
     const fake = twoStoreIo(EXPIRED, { text: blob({}) });
     assert.equal(await createCredentialsRefresher(fake)(), true);
     assert.equal(fake.renewals, 0);
+    assert.deepEqual(fake.written, []);
   });
 });

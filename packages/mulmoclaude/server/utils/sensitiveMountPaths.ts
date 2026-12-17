@@ -76,7 +76,8 @@ const realClaudeLogin = (): string[] => loginFileSpellings(claudeCredentialsPath
  * carries `.ssh` and the rest), a known credential directory, a system
  * directory, or a directory holding the host's Claude login (#3865).
  *
- * THIS TEST IS LEXICAL — it never touches the filesystem, so it cannot see
+ * THE COMPARISON IS LEXICAL — beyond locating the login file once, it never
+ * touches the filesystem, so it cannot see
  * through a symlink. Docker binds the symlink's TARGET (measured against the
  * daemon: `-v <link>:/x:ro` exposes the target's contents), so a caller that
  * mounts a path the user supplied MUST resolve it to its real location first

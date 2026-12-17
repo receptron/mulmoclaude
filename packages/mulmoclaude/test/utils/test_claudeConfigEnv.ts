@@ -44,6 +44,7 @@ interface ResolvedPaths {
   json: string;
   overlaySource: string | undefined;
   claudeJsonSource: string | undefined;
+  cliJson: string;
 }
 
 // The child hands back JSON, i.e. `unknown`. Narrowing it here means a child that
@@ -52,7 +53,7 @@ interface ResolvedPaths {
 function isResolvedPaths(value: unknown): value is ResolvedPaths {
   if (!isRecord(value)) return false;
   const optionalStrings = [value.overlaySource, value.claudeJsonSource].every((mount) => mount === undefined || typeof mount === "string");
-  return typeof value.dir === "string" && typeof value.json === "string" && optionalStrings;
+  return typeof value.dir === "string" && typeof value.json === "string" && typeof value.cliJson === "string" && optionalStrings;
 }
 
 // `sandboxClaudeConfigPaths` is included on purpose: it is what turns the two
@@ -68,6 +69,7 @@ function probeScript(): string {
       json: claudeConfigJson(${JSON.stringify(HOME)}),
       overlaySource: sandboxPaths.hostConfigDir,
       claudeJsonSource: sandboxPaths.hostClaudeJson,
+      cliJson: sandboxPaths.cliClaudeJson,
     }));
   `;
 }
@@ -117,6 +119,14 @@ describe("CLAUDE_CONFIG_DIR / CLAUDE_CONFIG_JSON wiring (#2654)", () => {
     assert.equal(paths.dir, CONFIG_DIR);
     assert.equal(paths.json, EXPLICIT_JSON);
     assert.equal(paths.claudeJsonSource, EXPLICIT_JSON);
+    // The CLI itself never reads CLAUDE_CONFIG_JSON, so its own file stays protected.
+    assert.equal(paths.cliJson, join(CONFIG_DIR, ".claude.json"));
+  });
+
+  it("keeps the CLI's own .claude.json at home when only CLAUDE_CONFIG_JSON is set", () => {
+    const paths = resolveInChild({ CLAUDE_CONFIG_JSON: EXPLICIT_JSON });
+    assert.equal(paths.claudeJsonSource, EXPLICIT_JSON);
+    assert.equal(paths.cliJson, homeClaudeJson);
   });
 
   it("treats a blank CLAUDE_CONFIG_DIR as unset rather than mounting a cwd-relative path", () => {

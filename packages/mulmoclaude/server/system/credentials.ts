@@ -14,8 +14,8 @@ import { createCredentialsRefresher } from "./credentialsRefresh.js";
 import {
   classifyCredentials,
   credentialStoreKind,
+  keychainOrFileStore,
   pickCredentials,
-  readBestCredentials,
   renewalEnv,
   settingsSelectOtherAuth,
   validAccessToken,
@@ -82,11 +82,12 @@ interface CredentialStore {
 
 // On macOS a login the CLI could not put in the Keychain stays in the file, so renewal
 // and the sandbox handoff both read the better of the two.
-const readKeychainOrFile = (): Promise<string | null> => readBestCredentials([readFromKeychain, readCredentialsFile], Date.now);
-
 const credentialStore = (): CredentialStore =>
   credentialStoreKind(process.platform) === "keychain"
-    ? { name: `the macOS Keychain or ${CREDENTIALS_PATH}`, read: readKeychainOrFile, write: writeCredentialsFile }
+    ? {
+        name: `the macOS Keychain or ${CREDENTIALS_PATH}`,
+        ...keychainOrFileStore({ readKeychain: readFromKeychain, readFile: readCredentialsFile, writeFile: writeCredentialsFile, nowMs: Date.now }),
+      }
     : { name: CREDENTIALS_PATH, read: readCredentialsFile, write: async () => {} };
 
 async function storeHasValidToken(read: CredentialStore["read"]): Promise<boolean> {

@@ -75,7 +75,13 @@ outside it, or take the refresh token.
   login expired. Managed settings are not read.
 - On macOS the Keychain and `~/.claude/.credentials.json` are read as one store,
   the better login winning, for renewal and the sandbox handoff alike; a login
-  kept only in the file is renewed like a Keychain one. Which Keychain item
+  kept only in the file is renewed like a Keychain one. Only a Keychain login is
+  mirrored to the file, so a login read from the file is never written back over a
+  newer one. A token that could not travel as an environment value ranks as
+  renewable, never valid.
+- The protected host config also covers where its top-level entries link to and the
+  CLI's own `.claude.json` (which ignores `CLAUDE_CONFIG_JSON`). A `.claude.json` that
+  is the login file, or a login with a second hard link, is refused. Which Keychain item
   belongs to a custom `CLAUDE_CONFIG_DIR` is #3876.
 
 ## Verification

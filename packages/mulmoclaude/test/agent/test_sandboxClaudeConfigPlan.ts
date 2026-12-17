@@ -18,6 +18,13 @@ const COPY = "/tmp/stage/.claude.json";
 const plan = (hostEntries: HostConfigEntry[]) =>
   sandboxClaudeConfigMounts({ hostConfigDir: HOST, sandboxConfigDir: SANDBOX, hostEntries, claudeJsonCopy: COPY });
 
+describe("SHARED_CLAUDE_ENTRIES", () => {
+  // Written out rather than derived, so dropping one from the production list goes red.
+  it("is exactly the host config the sandbox reads", () => {
+    assert.deepEqual([...SHARED_CLAUDE_ENTRIES].sort(), ["CLAUDE.md", "agents", "commands", "hooks", "output-styles", "plugins", "settings.json", "skills"]);
+  });
+});
+
 describe("sharedEntriesToMount", () => {
   it("shares every listed entry that is a regular file or a directory", () => {
     const entries = SHARED_CLAUDE_ENTRIES.map((name, index): HostConfigEntry => ({ name, kind: index % 2 === 0 ? "file" : "directory" }));
