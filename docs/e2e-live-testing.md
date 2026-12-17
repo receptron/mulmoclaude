@@ -238,8 +238,8 @@ The `.github/workflows/e2e_live_no_llm.yaml` workflow:
 - Triggers: daily 18:00 UTC cron, `workflow_dispatch`, and every
   `pull_request` except docs / plans / markdown-only changes.
 
-Specs currently in the matrix and what they cover under fake-echo
-are tracked in the workflow's `specs:` groups. When you add a new
+Specs currently in the matrix are tracked in the workflow's `specs:`
+groups; what each covers under fake-echo is in the spec file itself. When you add a new
 spec file, add it to a group if at least one of its tests is
 fake-friendly, or to `NOT_IN_NO_LLM_WORKFLOW` in
 `test/scripts/test_e2eLiveGroups.ts` if not — that test fails until
