@@ -21,7 +21,8 @@ function readOpened(handle: number, maxBytes: number): SmallFileRead {
   if (stats.size > maxBytes) return { kind: "refused", reason: `larger than ${maxBytes} bytes` };
   const buffer = Buffer.alloc(stats.size);
   const bytesRead = readSync(handle, buffer, 0, buffer.length, 0);
-  return { kind: "text", text: buffer.subarray(0, bytesRead).toString("utf-8") };
+  if (bytesRead !== stats.size) return { kind: "refused", reason: "changed while being read" };
+  return { kind: "text", text: buffer.toString("utf-8") };
 }
 
 /** A small regular file's text, read so that it can never block or run away:

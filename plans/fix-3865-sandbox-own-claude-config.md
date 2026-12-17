@@ -78,7 +78,8 @@ outside it, or take the refresh token.
   or an auth variable in `env`): the CLI would bill that account and leave the
   login expired. Managed settings are not read. Settings and the credentials file
   are read without blocking (a FIFO or device is refused) and with a size bound; a
-  settings file that cannot be checked also skips renewal. The PTY launch is
+  settings file that cannot be checked (not a JSON object, not a regular file, a
+  short read) also skips renewal. The PTY launch is
   injectable and tested with a recording spawn.
 - On macOS the Keychain and `~/.claude/.credentials.json` are read as one store,
   the better login winning, for renewal and the sandbox handoff alike; a login

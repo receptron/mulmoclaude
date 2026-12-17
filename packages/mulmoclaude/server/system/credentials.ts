@@ -17,7 +17,8 @@ import {
   keychainOrFileReader,
   pickCredentials,
   renewalEnv,
-  settingsSelectOtherAuth,
+  settingsAuthCheck,
+  type SettingsAuthCheck,
   validAccessToken,
 } from "./credentialsState.js";
 import { claudeBinPath } from "../utils/claudeBin.js";
@@ -115,15 +116,16 @@ export type SpawnPty = (file: string, args: string[], options: PtyLaunchOptions)
 export interface PtyRenewalDeps {
   /** node-pty's `spawn`, or null when the native module is unavailable. */
   loadSpawn: () => Promise<SpawnPty | null>;
+  /** The CLI to launch: resolved, since node-pty on Windows does not append `.exe`. */
+  binPath: () => string;
   /** Where the renewal CLI runs, and so whose project settings it reads. */
   cwd: string;
   configDir: string;
 }
 
-// The resolved binary, not a bare `claude`: node-pty on Windows does not append `.exe`.
 // Only the allowlisted environment: whatever the CLI authenticates with first would be billed instead.
-function spawnClaude(spawn: SpawnPty, cwd: string): RenewalPty {
-  return spawn(claudeBinPath(), [], { name: "xterm-color", cols: 80, rows: 30, cwd, env: renewalEnv(process.env, process.platform) });
+function spawnClaude(spawn: SpawnPty, deps: PtyRenewalDeps): RenewalPty {
+  return spawn(deps.binPath(), [], { name: "xterm-color", cols: 80, rows: 30, cwd: deps.cwd, env: renewalEnv(process.env, process.platform) });
 }
 
 /**
@@ -132,8 +134,8 @@ function spawnClaude(spawn: SpawnPty, cwd: string): RenewalPty {
  * to its store. Success is judged by the store holding a valid token, not by the CLI's reply, so the reply's language does not matter and
  * the CLI is stopped as soon as the token is in.
  */
-async function awaitTokenRenewal(spawn: SpawnPty, cwd: string, read: CredentialStore["read"]): Promise<boolean> {
-  const proc = spawnClaude(spawn, cwd);
+async function awaitTokenRenewal(spawn: SpawnPty, deps: PtyRenewalDeps, read: CredentialStore["read"]): Promise<boolean> {
+  const proc = spawnClaude(spawn, deps);
   const state = { exited: false };
   proc.onExit(() => {
     state.exited = true;
@@ -213,18 +215,27 @@ export function ensureSpawnHelperExecutable(): void {
   for (const platform of platforms) restoreSpawnHelperExec(join(prebuilds, platform, "spawn-helper"));
 }
 
+const SETTINGS_PROBLEMS: Record<SettingsAuthCheck, string | null> = {
+  absent: null,
+  clear: null,
+  "selects-other-auth": "selects another way to authenticate (apiKeyHelper, an AWS credential hook, or an auth variable in env)",
+  unparseable: "could not be checked (not a JSON object)",
+};
+
+function settingsFileProblem(settingsPath: string): string | null {
+  const read = readSmallRegularFile(settingsPath, MAX_CONFIG_FILE_BYTES);
+  if (read.kind === "refused") return `could not be checked (${read.reason})`;
+  return SETTINGS_PROBLEMS[settingsAuthCheck(textOrNull(read))] ?? null;
+}
+
 // The settings the renewal CLI reads: the profile's, and the project's at its working directory.
-// Why renewal must not run, or null: the CLI would bill that account and leave the login expired.
+// Why renewal must not run, or null: the CLI would bill that account and leave the login expired,
+// and settings it cannot judge are treated the same way.
 function settingsBlockingRenewal(deps: PtyRenewalDeps): string | null {
   const projectDir = join(deps.cwd, ".claude");
   const paths = [join(deps.configDir, "settings.json"), join(projectDir, "settings.json"), join(projectDir, "settings.local.json")];
-  const blocking = paths
-    .map((settingsPath) => ({ settingsPath, read: readSmallRegularFile(settingsPath, MAX_CONFIG_FILE_BYTES) }))
-    .find(({ read }) => read.kind === "refused" || settingsSelectOtherAuth(textOrNull(read)));
-  if (blocking === undefined) return null;
-  return blocking.read.kind === "refused"
-    ? `${blocking.settingsPath} could not be checked (${blocking.read.reason})`
-    : `${blocking.settingsPath} selects another way to authenticate (apiKeyHelper, an AWS credential hook, or an auth variable in env)`;
+  const blocking = paths.map((settingsPath) => ({ settingsPath, problem: settingsFileProblem(settingsPath) })).find(({ problem }) => problem !== null);
+  return blocking === undefined ? null : `${blocking.settingsPath} ${blocking.problem}`;
 }
 
 // Dynamic import — node-pty is a native module that may not be present on all platforms.
@@ -238,7 +249,7 @@ async function loadNodePtySpawn(): Promise<SpawnPty | null> {
   }
 }
 
-const productionPtyDeps = (): PtyRenewalDeps => ({ loadSpawn: loadNodePtySpawn, cwd: process.cwd(), configDir: claudeConfigDir() });
+const productionPtyDeps = (): PtyRenewalDeps => ({ loadSpawn: loadNodePtySpawn, binPath: claudeBinPath, cwd: process.cwd(), configDir: claudeConfigDir() });
 
 /** Renew the host login by launching its `claude` CLI in a PTY. True once the store holds a valid token. */
 export async function renewTokenViaPty(read: CredentialStore["read"], deps: PtyRenewalDeps = productionPtyDeps()): Promise<boolean> {
@@ -252,7 +263,7 @@ export async function renewTokenViaPty(read: CredentialStore["read"], deps: PtyR
     log.error("credentials", "node-pty not available, cannot renew token");
     return false;
   }
-  return awaitTokenRenewal(spawn, deps.cwd, read);
+  return awaitTokenRenewal(spawn, deps, read);
 }
 
 export async function writeCredentialsFile(credentials: string): Promise<void> {

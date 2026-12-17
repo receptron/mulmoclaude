@@ -140,18 +140,25 @@ export function renewalEnv(hostEnv: Readonly<Record<string, string | undefined>>
 
 const selectsAuthViaEnv = (env: unknown): boolean => isRecord(env) && Object.keys(env).some((name) => AUTH_SELECTING_ENV.includes(name.toUpperCase()));
 
-/** Whether a settings file's text would make Claude Code authenticate with something
- *  other than the stored login: a key helper or an auth variable in its `env`.
- *  Unreadable text selects nothing. */
-export function settingsSelectOtherAuth(settingsText: string | null): boolean {
-  if (settingsText === null) return false;
+export type SettingsAuthCheck = "absent" | "clear" | "selects-other-auth" | "unparseable";
+
+const parsedJsonOrNull = (text: string): unknown => {
   try {
-    const settings: unknown = JSON.parse(settingsText);
-    if (!isRecord(settings)) return false;
-    return AUTH_SELECTING_SETTINGS.some((key) => isNonEmptyString(settings[key])) || selectsAuthViaEnv(settings.env);
+    return JSON.parse(text);
   } catch {
-    return false;
+    return null;
   }
+};
+
+/** What a settings file's text says about authentication: nothing there, nothing
+ *  that matters, a key helper / AWS hook / auth variable in `env` that Claude Code
+ *  would use before the stored login, or text that cannot be judged at all. */
+export function settingsAuthCheck(settingsText: string | null): SettingsAuthCheck {
+  if (settingsText === null) return "absent";
+  const settings = parsedJsonOrNull(settingsText);
+  if (!isRecord(settings)) return "unparseable";
+  const selects = AUTH_SELECTING_SETTINGS.some((key) => isNonEmptyString(settings[key])) || selectsAuthViaEnv(settings.env);
+  return selects ? "selects-other-auth" : "clear";
 }
 
 export interface KeychainOrFileIo {

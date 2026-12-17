@@ -21,7 +21,7 @@ import {
   renewalEnv,
   keychainOrFileReader,
   readBestCredentials,
-  settingsSelectOtherAuth,
+  settingsAuthCheck,
   validAccessToken,
 } from "../../server/system/credentialsState.js";
 
@@ -235,8 +235,8 @@ describe("validAccessToken", () => {
   });
 });
 
-describe("settingsSelectOtherAuth", () => {
-  it("is true for a key helper, an AWS credential hook, or an auth variable in env", () => {
+describe("settingsAuthCheck", () => {
+  it("finds a key helper, an AWS credential hook, or an auth variable in env", () => {
     [
       { apiKeyHelper: "~/bin/key.sh" },
       { awsAuthRefresh: "aws sso login" },
@@ -244,19 +244,18 @@ describe("settingsSelectOtherAuth", () => {
       { env: { ANTHROPIC_API_KEY: "k" } },
       { env: { CLAUDE_CODE_USE_VERTEX: "1" } },
       { env: { anthropic_profile: "work" } },
-    ].forEach((settings) => assert.equal(settingsSelectOtherAuth(JSON.stringify(settings)), true, JSON.stringify(settings)));
+    ].forEach((settings) => assert.equal(settingsAuthCheck(JSON.stringify(settings)), "selects-other-auth", JSON.stringify(settings)));
   });
 
-  it("is false for no file, other settings, other env, an empty helper, or unreadable text", () => {
-    [
-      null,
-      "{}",
-      JSON.stringify({ env: { DISABLE_TELEMETRY: "1" } }),
-      JSON.stringify({ apiKeyHelper: "" }),
-      JSON.stringify({ apiKeyHelper: 1 }),
-      "not json",
-      "[]",
-    ].forEach((text) => assert.equal(settingsSelectOtherAuth(text), false, String(text)));
+  it("is clear for other settings, other env, or an empty helper", () => {
+    ["{}", JSON.stringify({ env: { DISABLE_TELEMETRY: "1" } }), JSON.stringify({ apiKeyHelper: "" }), JSON.stringify({ apiKeyHelper: 1 })].forEach((text) =>
+      assert.equal(settingsAuthCheck(text), "clear", text),
+    );
+  });
+
+  it("tells absence apart from text it cannot judge", () => {
+    assert.equal(settingsAuthCheck(null), "absent");
+    ["not json", "{", "[]", "null", "1"].forEach((text) => assert.equal(settingsAuthCheck(text), "unparseable", text));
   });
 });
 

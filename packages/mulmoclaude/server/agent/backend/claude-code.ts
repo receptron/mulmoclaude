@@ -568,7 +568,7 @@ export async function prepareTurnStart(input: AgentInput, login: () => Promise<s
   const stopped: TurnStart = { endWith: [], launch: null };
   // Before the login: renewing it can launch a billed CLI session.
   if (input.abortSignal?.aborted) return stopped;
-  // Also before it: the login is renewed and mirrored into the host config this refuses.
+  // Also before it: a renewal replaces the login file, hiding what the identity checks look for.
   const configRefusal = input.useDocker ? sandboxConfigRefusal(input.workspacePath) : null;
   if (configRefusal !== null) return { endWith: [{ type: EVENT_TYPES.error, message: `Cannot start the sandbox: ${configRefusal}` }], launch: null };
   const oauthToken = input.useDocker ? await login() : null;

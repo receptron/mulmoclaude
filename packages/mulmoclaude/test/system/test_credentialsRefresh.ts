@@ -40,7 +40,7 @@ function makeFakeRefreshIo(keychain: (string | null)[], renewResponds = true): F
 }
 
 describe("createCredentialsRefresher", () => {
-  it("writes a valid token without launching the CLI", async () => {
+  it("accepts a valid token without launching the CLI", async () => {
     const fakeRefreshIo = makeFakeRefreshIo([blob({})]);
     assert.equal(await createCredentialsRefresher(fakeRefreshIo)(), true);
     assert.equal(fakeRefreshIo.renewals, 0);
@@ -60,14 +60,14 @@ describe("createCredentialsRefresher", () => {
     assert.equal(fakeRefreshIo.renewals, 0);
   });
 
-  it("renews an expired token once and writes the fresh one", async () => {
+  it("renews an expired token once", async () => {
     const fresh = blob({});
     const fakeRefreshIo = makeFakeRefreshIo([EXPIRED, fresh]);
     assert.equal(await createCredentialsRefresher(fakeRefreshIo)(), true);
     assert.equal(fakeRefreshIo.renewals, 1);
   });
 
-  it("does not write when the Keychain is still expired after the CLI responded", async () => {
+  it("fails when the Keychain is still expired after the CLI responded", async () => {
     const fakeRefreshIo = makeFakeRefreshIo([EXPIRED]);
     assert.equal(await createCredentialsRefresher(fakeRefreshIo)(), false);
     assert.equal(fakeRefreshIo.renewals, 1);

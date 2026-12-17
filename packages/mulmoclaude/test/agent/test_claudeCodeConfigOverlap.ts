@@ -1,5 +1,5 @@
-// A sandboxed turn whose host Claude config sits inside the workspace is refused
-// before the login is renewed or mirrored into that config (#3865).
+// A sandboxed turn the host Claude config cannot safely serve is refused before
+// its login is renewed (#3865).
 
 import { after, before, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";

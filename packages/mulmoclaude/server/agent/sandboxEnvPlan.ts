@@ -2,7 +2,8 @@
 // caller reads the env file and the host environment and injects them.
 //
 // Values never enter the docker argv. `SANDBOX_ENV` names become `-e NAME`, which
-// docker resolves from its own environment — the server's, inherited unchanged.
+// docker resolves from its own environment — the server's, except that a host
+// login handed to the sandbox replaces `CLAUDE_CODE_OAUTH_TOKEN` (`dockerSpawnEnv`).
 // File entries are not copied into that environment either, because it also
 // configures the docker CLI itself (`DOCKER_HOST`, `HOME`, …). Instead the lines
 // that pass are re-serialised into `envFileText`, which the caller hands docker as

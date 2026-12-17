@@ -235,8 +235,9 @@ Look for one of these server log lines:
   so a renewal would bill that instead. Run `claude /login` on the host by hand, or
   move that setting out of the named file.
 - `not renewing the login through the CLI: <file> could not be checked (<reason>)` —
-  the named settings file is not a regular file (a FIFO, a device), is too large, or
-  is unreadable, so renewal does not risk it. Fix or remove that file.
+  the named settings file is not a JSON object (a syntax error counts), is not a
+  regular file (a FIFO, a device), is too large, or is unreadable, so renewal does
+  not risk it. Fix or remove that file.
 - `Token renewal failed N times in a row; not trying again` — renewals kept failing, so
   they stopped for this server process.
 - `Access token expired; last renewal failed, next attempt in Ns` — waiting before the
