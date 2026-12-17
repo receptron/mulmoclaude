@@ -65,19 +65,26 @@ outside it, or take the refresh token.
   may hold the login file (configured, in its resolved dir, or where a link at it
   points); none writable may overlap the host config dir or `.claude.json`. The
   per-source checks above stay as earlier, clearer refusals.
-- The config/workspace overlap is checked before the login is renewed or mirrored.
+- The config/workspace overlap, a `.claude.json` that is the login, and a second hard
+  link to the login, either JSON or a shared config file are refused before the login
+  is renewed (a renewal replaces the login file, hiding its old hard link), and again
+  at the final gate. A config dir that cannot be listed is refused, and a top-level
+  link is followed hop by hop even when its last target does not exist yet.
 - The renewal CLI inherits only an allowlisted environment (enough to start, find
   its config and reach the network), so no variable that selects another account
   reaches it, listed or not.
 - No automatic renewal when the profile's or the working directory's settings
   select another way to authenticate (`apiKeyHelper`, the AWS credential hooks,
   or an auth variable in `env`): the CLI would bill that account and leave the
-  login expired. Managed settings are not read.
+  login expired. Managed settings are not read. Settings and the credentials file
+  are read without blocking (a FIFO or device is refused) and with a size bound; a
+  settings file that cannot be checked also skips renewal. The PTY launch is
+  injectable and tested with a recording spawn.
 - On macOS the Keychain and `~/.claude/.credentials.json` are read as one store,
   the better login winning, for renewal and the sandbox handoff alike; a login
-  kept only in the file is renewed like a Keychain one. Only a Keychain login is
-  mirrored to the file, so a login read from the file is never written back over a
-  newer one. A token that could not travel as an environment value ranks as
+  kept only in the file is renewed like a Keychain one. Nothing is mirrored or
+  written back: the CLI owns both, and a write-back could replace a newer login.
+  `yarn sandbox:login` still exports on request. A token that could not travel as an environment value ranks as
   renewable, never valid.
 - The protected host config also covers where its top-level entries link to and the
   CLI's own `.claude.json` (which ignores `CLAUDE_CONFIG_JSON`). A `.claude.json` that

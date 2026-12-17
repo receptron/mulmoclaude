@@ -11,7 +11,6 @@ export interface CredentialsRefreshIo {
   readCredentials: () => Promise<string | null>;
   /** Launch the `claude` CLI to renew — a billed session. True when it responded. */
   renewViaCli: () => Promise<boolean>;
-  writeCredentials: (credentials: string) => Promise<void>;
   nowMs: () => number;
 }
 
@@ -76,11 +75,10 @@ async function renewExpired(context: RefreshContext, expiresMs: number | null): 
     }
     return false;
   }
-  await context.refreshIo.writeCredentials(credentials);
   return true;
 }
 
-async function exportCredentials(context: RefreshContext, credentials: string): Promise<boolean> {
+async function judgeCredentials(context: RefreshContext, credentials: string): Promise<boolean> {
   const verdict = classifyCredentials(credentials, context.refreshIo.nowMs());
   if (verdict.kind === "unusable") {
     log.error("credentials", `${context.refreshIo.storeName} credentials cannot be renewed (${verdict.reason}). ${RELOGIN_HINT}`);
@@ -90,7 +88,6 @@ async function exportCredentials(context: RefreshContext, credentials: string): 
   // A valid token means the user logged in again, so earlier failures no longer apply.
   context.history = NO_RENEWAL_FAILURES;
   log.info("credentials", `Access token is valid, expires at ${new Date(verdict.expiresMs).toISOString()}`);
-  await context.refreshIo.writeCredentials(credentials);
   return true;
 }
 
@@ -101,7 +98,7 @@ async function refreshOnce(context: RefreshContext): Promise<boolean> {
       log.error("credentials", `No credentials found in ${context.refreshIo.storeName}`);
       return false;
     }
-    return await exportCredentials(context, credentials);
+    return await judgeCredentials(context, credentials);
   } catch (err) {
     log.error("credentials", `Failed to refresh credentials from ${context.refreshIo.storeName}`, {
       error: String(err),

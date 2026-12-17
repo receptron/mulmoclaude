@@ -157,20 +157,13 @@ export function settingsSelectOtherAuth(settingsText: string | null): boolean {
 export interface KeychainOrFileIo {
   readKeychain: () => Promise<string | null>;
   readFile: () => Promise<string | null>;
-  writeFile: (credentials: string) => Promise<void>;
   nowMs: () => number;
 }
 
 /** macOS: the Keychain and the credentials file read as one store, the better
- *  login winning. Only a Keychain login is mirrored to the file: writing back
- *  what came from the file could replace a newer login saved there meanwhile. */
-export function keychainOrFileStore(storeIo: KeychainOrFileIo): { read: () => Promise<string | null>; write: (credentials: string) => Promise<void> } {
-  return {
-    read: () => readBestCredentials([storeIo.readKeychain, storeIo.readFile], storeIo.nowMs),
-    write: async (credentials) => {
-      if ((await storeIo.readKeychain()) === credentials) await storeIo.writeFile(credentials);
-    },
-  };
+ *  login winning. Nothing is written back to either: the CLI owns both. */
+export function keychainOrFileReader(storeIo: KeychainOrFileIo): () => Promise<string | null> {
+  return () => readBestCredentials([storeIo.readKeychain, storeIo.readFile], storeIo.nowMs);
 }
 
 /** The best login among several stores, ranked as `pickCredentials` ranks them. */

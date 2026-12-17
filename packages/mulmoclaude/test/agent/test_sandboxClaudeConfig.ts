@@ -26,7 +26,7 @@ import {
   removeOnClose,
   removeSandboxClaudeStaging,
   sandboxClaudeConfigPaths,
-  sandboxConfigOverlap,
+  sandboxConfigRefusal,
   type SandboxClaudeConfigPaths,
 } from "../../server/agent/sandboxClaudeConfig.js";
 
@@ -162,7 +162,7 @@ describe("prepareSandboxClaudeConfig — an unreadable host entry", () => {
     const paths = freshHome();
     chmodSync(paths.hostConfigDir, 0);
     try {
-      assert.throws(() => prepareSandboxClaudeConfig(WORKSPACE, paths), { code: "EACCES" });
+      assert.throws(() => prepareSandboxClaudeConfig(WORKSPACE, paths), /could not be checked \(EACCES/);
     } finally {
       chmodSync(paths.hostConfigDir, PERMISSION_BITS);
     }
@@ -270,17 +270,17 @@ describe("prepareSandboxClaudeConfig — a config the sandbox could write", () =
   });
 });
 
-describe("sandboxConfigOverlap — a missing leaf under a link", () => {
+describe("sandboxConfigRefusal — a missing leaf under a link", () => {
   it("finds a sandbox dir that would be created inside the host config", posixOnly, () => {
     const paths = freshHome();
     const link = path.join(path.dirname(paths.hostConfigDir), "elsewhere");
     symlinkSync(paths.hostConfigDir, link);
-    const reason = sandboxConfigOverlap(WORKSPACE, { ...paths, sandboxConfigDir: path.join(link, "not-yet", "sandbox") });
+    const reason = sandboxConfigRefusal(WORKSPACE, { ...paths, sandboxConfigDir: path.join(link, "not-yet", "sandbox") });
     assert.match(reason ?? "", /overlaps/);
   });
 
   it("is null for the layout the sandbox normally runs with", () => {
-    assert.equal(sandboxConfigOverlap(WORKSPACE, freshHome()), null);
+    assert.equal(sandboxConfigRefusal(WORKSPACE, freshHome()), null);
   });
 });
 
@@ -327,7 +327,7 @@ describe("the host config the sandbox must not write — beyond the config dir",
     writeFileSync(path.join(workspace, "settings.json"), "{}");
     rmSync(path.join(paths.hostConfigDir, "settings.json"));
     symlinkSync(path.join(workspace, "settings.json"), path.join(paths.hostConfigDir, "settings.json"));
-    assert.match(sandboxConfigOverlap(workspace, paths) ?? "", /overlaps/);
+    assert.match(sandboxConfigRefusal(workspace, paths) ?? "", /overlaps/);
     const IMAGE = "image";
     assert.throws(() => assertMountBoundary(["-v", `${workspace}:/home/node/workspace`, IMAGE], IMAGE, paths), /writable and overlaps/);
   });
@@ -336,8 +336,8 @@ describe("the host config the sandbox must not write — beyond the config dir",
     const paths = freshHome();
     const workspace = mkdtempSync(path.join(root, "ws-"));
     writeFileSync(path.join(workspace, ".claude.json"), CLAUDE_JSON);
-    assert.equal(sandboxConfigOverlap(workspace, paths), null);
-    assert.match(sandboxConfigOverlap(workspace, { ...paths, cliClaudeJson: path.join(workspace, ".claude.json") }) ?? "", /overlaps/);
+    assert.equal(sandboxConfigRefusal(workspace, paths), null);
+    assert.match(sandboxConfigRefusal(workspace, { ...paths, cliClaudeJson: path.join(workspace, ".claude.json") }) ?? "", /overlaps/);
   });
 });
 
@@ -358,6 +358,37 @@ describe("the host login reaching the sandbox by another name", () => {
     const IMAGE = "image";
     assert.doesNotThrow(() => assertMountBoundary([IMAGE], IMAGE, paths));
     linkSync(path.join(paths.hostConfigDir, ".credentials.json"), path.join(mkdtempSync(path.join(root, "ws-")), "copy"));
+    assert.throws(() => assertMountBoundary([IMAGE], IMAGE, paths), /another hard link/);
+  });
+});
+
+describe("the host config the sandbox must not write — links and listing", () => {
+  const IMAGE = "image";
+
+  it("covers a settings link whose target does not exist yet", posixOnly, () => {
+    const paths = freshHome();
+    const workspace = mkdtempSync(path.join(root, "ws-"));
+    rmSync(path.join(paths.hostConfigDir, "settings.json"));
+    symlinkSync(path.join(workspace, "dotfiles", "settings.json"), path.join(paths.hostConfigDir, "settings.json"));
+    assert.match(sandboxConfigRefusal(workspace, paths) ?? "", /overlaps/);
+    assert.throws(() => assertMountBoundary(["-v", `${workspace}:/home/node/workspace`, IMAGE], IMAGE, paths), /writable and overlaps/);
+  });
+
+  it("refuses a config dir it cannot list", { skip: process.platform === "win32" || process.getuid?.() === 0 }, () => {
+    const paths = freshHome();
+    chmodSync(paths.hostConfigDir, 0o311);
+    try {
+      assert.match(sandboxConfigRefusal(WORKSPACE, paths) ?? "", /could not be checked/);
+    } finally {
+      chmodSync(paths.hostConfigDir, OWNER_ONLY_DIR_MODE);
+    }
+  });
+
+  it("refuses a shared settings file with a second hard link", posixOnly, () => {
+    const paths = freshHome();
+    assert.equal(sandboxConfigRefusal(WORKSPACE, paths), null);
+    linkSync(path.join(paths.hostConfigDir, "settings.json"), path.join(mkdtempSync(path.join(root, "ws-")), "settings.json"));
+    assert.match(sandboxConfigRefusal(WORKSPACE, paths) ?? "", /another hard link/);
     assert.throws(() => assertMountBoundary([IMAGE], IMAGE, paths), /another hard link/);
   });
 });

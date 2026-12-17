@@ -2,19 +2,19 @@ import { execFile } from "child_process";
 import { promisify } from "util";
 import { setTimeout as sleep } from "timers/promises";
 import { chmodSync, existsSync, readdirSync, statSync } from "fs";
-import { readFile } from "fs/promises";
 import { createRequire } from "module";
 import { userInfo } from "os";
 import { dirname, join } from "path";
 import { log } from "./logger/index.js";
 import { ONE_SECOND_MS, SUBPROCESS_PROBE_TIMEOUT_MS } from "../utils/time.js";
 import { writeFileAtomic } from "../utils/files/atomic.js";
+import { readSmallRegularFile, type SmallFileRead } from "../utils/files/smallRegularFile.js";
 import { claudeConfigDir, claudeCredentialsPath } from "../utils/claudeConfigPath.js";
 import { createCredentialsRefresher } from "./credentialsRefresh.js";
 import {
   classifyCredentials,
   credentialStoreKind,
-  keychainOrFileStore,
+  keychainOrFileReader,
   pickCredentials,
   renewalEnv,
   settingsSelectOtherAuth,
@@ -64,20 +64,19 @@ export async function readFromKeychain(): Promise<string | null> {
   return pickCredentials(candidates, Date.now());
 }
 
+// Far above any real login or settings file; a bound so a special file cannot run away.
+const MAX_CONFIG_FILE_BYTES = 1024 * 1024;
+
+const textOrNull = (read: SmallFileRead): string | null => (read.kind === "text" ? read.text : null);
+
 /** The host's credentials file, where Claude Code keeps its login off macOS. */
 async function readCredentialsFile(): Promise<string | null> {
-  try {
-    return await readFile(CREDENTIALS_PATH, "utf-8");
-  } catch {
-    return null;
-  }
+  return textOrNull(readSmallRegularFile(CREDENTIALS_PATH, MAX_CONFIG_FILE_BYTES));
 }
 
 interface CredentialStore {
   name: string;
   read: () => Promise<string | null>;
-  /** Mirror a fresh login to the credentials file; a no-op where the file IS the store. */
-  write: (credentials: string) => Promise<void>;
 }
 
 // On macOS a login the CLI could not put in the Keychain stays in the file, so renewal
@@ -86,19 +85,45 @@ const credentialStore = (): CredentialStore =>
   credentialStoreKind(process.platform) === "keychain"
     ? {
         name: `the macOS Keychain or ${CREDENTIALS_PATH}`,
-        ...keychainOrFileStore({ readKeychain: readFromKeychain, readFile: readCredentialsFile, writeFile: writeCredentialsFile, nowMs: Date.now }),
+        read: keychainOrFileReader({ readKeychain: readFromKeychain, readFile: readCredentialsFile, nowMs: Date.now }),
       }
-    : { name: CREDENTIALS_PATH, read: readCredentialsFile, write: async () => {} };
+    : { name: CREDENTIALS_PATH, read: readCredentialsFile };
 
 async function storeHasValidToken(read: CredentialStore["read"]): Promise<boolean> {
   const credentials = await read();
   return credentials !== null && classifyCredentials(credentials, Date.now()).kind === "valid";
 }
 
+/** The part of a PTY the renewal uses; node-pty's `IPty` satisfies it. */
+export interface RenewalPty {
+  onExit: (listener: () => void) => unknown;
+  onData: (listener: (data: string) => void) => unknown;
+  write: (data: string) => void;
+  kill: () => void;
+}
+
+export interface PtyLaunchOptions {
+  name: string;
+  cols: number;
+  rows: number;
+  cwd: string;
+  env: Record<string, string>;
+}
+
+export type SpawnPty = (file: string, args: string[], options: PtyLaunchOptions) => RenewalPty;
+
+export interface PtyRenewalDeps {
+  /** node-pty's `spawn`, or null when the native module is unavailable. */
+  loadSpawn: () => Promise<SpawnPty | null>;
+  /** Where the renewal CLI runs, and so whose project settings it reads. */
+  cwd: string;
+  configDir: string;
+}
+
 // The resolved binary, not a bare `claude`: node-pty on Windows does not append `.exe`.
 // Only the allowlisted environment: whatever the CLI authenticates with first would be billed instead.
-function spawnClaude(pty: typeof import("node-pty")): import("node-pty").IPty {
-  return pty.spawn(claudeBinPath(), [], { name: "xterm-color", cols: 80, rows: 30, cwd: process.cwd(), env: renewalEnv(process.env, process.platform) });
+function spawnClaude(spawn: SpawnPty, cwd: string): RenewalPty {
+  return spawn(claudeBinPath(), [], { name: "xterm-color", cols: 80, rows: 30, cwd, env: renewalEnv(process.env, process.platform) });
 }
 
 /**
@@ -107,8 +132,8 @@ function spawnClaude(pty: typeof import("node-pty")): import("node-pty").IPty {
  * to its store. Success is judged by the store holding a valid token, not by the CLI's reply, so the reply's language does not matter and
  * the CLI is stopped as soon as the token is in.
  */
-async function awaitTokenRenewal(pty: typeof import("node-pty"), read: CredentialStore["read"]): Promise<boolean> {
-  const proc = spawnClaude(pty);
+async function awaitTokenRenewal(spawn: SpawnPty, cwd: string, read: CredentialStore["read"]): Promise<boolean> {
+  const proc = spawnClaude(spawn, cwd);
   const state = { exited: false };
   proc.onExit(() => {
     state.exited = true;
@@ -188,43 +213,46 @@ export function ensureSpawnHelperExecutable(): void {
   for (const platform of platforms) restoreSpawnHelperExec(join(prebuilds, platform, "spawn-helper"));
 }
 
-async function readTextOrNull(filePath: string): Promise<string | null> {
+// The settings the renewal CLI reads: the profile's, and the project's at its working directory.
+// Why renewal must not run, or null: the CLI would bill that account and leave the login expired.
+function settingsBlockingRenewal(deps: PtyRenewalDeps): string | null {
+  const projectDir = join(deps.cwd, ".claude");
+  const paths = [join(deps.configDir, "settings.json"), join(projectDir, "settings.json"), join(projectDir, "settings.local.json")];
+  const blocking = paths
+    .map((settingsPath) => ({ settingsPath, read: readSmallRegularFile(settingsPath, MAX_CONFIG_FILE_BYTES) }))
+    .find(({ read }) => read.kind === "refused" || settingsSelectOtherAuth(textOrNull(read)));
+  if (blocking === undefined) return null;
+  return blocking.read.kind === "refused"
+    ? `${blocking.settingsPath} could not be checked (${blocking.read.reason})`
+    : `${blocking.settingsPath} selects another way to authenticate (apiKeyHelper, an AWS credential hook, or an auth variable in env)`;
+}
+
+// Dynamic import — node-pty is a native module that may not be present on all platforms.
+async function loadNodePtySpawn(): Promise<SpawnPty | null> {
   try {
-    return await readFile(filePath, "utf-8");
+    const pty = await import("node-pty");
+    ensureSpawnHelperExecutable();
+    return pty.spawn;
   } catch {
     return null;
   }
 }
 
-// The settings the renewal CLI reads: the profile's, and the project's at its working directory.
-async function settingsSelectingOtherAuth(): Promise<boolean> {
-  const projectDir = join(process.cwd(), ".claude");
-  const paths = [join(claudeConfigDir(), "settings.json"), join(projectDir, "settings.json"), join(projectDir, "settings.local.json")];
-  const texts = await Promise.all(paths.map(readTextOrNull));
-  return texts.some(settingsSelectOtherAuth);
-}
+const productionPtyDeps = (): PtyRenewalDeps => ({ loadSpawn: loadNodePtySpawn, cwd: process.cwd(), configDir: claudeConfigDir() });
 
-async function renewTokenViaPty(read: CredentialStore["read"]): Promise<boolean> {
-  // The CLI would bill that account and leave the stored login expired.
-  if (await settingsSelectingOtherAuth()) {
-    log.warn(
-      "credentials",
-      "Claude Code settings select another way to authenticate (apiKeyHelper or an auth variable in env); not renewing the login through the CLI",
-    );
+/** Renew the host login by launching its `claude` CLI in a PTY. True once the store holds a valid token. */
+export async function renewTokenViaPty(read: CredentialStore["read"], deps: PtyRenewalDeps = productionPtyDeps()): Promise<boolean> {
+  const blocked = settingsBlockingRenewal(deps);
+  if (blocked !== null) {
+    log.warn("credentials", `not renewing the login through the CLI: ${blocked}`);
     return false;
   }
-  // Dynamic import — node-pty is a native module that may not be present
-  // on all platforms. Guard with try/catch.
-  let pty: typeof import("node-pty");
-  try {
-    pty = await import("node-pty");
-  } catch {
+  const spawn = await deps.loadSpawn();
+  if (spawn === null) {
     log.error("credentials", "node-pty not available, cannot renew token");
     return false;
   }
-
-  ensureSpawnHelperExecutable();
-  return awaitTokenRenewal(pty, read);
+  return awaitTokenRenewal(spawn, deps.cwd, read);
 }
 
 export async function writeCredentialsFile(credentials: string): Promise<void> {
@@ -239,14 +267,13 @@ const sharedRefresh = createCredentialsRefresher({
   storeName: store.name,
   readCredentials: store.read,
   renewViaCli: () => renewTokenViaPty(store.read),
-  writeCredentials: store.write,
   nowMs: () => Date.now(),
 });
 
 /**
  * Make sure the host's login holds a valid access token, renewing it through
- * the host's own `claude` CLI when it has expired. On macOS the login is also
- * mirrored to ~/.claude/.credentials.json.
+ * the host's own `claude` CLI when it has expired. Nothing is written back:
+ * the CLI owns the Keychain and the credentials file.
  *
  * Each renewal is a billed Claude session, so credentials that no renewal can
  * fix are rejected up front and repeated failures stop further attempts.

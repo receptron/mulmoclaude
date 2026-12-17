@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import { createCredentialsRefresher, type CredentialsRefreshIo } from "../../server/system/credentialsRefresh.js";
-import { MAX_CONSECUTIVE_RENEWAL_FAILURES, RENEWAL_RETRY_COOLDOWN_MS, keychainOrFileStore } from "../../server/system/credentialsState.js";
+import { MAX_CONSECUTIVE_RENEWAL_FAILURES, RENEWAL_RETRY_COOLDOWN_MS, keychainOrFileReader } from "../../server/system/credentialsState.js";
 
 const START_MS = Date.parse("2026-09-26T00:00:00Z");
 const ONE_HOUR_MS = 3_600_000;
@@ -19,7 +19,6 @@ const EMPTY_ITEM = JSON.stringify({ claudeAiOauth: { accessToken: "", refreshTok
 
 interface FakeRefreshIo extends CredentialsRefreshIo {
   renewals: number;
-  written: string[];
   clockMs: number;
 }
 
@@ -28,16 +27,12 @@ function makeFakeRefreshIo(keychain: (string | null)[], renewResponds = true): F
   let reads = 0;
   const fakeRefreshIo: FakeRefreshIo = {
     renewals: 0,
-    written: [],
     clockMs: START_MS,
     storeName: "the test store",
     readCredentials: async () => keychain[Math.min(reads++, keychain.length - 1)] ?? null,
     renewViaCli: async () => {
       fakeRefreshIo.renewals += 1;
       return renewResponds;
-    },
-    writeCredentials: async (credentials) => {
-      fakeRefreshIo.written.push(credentials);
     },
     nowMs: () => fakeRefreshIo.clockMs,
   };
@@ -49,7 +44,6 @@ describe("createCredentialsRefresher", () => {
     const fakeRefreshIo = makeFakeRefreshIo([blob({})]);
     assert.equal(await createCredentialsRefresher(fakeRefreshIo)(), true);
     assert.equal(fakeRefreshIo.renewals, 0);
-    assert.deepEqual(fakeRefreshIo.written, [blob({})]);
   });
 
   // The #3309 loop: an empty Keychain item used to launch a session on every call.
@@ -58,7 +52,6 @@ describe("createCredentialsRefresher", () => {
     const refresh = createCredentialsRefresher(fakeRefreshIo);
     for (let call = 0; call < 5; call += 1) assert.equal(await refresh(), false);
     assert.equal(fakeRefreshIo.renewals, 0);
-    assert.deepEqual(fakeRefreshIo.written, []);
   });
 
   it("does not launch the CLI when the Keychain has nothing", async () => {
@@ -72,14 +65,12 @@ describe("createCredentialsRefresher", () => {
     const fakeRefreshIo = makeFakeRefreshIo([EXPIRED, fresh]);
     assert.equal(await createCredentialsRefresher(fakeRefreshIo)(), true);
     assert.equal(fakeRefreshIo.renewals, 1);
-    assert.deepEqual(fakeRefreshIo.written, [fresh]);
   });
 
   it("does not write when the Keychain is still expired after the CLI responded", async () => {
     const fakeRefreshIo = makeFakeRefreshIo([EXPIRED]);
     assert.equal(await createCredentialsRefresher(fakeRefreshIo)(), false);
     assert.equal(fakeRefreshIo.renewals, 1);
-    assert.deepEqual(fakeRefreshIo.written, []);
   });
 
   it("waits out the cooldown before launching the CLI again", async () => {
@@ -167,20 +158,11 @@ describe("createCredentialsRefresher", () => {
 });
 
 // macOS reads the Keychain and the credentials file as one store (#3865): a login
-// kept only in the file is renewed and handed over like a Keychain one, and is never written back.
-describe("createCredentialsRefresher — the macOS Keychain-or-file store", () => {
+// kept only in the file is renewed and handed over like a Keychain one.
+describe("createCredentialsRefresher — the macOS Keychain-or-file reader", () => {
   function twoStoreIo(keychain: string | null, file: { text: string | null }): FakeRefreshIo {
     const fake = makeFakeRefreshIo([]);
-    const store = keychainOrFileStore({
-      readKeychain: async () => keychain,
-      readFile: async () => file.text,
-      writeFile: async (text) => {
-        fake.written.push(text);
-      },
-      nowMs: () => fake.clockMs,
-    });
-    fake.readCredentials = store.read;
-    fake.writeCredentials = store.write;
+    fake.readCredentials = keychainOrFileReader({ readKeychain: async () => keychain, readFile: async () => file.text, nowMs: () => fake.clockMs });
     fake.renewViaCli = async () => {
       fake.renewals += 1;
       file.text = blob({});
@@ -189,17 +171,15 @@ describe("createCredentialsRefresher — the macOS Keychain-or-file store", () =
     return fake;
   }
 
-  it("renews an expired login that only the file holds, without rewriting the file", async () => {
+  it("renews an expired login that only the file holds", async () => {
     const fake = twoStoreIo(null, { text: EXPIRED });
     assert.equal(await createCredentialsRefresher(fake)(), true);
     assert.equal(fake.renewals, 1);
-    assert.deepEqual(fake.written, []);
   });
 
   it("launches nothing when the file is valid and the Keychain expired", async () => {
     const fake = twoStoreIo(EXPIRED, { text: blob({}) });
     assert.equal(await createCredentialsRefresher(fake)(), true);
     assert.equal(fake.renewals, 0);
-    assert.deepEqual(fake.written, []);
   });
 });

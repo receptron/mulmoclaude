@@ -19,7 +19,7 @@ import {
   RENEWAL_RETRY_COOLDOWN_MS,
   credentialStoreKind,
   renewalEnv,
-  keychainOrFileStore,
+  keychainOrFileReader,
   readBestCredentials,
   settingsSelectOtherAuth,
   validAccessToken,
@@ -352,40 +352,19 @@ describe("classifyCredentials — a token that could not be handed over", () => 
   });
 });
 
-describe("keychainOrFileStore", () => {
+describe("keychainOrFileReader", () => {
   const READ_AT_MS = 1_000_000_000_000;
   const LATER_MS = READ_AT_MS + 60 * 60 * ONE_SECOND_MS;
-  const login = (accessToken: string, expiresAt = LATER_MS): string => JSON.stringify({ claudeAiOauth: { accessToken, refreshToken: "r", expiresAt } });
-  function storeOver(keychain: string | null, file: string | null) {
-    const writes: string[] = [];
-    const store = keychainOrFileStore({
-      readKeychain: async () => keychain,
-      readFile: async () => file,
-      writeFile: async (text) => void writes.push(text),
-      nowMs: () => READ_AT_MS,
-    });
-    return { store, writes };
-  }
+  const login = (accessToken: string): string => JSON.stringify({ claudeAiOauth: { accessToken, refreshToken: "r", expiresAt: LATER_MS } });
+  const reader = (keychain: string | null, file: string | null) =>
+    keychainOrFileReader({ readKeychain: async () => keychain, readFile: async () => file, nowMs: () => READ_AT_MS });
 
-  it("mirrors a Keychain login to the file", async () => {
-    const { store, writes } = storeOver(login("keychain"), null);
-    const credentials = await store.read();
-    assert.ok(credentials);
-    await store.write(credentials);
-    assert.deepEqual(writes, [login("keychain")]);
-  });
-
-  it("never writes back a login read from the file", async () => {
-    const { store, writes } = storeOver(null, login("file"));
-    const credentials = await store.read();
-    assert.equal(credentials, login("file"));
-    assert.ok(credentials);
-    await store.write(credentials);
-    assert.deepEqual(writes, []);
+  it("prefers the Keychain when both are valid, and takes the file when the Keychain has nothing", async () => {
+    assert.equal(await reader(login("keychain"), login("file"))(), login("keychain"));
+    assert.equal(await reader(null, login("file"))(), login("file"));
   });
 
   it("keeps a usable file over a malformed Keychain token", async () => {
-    const { store } = storeOver(login("bad token"), login("file"));
-    assert.equal(await store.read(), login("file"));
+    assert.equal(await reader(login("bad token"), login("file"))(), login("file"));
   });
 });

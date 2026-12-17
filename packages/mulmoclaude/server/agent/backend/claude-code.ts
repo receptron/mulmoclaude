@@ -44,7 +44,7 @@ import {
   assertMountBoundary,
   dockerSpawnEnv,
   prepareSandboxClaudeConfig,
-  sandboxConfigOverlap,
+  sandboxConfigRefusal,
   removeOnClose,
   removeSandboxClaudeStaging,
   type PreparedSandboxClaudeConfig,
@@ -569,8 +569,8 @@ export async function prepareTurnStart(input: AgentInput, login: () => Promise<s
   // Before the login: renewing it can launch a billed CLI session.
   if (input.abortSignal?.aborted) return stopped;
   // Also before it: the login is renewed and mirrored into the host config this refuses.
-  const configOverlap = input.useDocker ? sandboxConfigOverlap(input.workspacePath) : null;
-  if (configOverlap !== null) return { endWith: [{ type: EVENT_TYPES.error, message: `Cannot start the sandbox: ${configOverlap}` }], launch: null };
+  const configRefusal = input.useDocker ? sandboxConfigRefusal(input.workspacePath) : null;
+  if (configRefusal !== null) return { endWith: [{ type: EVENT_TYPES.error, message: `Cannot start the sandbox: ${configRefusal}` }], launch: null };
   const oauthToken = input.useDocker ? await login() : null;
   // Renewal can take a while; a Stop pressed meanwhile must not still send the turn.
   return input.abortSignal?.aborted ? stopped : { endWith: [], launch: { cliArgs, oauthToken } };

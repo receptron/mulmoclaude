@@ -1,7 +1,7 @@
 // The fs half of the sandbox's Claude config (#3865); what it mounts is
 // decided in `sandboxClaudeConfigPlan.ts`.
 
-import { chmodSync, closeSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, rmSync, statSync } from "node:fs";
+import { chmodSync, closeSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readlinkSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import type { EventEmitter } from "node:events";
@@ -120,28 +120,20 @@ function ensureOverlayTarget(sandboxConfigDir: string, { name, kind }: HostConfi
   }
 }
 
-const fileStats = (file: string): { identity: string; links: number } | null => {
-  try {
-    const stats = statSync(file);
-    return { identity: `${stats.dev}:${stats.ino}`, links: stats.nlink };
-  } catch {
-    return null;
-  }
-};
-const fileIdentity = (file: string): string | null => fileStats(file)?.identity ?? null;
-
-// A second hard link to the login has a name no path check knows, in a tree that may be mounted.
-function refuseHardLinkedLogin(loginFile: string): void {
-  if ((fileStats(loginFile)?.links ?? 1) > 1) {
-    throw new Error(`refusing to start the sandbox: the host's Claude login ${loginFile} has another hard link, which a mount could expose`);
-  }
+interface FileStats {
+  identity: string;
+  /** Other names for the same file; a directory's link count counts its children instead. */
+  extraLinks: boolean;
 }
 
-// The copy reaches the sandbox under a staging path no mount check would know as the login.
-function refuseLoginAsJson(hostClaudeJson: string, loginFile: string): void {
-  const loginIdentity = fileIdentity(loginFile);
-  if (loginIdentity !== null && fileIdentity(hostClaudeJson) === loginIdentity) {
-    throw new Error(`refusing to start the sandbox: ${hostClaudeJson} is the host's Claude login, not its .claude.json`);
+// Absence is an answer; any other failure means the file cannot be vouched for.
+function fileStats(file: string): FileStats | null {
+  try {
+    const stats = statSync(file);
+    return { identity: `${stats.dev}:${stats.ino}`, extraLinks: stats.isFile() && stats.nlink > 1 };
+  } catch (error) {
+    if (isErrorWithCode(error) && error.code === "ENOENT") return null;
+    throw error;
   }
 }
 
@@ -154,36 +146,85 @@ function stageClaudeJson(hostClaudeJson: string, stagingDir: string): string {
 
 const loginFileOf = (paths: SandboxClaudeConfigPaths): string => path.join(paths.hostConfigDir, CREDENTIALS_FILE);
 
+const MAX_LINK_HOPS = 40;
+
+function readLinkOrNull(entry: string): string | null {
+  try {
+    return readlinkSync(entry);
+  } catch (error) {
+    if (isErrorWithCode(error) && (error.code === "EINVAL" || error.code === "ENOENT")) return null;
+    throw error;
+  }
+}
+
+// Every hop of a link, including a last one that does not exist yet: a dangling
+// settings link becomes host settings the moment its target is created.
+function linkHops(entry: string, remaining: number = MAX_LINK_HOPS): string[] {
+  const target = remaining === 0 ? null : readLinkOrNull(entry);
+  if (target === null) return [];
+  const next = path.resolve(path.dirname(entry), target);
+  return [next, ...linkHops(next, remaining - 1)];
+}
+
 // A top-level entry can be a link to somewhere else (a dotfiles checkout); the host
 // still loads it, so where it leads is protected like the directory itself.
 function hostConfigEntryPaths(hostConfigDir: string): string[] {
   try {
     return readdirSync(hostConfigDir).map((name) => path.join(hostConfigDir, name));
-  } catch {
-    return [];
+  } catch (error) {
+    if (isErrorWithCode(error) && error.code === "ENOENT") return [];
+    throw error;
   }
 }
 
 const hostConfigSpellings = (paths: SandboxClaudeConfigPaths): string[] =>
-  [paths.hostConfigDir, paths.hostClaudeJson, paths.cliClaudeJson, ...hostConfigEntryPaths(paths.hostConfigDir)].flatMap(hostPathSpellings);
+  [paths.hostConfigDir, paths.hostClaudeJson, paths.cliClaudeJson, ...hostConfigEntryPaths(paths.hostConfigDir)]
+    .flatMap((entry) => [entry, ...linkHops(entry)])
+    .flatMap(hostPathSpellings);
 
-/** Why the sandbox cannot run with this host config, or null. Side-effect free,
- *  so it can run before the login is renewed or mirrored as well as here. */
-export function sandboxConfigOverlap(workspacePath: string, paths: SandboxClaudeConfigPaths = sandboxClaudeConfigPaths()): string | null {
+// Files whose second hard link would be a writable or readable name no path check knows.
+const hardLinkGuarded = (paths: SandboxClaudeConfigPaths): string[] => [
+  loginFileOf(paths),
+  paths.hostClaudeJson,
+  paths.cliClaudeJson,
+  ...SHARED_CLAUDE_ENTRIES.map((name) => path.join(paths.hostConfigDir, name)),
+];
+
+function identityRefusal(paths: SandboxClaudeConfigPaths): string | null {
+  const login = fileStats(loginFileOf(paths));
+  if (login !== null && fileStats(paths.hostClaudeJson)?.identity === login.identity) {
+    return `${paths.hostClaudeJson} is the host's Claude login, not its .claude.json`;
+  }
+  const linked = hardLinkGuarded(paths).find((file) => fileStats(file)?.extraLinks === true);
+  return linked === undefined ? null : `${linked} has another hard link, which a mount could expose; remove the extra link`;
+}
+
+function overlapRefusal(workspacePath: string, paths: SandboxClaudeConfigPaths): string | null {
   const overlap = hostConfigOverlap(hostConfigSpellings(paths), [workspacePath, paths.sandboxConfigDir].flatMap(hostPathSpellings));
   return overlap === null ? null : `the Claude config ${overlap.config} overlaps ${overlap.writable}, which the sandbox can write; move one of them`;
 }
 
-// Before anything is created: a sandbox dir inside the host config would be created there.
-function refuseOverlap(paths: SandboxClaudeConfigPaths, workspacePath: string): void {
-  const reason = sandboxConfigOverlap(workspacePath, paths);
-  if (reason !== null) throw new Error(reason);
+/** Why the sandbox cannot run with this host config, or null. Side-effect free,
+ *  so it runs before the login is renewed as well as when the sandbox starts:
+ *  a renewal replaces the login file, which hides a hard link the old one had. */
+export function sandboxConfigRefusal(workspacePath: string, paths: SandboxClaudeConfigPaths = sandboxClaudeConfigPaths()): string | null {
+  try {
+    return overlapRefusal(workspacePath, paths) ?? identityRefusal(paths);
+  } catch (error) {
+    return `the host's Claude config could not be checked (${errorMessage(error)})`;
+  }
+}
+
+function refuseConfig(paths: SandboxClaudeConfigPaths, workspacePath: string): void {
+  const reason = sandboxConfigRefusal(workspacePath, paths);
+  if (reason !== null) throw new Error(`refusing to start the sandbox: ${reason}`);
 }
 
 /** Throws when any bind in the finished docker argv would hand the sandbox the
  *  host's login, or let it write the host's Claude config. */
 export function assertMountBoundary(dockerArgs: readonly string[], image: string, paths: SandboxClaudeConfigPaths = sandboxClaudeConfigPaths()): void {
-  refuseHardLinkedLogin(loginFileOf(paths));
+  const identity = identityRefusal(paths);
+  if (identity !== null) throw new Error(`refusing to start the sandbox: ${identity}`);
   const boundary = { login: loginFileSpellings(loginFileOf(paths)), hostConfig: hostConfigSpellings(paths) };
   const violation = mountBoundaryViolation(dockerBindMounts(dockerArgs, image), boundary, hostPathSpellings, path.sep);
   if (violation !== null) throw new Error(`refusing to start the sandbox: the mount source ${violation.source} ${violation.reason}`);
@@ -192,14 +233,13 @@ export function assertMountBoundary(dockerArgs: readonly string[], image: string
 /** Make the sandbox's config dir ready for one spawn and return its mounts.
  *  Throws when it cannot: a sandbox started without them would have no config. */
 export function prepareSandboxClaudeConfig(workspacePath: string, paths: SandboxClaudeConfigPaths = sandboxClaudeConfigPaths()): PreparedSandboxClaudeConfig {
-  refuseOverlap(paths, workspacePath);
+  refuseConfig(paths, workspacePath);
   mkdirSync(paths.sandboxConfigDir, { recursive: true, mode: OWNER_ONLY_DIR_MODE });
   const entries = hostEntries(paths.hostConfigDir);
   sharedEntriesToMount(entries).forEach((entry) => ensureOverlayTarget(paths.sandboxConfigDir, entry));
   // mkdtemp makes it 0700 and unique, directly under the root.
   const stagingDir = mkdtempSync(path.join(paths.stagingRoot, STAGING_PREFIX));
   try {
-    refuseLoginAsJson(paths.hostClaudeJson, loginFileOf(paths));
     const claudeJsonCopy = stageClaudeJson(paths.hostClaudeJson, stagingDir);
     const mounts = sandboxClaudeConfigMounts({
       hostConfigDir: paths.hostConfigDir,
