@@ -158,7 +158,7 @@ git checkout -b feat/e2e-live-<topic>
 - assertion 達成後に `waitForAssistantResponseComplete(page)` を呼ぶ — 呼ばないと trace / video が応答途中で切れる
 - testid 新設時: **Step 0 を参照**（命名規約 / `docs/ui-cheatsheet.md` 更新 / 脆い selector 回避）
 - 新規テスト追加時は `docs/e2e-live-testing.md` の skip 規約に従う — Claude 必須テストには per-test で `test.skip(process.env.E2E_LIVE_NO_LLM === "1", ...)` を付ける
-- 新規 spec ファイル追加時は `.github/workflows/e2e_live_no_llm.yaml` の `matrix.spec:` への登録も併せて確認する（1 本でも fake-friendly なテストがあれば追加）
+- 新規 spec ファイル追加時は `.github/workflows/e2e_live_no_llm.yaml` の `specs:` グループへの登録も併せて確認する（1 本でも fake-friendly なテストがあればどれかのグループへ、無ければ `test/scripts/test_e2eLiveGroups.ts` の除外リストへ）
 
 ### コーディングルール（CLAUDE.md より）
 
