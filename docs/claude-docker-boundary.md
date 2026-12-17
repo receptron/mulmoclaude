@@ -63,8 +63,9 @@ stdio-shaped hole. This is the "bypass" people describe.
 
 ## Claude Code plugins (`/plugin install`)
 
-**Container**, from the host's own `~/.claude` bind mount — but only because
-the ledgers get translated on the way in.
+**Container**, from the host's `plugins/` directory, mounted read-only over the
+sandbox's own config dir — but only because the ledgers get translated on the
+way in.
 
 The CLI records where each marketplace and each plugin lives as an absolute
 path on the machine that installed them:
@@ -163,6 +164,29 @@ symlink is repointed deliberately; only what is bound and read follows the link.
 Without Docker there is no mount and the hole is the same size, because the
 prompt hands the agent that host path and the agent's own reads follow the link
 — which is why the check runs before the Docker branch, not inside it.
+
+## Which Claude config the sandbox holds
+
+The sandbox never writes the host's `~/.claude` ([#3865](https://github.com/receptron/mulmoclaude/issues/3865)).
+What is written there — hooks, settings, plugins, the login — is what the
+host's own Claude Code later runs or uses as the user, so a writable mount let
+the agent plant code that ran outside the sandbox.
+
+- **Its own config dir**, `~/.mulmoclaude/sandbox-claude`, mounted at
+  `/home/node/.claude`. Sessions, todos and caches go there.
+- **Read-only overlays** from the host config: `settings.json`, `CLAUDE.md`,
+  `plugins`, `skills`, `commands`, `agents`, `hooks`, `output-styles`, each
+  only when it is a regular file or directory. The list is
+  `packages/mulmoclaude/server/agent/sandboxClaudeConfigPlan.ts`.
+- **A copy of `.claude.json`** for each spawn, removed when the container exits.
+- **No login file.** The host renews its token before each turn and hands the
+  container the access token alone, as `CLAUDE_CODE_OAUTH_TOKEN`. The refresh
+  token stays on the host, so nothing in the container can rotate the login,
+  and a turn that outlives the access token fails rather than renewing it.
+
+Chats started before this change were recorded in the host's config, so the
+sandbox cannot `--resume` them; `resumeFailover.ts` retries without `--resume`
+and passes the transcript instead.
 
 ## Which token the sandbox holds
 

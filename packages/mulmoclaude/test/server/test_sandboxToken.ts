@@ -25,6 +25,15 @@ import {
 import { buildMulmoclaudeServer, dockerBindMountArgs } from "../../server/agent/config.js";
 import { CONTAINER_WORKSPACE_PATH } from "../../server/agent/containerPaths.js";
 import { makeTempDir } from "../helpers/tempDir.js";
+import { sandboxClaudeConfigMounts } from "../../server/agent/sandboxClaudeConfigPlan.js";
+
+// The sandbox's Claude config mounts as the spawn path builds them (#3865).
+const CLAUDE_CONFIG_MOUNTS = sandboxClaudeConfigMounts({
+  hostConfigDir: "/home/user/.claude",
+  sandboxConfigDir: "/home/user/.mulmoclaude/sandbox-claude",
+  hostEntries: [{ name: "settings.json", kind: "file" }],
+  claudeJsonCopy: "/tmp/mulmoclaude-sandbox-claude-json/spawn/.claude.json",
+});
 
 const runFile = promisify(execFile);
 const WROTE_THEN_EXITED = 42;
@@ -209,7 +218,7 @@ describe("the Docker sandbox gets the sandbox token, never the owner's", () => {
       projectRoot: "/proj",
       packageRoot: "/proj",
       workspacePath: "/ws",
-      homeDir: "/home/u",
+      claudeConfigMounts: CLAUDE_CONFIG_MOUNTS,
       packagesMount: [],
       platform: "linux",
       sandboxTokenFile: "/home/u/.mulmoclaude/sandbox-token-3001",

@@ -18,6 +18,7 @@ import {
   buildUserMessageLine,
   resolveSystemPromptPaths,
   SANDBOX_IMAGE,
+  SANDBOX_OAUTH_TOKEN_ENV,
   type CliArgsParams,
   type DockerSpawnArgsParams,
 } from "../config.js";
@@ -39,11 +40,14 @@ import { EVENT_TYPES } from "../../../src/types/events.js";
 import { env } from "../../system/env.js";
 import { claudeBinPath } from "../../utils/claudeBin.js";
 import { requireSandboxTokenFile } from "../../api/auth/token.js";
+import { sandboxAccessToken } from "../../system/credentials.js";
+import { prepareSandboxClaudeConfig, removeSandboxClaudeStaging } from "../sandboxClaudeConfig.js";
+import type { DockerMountSpec } from "../dockerMount.js";
 import type { AgentInput, LLMBackend } from "./types.js";
 
 type ClaudeProc = ChildProcessByStdio<Writable, Readable, Readable>;
 
-function spawnClaude(useDocker: boolean, workspacePath: string, cliArgs: string[], chatSessionId: string): ClaudeProc {
+function spawnClaude(useDocker: boolean, workspacePath: string, cliArgs: string[], chatSessionId: string, oauthToken: string | null): ClaudeProc {
   if (!useDocker) {
     // MULMOCLAUDE_CHAT_SESSION_ID is the chat-session id our wiki-history
     // PostToolUse hook needs to publish a `page-edit` toolResult back to
@@ -68,24 +72,62 @@ function spawnClaude(useDocker: boolean, workspacePath: string, cliArgs: string[
   // `sandboxAuthArgs` splice point guarantees.
   const pluginLedger = pluginLedgerMountArgs({ platform: process.platform });
   const { stagingDir } = pluginLedger;
-  return withPluginLedgerCleanup(stagingDir, () => {
-    const sandbox = withSandboxEnv({
+  return withPluginLedgerCleanup(stagingDir, () =>
+    spawnSandbox({
       workspacePath,
       cliArgs,
       chatSessionId,
-      uid: process.getuid?.() ?? 1000,
-      gid: process.getgid?.() ?? 1000,
-      platform: process.platform,
-      sandboxAuthArgs: [...sandboxAuth.args, ...refDirArgs, ...pluginLedger.args],
-      sshAgentForward: env.sandboxSshAgentForward,
-      sandboxTokenFile: requireSandboxTokenFile(),
+      oauthToken,
+      authArgs: [...sandboxAuth.args, ...refDirArgs, ...pluginLedger.args],
+      pluginLedgerStaging: stagingDir,
+    }),
+  );
+}
+
+interface SandboxSpawn {
+  workspacePath: string;
+  cliArgs: string[];
+  chatSessionId: string;
+  oauthToken: string | null;
+  authArgs: string[];
+  pluginLedgerStaging: string | null;
+}
+
+function spawnSandbox(spawnParams: SandboxSpawn): ClaudeProc {
+  const claudeConfig = prepareSandboxClaudeConfig();
+  try {
+    const proc = spawnSandboxWithConfig(spawnParams, claudeConfig.mounts);
+    // Both stagings are bind-mounted, so they have to outlive the container's start.
+    proc.once("close", () => {
+      removeSandboxClaudeStaging(claudeConfig.stagingDir);
+      if (spawnParams.pluginLedgerStaging !== null) removePluginLedgerStaging(spawnParams.pluginLedgerStaging);
     });
-    const proc = spawnDocker(sandbox.dockerArgs, sandbox.envFileText);
-    // The container bind-mounts the staged ledgers, so they have to outlive its
-    // start — `close` is the first moment they are certainly unused.
-    if (stagingDir !== null) proc.once("close", () => removePluginLedgerStaging(stagingDir));
     return proc;
+  } catch (error) {
+    removeSandboxClaudeStaging(claudeConfig.stagingDir);
+    throw error;
+  }
+}
+
+function spawnSandboxWithConfig(
+  { workspacePath, cliArgs, chatSessionId, oauthToken, authArgs }: SandboxSpawn,
+  claudeConfigMounts: DockerMountSpec[],
+): ClaudeProc {
+  const sandbox = withSandboxEnv({
+    workspacePath,
+    cliArgs,
+    chatSessionId,
+    uid: process.getuid?.() ?? 1000,
+    gid: process.getgid?.() ?? 1000,
+    platform: process.platform,
+    sandboxAuthArgs: authArgs,
+    sshAgentForward: env.sandboxSshAgentForward,
+    sandboxTokenFile: requireSandboxTokenFile(),
+    claudeConfigMounts,
+    passOauthToken: oauthToken !== null,
   });
+  const tokenEnv = oauthToken === null ? {} : { [SANDBOX_OAUTH_TOKEN_ENV]: oauthToken };
+  return spawnDocker(sandbox.dockerArgs, sandbox.envFileText, { ...process.env, ...tokenEnv });
 }
 
 const isClaudeProc = (proc: ChildProcess): proc is ClaudeProc => proc.stdin !== null && proc.stdout !== null && proc.stderr !== null;
@@ -93,9 +135,9 @@ const isClaudeProc = (proc: ChildProcess): proc is ClaudeProc => proc.stdin !== 
 // With an env file, docker reads it from a pipe on fd 3 (`--env-file /dev/fd/3`),
 // so the checked values never touch the disk. A docker that exits before reading
 // closes the pipe; that EPIPE is the run's failure to report, not the server's.
-function spawnDocker(dockerArgs: string[], envFileText: string | null): ClaudeProc {
-  if (envFileText === null) return spawn("docker", dockerArgs, { stdio: ["pipe", "pipe", "pipe"] });
-  const proc = spawn("docker", dockerArgs, { stdio: ["pipe", "pipe", "pipe", "pipe"] });
+function spawnDocker(dockerArgs: string[], envFileText: string | null, dockerEnv: typeof process.env): ClaudeProc {
+  if (envFileText === null) return spawn("docker", dockerArgs, { stdio: ["pipe", "pipe", "pipe"], env: dockerEnv });
+  const proc = spawn("docker", dockerArgs, { stdio: ["pipe", "pipe", "pipe", "pipe"], env: dockerEnv });
   const envFilePipe = proc.stdio[ENV_FILE_FD];
   // Without a writable fd 3, docker would wait on `/dev/fd/3` forever.
   if (!(envFilePipe instanceof Writable) || !isClaudeProc(proc)) {
@@ -474,6 +516,13 @@ export async function writeSystemPromptFile(input: AgentInput): Promise<string> 
   return paths.argPath;
 }
 
+// The sandbox gets the host's access token and never its refresh token (#3865).
+async function sandboxLogin(): Promise<string | null> {
+  const login = await sandboxAccessToken();
+  if (login === null) log.warn("sandbox", "no valid Claude login on the host to hand the sandbox; run `claude /login` on the host");
+  return login;
+}
+
 async function* runClaudeAgent(input: AgentInput): AsyncGenerator<AgentEvent> {
   const systemPromptPath = await writeSystemPromptFile(input);
   const cliArgs = buildCliArgs(cliArgsForInput(input, systemPromptPath));
@@ -485,7 +534,7 @@ async function* runClaudeAgent(input: AgentInput): AsyncGenerator<AgentEvent> {
   // "install with npm install -g …" hint.
   let proc: ReturnType<typeof spawnClaude>;
   try {
-    proc = spawnClaude(input.useDocker, input.workspacePath, cliArgs, input.sessionId);
+    proc = spawnClaude(input.useDocker, input.workspacePath, cliArgs, input.sessionId, input.useDocker ? await sandboxLogin() : null);
   } catch (err) {
     const target = input.useDocker ? "docker" : "claude";
     const message = err instanceof Error ? err.message : String(err);

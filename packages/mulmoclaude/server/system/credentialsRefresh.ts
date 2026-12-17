@@ -4,9 +4,11 @@ import { makeSharedRun } from "../utils/sharedRun.js";
 import { classifyCredentials, NO_RENEWAL_FAILURES, recordRenewal, renewalDecision, type RenewalHistory } from "./credentialsState.js";
 
 /** The side effects a refresh needs; injected so the "never launch a billed
- *  renewal that cannot succeed" wiring is testable without a Keychain. */
+ *  renewal that cannot succeed" wiring is testable without a real store. */
 export interface CredentialsRefreshIo {
-  readKeychain: () => Promise<string | null>;
+  /** Where the host's login lives, for log lines: the macOS Keychain or the credentials file. */
+  storeName: string;
+  readCredentials: () => Promise<string | null>;
   /** Launch the `claude` CLI to renew — a billed session. True when it responded. */
   renewViaCli: () => Promise<boolean>;
   writeCredentials: (credentials: string) => Promise<void>;
@@ -20,18 +22,18 @@ interface RefreshContext {
 
 const RELOGIN_HINT = "Run `claude /login` on the host; MulmoClaude picks the new login up on the next turn.";
 
-/** Renew through the CLI and re-read the Keychain; the fresh blob, or null
+/** Renew through the CLI and re-read the store; the fresh blob, or null
  *  when the renewal did not produce a valid token. */
 async function renewAndReread({ refreshIo }: RefreshContext): Promise<string | null> {
   if (!(await refreshIo.renewViaCli())) {
     log.error("credentials", "Token renewal via claude CLI failed");
     return null;
   }
-  const credentials = await refreshIo.readKeychain();
-  // The PTY check is a proxy for "Claude responded", not proof that the Keychain entry was refreshed.
+  const credentials = await refreshIo.readCredentials();
+  // The PTY check is a proxy for "Claude responded", not proof that the stored login was refreshed.
   const verdict = credentials === null ? null : classifyCredentials(credentials, refreshIo.nowMs());
   if (verdict?.kind !== "valid") {
-    log.error("credentials", `Keychain still has no valid token after renewal (${verdict?.kind ?? "missing"})`);
+    log.error("credentials", `${refreshIo.storeName} still has no valid token after renewal (${verdict?.kind ?? "missing"})`);
     return null;
   }
   log.info("credentials", "Token renewed successfully via claude CLI");
@@ -81,7 +83,7 @@ async function renewExpired(context: RefreshContext, expiresMs: number | null): 
 async function exportCredentials(context: RefreshContext, credentials: string): Promise<boolean> {
   const verdict = classifyCredentials(credentials, context.refreshIo.nowMs());
   if (verdict.kind === "unusable") {
-    log.error("credentials", `Keychain credentials cannot be renewed (${verdict.reason}). ${RELOGIN_HINT}`);
+    log.error("credentials", `${context.refreshIo.storeName} credentials cannot be renewed (${verdict.reason}). ${RELOGIN_HINT}`);
     return false;
   }
   if (verdict.kind === "expired") return renewExpired(context, verdict.expiresMs);
@@ -94,14 +96,14 @@ async function exportCredentials(context: RefreshContext, credentials: string): 
 
 async function refreshOnce(context: RefreshContext): Promise<boolean> {
   try {
-    const credentials = await context.refreshIo.readKeychain();
+    const credentials = await context.refreshIo.readCredentials();
     if (!credentials) {
-      log.error("credentials", "No credentials found in macOS Keychain");
+      log.error("credentials", `No credentials found in ${context.refreshIo.storeName}`);
       return false;
     }
     return await exportCredentials(context, credentials);
   } catch (err) {
-    log.error("credentials", "Failed to refresh credentials from Keychain", {
+    log.error("credentials", `Failed to refresh credentials from ${context.refreshIo.storeName}`, {
       error: String(err),
     });
     return false;

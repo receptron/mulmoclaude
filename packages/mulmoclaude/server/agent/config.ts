@@ -1,5 +1,5 @@
 import { basename, dirname, isAbsolute, join, relative } from "path";
-import { homedir, tmpdir } from "os";
+import { tmpdir } from "os";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -9,7 +9,6 @@ import { getActiveToolDescriptors } from "./activeTools.js";
 import type { McpServerSpec, PreparedMcpServerSpec } from "../system/config.js";
 import type { ChatModel, EffortLevel } from "../../src/config/models.js";
 import { startStdioHttpShim, type ShimHandle } from "./stdioHttpShim.js";
-import { claudeConfigDir, claudeConfigJson } from "../utils/claudeConfigPath.js";
 import { requiredMountArgs, toDockerSource, type DockerMountSpec } from "./dockerMount.js";
 import { getCurrentToken, getSandboxToken } from "../api/auth/token.js";
 import { ONE_MINUTE_MS } from "../utils/time.js";
@@ -928,7 +927,6 @@ export interface DockerSpawnArgsParams {
    *  `packageRoot` in today's dev layout. Defaults to `resolveWorkspaceRoot(packageRoot)`.
    *  Overridable for tests. */
   workspaceRoot?: string | null;
-  homeDir?: string;
   /** Host file holding the sandbox token, mounted over the sandbox's
    *  `.session-token` so the owner token stays out of reach (#3855). */
   sandboxTokenFile: string;
@@ -941,7 +939,15 @@ export interface DockerSpawnArgsParams {
    *  When false (default), `--user uid:gid --cap-drop ALL` with zero
    *  capabilities — identical to the pre-#259 security posture. */
   sshAgentForward?: boolean;
+  /** The sandbox's Claude config mounts, from `prepareSandboxClaudeConfig` (#3865). */
+  claudeConfigMounts: readonly DockerMountSpec[];
+  /** Pass `CLAUDE_CODE_OAUTH_TOKEN` through by name; docker takes its value from
+   *  its own environment, so the token never appears in the argv. */
+  passOauthToken?: boolean;
 }
+
+/** The variable the sandbox's `claude` reads its login from (#3865). */
+export const SANDBOX_OAUTH_TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN";
 
 // Every workspace-package dir under `packages/`, matching the root manifest's
 // `packages/*` + `packages/<group>/*` globs structurally: a child that carries a
@@ -1077,10 +1083,10 @@ interface DockerBindMountOpts {
   /** The monorepo root holding `packages/`, or null (npx). Defaults to `resolveWorkspaceRoot(packageRoot)`. */
   workspaceRoot?: string | null;
   workspacePath: string;
-  homeDir: string;
   packagesMount: string[];
   platform: Platform;
   sandboxTokenFile: string;
+  claudeConfigMounts: readonly DockerMountSpec[];
 }
 
 /** A workspace subfolder mounted over its place in the sandbox's workspace. */
@@ -1120,8 +1126,8 @@ export function dockerBindMountArgs(opts: DockerBindMountOpts): string[] {
     workspaceSubdirMount(opts.workspacePath, WORKSPACE_DIRS.configs, true),
     workspaceSubdirMount(opts.workspacePath, WORKSPACE_DIRS.schedulerConfig, false),
     workspaceSubdirMount(opts.workspacePath, WORKSPACE_DIRS.marpThemes, false),
-    { hostPath: claudeConfigDir(opts.homeDir), containerPath: "/home/node/.claude", readOnly: false },
-    { hostPath: claudeConfigJson(opts.homeDir), containerPath: "/home/node/.claude.json", readOnly: false },
+    // The sandbox's own config dir, not the host's (#3865): see `sandboxClaudeConfigPlan.ts`.
+    ...opts.claudeConfigMounts,
   ];
   return [
     ...required.flatMap((spec) => requiredMountArgs(spec, opts.platform)),
@@ -1145,10 +1151,11 @@ export function buildDockerSpawnArgs(params: DockerSpawnArgsParams): string[] {
     codeRoot = params.packageRoot ?? resolveCodeRoot(),
     packageRoot = resolvePackageRoot(codeRoot),
     workspaceRoot = resolveWorkspaceRoot(packageRoot),
-    homeDir = homedir(),
     sandboxTokenFile,
     sandboxAuthArgs = [],
     sshAgentForward = false,
+    claudeConfigMounts,
+    passOauthToken = false,
   } = params;
   const extraHosts: string[] = platform === "linux" ? ["--add-host", "host.docker.internal:host-gateway"] : [];
   // `packages/` ships in the dev monorepo but NOT in the published
@@ -1196,7 +1203,8 @@ export function buildDockerSpawnArgs(params: DockerSpawnArgsParams): string[] {
     // knob was unreachable in the one environment that needs it (#2234).
     "-e",
     `MCP_CONNECT_TIMEOUT_MS=${MCP_CONNECT_TIMEOUT_MS}`,
-    ...dockerBindMountArgs({ projectRoot, packageRoot, codeRoot, workspaceRoot, workspacePath, homeDir, packagesMount, platform, sandboxTokenFile }),
+    ...(passOauthToken ? ["-e", SANDBOX_OAUTH_TOKEN_ENV] : []),
+    ...dockerBindMountArgs({ projectRoot, packageRoot, codeRoot, workspaceRoot, workspacePath, packagesMount, platform, sandboxTokenFile, claudeConfigMounts }),
     ...sandboxAuthArgs,
     ...extraHosts,
     SANDBOX_IMAGE,

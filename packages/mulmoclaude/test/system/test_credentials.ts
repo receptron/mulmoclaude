@@ -16,6 +16,7 @@ import {
   recordRenewal,
   renewalDecision,
   RENEWAL_RETRY_COOLDOWN_MS,
+  validAccessToken,
 } from "../../server/system/credentialsState.js";
 
 describe("readExpiresAt", () => {
@@ -194,5 +195,29 @@ describe("pickCredentials", () => {
   it("returns null when every read is missing or there are none", () => {
     assert.equal(pickCredentials([null, null], NOW_MS), null);
     assert.equal(pickCredentials([], NOW_MS), null);
+  });
+});
+
+// #3865: the sandbox gets the access token alone, and only while it is valid.
+describe("validAccessToken", () => {
+  it("returns the access token of a valid login", () => {
+    assert.equal(validAccessToken(blob({}), NOW_MS), "sk-ant-oat");
+  });
+
+  it("returns null once the token is expired or inside the expiry margin", () => {
+    assert.equal(validAccessToken(blob({ expiresAt: NOW_MS - ONE_HOUR_MS }), NOW_MS), null);
+    assert.equal(validAccessToken(blob({ expiresAt: NOW_MS + 1_000 }), NOW_MS), null);
+  });
+
+  it("returns null for a missing, empty or non-string token", () => {
+    [undefined, "", 42, null].forEach((accessToken) => assert.equal(validAccessToken(blob({ accessToken }), NOW_MS), null, String(accessToken)));
+  });
+
+  it("returns null for anything that is not a login", () => {
+    ["", "not json", "[]", JSON.stringify({}), JSON.stringify({ claudeAiOauth: "x" })].forEach((raw) => assert.equal(validAccessToken(raw, NOW_MS), null, raw));
+  });
+
+  it("never hands out the refresh token", () => {
+    assert.notEqual(validAccessToken(blob({}), NOW_MS), "sk-ant-ort");
   });
 });

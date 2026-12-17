@@ -5,6 +5,15 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { buildDockerSpawnArgs, resolvePackageRoot, resolveWorkspaceRoot, type Platform } from "../../server/agent/config.js";
 import { toDockerSource } from "../../server/agent/dockerMount.js";
+import { sandboxClaudeConfigMounts } from "../../server/agent/sandboxClaudeConfigPlan.js";
+
+// The sandbox's Claude config mounts as the spawn path builds them (#3865).
+const CLAUDE_CONFIG_MOUNTS = sandboxClaudeConfigMounts({
+  hostConfigDir: "/home/user/.claude",
+  sandboxConfigDir: "/home/user/.mulmoclaude/sandbox-claude",
+  hostEntries: [{ name: "settings.json", kind: "file" }],
+  claudeJsonCopy: "/tmp/mulmoclaude-sandbox-claude-json/spawn/.claude.json",
+});
 
 // A fake filesystem: `dirs` exist; `files` exist with the given text. Paths are
 // compared normalised, since the code builds them with `path.join` (`\` on Windows).
@@ -72,7 +81,7 @@ describe("buildDockerSpawnArgs in the layout after the move", () => {
     gid: 20,
     platform,
     chatSessionId: "s",
-    homeDir: "/home/me",
+    claudeConfigMounts: CLAUDE_CONFIG_MOUNTS,
     sandboxTokenFile: "/home/me/.mulmoclaude/sandbox-token-3001",
     projectRoot: repo,
     packageRoot: app,
@@ -142,7 +151,7 @@ describe("buildDockerSpawnArgs with the code compiled into the package's dist/",
       gid: 20,
       platform: HOST_PLATFORM,
       chatSessionId: "s",
-      homeDir: "/home/me",
+      claudeConfigMounts: CLAUDE_CONFIG_MOUNTS,
       sandboxTokenFile: "/home/me/.mulmoclaude/sandbox-token-3001",
       projectRoot: consumer,
       codeRoot: code,

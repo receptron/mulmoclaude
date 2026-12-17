@@ -22,6 +22,15 @@ import {
   planSandboxEnv,
   type SandboxEnvInput,
 } from "../../server/agent/sandboxEnvPlan.js";
+import { sandboxClaudeConfigMounts } from "../../server/agent/sandboxClaudeConfigPlan.js";
+
+// The sandbox's Claude config mounts as the spawn path builds them (#3865).
+const CLAUDE_CONFIG_MOUNTS = sandboxClaudeConfigMounts({
+  hostConfigDir: "/home/user/.claude",
+  sandboxConfigDir: "/home/user/.mulmoclaude/sandbox-claude",
+  hostEntries: [{ name: "settings.json", kind: "file" }],
+  claudeJsonCopy: "/tmp/mulmoclaude-sandbox-claude-json/spawn/.claude.json",
+});
 
 const RESERVED = new Set(["HOME", "MULMOCLAUDE_HOST"]);
 const posixOnly = { skip: process.platform === "win32" };
@@ -41,7 +50,7 @@ function sandboxArgv(sshAgentForward: boolean): string[] {
     platform: process.platform,
     projectRoot: "/proj",
     packageRoot: "/proj",
-    homeDir: "/home/user",
+    claudeConfigMounts: CLAUDE_CONFIG_MOUNTS,
     sandboxTokenFile: "/home/user/.mulmoclaude/sandbox-token-3001",
     chatSessionId: "chat-test-session",
     sandboxAuthArgs: ["-e", "GH_TOKEN=secret"],
@@ -152,7 +161,7 @@ describe("dockerMountSources", () => {
       platform: process.platform,
       projectRoot: path.join(root, "proj"),
       packageRoot: path.join(root, "proj"),
-      homeDir: path.join(root, "home"),
+      claudeConfigMounts: CLAUDE_CONFIG_MOUNTS,
       sandboxTokenFile: path.join(root, "home", ".mulmoclaude", "sandbox-token-3001"),
       chatSessionId: "s",
       sandboxAuthArgs: pluginMount.args,

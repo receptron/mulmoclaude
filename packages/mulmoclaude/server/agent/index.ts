@@ -132,8 +132,8 @@ async function prepareAgentRun(input: RunAgentInput, deps: AgentRunDeps): Promis
   // Claude silently falls back to WebSearch. Fire-and-forget; per-package cache amortizes the network round-trip.
   validateStdioPackages(userServers).catch(() => {});
 
-  // macOS sandbox: refresh from Keychain so expired OAuth tokens get replaced transparently.
-  if (useDocker && process.platform === "darwin") {
+  // The sandbox runs on the host's access token and cannot renew it (#3865), so the host renews it first.
+  if (useDocker) {
     await refreshCredentials();
   }
 

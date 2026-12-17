@@ -63,6 +63,14 @@ export function classifyCredentials(raw: string, nowMs: number): CredentialsVerd
   return { kind: "expired", expiresMs };
 }
 
+/** The access token, while it is valid, for a process that is to use it
+ *  without ever seeing the refresh token. */
+export function validAccessToken(raw: string, nowMs: number): string | null {
+  if (classifyCredentials(raw, nowMs).kind !== "valid") return null;
+  const accessToken = readOauth(raw)?.accessToken;
+  return typeof accessToken === "string" ? accessToken : null;
+}
+
 export function renewalDecision(history: RenewalHistory, nowMs: number): RenewalDecision {
   if (history.consecutiveFailures >= MAX_CONSECUTIVE_RENEWAL_FAILURES) return { kind: "exhausted" };
   if (history.lastFailureMs === null) return { kind: "attempt" };

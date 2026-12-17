@@ -182,19 +182,23 @@ invalid`), what to check depends on the sandbox:
   `CLAUDE_CODE_OAUTH_TOKEN` set where MulmoClaude was started (shell profile or `.env`)
   overrides the stored login. The user unsets or replaces it and **restarts
   MulmoClaude**; a new terminal does not change the running server.
-- **Sandbox on** — the container gets only the variables MulmoClaude passes explicitly,
-  and that token is not one of them; it authenticates from the host's mounted
-  `~/.claude`. Do not chase the environment variable here — the host login is the one
-  that counts.
+- **Sandbox on** — the container never sees the host's login file. Before each turn
+  MulmoClaude reads the host login (the macOS Keychain, elsewhere
+  `~/.claude/.credentials.json`) and hands the container its access token alone as
+  `CLAUDE_CODE_OAUTH_TOKEN`; a token set in the server's own environment is not
+  passed. Do not chase the environment variable here — the host login is the one that
+  counts. The server log line `no valid Claude login on the host to hand the sandbox`
+  means that login is missing or expired and could not be renewed.
 
-On macOS with the sandbox on, MulmoClaude copies the login from the Keychain into
-`~/.claude/.credentials.json` and, when the token has expired and a refresh token exists,
-launches the `claude` CLI to renew it. Each launch is a real Claude session, so it waits a
+With the sandbox on, when the host token has expired and a refresh token exists,
+MulmoClaude launches the `claude` CLI on the host to renew it (on macOS it also copies
+the login from the Keychain into `~/.claude/.credentials.json`). Each launch is a real Claude session, so it waits a
 few minutes after a failed renewal and stops after a few failures in a row.
 Look for one of these server log lines:
 
-- `Keychain credentials cannot be renewed (<reason>)` — the Keychain item has no
-  refresh token (for example an empty item), so no renewal is attempted.
+- `the macOS Keychain credentials cannot be renewed (<reason>)` (or the credentials
+  file's path in place of the Keychain) — the login has no refresh token (for example
+  an empty item), so no renewal is attempted.
 - `Token renewal failed N times in a row; not trying again` — renewals kept failing, so
   they stopped for this server process.
 - `Access token expired; last renewal failed, next attempt in Ns` — waiting before the
@@ -1870,7 +1874,7 @@ this case only when it names `state.json` and says one of:
 - `scheduler state … is not valid JSON` — the file was cut short or
   edited by hand.
 - `scheduler state … is not a JSON object` / `has a malformed entry for
-  "<task>"` — valid JSON in the wrong shape, or one field of one task
+"<task>"` — valid JSON in the wrong shape, or one field of one task
   has the wrong type (a `lastRunAt` that is not a date counts).
 - `scheduler state … is not a regular file` — a link, a directory or a
   special file is where the file should be.
@@ -1885,7 +1889,7 @@ loses it. Instead:
      not open or copy it — copying follows a link and opening a FIFO
      hangs. Move it aside under a name nothing uses yet, without
      replacing anything (`mv -n config/scheduler/state.json
-     config/scheduler/state.json.aside-$(date +%Y%m%d%H%M%S)`), then
+config/scheduler/state.json.aside-$(date +%Y%m%d%H%M%S)`), then
      check with `ls -l config/scheduler/` that `state.json` is gone and
      the earlier copies are still there. A missing file starts empty.
    - **A regular file**: copy it aside first, then fix the permissions

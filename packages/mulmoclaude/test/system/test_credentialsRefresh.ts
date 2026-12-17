@@ -30,7 +30,8 @@ function makeFakeRefreshIo(keychain: (string | null)[], renewResponds = true): F
     renewals: 0,
     written: [],
     clockMs: START_MS,
-    readKeychain: async () => keychain[Math.min(reads++, keychain.length - 1)] ?? null,
+    storeName: "the test store",
+    readCredentials: async () => keychain[Math.min(reads++, keychain.length - 1)] ?? null,
     renewViaCli: async () => {
       fakeRefreshIo.renewals += 1;
       return renewResponds;
@@ -111,7 +112,7 @@ describe("createCredentialsRefresher", () => {
     }
     const keychain = [blob({ expiresAt: fakeRefreshIo.clockMs + ONE_HOUR_MS }), EXPIRED];
     let reads = 0;
-    fakeRefreshIo.readKeychain = async () => keychain[Math.min(reads++, keychain.length - 1)] ?? null;
+    fakeRefreshIo.readCredentials = async () => keychain[Math.min(reads++, keychain.length - 1)] ?? null;
     assert.equal(await refresh(), true);
     await refresh();
     assert.equal(fakeRefreshIo.renewals, MAX_CONSECUTIVE_RENEWAL_FAILURES + 1);
@@ -134,7 +135,7 @@ describe("createCredentialsRefresher", () => {
   it("counts a Keychain read that throws after the CLI ran toward the cap", async () => {
     const fakeRefreshIo = makeFakeRefreshIo([EXPIRED]);
     let reads = 0;
-    fakeRefreshIo.readKeychain = async () => {
+    fakeRefreshIo.readCredentials = async () => {
       reads += 1;
       if (reads % 2 === 0) throw new Error("security exited 44");
       return EXPIRED;
@@ -157,7 +158,7 @@ describe("createCredentialsRefresher", () => {
 
   it("reports false instead of throwing when the Keychain read fails", async () => {
     const fakeRefreshIo = makeFakeRefreshIo([EXPIRED]);
-    fakeRefreshIo.readKeychain = async () => {
+    fakeRefreshIo.readCredentials = async () => {
       throw new Error("security exited 44");
     };
     assert.equal(await createCredentialsRefresher(fakeRefreshIo)(), false);

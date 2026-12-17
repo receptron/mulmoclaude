@@ -24,7 +24,7 @@ const repoRoot = resolve(__dirname, "..", "..");
 // loader entry via `--import` so it can consume the `.ts` sources directly —
 // same approach as `test/plugins/test_preset_loader_node_path.ts`.
 const CONFIG_PATH_URL = pathToFileURL(resolve(repoRoot, "server", "utils", "claudeConfigPath.ts")).href;
-const AGENT_CONFIG_URL = pathToFileURL(resolve(repoRoot, "server", "agent", "config.ts")).href;
+const SANDBOX_CONFIG_URL = pathToFileURL(resolve(repoRoot, "server", "agent", "sandboxClaudeConfig.ts")).href;
 const TSX_LOADER_URL = pathToFileURL(localRequire.resolve("tsx")).href;
 
 const HOME = "/home/u";
@@ -36,15 +36,14 @@ const EXPLICIT_JSON = "/elsewhere/claude.json";
 // go through `join` too, and the `-v` expectations additionally through the same
 // separator rewrite `config.ts`'s `toDockerPath` applies, since Docker only ever
 // accepts forward slashes.
-const dockerPath = (hostPath: string): string => hostPath.replace(/\\/g, "/");
 const homeClaudeDir = join(HOME, ".claude");
 const homeClaudeJson = join(HOME, ".claude.json");
 
 interface ResolvedPaths {
   dir: string;
   json: string;
-  dirMount: string | undefined;
-  jsonMount: string | undefined;
+  overlaySource: string | undefined;
+  claudeJsonSource: string | undefined;
 }
 
 // The child hands back JSON, i.e. `unknown`. Narrowing it here means a child that
@@ -52,36 +51,23 @@ interface ResolvedPaths {
 // rather than as a confusing `undefined !== "/home/u/.claude"`.
 function isResolvedPaths(value: unknown): value is ResolvedPaths {
   if (!isRecord(value)) return false;
-  const optionalStrings = [value.dirMount, value.jsonMount].every((mount) => mount === undefined || typeof mount === "string");
+  const optionalStrings = [value.overlaySource, value.claudeJsonSource].every((mount) => mount === undefined || typeof mount === "string");
   return typeof value.dir === "string" && typeof value.json === "string" && optionalStrings;
 }
 
-// `dockerBindMountArgs` is included on purpose: it is the call site that turns
-// the two helpers into mounts, and it passes only `homeDir` — so a future edit
-// that hands one helper an override and not the other shows up here.
-//
-// The probe runs on the HOST's platform, so that is the platform it must declare:
-// `join` spells the path the host's way, while the separator rewrite only fires
-// for `win32`. Naming another platform makes the two disagree, and on Windows the
-// mount keeps its backslashes (#3218).
+// `sandboxClaudeConfigPaths` is included on purpose: it is what turns the two
+// helpers into the sandbox's overlay sources and `.claude.json` copy (#3865), so
+// a future edit that hands one helper an override and not the other shows up here.
 function probeScript(): string {
   return `
     const { claudeConfigDir, claudeConfigJson } = await import(${JSON.stringify(CONFIG_PATH_URL)});
-    const { dockerBindMountArgs } = await import(${JSON.stringify(AGENT_CONFIG_URL)});
-    const mounts = dockerBindMountArgs({
-      projectRoot: "/proj",
-      packageRoot: "/pkg",
-      workspacePath: "/ws",
-      homeDir: ${JSON.stringify(HOME)},
-      packagesMount: [],
-      sandboxTokenFile: "/home/user/.mulmoclaude/sandbox-token-3001",
-      platform: ${JSON.stringify(process.platform)},
-    });
+    const { sandboxClaudeConfigPaths } = await import(${JSON.stringify(SANDBOX_CONFIG_URL)});
+    const sandboxPaths = sandboxClaudeConfigPaths(${JSON.stringify(HOME)});
     process.stdout.write(JSON.stringify({
       dir: claudeConfigDir(${JSON.stringify(HOME)}),
       json: claudeConfigJson(${JSON.stringify(HOME)}),
-      dirMount: mounts.find((arg) => arg.endsWith(":/home/node/.claude")),
-      jsonMount: mounts.find((arg) => arg.endsWith(":/home/node/.claude.json")),
+      overlaySource: sandboxPaths.hostConfigDir,
+      claudeJsonSource: sandboxPaths.hostClaudeJson,
     }));
   `;
 }
@@ -113,8 +99,8 @@ describe("CLAUDE_CONFIG_DIR / CLAUDE_CONFIG_JSON wiring (#2654)", () => {
     const paths = resolveInChild({});
     assert.equal(paths.dir, homeClaudeDir);
     assert.equal(paths.json, homeClaudeJson);
-    assert.equal(paths.dirMount, `${dockerPath(homeClaudeDir)}:/home/node/.claude`);
-    assert.equal(paths.jsonMount, `${dockerPath(homeClaudeJson)}:/home/node/.claude.json`);
+    assert.equal(paths.overlaySource, homeClaudeDir);
+    assert.equal(paths.claudeJsonSource, homeClaudeJson);
   });
 
   it("moves .claude.json into CLAUDE_CONFIG_DIR, so both mounts stay in one directory", () => {
@@ -122,21 +108,21 @@ describe("CLAUDE_CONFIG_DIR / CLAUDE_CONFIG_JSON wiring (#2654)", () => {
     const configJson = join(CONFIG_DIR, ".claude.json");
     assert.equal(paths.dir, CONFIG_DIR);
     assert.equal(paths.json, configJson);
-    assert.equal(paths.dirMount, `${dockerPath(CONFIG_DIR)}:/home/node/.claude`);
-    assert.equal(paths.jsonMount, `${dockerPath(configJson)}:/home/node/.claude.json`);
+    assert.equal(paths.overlaySource, CONFIG_DIR);
+    assert.equal(paths.claudeJsonSource, configJson);
   });
 
   it("lets an explicit CLAUDE_CONFIG_JSON win over CLAUDE_CONFIG_DIR", () => {
     const paths = resolveInChild({ CLAUDE_CONFIG_DIR: CONFIG_DIR, CLAUDE_CONFIG_JSON: EXPLICIT_JSON });
     assert.equal(paths.dir, CONFIG_DIR);
     assert.equal(paths.json, EXPLICIT_JSON);
-    assert.equal(paths.jsonMount, `${dockerPath(EXPLICIT_JSON)}:/home/node/.claude.json`);
+    assert.equal(paths.claudeJsonSource, EXPLICIT_JSON);
   });
 
   it("treats a blank CLAUDE_CONFIG_DIR as unset rather than mounting a cwd-relative path", () => {
     const paths = resolveInChild({ CLAUDE_CONFIG_DIR: "   " });
     assert.equal(paths.dir, homeClaudeDir);
     assert.equal(paths.json, homeClaudeJson);
-    assert.equal(paths.jsonMount, `${dockerPath(homeClaudeJson)}:/home/node/.claude.json`);
+    assert.equal(paths.claudeJsonSource, homeClaudeJson);
   });
 });

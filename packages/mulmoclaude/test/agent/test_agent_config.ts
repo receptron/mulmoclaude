@@ -28,6 +28,15 @@ import {
 import { shimProbeUrl, shimSseUrl } from "../../server/agent/stdioHttpShim.js";
 import type { McpServerSpec } from "../../server/system/config.js";
 import { EAGER_WORKSPACE_DIRS } from "../../server/workspace/paths.js";
+import { sandboxClaudeConfigMounts } from "../../server/agent/sandboxClaudeConfigPlan.js";
+
+// The sandbox's Claude config mounts as the spawn path builds them (#3865).
+const CLAUDE_CONFIG_MOUNTS = sandboxClaudeConfigMounts({
+  hostConfigDir: "/home/user/.claude",
+  sandboxConfigDir: "/home/user/.mulmoclaude/sandbox-claude",
+  hostEntries: [{ name: "settings.json", kind: "file" }],
+  claudeJsonCopy: "/tmp/mulmoclaude-sandbox-claude-json/spawn/.claude.json",
+});
 
 describe("buildMcpConfig", () => {
   it("returns correct structure", async () => {
@@ -457,7 +466,7 @@ describe("buildDockerSpawnArgs", () => {
       // projectRoot=<consumer>/. The dedicated "packageRoot in npx
       // layout" test below covers that case.
       packageRoot: "/proj",
-      homeDir: "/home/user",
+      claudeConfigMounts: CLAUDE_CONFIG_MOUNTS,
       sandboxTokenFile: "/home/user/.mulmoclaude/sandbox-token-3001",
       chatSessionId: "chat-test-session",
     };
@@ -689,6 +698,7 @@ describe("buildDockerSpawnArgs", () => {
         // run under the platform that spelled it (#3218).
         platform: HOST_PLATFORM,
         chatSessionId: "test",
+        claudeConfigMounts: CLAUDE_CONFIG_MOUNTS,
         sandboxTokenFile: "/home/user/.mulmoclaude/sandbox-token-3001",
       });
       const nmMount = args.find((arg) => typeof arg === "string" && arg.endsWith(":/app/node_modules:ro"));
@@ -700,10 +710,26 @@ describe("buildDockerSpawnArgs", () => {
     }
   });
 
-  it("mounts the .claude credentials from the home dir", async () => {
+  // #3865: the host's own config is never writable from the sandbox.
+  it("mounts the sandbox's own .claude dir and a copy of .claude.json, never the host's writable", async () => {
     const args = buildDockerSpawnArgs(baseParams());
-    assert.ok(args.includes("/home/user/.claude:/home/node/.claude"));
-    assert.ok(args.includes("/home/user/.claude.json:/home/node/.claude.json"));
+    assert.ok(args.includes("/home/user/.mulmoclaude/sandbox-claude:/home/node/.claude"));
+    assert.ok(args.includes("/home/user/.claude/settings.json:/home/node/.claude/settings.json:ro"));
+    assert.ok(args.includes("/tmp/mulmoclaude-sandbox-claude-json/spawn/.claude.json:/home/node/.claude.json"));
+    const hostConfigMounts = args.filter((arg) => arg.startsWith("/home/user/.claude"));
+    assert.ok(hostConfigMounts.length > 0);
+    assert.ok(
+      hostConfigMounts.every((arg) => arg.endsWith(":ro")),
+      hostConfigMounts.join(" "),
+    );
+  });
+
+  it("passes the OAuth token by name only, and only when asked", async () => {
+    assert.equal(buildDockerSpawnArgs(baseParams()).includes("CLAUDE_CODE_OAUTH_TOKEN"), false);
+    const args = buildDockerSpawnArgs({ ...baseParams(), passOauthToken: true });
+    const tokenFlag = args.indexOf("CLAUDE_CODE_OAUTH_TOKEN");
+    assert.equal(args[tokenFlag - 1], "-e");
+    assert.ok(args.every((arg) => !arg.startsWith("CLAUDE_CODE_OAUTH_TOKEN=")));
   });
 
   it("adds host.docker.internal mapping on linux", async () => {
@@ -1281,7 +1307,7 @@ describe("dockerBindMountArgs", () => {
     projectRoot: "/proj",
     packageRoot: "/pkg",
     workspacePath: "/ws",
-    homeDir: "/home/u",
+    claudeConfigMounts: CLAUDE_CONFIG_MOUNTS,
     sandboxTokenFile: "/home/u/.mulmoclaude/sandbox-token-3001",
     packagesMount: ["-v", "/pkg/packages:/app/packages:ro"],
     platform: HOST_PLATFORM,

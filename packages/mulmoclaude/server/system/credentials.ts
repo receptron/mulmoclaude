@@ -2,6 +2,7 @@ import { execFile } from "child_process";
 import { promisify } from "util";
 import { setTimeout as sleep } from "timers/promises";
 import { chmodSync, existsSync, readdirSync, statSync } from "fs";
+import { readFile } from "fs/promises";
 import { createRequire } from "module";
 import { userInfo } from "os";
 import { dirname, join } from "path";
@@ -10,7 +11,7 @@ import { ONE_SECOND_MS, SUBPROCESS_PROBE_TIMEOUT_MS } from "../utils/time.js";
 import { writeFileAtomic } from "../utils/files/atomic.js";
 import { claudeCredentialsPath } from "../utils/claudeConfigPath.js";
 import { createCredentialsRefresher } from "./credentialsRefresh.js";
-import { classifyCredentials, pickCredentials } from "./credentialsState.js";
+import { classifyCredentials, pickCredentials, validAccessToken } from "./credentialsState.js";
 import { pollUntil } from "../utils/pollUntil.js";
 
 const execFileAsync = promisify(execFile);
@@ -54,8 +55,29 @@ export async function readFromKeychain(): Promise<string | null> {
   return pickCredentials(candidates, Date.now());
 }
 
-async function keychainHasValidToken(): Promise<boolean> {
-  const credentials = await readFromKeychain();
+/** The host's credentials file, where Claude Code keeps its login off macOS. */
+async function readCredentialsFile(): Promise<string | null> {
+  try {
+    return await readFile(CREDENTIALS_PATH, "utf-8");
+  } catch {
+    return null;
+  }
+}
+
+interface CredentialStore {
+  name: string;
+  read: () => Promise<string | null>;
+  /** Mirror a fresh login to the credentials file; a no-op where the file IS the store. */
+  write: (credentials: string) => Promise<void>;
+}
+
+const credentialStore = (): CredentialStore =>
+  process.platform === "darwin"
+    ? { name: "the macOS Keychain", read: readFromKeychain, write: writeCredentialsFile }
+    : { name: CREDENTIALS_PATH, read: readCredentialsFile, write: async () => {} };
+
+async function storeHasValidToken(read: CredentialStore["read"]): Promise<boolean> {
+  const credentials = await read();
   return credentials !== null && classifyCredentials(credentials, Date.now()).kind === "valid";
 }
 
@@ -66,11 +88,10 @@ function spawnClaude(pty: typeof import("node-pty")): import("node-pty").IPty {
 /**
  * Spawn `claude` interactively via a PTY and send it a message: the API call
  * that follows makes the CLI refresh its expired OAuth token and write it back
- * to the macOS Keychain. Success is judged by the Keychain holding a valid
- * token, not by the CLI's reply, so the reply's language does not matter and
+ * to its store. Success is judged by the store holding a valid token, not by the CLI's reply, so the reply's language does not matter and
  * the CLI is stopped as soon as the token is in.
  */
-async function awaitTokenRenewal(pty: typeof import("node-pty")): Promise<boolean> {
+async function awaitTokenRenewal(pty: typeof import("node-pty"), read: CredentialStore["read"]): Promise<boolean> {
   const proc = spawnClaude(pty);
   const state = { exited: false };
   proc.onExit(() => {
@@ -83,7 +104,7 @@ async function awaitTokenRenewal(pty: typeof import("node-pty")): Promise<boolea
   }, PTY_INPUT_DELAY_MS);
   try {
     const renewed = await pollUntil({
-      check: keychainHasValidToken,
+      check: () => storeHasValidToken(read),
       shouldStop: () => state.exited,
       timeoutMs: PTY_TIMEOUT_MS,
       intervalMs: RENEWAL_POLL_INTERVAL_MS,
@@ -93,7 +114,7 @@ async function awaitTokenRenewal(pty: typeof import("node-pty")): Promise<boolea
     if (!renewed)
       log.error(
         "credentials",
-        state.exited ? "claude CLI exited before the Keychain token was renewed" : `Token renewal timed out after ${PTY_TIMEOUT_MS / ONE_SECOND_MS}s`,
+        state.exited ? "claude CLI exited before the token was renewed" : `Token renewal timed out after ${PTY_TIMEOUT_MS / ONE_SECOND_MS}s`,
       );
     return renewed;
   } finally {
@@ -151,7 +172,7 @@ export function ensureSpawnHelperExecutable(): void {
   for (const platform of platforms) restoreSpawnHelperExec(join(prebuilds, platform, "spawn-helper"));
 }
 
-async function renewTokenViaPty(): Promise<boolean> {
+async function renewTokenViaPty(read: CredentialStore["read"]): Promise<boolean> {
   // Dynamic import — node-pty is a native module that may not be present
   // on all platforms. Guard with try/catch.
   let pty: typeof import("node-pty");
@@ -163,7 +184,7 @@ async function renewTokenViaPty(): Promise<boolean> {
   }
 
   ensureSpawnHelperExecutable();
-  return awaitTokenRenewal(pty);
+  return awaitTokenRenewal(pty, read);
 }
 
 export async function writeCredentialsFile(credentials: string): Promise<void> {
@@ -173,26 +194,32 @@ export async function writeCredentialsFile(credentials: string): Promise<void> {
   log.info("credentials", "Fresh credentials written to ~/.claude/.credentials.json");
 }
 
+const store = credentialStore();
 const sharedRefresh = createCredentialsRefresher({
-  readKeychain: readFromKeychain,
-  renewViaCli: renewTokenViaPty,
-  writeCredentials: writeCredentialsFile,
+  storeName: store.name,
+  readCredentials: store.read,
+  renewViaCli: () => renewTokenViaPty(store.read),
+  writeCredentials: store.write,
   nowMs: () => Date.now(),
 });
 
 /**
- * Extract the current OAuth credentials from the macOS Keychain and write them
- * to ~/.claude/.credentials.json so that the Docker-based sandbox can read them.
+ * Make sure the host's login holds a valid access token, renewing it through
+ * the host's own `claude` CLI when it has expired. On macOS the login is also
+ * mirrored to ~/.claude/.credentials.json.
  *
- * If the access token is expired, spawns `claude` interactively via a PTY to
- * force the CLI to refresh its token, then re-reads the fresh credentials.
- * Each spawn is a billed Claude session, so credentials that no renewal can fix
- * are rejected up front and repeated failures stop further attempts.
- *
- * Returns true if credentials were successfully refreshed, false otherwise.
- * Only works on macOS (darwin).
+ * Each renewal is a billed Claude session, so credentials that no renewal can
+ * fix are rejected up front and repeated failures stop further attempts.
+ * Returns true if a valid token is in the store afterwards.
  */
 export async function refreshCredentials(): Promise<boolean> {
-  if (process.platform !== "darwin") return false;
   return sharedRefresh();
+}
+
+/** The access token the sandbox runs with (#3865): the host keeps the refresh
+ *  token, so nothing in the container can rotate the login. Null when the store
+ *  holds no valid token. */
+export async function sandboxAccessToken(): Promise<string | null> {
+  const credentials = await store.read();
+  return credentials === null ? null : validAccessToken(credentials, Date.now());
 }
