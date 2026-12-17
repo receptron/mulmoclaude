@@ -45,7 +45,7 @@ outside it, or take the refresh token.
 - Chats recorded in the host's config cannot be `--resume`d by the sandbox;
   `resumeFailover.ts` retries without `--resume` and replays the chat's recent messages.
 - The host login takes the place of a `CLAUDE_CODE_OAUTH_TOKEN` in the server's own
-  environment; the renewal CLI runs without that variable, so it renews the stored login.
+  environment; the renewal CLI does not inherit it, so it renews the stored login.
 - Per-turn renewal moved from `prepareAgentRun` into the sandboxed Claude spawn, so a
   fake or host-run turn never launches it (the macOS startup refresh is unchanged). A Stop pressed during renewal drops the turn.
 - Renewal launches the resolved CLI binary (`claudeBinPath()`), as node-pty on Windows
@@ -57,8 +57,8 @@ outside it, or take the refresh token.
   covers it (as configured and as resolved), so reference dirs and plugin trees
   are refused too. A plugin root that is not a directory is not mounted.
 - The host config and `.claude.json` must not overlap the workspace or the
-  sandbox's own dir (real paths, either way round); the spawn refuses before
-  creating anything.
+  sandbox's own dir (real paths, either way round); the turn is refused before
+  its login is renewed and before the sandbox config is prepared.
 - A turn already stopped does not renew the login (renewal can launch a billed CLI).
 - One check over every bind in the finished docker argv (`sandboxMountBoundary.ts`),
   each source judged where links lead (nearest existing ancestor resolved): none
@@ -66,15 +66,17 @@ outside it, or take the refresh token.
   points); none writable may overlap the host config dir or `.claude.json`. The
   per-source checks above stay as earlier, clearer refusals.
 - The config/workspace overlap is checked before the login is renewed or mirrored.
-- The renewal CLI runs without the variables Claude Code would authenticate with
-  before the stored login (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`,
-  `CLAUDE_CODE_USE_BEDROCK` / `_VERTEX` / `_FOUNDRY`, the OAuth variable).
-- No automatic renewal when an `apiKeyHelper` is set in the profile's or the
-  working directory's settings: the CLI would use it, bill that key and leave the
+- The renewal CLI inherits only an allowlisted environment (enough to start, find
+  its config and reach the network), so no variable that selects another account
+  reaches it, listed or not.
+- No automatic renewal when the profile's or the working directory's settings
+  select another way to authenticate (`apiKeyHelper`, the AWS credential hooks,
+  or an auth variable in `env`): the CLI would bill that account and leave the
   login expired. Managed settings are not read.
-- On macOS the token falls back to the credentials file when the Keychain has no
-  valid login. Which Keychain item belongs to a custom `CLAUDE_CONFIG_DIR` is not
-  resolved here: the lookup is the one the server already used for its mirror.
+- On macOS the Keychain and `~/.claude/.credentials.json` are read as one store,
+  the better login winning, for renewal and the sandbox handoff alike; a login
+  kept only in the file is renewed like a Keychain one. Which Keychain item
+  belongs to a custom `CLAUDE_CONFIG_DIR` is #3876.
 
 ## Verification
 

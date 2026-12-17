@@ -24,7 +24,7 @@ before(async () => {
   backend.prepare = prepareTurnStart;
 });
 
-const input = (workspacePath: string): AgentInput => ({
+const input = (workspacePath: string, abortSignal = new AbortController().signal): AgentInput => ({
   systemPrompt: "",
   message: "hello",
   role: ROLES[0],
@@ -33,13 +33,13 @@ const input = (workspacePath: string): AgentInput => ({
   port: 0,
   activePlugins: [],
   extraAllowedTools: [],
-  abortSignal: new AbortController().signal,
+  abortSignal,
   useDocker: true,
 });
 
-async function prepare(workspacePath: string, login: () => Promise<string | null>): Promise<TurnStart> {
+async function prepare(workspacePath: string, login: () => Promise<string | null>, abortSignal?: AbortSignal): Promise<TurnStart> {
   assert.ok(backend.prepare);
-  return backend.prepare(input(workspacePath), login);
+  return backend.prepare(input(workspacePath, abortSignal), login);
 }
 
 describe("prepareTurnStart — host config inside the workspace", () => {
@@ -57,5 +57,27 @@ describe("prepareTurnStart — host config inside the workspace", () => {
     assert.equal(login.mock.callCount(), 1);
     assert.deepEqual(start.endWith, []);
     assert.equal(start.launch?.oauthToken, "token");
+  });
+});
+
+describe("prepareTurnStart — Stop around the login", () => {
+  it("does not log in for a turn already stopped", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const login = mock.fn(async () => "token");
+    const start = await prepare(apart, login, controller.signal);
+    assert.equal(login.mock.callCount(), 0);
+    assert.deepEqual(start, { endWith: [], launch: null });
+  });
+
+  it("launches nothing when Stop lands during the login", async () => {
+    const controller = new AbortController();
+    const login = mock.fn(async () => {
+      controller.abort();
+      return "token";
+    });
+    const start = await prepare(apart, login, controller.signal);
+    assert.equal(login.mock.callCount(), 1);
+    assert.deepEqual(start, { endWith: [], launch: null });
   });
 });

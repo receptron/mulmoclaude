@@ -19,8 +19,8 @@ import {
   RENEWAL_RETRY_COOLDOWN_MS,
   credentialStoreKind,
   renewalEnv,
-  firstValidAccessToken,
-  definesApiKeyHelper,
+  readBestCredentials,
+  settingsSelectOtherAuth,
   validAccessToken,
 } from "../../server/system/credentialsState.js";
 
@@ -234,35 +234,53 @@ describe("validAccessToken", () => {
   });
 });
 
-describe("definesApiKeyHelper", () => {
-  it("is true for a settings file that sets one", () => {
-    assert.equal(definesApiKeyHelper(JSON.stringify({ apiKeyHelper: "~/bin/key.sh" })), true);
+describe("settingsSelectOtherAuth", () => {
+  it("is true for a key helper, an AWS credential hook, or an auth variable in env", () => {
+    [
+      { apiKeyHelper: "~/bin/key.sh" },
+      { awsAuthRefresh: "aws sso login" },
+      { awsCredentialExport: "~/bin/aws.sh" },
+      { env: { ANTHROPIC_API_KEY: "k" } },
+      { env: { CLAUDE_CODE_USE_VERTEX: "1" } },
+      { env: { anthropic_profile: "work" } },
+    ].forEach((settings) => assert.equal(settingsSelectOtherAuth(JSON.stringify(settings)), true, JSON.stringify(settings)));
   });
 
-  it("is false for no file, no helper, an empty one, or unreadable text", () => {
-    [null, "{}", JSON.stringify({ apiKeyHelper: "" }), JSON.stringify({ apiKeyHelper: 1 }), "not json", "[]"].forEach((text) =>
-      assert.equal(definesApiKeyHelper(text), false, String(text)),
-    );
+  it("is false for no file, other settings, other env, an empty helper, or unreadable text", () => {
+    [
+      null,
+      "{}",
+      JSON.stringify({ env: { DISABLE_TELEMETRY: "1" } }),
+      JSON.stringify({ apiKeyHelper: "" }),
+      JSON.stringify({ apiKeyHelper: 1 }),
+      "not json",
+      "[]",
+    ].forEach((text) => assert.equal(settingsSelectOtherAuth(text), false, String(text)));
   });
 });
 
-describe("firstValidAccessToken", () => {
+describe("readBestCredentials", () => {
   const READ_AT_MS = 1_000_000_000_000;
-  const login = (accessToken: string, expiresAt: number): string => JSON.stringify({ claudeAiOauth: { accessToken, refreshToken: "r", expiresAt } });
+  const now = (): number => READ_AT_MS;
   const LATER_MS = READ_AT_MS + 60 * 60 * ONE_SECOND_MS;
+  const login = (accessToken: string, expiresAt: number): string => JSON.stringify({ claudeAiOauth: { accessToken, refreshToken: "r", expiresAt } });
+  const reading = (text: string | null) => async (): Promise<string | null> => text;
 
-  it("takes the first source with a valid token", () => {
-    assert.equal(firstValidAccessToken([login("keychain", LATER_MS), login("file", LATER_MS)], READ_AT_MS), "keychain");
+  it("prefers the first store when both are valid", async () => {
+    assert.equal(await readBestCredentials([reading(login("keychain", LATER_MS)), reading(login("file", LATER_MS))], now), login("keychain", LATER_MS));
   });
 
-  it("falls back when the first source is empty or expired", () => {
-    assert.equal(firstValidAccessToken([null, login("file", LATER_MS)], READ_AT_MS), "file");
-    assert.equal(firstValidAccessToken([login("old", READ_AT_MS), login("file", LATER_MS)], READ_AT_MS), "file");
+  it("takes the file when the Keychain is empty or expired", async () => {
+    assert.equal(await readBestCredentials([reading(null), reading(login("file", LATER_MS))], now), login("file", LATER_MS));
+    assert.equal(await readBestCredentials([reading(login("old", READ_AT_MS)), reading(login("file", LATER_MS))], now), login("file", LATER_MS));
   });
 
-  it("is null when no source is valid", () => {
-    assert.equal(firstValidAccessToken([null, "not json", login("old", READ_AT_MS)], READ_AT_MS), null);
-    assert.equal(firstValidAccessToken([], READ_AT_MS), null);
+  it("keeps an expired renewable login rather than nothing", async () => {
+    assert.equal(await readBestCredentials([reading(null), reading(login("old", READ_AT_MS))], now), login("old", READ_AT_MS));
+  });
+
+  it("is null when no store has anything", async () => {
+    assert.equal(await readBestCredentials([reading(null), reading(null)], now), null);
   });
 });
 
@@ -304,8 +322,15 @@ describe("renewalEnv", () => {
     assert.deepEqual(renewalEnv({ Path: "C:\\bin", anthropic_auth_token: "t", Claude_Code_Use_Bedrock: "1" }, "win32"), { Path: "C:\\bin" });
   });
 
-  it("keeps a lower-case name on Linux, where it is another variable", () => {
-    assert.deepEqual(renewalEnv({ anthropic_api_key: "k" }, "linux"), { anthropic_api_key: "k" });
+  // An allowlist on purpose: a variable nobody listed here is dropped, even a harmless one.
+  it("keeps only what the CLI needs to start and reach the network", () => {
+    const hostEnv = { PATH: "/bin", LC_ALL: "C", https_proxy: "http://p", ANTHROPIC_PROFILE: "work", ANTHROPIC_FEDERATION_RULE_ID: "r", SOMETHING_NEW: "x" };
+    assert.deepEqual(renewalEnv(hostEnv, "linux"), { PATH: "/bin", LC_ALL: "C", https_proxy: "http://p" });
+  });
+
+  it("matches the listed names ignoring case on Windows only", () => {
+    assert.deepEqual(renewalEnv({ path: "/bin", lc_all: "C" }, "win32"), { path: "/bin", lc_all: "C" });
+    assert.deepEqual(renewalEnv({ path: "/bin" }, "linux"), {});
   });
 
   it("drops unset variables and leaves the input alone", () => {

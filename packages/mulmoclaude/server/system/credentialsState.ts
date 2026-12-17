@@ -1,6 +1,6 @@
 import { isRecord } from "../utils/types.js";
 import { ONE_MINUTE_MS } from "../utils/time.js";
-import { CLAUDE_OAUTH_TOKEN_ENV, withoutEnvNames } from "../utils/claudeOauthEnv.js";
+import { CLAUDE_OAUTH_TOKEN_ENV, onlyEnvNames } from "../utils/claudeOauthEnv.js";
 
 /** Safety margin — treat tokens as expired 60s before actual expiry. */
 const EXPIRY_MARGIN_MS = ONE_MINUTE_MS;
@@ -69,37 +69,91 @@ export function credentialStoreKind(platform: typeof process.platform): "keychai
   return platform === "darwin" ? "keychain" : "file";
 }
 
-// Claude Code authenticates with any of these before the stored login, so the
-// renewal CLI would bill that account and leave the login it is meant to renew expired.
-const AUTH_OVERRIDE_ENV = [
+// Claude Code authenticates with any of these before the stored login, so a renewal
+// CLI that saw one would bill that account and leave the login it renews expired.
+const AUTH_SELECTING_ENV = [
   CLAUDE_OAUTH_TOKEN_ENV,
   "ANTHROPIC_API_KEY",
   "ANTHROPIC_AUTH_TOKEN",
+  "ANTHROPIC_PROFILE",
+  "ANTHROPIC_FEDERATION_RULE_ID",
+  "ANTHROPIC_ORGANIZATION_ID",
   "CLAUDE_CODE_USE_BEDROCK",
   "CLAUDE_CODE_USE_VERTEX",
   "CLAUDE_CODE_USE_FOUNDRY",
 ];
+const AUTH_SELECTING_SETTINGS = ["apiKeyHelper", "awsAuthRefresh", "awsCredentialExport"];
 
-/** The renewal CLI's environment: without anything it would authenticate with instead of the stored login. */
+// What the renewal CLI may inherit: enough to start, find its config and reach the
+// network. Everything else is dropped, so a new way to select an account is not let through.
+const RENEWAL_ENV_NAMES = [
+  "PATH",
+  "HOME",
+  "USER",
+  "LOGNAME",
+  "SHELL",
+  "TERM",
+  "LANG",
+  "TZ",
+  "TMPDIR",
+  "TMP",
+  "TEMP",
+  "CLAUDE_CONFIG_DIR",
+  "CLAUDE_CODE_GIT_BASH_PATH",
+  "XDG_CONFIG_HOME",
+  "XDG_DATA_HOME",
+  "XDG_CACHE_HOME",
+  "XDG_RUNTIME_DIR",
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "NO_PROXY",
+  "http_proxy",
+  "https_proxy",
+  "no_proxy",
+  "NODE_EXTRA_CA_CERTS",
+  "SSL_CERT_FILE",
+  "SSL_CERT_DIR",
+  "SystemRoot",
+  "SystemDrive",
+  "windir",
+  "ComSpec",
+  "PATHEXT",
+  "USERPROFILE",
+  "USERNAME",
+  "APPDATA",
+  "LOCALAPPDATA",
+  "HOMEDRIVE",
+  "HOMEPATH",
+  "ProgramData",
+  "ProgramFiles",
+];
+const RENEWAL_ENV_PREFIXES = ["LC_"];
+
+/** The renewal CLI's environment: only the variables listed above. */
 export function renewalEnv(hostEnv: Readonly<Record<string, string | undefined>>, platform: typeof process.platform): Record<string, string> {
-  return withoutEnvNames(hostEnv, AUTH_OVERRIDE_ENV, platform);
+  return onlyEnvNames(hostEnv, RENEWAL_ENV_NAMES, RENEWAL_ENV_PREFIXES, platform);
 }
 
-/** Whether a settings file's text sets `apiKeyHelper`, which Claude Code
- *  authenticates with before the stored login. Unreadable text sets nothing. */
-export function definesApiKeyHelper(settingsText: string | null): boolean {
+const selectsAuthViaEnv = (env: unknown): boolean => isRecord(env) && Object.keys(env).some((name) => AUTH_SELECTING_ENV.includes(name.toUpperCase()));
+
+/** Whether a settings file's text would make Claude Code authenticate with something
+ *  other than the stored login: a key helper or an auth variable in its `env`.
+ *  Unreadable text selects nothing. */
+export function settingsSelectOtherAuth(settingsText: string | null): boolean {
   if (settingsText === null) return false;
   try {
     const settings: unknown = JSON.parse(settingsText);
-    return isRecord(settings) && isNonEmptyString(settings.apiKeyHelper);
+    if (!isRecord(settings)) return false;
+    return AUTH_SELECTING_SETTINGS.some((key) => isNonEmptyString(settings[key])) || selectsAuthViaEnv(settings.env);
   } catch {
     return false;
   }
 }
 
-/** The first candidate holding a usable access token, or null. */
-export function firstValidAccessToken(candidates: readonly (string | null)[], nowMs: number): string | null {
-  return candidates.reduce<string | null>((found, credentials) => found ?? (credentials === null ? null : validAccessToken(credentials, nowMs)), null);
+/** The best login among several stores, ranked as `pickCredentials` ranks them. */
+export async function readBestCredentials(reads: readonly (() => Promise<string | null>)[], nowMs: () => number): Promise<string | null> {
+  const candidates = await Promise.all(reads.map((read) => read()));
+  return pickCredentials(candidates, nowMs());
 }
 
 // Printable ASCII without spaces: anything else cannot be an OAuth token, and a

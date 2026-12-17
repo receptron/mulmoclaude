@@ -183,7 +183,7 @@ invalid`), what to check depends on the sandbox:
   overrides the stored login. The user unsets or replaces it and **restarts
   MulmoClaude**; a new terminal does not change the running server.
 - **Sandbox on** — the container never sees the host's login file. Before each turn
-  MulmoClaude reads the host login (the macOS Keychain, then the credentials file;
+  MulmoClaude reads the host login (on macOS the better of the Keychain and the credentials file;
   elsewhere `~/.claude/.credentials.json`) and hands the container its access token alone as
   `CLAUDE_CODE_OAUTH_TOKEN`, which takes the place of any token set in the server's
   own environment. Do not chase the environment variable here — the host login is the one that
@@ -196,7 +196,7 @@ A sandboxed turn can also stop before the container starts:
 - `Cannot start the sandbox: the Claude config <path> overlaps <path>, which the sandbox can write`
   — the Claude config dir (`CLAUDE_CONFIG_DIR`) or `.claude.json` is inside the
   workspace or the sandbox's own config dir, or contains one of them. Move one of
-  them; nothing was renewed or written.
+  them. This is checked before the turn's login is renewed and before the sandbox config is prepared.
 - `refusing to start the sandbox: the mount source <path> holds the host's Claude login`
   or `… is writable and overlaps the host's Claude config` — something the
   sandbox would mount (a reference directory, a plugin tree, a workspace folder
@@ -209,9 +209,14 @@ the login from the Keychain into `~/.claude/.credentials.json`). Each launch is 
 few minutes after a failed renewal and stops after a few failures in a row.
 Look for one of these server log lines:
 
-- `the macOS Keychain credentials cannot be renewed (<reason>)` (or the credentials
-  file's path in place of the Keychain) — the login has no refresh token (for example
+- `the macOS Keychain or <credentials file> credentials cannot be renewed (<reason>)` (off
+  macOS, the credentials file's path alone) — the login has no refresh token (for example
   an empty item), so no renewal is attempted.
+- `Claude Code settings select another way to authenticate (apiKeyHelper or an auth variable in env); not renewing the login through the CLI`
+  — the host's `settings.json` (in the Claude config dir, or `.claude/settings.json` /
+  `settings.local.json` where MulmoClaude was started) sets `apiKeyHelper`, an AWS
+  credential hook, or an auth variable under `env`, so a renewal would bill that instead.
+  Run `claude /login` on the host by hand, or move that setting out of those files.
 - `Token renewal failed N times in a row; not trying again` — renewals kept failing, so
   they stopped for this server process.
 - `Access token expired; last renewal failed, next attempt in Ns` — waiting before the

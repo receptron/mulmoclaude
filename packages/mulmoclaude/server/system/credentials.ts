@@ -11,7 +11,15 @@ import { ONE_SECOND_MS, SUBPROCESS_PROBE_TIMEOUT_MS } from "../utils/time.js";
 import { writeFileAtomic } from "../utils/files/atomic.js";
 import { claudeConfigDir, claudeCredentialsPath } from "../utils/claudeConfigPath.js";
 import { createCredentialsRefresher } from "./credentialsRefresh.js";
-import { classifyCredentials, credentialStoreKind, definesApiKeyHelper, firstValidAccessToken, pickCredentials, renewalEnv } from "./credentialsState.js";
+import {
+  classifyCredentials,
+  credentialStoreKind,
+  pickCredentials,
+  readBestCredentials,
+  renewalEnv,
+  settingsSelectOtherAuth,
+  validAccessToken,
+} from "./credentialsState.js";
 import { claudeBinPath } from "../utils/claudeBin.js";
 import { pollUntil } from "../utils/pollUntil.js";
 
@@ -72,9 +80,13 @@ interface CredentialStore {
   write: (credentials: string) => Promise<void>;
 }
 
+// On macOS a login the CLI could not put in the Keychain stays in the file, so renewal
+// and the sandbox handoff both read the better of the two.
+const readKeychainOrFile = (): Promise<string | null> => readBestCredentials([readFromKeychain, readCredentialsFile], Date.now);
+
 const credentialStore = (): CredentialStore =>
   credentialStoreKind(process.platform) === "keychain"
-    ? { name: "the macOS Keychain", read: readFromKeychain, write: writeCredentialsFile }
+    ? { name: `the macOS Keychain or ${CREDENTIALS_PATH}`, read: readKeychainOrFile, write: writeCredentialsFile }
     : { name: CREDENTIALS_PATH, read: readCredentialsFile, write: async () => {} };
 
 async function storeHasValidToken(read: CredentialStore["read"]): Promise<boolean> {
@@ -83,7 +95,7 @@ async function storeHasValidToken(read: CredentialStore["read"]): Promise<boolea
 }
 
 // The resolved binary, not a bare `claude`: node-pty on Windows does not append `.exe`.
-// A server-wide CLAUDE_CODE_OAUTH_TOKEN would make the CLI use it and leave the store expired.
+// Only the allowlisted environment: whatever the CLI authenticates with first would be billed instead.
 function spawnClaude(pty: typeof import("node-pty")): import("node-pty").IPty {
   return pty.spawn(claudeBinPath(), [], { name: "xterm-color", cols: 80, rows: 30, cwd: process.cwd(), env: renewalEnv(process.env, process.platform) });
 }
@@ -184,17 +196,20 @@ async function readTextOrNull(filePath: string): Promise<string | null> {
 }
 
 // The settings the renewal CLI reads: the profile's, and the project's at its working directory.
-async function apiKeyHelperConfigured(): Promise<boolean> {
+async function settingsSelectingOtherAuth(): Promise<boolean> {
   const projectDir = join(process.cwd(), ".claude");
   const paths = [join(claudeConfigDir(), "settings.json"), join(projectDir, "settings.json"), join(projectDir, "settings.local.json")];
   const texts = await Promise.all(paths.map(readTextOrNull));
-  return texts.some(definesApiKeyHelper);
+  return texts.some(settingsSelectOtherAuth);
 }
 
 async function renewTokenViaPty(read: CredentialStore["read"]): Promise<boolean> {
-  // The CLI would bill the helper's key and leave the stored login expired.
-  if (await apiKeyHelperConfigured()) {
-    log.warn("credentials", "an apiKeyHelper is configured; not renewing the login through the CLI, which would use it instead");
+  // The CLI would bill that account and leave the stored login expired.
+  if (await settingsSelectingOtherAuth()) {
+    log.warn(
+      "credentials",
+      "Claude Code settings select another way to authenticate (apiKeyHelper or an auth variable in env); not renewing the login through the CLI",
+    );
     return false;
   }
   // Dynamic import — node-pty is a native module that may not be present
@@ -244,8 +259,6 @@ export async function refreshCredentials(): Promise<boolean> {
  *  token, so nothing in the container can rotate the login. Null when the store
  *  holds no valid token. */
 export async function sandboxAccessToken(): Promise<string | null> {
-  // On macOS a login the CLI could not put in the Keychain stays in the file.
-  const reads = credentialStoreKind(process.platform) === "keychain" ? [store.read, readCredentialsFile] : [store.read];
-  const candidates = await Promise.all(reads.map((read) => read()));
-  return firstValidAccessToken(candidates, Date.now());
+  const credentials = await store.read();
+  return credentials === null ? null : validAccessToken(credentials, Date.now());
 }

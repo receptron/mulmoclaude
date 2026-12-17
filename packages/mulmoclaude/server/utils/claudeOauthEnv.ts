@@ -21,6 +21,19 @@ export function withoutEnvNames(
   );
 }
 
+/** Only the variables named, or starting with one of `prefixes`, matched as the platform matches names. */
+export function onlyEnvNames(
+  hostEnv: Readonly<Record<string, string | undefined>>,
+  names: readonly string[],
+  prefixes: readonly string[],
+  platform: typeof process.platform,
+): Record<string, string> {
+  const fold = (value: string): string => (platform === "win32" ? value.toUpperCase() : value);
+  const allowed = (name: string): boolean =>
+    names.some((target) => isEnvName(name, target, platform)) || prefixes.some((prefix) => fold(name).startsWith(fold(prefix)));
+  return Object.fromEntries(Object.entries(hostEnv).filter((entry): entry is [string, string] => allowed(entry[0]) && typeof entry[1] === "string"));
+}
+
 /** The host environment without the OAuth variable. */
 export function withoutOauthTokenEnv(hostEnv: Readonly<Record<string, string | undefined>>, platform: typeof process.platform): Record<string, string> {
   return withoutEnvNames(hostEnv, [CLAUDE_OAUTH_TOKEN_ENV], platform);
