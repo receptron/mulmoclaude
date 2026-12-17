@@ -278,6 +278,7 @@ const sharedRefresh = createCredentialsRefresher({
   storeName: store.name,
   readCredentials: store.read,
   renewViaCli: () => renewTokenViaPty(store.read),
+  renewalBlocked: () => settingsBlockingRenewal(productionPtyDeps()),
   nowMs: () => Date.now(),
 });
 

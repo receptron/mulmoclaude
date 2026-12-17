@@ -238,6 +238,8 @@ Look for one of these server log lines:
   the named settings file is not a JSON object (a syntax error counts), is not a
   regular file (a FIFO, a device), is too large, or is unreadable, so renewal does
   not risk it. Fix or remove that file.
+  Neither of these two counts as a failed renewal: once the file is fixed, the next
+  turn renews without a restart.
 - `Token renewal failed N times in a row; not trying again` — renewals kept failing, so
   they stopped for this server process.
 - `Access token expired; last renewal failed, next attempt in Ns` — waiting before the

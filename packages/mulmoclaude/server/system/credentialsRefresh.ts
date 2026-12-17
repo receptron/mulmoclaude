@@ -11,6 +11,8 @@ export interface CredentialsRefreshIo {
   readCredentials: () => Promise<string | null>;
   /** Launch the `claude` CLI to renew — a billed session. True when it responded. */
   renewViaCli: () => Promise<boolean>;
+  /** Why the CLI must not be launched now (settings it would obey or cannot be judged), or null. */
+  renewalBlocked: () => string | null;
   nowMs: () => number;
 }
 
@@ -64,8 +66,15 @@ function describeExpiry(expiresMs: number | null): string {
   return expiresMs === null ? "(no usable expiry)" : `at ${new Date(expiresMs).toISOString()}`;
 }
 
+// Not an attempt: nothing was launched, so the history is left as it is and a repaired file is tried next turn.
+function blockedFromRenewing(context: RefreshContext): boolean {
+  const blocked = context.refreshIo.renewalBlocked();
+  if (blocked !== null) log.warn("credentials", `Access token expired; not renewing the login through the CLI: ${blocked}`);
+  return blocked !== null;
+}
+
 async function renewExpired(context: RefreshContext, expiresMs: number | null): Promise<boolean> {
-  if (!canAttemptRenewal(context)) return false;
+  if (blockedFromRenewing(context) || !canAttemptRenewal(context)) return false;
   log.warn("credentials", `Access token expired ${describeExpiry(expiresMs)}, launching claude CLI to renew...`);
   const credentials = await renewAndRereadOrNull(context);
   context.history = recordRenewal(context.history, credentials !== null, context.refreshIo.nowMs());

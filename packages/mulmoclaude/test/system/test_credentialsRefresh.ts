@@ -20,6 +20,7 @@ const EMPTY_ITEM = JSON.stringify({ claudeAiOauth: { accessToken: "", refreshTok
 interface FakeRefreshIo extends CredentialsRefreshIo {
   renewals: number;
   clockMs: number;
+  blockedBy: string | null;
 }
 
 /** Keychain returns `keychain[i]` on the i-th read (the last entry repeats); the CLI "responds" with `renewResponds`. */
@@ -28,15 +29,26 @@ function makeFakeRefreshIo(keychain: (string | null)[], renewResponds = true): F
   const fakeRefreshIo: FakeRefreshIo = {
     renewals: 0,
     clockMs: START_MS,
+    blockedBy: null,
     storeName: "the test store",
     readCredentials: async () => keychain[Math.min(reads++, keychain.length - 1)] ?? null,
     renewViaCli: async () => {
       fakeRefreshIo.renewals += 1;
       return renewResponds;
     },
+    renewalBlocked: () => fakeRefreshIo.blockedBy,
     nowMs: () => fakeRefreshIo.clockMs,
   };
   return fakeRefreshIo;
+}
+
+/** `times` sequential refreshes, each past the previous one's cooldown. */
+async function refreshPastCooldowns(refresh: () => Promise<boolean>, fakeRefreshIo: FakeRefreshIo, times: number): Promise<void> {
+  await Array.from({ length: times }).reduce<Promise<void>>(async (previous) => {
+    await previous;
+    await refresh();
+    fakeRefreshIo.clockMs += RENEWAL_RETRY_COOLDOWN_MS;
+  }, Promise.resolve());
 }
 
 describe("createCredentialsRefresher", () => {
@@ -136,6 +148,28 @@ describe("createCredentialsRefresher", () => {
       await refresh();
       fakeRefreshIo.clockMs += RENEWAL_RETRY_COOLDOWN_MS;
     }
+    assert.equal(fakeRefreshIo.renewals, MAX_CONSECUTIVE_RENEWAL_FAILURES);
+  });
+
+  it("launches nothing while settings block renewal, and does not count it toward the cap", async () => {
+    const fakeRefreshIo = makeFakeRefreshIo([EXPIRED], false);
+    fakeRefreshIo.blockedBy = "/home/u/.claude/settings.json could not be checked (not a JSON object)";
+    const refresh = createCredentialsRefresher(fakeRefreshIo);
+    await refreshPastCooldowns(refresh, fakeRefreshIo, MAX_CONSECUTIVE_RENEWAL_FAILURES + 1);
+    assert.equal(fakeRefreshIo.renewals, 0);
+    fakeRefreshIo.blockedBy = null;
+    await refresh();
+    assert.equal(fakeRefreshIo.renewals, 1);
+  });
+
+  it("keeps earlier real failures across a blocked call", async () => {
+    const fakeRefreshIo = makeFakeRefreshIo([EXPIRED], false);
+    const refresh = createCredentialsRefresher(fakeRefreshIo);
+    await refreshPastCooldowns(refresh, fakeRefreshIo, MAX_CONSECUTIVE_RENEWAL_FAILURES - 1);
+    fakeRefreshIo.blockedBy = "blocked";
+    await refreshPastCooldowns(refresh, fakeRefreshIo, 1);
+    fakeRefreshIo.blockedBy = null;
+    await refreshPastCooldowns(refresh, fakeRefreshIo, 3);
     assert.equal(fakeRefreshIo.renewals, MAX_CONSECUTIVE_RENEWAL_FAILURES);
   });
 
