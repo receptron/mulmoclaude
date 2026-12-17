@@ -11,6 +11,7 @@ import { ENV_FILE_FD, readEnvFileInput, resolveSandboxEnv } from "../../server/a
 import { dockerMountArgs } from "../../server/agent/dockerMount.js";
 import {
   dockerEnvNames,
+  dockerBindMounts,
   dockerMountSources,
   ENTRYPOINT_ENV_NAMES,
   IMAGE_ENV_NAMES,
@@ -22,6 +23,15 @@ import {
   planSandboxEnv,
   type SandboxEnvInput,
 } from "../../server/agent/sandboxEnvPlan.js";
+import { sandboxClaudeConfigMounts } from "../../server/agent/sandboxClaudeConfigPlan.js";
+
+// The sandbox's Claude config mounts as the spawn path builds them (#3865).
+const CLAUDE_CONFIG_MOUNTS = sandboxClaudeConfigMounts({
+  hostConfigDir: "/home/user/.claude",
+  sandboxConfigDir: "/home/user/.mulmoclaude/sandbox-claude",
+  hostEntries: [{ name: "settings.json", kind: "file" }],
+  claudeJsonCopy: "/tmp/mulmoclaude-sandbox-claude-json/spawn/.claude.json",
+});
 
 const RESERVED = new Set(["HOME", "MULMOCLAUDE_HOST"]);
 const posixOnly = { skip: process.platform === "win32" };
@@ -41,7 +51,7 @@ function sandboxArgv(sshAgentForward: boolean): string[] {
     platform: process.platform,
     projectRoot: "/proj",
     packageRoot: "/proj",
-    homeDir: "/home/user",
+    claudeConfigMounts: CLAUDE_CONFIG_MOUNTS,
     sandboxTokenFile: "/home/user/.mulmoclaude/sandbox-token-3001",
     chatSessionId: "chat-test-session",
     sandboxAuthArgs: ["-e", "GH_TOKEN=secret"],
@@ -100,6 +110,49 @@ describe("dockerEnvNames", () => {
   });
 });
 
+describe("dockerBindMounts", () => {
+  it("reads whether each bind is read-only", () => {
+    const args = [
+      "-v",
+      "/rw:/a",
+      "-v",
+      "/ro:/b:ro",
+      "-v",
+      "/roz:/c:ro,z",
+      "-v",
+      "/z:/d:z",
+      "-v",
+      "C:/Users/me/ws:/e",
+      "-v",
+      "C:/Users/me/ro:/f:ro",
+      "--mount",
+      "type=bind,source=/m1,target=/g,readonly",
+      "--mount",
+      "type=bind,source=/m2,target=/h,readonly=true",
+      "--mount",
+      "type=bind,source=/m3,target=/i,ro",
+      "--mount",
+      "type=bind,source=/m4,target=/j",
+      "--mount",
+      "type=bind,source=/m5,target=/k,readonly=false",
+      SANDBOX_IMAGE,
+    ];
+    assert.deepEqual(dockerBindMounts(args, SANDBOX_IMAGE), [
+      { source: "/rw", readOnly: false },
+      { source: "/ro", readOnly: true },
+      { source: "/roz", readOnly: true },
+      { source: "/z", readOnly: false },
+      { source: "C:/Users/me/ws", readOnly: false },
+      { source: "C:/Users/me/ro", readOnly: true },
+      { source: "/m1", readOnly: true },
+      { source: "/m2", readOnly: true },
+      { source: "/m3", readOnly: true },
+      { source: "/m4", readOnly: false },
+      { source: "/m5", readOnly: false },
+    ]);
+  });
+});
+
 describe("dockerMountSources", () => {
   it("reads the host side of -v (with or without :ro, with a Windows drive) and --mount", () => {
     const args = [
@@ -152,7 +205,7 @@ describe("dockerMountSources", () => {
       platform: process.platform,
       projectRoot: path.join(root, "proj"),
       packageRoot: path.join(root, "proj"),
-      homeDir: path.join(root, "home"),
+      claudeConfigMounts: CLAUDE_CONFIG_MOUNTS,
       sandboxTokenFile: path.join(root, "home", ".mulmoclaude", "sandbox-token-3001"),
       chatSessionId: "s",
       sandboxAuthArgs: pluginMount.args,

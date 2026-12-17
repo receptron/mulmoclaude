@@ -182,19 +182,62 @@ invalid`), what to check depends on the sandbox:
   `CLAUDE_CODE_OAUTH_TOKEN` set where MulmoClaude was started (shell profile or `.env`)
   overrides the stored login. The user unsets or replaces it and **restarts
   MulmoClaude**; a new terminal does not change the running server.
-- **Sandbox on** — the container gets only the variables MulmoClaude passes explicitly,
-  and that token is not one of them; it authenticates from the host's mounted
-  `~/.claude`. Do not chase the environment variable here — the host login is the one
-  that counts.
+- **Sandbox on** — the container never sees the host's login file. Before each turn
+  MulmoClaude reads the host login (on macOS the better of the Keychain and the credentials file;
+  elsewhere `~/.claude/.credentials.json`) and hands the container its access token alone as
+  `CLAUDE_CODE_OAUTH_TOKEN`, which takes the place of any token set in the server's
+  own environment. Do not chase the environment variable here — the host login is the one that
+  counts. (Only with no valid host login does a token the server itself has reach the
+  container, and only when `SANDBOX_ENV` or `SANDBOX_ENV_FILE` passes the variable.) The server log line `no valid Claude login on the host to hand the sandbox`
+  means that login is missing or expired and could not be renewed.
 
-On macOS with the sandbox on, MulmoClaude copies the login from the Keychain into
-`~/.claude/.credentials.json` and, when the token has expired and a refresh token exists,
-launches the `claude` CLI to renew it. Each launch is a real Claude session, so it waits a
+A sandboxed turn can also stop before the container starts:
+
+- `Cannot start the sandbox: the Claude config <path> overlaps <path>, which the sandbox can write`
+  — the Claude config dir (`CLAUDE_CONFIG_DIR`) or `.claude.json` is inside the
+  workspace or the sandbox's own config dir, or contains one of them. Move one of
+  them. This is checked before the turn's login is renewed and before the sandbox config is prepared.
+- `refusing to start the sandbox: the mount source <path> holds the host's Claude login`
+  or `… is writable and overlaps the host's Claude config` — something the
+  sandbox would mount (a reference directory, a plugin tree, a workspace folder
+  that is a link, a `SANDBOX_MOUNT_CONFIGS` entry) reaches the host's login or
+  config, judged where links lead. The host config includes where its top-level
+  entries link to (a `settings.json` kept in a dotfiles checkout counts) and the
+  CLI's own `.claude.json`. Remove or re-point that entry.
+- `Cannot start the sandbox: <path> is the host's Claude login, not its .claude.json`
+  — `CLAUDE_CONFIG_JSON` names the login file (or a link to it). Point it at the real
+  `.claude.json`.
+- `Cannot start the sandbox: <path> has another hard link, which a mount could expose`
+  — the login, a `.claude.json`, or a shared config file (`settings.json`,
+  `CLAUDE.md`) has a second name somewhere a mount could reach. Remove the extra
+  hard link (`ls -i` shows which files share it).
+- `Cannot start the sandbox: the host's Claude config could not be checked (<error>)`
+  — the config dir could not be listed or a file in it could not be examined. Fix
+  its permissions.
+
+These are checked before the turn's login is renewed, and again when the sandbox starts
+(where they read `refusing to start the sandbox: …`).
+
+With the sandbox on, when the host token has expired and a refresh token exists,
+MulmoClaude launches the `claude` CLI on the host to renew it. Nothing is copied or
+written back: the CLI keeps its own Keychain item and file. Each launch is a real Claude session, so it waits a
 few minutes after a failed renewal and stops after a few failures in a row.
 Look for one of these server log lines:
 
-- `Keychain credentials cannot be renewed (<reason>)` — the Keychain item has no
-  refresh token (for example an empty item), so no renewal is attempted.
+- `the macOS Keychain or <credentials file> credentials cannot be renewed (<reason>)` (off
+  macOS, the credentials file's path alone) — the login has no refresh token (for example
+  an empty item), so no renewal is attempted.
+- `not renewing the login through the CLI: <file> selects another way to authenticate …`
+  — that settings file (in the Claude config dir, or `.claude/settings.json` /
+  `settings.local.json` under the server's working directory — the installed package
+  directory when started through the `mulmoclaude` launcher; the log line names the
+  file) sets `apiKeyHelper`, an AWS credential hook, or an auth variable under `env`,
+  so a renewal would bill that instead. Run `claude /login` on the host by hand, or
+  move that setting out of the named file.
+- `not renewing the login through the CLI: <file> could not be checked (<reason>)` —
+  the named settings file is not a JSON object (a syntax error counts), is not a
+  regular file (a FIFO, a device), is too large, or is unreadable, so renewal does
+  not risk it. Fix or remove that file.
 - `Token renewal failed N times in a row; not trying again` — renewals kept failing, so
   they stopped for this server process.
 - `Access token expired; last renewal failed, next attempt in Ns` — waiting before the
@@ -1870,7 +1913,7 @@ this case only when it names `state.json` and says one of:
 - `scheduler state … is not valid JSON` — the file was cut short or
   edited by hand.
 - `scheduler state … is not a JSON object` / `has a malformed entry for
-  "<task>"` — valid JSON in the wrong shape, or one field of one task
+"<task>"` — valid JSON in the wrong shape, or one field of one task
   has the wrong type (a `lastRunAt` that is not a date counts).
 - `scheduler state … is not a regular file` — a link, a directory or a
   special file is where the file should be.
@@ -1885,7 +1928,7 @@ loses it. Instead:
      not open or copy it — copying follows a link and opening a FIFO
      hangs. Move it aside under a name nothing uses yet, without
      replacing anything (`mv -n config/scheduler/state.json
-     config/scheduler/state.json.aside-$(date +%Y%m%d%H%M%S)`), then
+config/scheduler/state.json.aside-$(date +%Y%m%d%H%M%S)`), then
      check with `ls -l config/scheduler/` that `state.json` is gone and
      the earlier copies are still there. A missing file starts empty.
    - **A regular file**: copy it aside first, then fix the permissions

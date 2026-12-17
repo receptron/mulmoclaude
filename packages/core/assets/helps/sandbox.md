@@ -10,16 +10,19 @@ MulmoClaude runs the Claude Code agent inside a **Docker sandbox** when Docker i
 
 ## What the Container Can Access
 
-| Mount | Container path | Mode |
-|---|---|---|
-| Workspace | `/home/node/mulmoclaude` | read-write |
-| Workspace `plugins/` | `/home/node/mulmoclaude/plugins` | read-only (`plugins/src/` read-write) |
-| Workspace `config/` | `/home/node/mulmoclaude/config` | read-only (`config/scheduler/` and `config/marp-themes/` read-write) |
-| `node_modules/` | `/app/node_modules` | read-only |
-| App `server/` | `/app/server` | read-only |
-| App `src/` | `/app/src` | read-only |
-| `~/.claude/` | `/home/node/.claude` | read-write |
-| `~/.claude.json` | `/home/node/.claude.json` | read-write |
+| Mount                                                                                                          | Container path                            | Mode                                                                 |
+| -------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------- |
+| Workspace                                                                                                      | `/home/node/mulmoclaude`                  | read-write                                                           |
+| Workspace `plugins/`                                                                                           | `/home/node/mulmoclaude/plugins`          | read-only (`plugins/src/` read-write)                                |
+| Workspace `config/`                                                                                            | `/home/node/mulmoclaude/config`           | read-only (`config/scheduler/` and `config/marp-themes/` read-write) |
+| `node_modules/`                                                                                                | `/app/node_modules`                       | read-only                                                            |
+| App `server/`                                                                                                  | `/app/server`                             | read-only                                                            |
+| App `src/`                                                                                                     | `/app/src`                                | read-only                                                            |
+| `~/.mulmoclaude/sandbox-claude/`                                                                               | `/home/node/.claude`                      | read-write (the sandbox's own)                                       |
+| `~/.claude/` `settings.json`, `CLAUDE.md`, `plugins`, `skills`, `commands`, `agents`, `hooks`, `output-styles` | the same names under `/home/node/.claude` | read-only                                                            |
+| a copy of `~/.claude.json`, made for each turn                                                                 | `/home/node/.claude.json`                 | read-write (discarded afterwards)                                    |
+
+The host's login (`~/.claude/.credentials.json`) is never mounted. Before each sandboxed turn the server renews it if needed and passes the container the access token alone, as `CLAUDE_CODE_OAUTH_TOKEN`.
 
 The app's `server/` and `src/` are `packages/mulmoclaude/server/` and `packages/mulmoclaude/src/` in a source checkout, and `dist/server/` and `dist/src/` inside the installed `mulmoclaude` package.
 
@@ -90,13 +93,13 @@ If the popup isn't showing what you expect, grep the startup log for `[sandbox]`
 
 ## First-Time Setup (macOS)
 
-On macOS, the Docker container uses a separate credential store from the host. Before using the sandbox for the first time (and whenever the credential expires), run:
+On macOS, Claude Code keeps the login in the Keychain. The server reads it from there before each sandboxed turn (or from `~/.claude/.credentials.json` when the Keychain holds no valid login) and hands the container the access token. If a turn logs `no valid Claude login on the host to hand the sandbox`, run `claude /login` on the host, and check that the server can read the Keychain (a prompt may be waiting for it).
+
+At startup, when `~/.claude/.credentials.json` is missing, the server checks the Keychain login (renewing it if it has expired); nothing is copied out of the Keychain. Only if that check fails:
 
 ```
 yarn sandbox:login
 ```
-
-This copies the Claude Code login from the macOS Keychain to `~/.claude/.credentials.json`, which the container reads. The server also does this before each turn while the sandbox is on, and at startup when the file is missing, so the command is only needed when that fails; run `claude /login` on the host first if the login itself has expired.
 
 ## Building the Image
 

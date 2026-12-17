@@ -943,7 +943,10 @@ async function ensureCredentialsAvailable(): Promise<void> {
     const { refreshCredentials } = await import("./system/credentials.js");
     const refreshSucceeded = await refreshCredentials();
     if (refreshSucceeded) return;
-    log.error("sandbox", "Failed to export credentials from macOS Keychain. Run `npm run sandbox:login` manually.");
+    log.error(
+      "sandbox",
+      "No valid Claude login in the macOS Keychain or ~/.claude/.credentials.json. Run `claude /login`, or `npm run sandbox:login` to export it.",
+    );
     process.exit(EXIT_CODE_NEEDS_USER_ACTION);
   }
   log.error("sandbox", "Missing credentials file at ~/.claude/.credentials.json. Run `claude auth login` to authenticate Claude Code.");

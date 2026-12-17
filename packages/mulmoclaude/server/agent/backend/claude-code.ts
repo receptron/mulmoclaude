@@ -39,11 +39,22 @@ import { EVENT_TYPES } from "../../../src/types/events.js";
 import { env } from "../../system/env.js";
 import { claudeBinPath } from "../../utils/claudeBin.js";
 import { requireSandboxTokenFile } from "../../api/auth/token.js";
+import { refreshCredentials, sandboxAccessToken } from "../../system/credentials.js";
+import {
+  assertMountBoundary,
+  dockerSpawnEnv,
+  prepareSandboxClaudeConfig,
+  sandboxConfigRefusal,
+  removeOnClose,
+  removeSandboxClaudeStaging,
+  type PreparedSandboxClaudeConfig,
+} from "../sandboxClaudeConfig.js";
+import type { DockerMountSpec } from "../dockerMount.js";
 import type { AgentInput, LLMBackend } from "./types.js";
 
 type ClaudeProc = ChildProcessByStdio<Writable, Readable, Readable>;
 
-function spawnClaude(useDocker: boolean, workspacePath: string, cliArgs: string[], chatSessionId: string): ClaudeProc {
+function spawnClaude(useDocker: boolean, workspacePath: string, cliArgs: string[], chatSessionId: string, oauthToken: string | null): ClaudeProc {
   if (!useDocker) {
     // MULMOCLAUDE_CHAT_SESSION_ID is the chat-session id our wiki-history
     // PostToolUse hook needs to publish a `page-edit` toolResult back to
@@ -66,26 +77,69 @@ function spawnClaude(useDocker: boolean, workspacePath: string, cliArgs: string[
   // nothing under the container's HOME — without this every installed plugin is
   // silently inert (#3186). Must follow the config-dir mount, which the
   // `sandboxAuthArgs` splice point guarantees.
-  const pluginLedger = pluginLedgerMountArgs({ platform: process.platform });
-  const { stagingDir } = pluginLedger;
-  return withPluginLedgerCleanup(stagingDir, () => {
-    const sandbox = withSandboxEnv({
-      workspacePath,
-      cliArgs,
-      chatSessionId,
-      uid: process.getuid?.() ?? 1000,
-      gid: process.getgid?.() ?? 1000,
-      platform: process.platform,
-      sandboxAuthArgs: [...sandboxAuth.args, ...refDirArgs, ...pluginLedger.args],
-      sshAgentForward: env.sandboxSshAgentForward,
-      sandboxTokenFile: requireSandboxTokenFile(),
-    });
-    const proc = spawnDocker(sandbox.dockerArgs, sandbox.envFileText);
-    // The container bind-mounts the staged ledgers, so they have to outlive its
-    // start — `close` is the first moment they are certainly unused.
-    if (stagingDir !== null) proc.once("close", () => removePluginLedgerStaging(stagingDir));
-    return proc;
+  // The config first: plugin paths translate only into the overlays it mounts.
+  const claudeConfig = prepareSandboxClaudeConfig(workspacePath);
+  try {
+    const pluginLedger = pluginLedgerMountArgs({ platform: process.platform, sharedDirectories: claudeConfig.sharedDirectories });
+    const { stagingDir } = pluginLedger;
+    return withPluginLedgerCleanup(stagingDir, () =>
+      spawnSandbox(
+        {
+          workspacePath,
+          cliArgs,
+          chatSessionId,
+          oauthToken,
+          authArgs: [...sandboxAuth.args, ...refDirArgs, ...pluginLedger.args],
+          pluginLedgerStaging: stagingDir,
+        },
+        claudeConfig,
+      ),
+    );
+  } catch (error) {
+    removeSandboxClaudeStaging(claudeConfig.stagingDir);
+    throw error;
+  }
+}
+
+interface SandboxSpawn {
+  workspacePath: string;
+  cliArgs: string[];
+  chatSessionId: string;
+  oauthToken: string | null;
+  authArgs: string[];
+  pluginLedgerStaging: string | null;
+}
+
+// A throw here is cleaned up by the caller; once a child exists, its close does it.
+function spawnSandbox(spawnParams: SandboxSpawn, claudeConfig: PreparedSandboxClaudeConfig): ClaudeProc {
+  const proc = spawnSandboxWithConfig(spawnParams, claudeConfig.mounts);
+  // Both stagings are bind-mounted, so they have to outlive the container's start.
+  removeOnClose(proc, [
+    () => removeSandboxClaudeStaging(claudeConfig.stagingDir),
+    () => spawnParams.pluginLedgerStaging !== null && removePluginLedgerStaging(spawnParams.pluginLedgerStaging),
+  ]);
+  return proc;
+}
+
+function spawnSandboxWithConfig(
+  { workspacePath, cliArgs, chatSessionId, oauthToken, authArgs }: SandboxSpawn,
+  claudeConfigMounts: DockerMountSpec[],
+): ClaudeProc {
+  const sandbox = withSandboxEnv({
+    workspacePath,
+    cliArgs,
+    chatSessionId,
+    uid: process.getuid?.() ?? 1000,
+    gid: process.getgid?.() ?? 1000,
+    platform: process.platform,
+    sandboxAuthArgs: authArgs,
+    sshAgentForward: env.sandboxSshAgentForward,
+    sandboxTokenFile: requireSandboxTokenFile(),
+    claudeConfigMounts,
+    passOauthToken: oauthToken !== null,
   });
+  assertMountBoundary(sandbox.dockerArgs, SANDBOX_IMAGE);
+  return spawnDocker(sandbox.dockerArgs, sandbox.envFileText, dockerSpawnEnv(process.env, oauthToken, process.platform));
 }
 
 const isClaudeProc = (proc: ChildProcess): proc is ClaudeProc => proc.stdin !== null && proc.stdout !== null && proc.stderr !== null;
@@ -93,9 +147,9 @@ const isClaudeProc = (proc: ChildProcess): proc is ClaudeProc => proc.stdin !== 
 // With an env file, docker reads it from a pipe on fd 3 (`--env-file /dev/fd/3`),
 // so the checked values never touch the disk. A docker that exits before reading
 // closes the pipe; that EPIPE is the run's failure to report, not the server's.
-function spawnDocker(dockerArgs: string[], envFileText: string | null): ClaudeProc {
-  if (envFileText === null) return spawn("docker", dockerArgs, { stdio: ["pipe", "pipe", "pipe"] });
-  const proc = spawn("docker", dockerArgs, { stdio: ["pipe", "pipe", "pipe", "pipe"] });
+function spawnDocker(dockerArgs: string[], envFileText: string | null, dockerEnv: typeof process.env): ClaudeProc {
+  if (envFileText === null) return spawn("docker", dockerArgs, { stdio: ["pipe", "pipe", "pipe"], env: dockerEnv });
+  const proc = spawn("docker", dockerArgs, { stdio: ["pipe", "pipe", "pipe", "pipe"], env: dockerEnv });
   const envFilePipe = proc.stdio[ENV_FILE_FD];
   // Without a writable fd 3, docker would wait on `/dev/fd/3` forever.
   if (!(envFilePipe instanceof Writable) || !isClaudeProc(proc)) {
@@ -474,10 +528,59 @@ export async function writeSystemPromptFile(input: AgentInput): Promise<string> 
   return paths.argPath;
 }
 
-async function* runClaudeAgent(input: AgentInput): AsyncGenerator<AgentEvent> {
-  const systemPromptPath = await writeSystemPromptFile(input);
-  const cliArgs = buildCliArgs(cliArgsForInput(input, systemPromptPath));
+// The sandbox gets the host's access token and never its refresh token (#3865),
+// so the host renews it first. Only here: a fake or host-run turn needs no login.
+async function sandboxLogin(): Promise<string | null> {
+  await refreshCredentials();
+  const login = await sandboxAccessToken();
+  if (login === null) log.warn("sandbox", "no valid Claude login on the host to hand the sandbox; run `claude /login` on the host");
+  return login;
+}
 
+// stream-json input mode: stream the user turn as a single JSON line to stdin,
+// then close the pipe so the CLI knows no further turns are coming. Writing
+// before attaching the abort handler is fine — if the write fails because the
+// process already died, the readAgentEvents loop surfaces it. False when Stop
+// was pressed during the waits before it: the listener is not attached yet.
+async function sendUserTurn(proc: ReturnType<typeof spawnClaude>, input: AgentInput): Promise<boolean> {
+  // Best-effort stdin EPIPE guard — the process can die between `spawn` and the
+  // write (OOM, kill -9), and a write-after-death must not become an uncaught error.
+  proc.stdin.on("error", () => {});
+  const messageLine = await buildUserMessageLine(input.message, input.attachments);
+  if (input.abortSignal?.aborted) {
+    proc.kill();
+    return false;
+  }
+  proc.stdin.write(messageLine);
+  proc.stdin.end();
+  return true;
+}
+
+export interface TurnStart {
+  /** Yielded first; the turn ends after them when there is nothing to launch. */
+  endWith: AgentEvent[];
+  launch: { cliArgs: string[]; oauthToken: string | null } | null;
+}
+
+/** What has to hold before the CLI starts. `login` is a seam for tests: the real one can bill. */
+export async function prepareTurnStart(input: AgentInput, login: () => Promise<string | null> = sandboxLogin): Promise<TurnStart> {
+  const cliArgs = buildCliArgs(cliArgsForInput(input, await writeSystemPromptFile(input)));
+  const stopped: TurnStart = { endWith: [], launch: null };
+  // Before the login: renewing it can launch a billed CLI session.
+  if (input.abortSignal?.aborted) return stopped;
+  // Also before it: a renewal replaces the login file, hiding what the identity checks look for.
+  const configRefusal = input.useDocker ? sandboxConfigRefusal(input.workspacePath) : null;
+  if (configRefusal !== null) return { endWith: [{ type: EVENT_TYPES.error, message: `Cannot start the sandbox: ${configRefusal}` }], launch: null };
+  const oauthToken = input.useDocker ? await login() : null;
+  // Renewal can take a while; a Stop pressed meanwhile must not still send the turn.
+  return input.abortSignal?.aborted ? stopped : { endWith: [], launch: { cliArgs, oauthToken } };
+}
+
+async function* runClaudeAgent(input: AgentInput): AsyncGenerator<AgentEvent> {
+  const start = await prepareTurnStart(input);
+  yield* start.endWith;
+  if (start.launch === null) return;
+  const { cliArgs, oauthToken } = start.launch;
   // spawnClaude can throw synchronously when `claudeBinPath()` fails
   // to locate `claude.exe` on Windows — surface that through the same
   // AgentEvent error channel as the post-spawn "error" event so the
@@ -485,7 +588,7 @@ async function* runClaudeAgent(input: AgentInput): AsyncGenerator<AgentEvent> {
   // "install with npm install -g …" hint.
   let proc: ReturnType<typeof spawnClaude>;
   try {
-    proc = spawnClaude(input.useDocker, input.workspacePath, cliArgs, input.sessionId);
+    proc = spawnClaude(input.useDocker, input.workspacePath, cliArgs, input.sessionId, oauthToken);
   } catch (err) {
     const target = input.useDocker ? "docker" : "claude";
     const message = err instanceof Error ? err.message : String(err);
@@ -518,20 +621,7 @@ async function* runClaudeAgent(input: AgentInput): AsyncGenerator<AgentEvent> {
     };
     return;
   }
-  // Best-effort stdin EPIPE guard — the process can die between
-  // `spawn` and the write below for unrelated reasons (OOM, kill
-  // -9), and we don't want a write-after-death to become another
-  // uncaught error.
-  proc.stdin.on("error", () => {});
-
-  // stream-json input mode: stream the user turn as a single JSON
-  // line to stdin, then close the pipe so the CLI knows no further
-  // turns are coming. Writing before attaching the abort handler is
-  // fine — if the write fails because the process already died for
-  // other reasons, the readAgentEvents loop below surfaces it.
-  const messageLine = await buildUserMessageLine(input.message, input.attachments);
-  proc.stdin.write(messageLine);
-  proc.stdin.end();
+  if (!(await sendUserTurn(proc, input))) return;
 
   const onAbort = () => {
     if (!proc.killed) proc.kill();

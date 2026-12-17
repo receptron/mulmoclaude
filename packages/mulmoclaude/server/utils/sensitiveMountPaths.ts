@@ -12,6 +12,8 @@
 
 import path from "node:path";
 import { homedir } from "node:os";
+import { claudeCredentialsPath } from "./claudeConfigPath.js";
+import { loginFileSpellings } from "./hostPathSpellings.js";
 
 /** Home-relative directories that must never be mounted. */
 // `.mulmoclaude` holds the owner's secrets, client tokens and the browser pairing key.
@@ -60,15 +62,22 @@ export interface SensitivePathOptions {
    *  is what stops a sandboxed reviewer running such a file at all (#3196).
    *  Production passes nothing and gets the real list. */
   systemBlocked?: readonly string[] | undefined;
+  /** Where the host's Claude login file is, under every spelling. Defaults to
+   *  the real one, as configured and as resolved. Injected by tests. */
+  claudeLogin?: readonly string[] | undefined;
 }
+
+// The one filesystem read here: a mount binds where a link leads, not its spelling.
+const realClaudeLogin = (): string[] => loginFileSpellings(claudeCredentialsPath());
 
 /**
  * Whether bind-mounting `absPath` into the sandbox would expose something it
  * must never see: the filesystem root, `$HOME` itself (which transitively
- * carries `.ssh` and the rest), a known credential directory, or a system
- * directory.
+ * carries `.ssh` and the rest), a known credential directory, a system
+ * directory, or a directory holding the host's Claude login (#3865).
  *
- * THIS TEST IS LEXICAL — it never touches the filesystem, so it cannot see
+ * THE COMPARISON IS LEXICAL — beyond locating the login file once, it never
+ * touches the filesystem, so it cannot see
  * through a symlink. Docker binds the symlink's TARGET (measured against the
  * daemon: `-v <link>:/x:ro` exposes the target's contents), so a caller that
  * mounts a path the user supplied MUST resolve it to its real location first
@@ -88,5 +97,10 @@ export function isSensitiveMountPath(absPath: string, options: SensitivePathOpti
   if (normalized === paths.parse(normalized).root) return true;
   if (target === key(home)) return true;
   if (HOME_RELATIVE_BLOCKED.some((blocked) => isAtOrUnder(paths.join(home, blocked)))) return true;
+  const holdsLogin = (login: string): boolean => {
+    const loginKey = key(paths.resolve(login));
+    return loginKey === target || loginKey.startsWith(target + paths.sep);
+  };
+  if ((options.claudeLogin ?? realClaudeLogin()).some(holdsLogin)) return true;
   return systemBlocked.some((blocked) => isAtOrUnder(blocked));
 }

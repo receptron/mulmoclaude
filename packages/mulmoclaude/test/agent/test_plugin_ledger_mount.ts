@@ -1,5 +1,6 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
+import { isRecord } from "../../server/utils/types.js";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
@@ -73,6 +74,75 @@ describe("pluginLedgerMountArgs", () => {
     // And the staged ledger points INTO that mount, not at the host path.
     const staged: unknown = JSON.parse(readFileSync(join(root, "out", "installed_plugins.json"), "utf-8"));
     assert.deepEqual(staged, { version: 2, plugins: { "p@ext": [{ installPath: `${containerRoot}/plugins/p` }] } });
+  });
+
+  // The sandbox has its own config dir and sees only the shared entries of the
+  // host's (#3865), so a marketplace kept elsewhere in the host config must be
+  // mounted on its own — pointing the ledger at the same place under the
+  // sandbox's config dir would name a directory the sandbox owns, or nothing.
+  // Nothing carries it into the container, so no spelling helps: rewriting it
+  // under the sandbox's own config dir would name a path the sandbox controls.
+  it("leaves a config-dir path that is not mounted exactly as it was", () => {
+    const root = makeRoot();
+    const configDir = join(root, "cfg");
+    const gone = join(configDir, "gone-market");
+    const inShared = join(configDir, "plugins", "marketplaces", "mp");
+    mkdirSync(inShared, { recursive: true });
+    writeLedgers(configDir, { gone: { installLocation: gone }, mp: { installLocation: inShared } }, { version: 2, plugins: {} });
+
+    pluginLedgerMountArgs({ platform: HOST_PLATFORM, hostConfigDir: configDir, outputDir: join(root, "out"), home: root, systemBlocked: [] });
+
+    const staged: unknown = JSON.parse(readFileSync(join(root, "out", "known_marketplaces.json"), "utf-8"));
+    assert.deepEqual(staged, {
+      gone: { installLocation: gone },
+      mp: { installLocation: "/home/node/.claude/plugins/marketplaces/mp" },
+    });
+  });
+
+  // The spawn passes the overlays it actually prepared; a path under a shared
+  // name it did not overlay must not be pointed into the sandbox's own dir.
+  it("translates only into the overlays the spawn prepared", () => {
+    const root = makeRoot();
+    const configDir = join(root, "cfg");
+    const inPlugins = join(configDir, "plugins", "marketplaces", "mp");
+    const inSkills = join(configDir, "skills", "mp");
+    mkdirSync(inPlugins, { recursive: true });
+    // On disk, but not among the overlays this spawn prepared.
+    mkdirSync(inSkills, { recursive: true });
+    writeLedgers(configDir, { mp: { installLocation: inPlugins }, sk: { installLocation: inSkills } }, { version: 2, plugins: {} });
+
+    pluginLedgerMountArgs({
+      platform: HOST_PLATFORM,
+      hostConfigDir: configDir,
+      sharedDirectories: ["plugins"],
+      outputDir: join(root, "out"),
+      home: root,
+      systemBlocked: [],
+    });
+
+    const staged: unknown = JSON.parse(readFileSync(join(root, "out", "known_marketplaces.json"), "utf-8"));
+    assert.ok(isRecord(staged));
+    assert.deepEqual(staged.mp, { installLocation: "/home/node/.claude/plugins/marketplaces/mp" });
+    assert.ok(isRecord(staged.sk));
+    assert.match(String(staged.sk.installLocation), /^\/mnt\/plugin-src\//);
+  });
+
+  it("mounts a marketplace kept elsewhere in the config dir and points the ledger at that mount", () => {
+    const root = makeRoot();
+    const configDir = join(root, "cfg");
+    const market = join(configDir, "local-market");
+    mkdirSync(market, { recursive: true });
+    writeLedgers(configDir, { local: { installLocation: market } }, { version: 2, plugins: { "p@local": [{ installPath: join(market, "plugins", "p") }] } });
+
+    const result = pluginLedgerMountArgs({ platform: HOST_PLATFORM, hostConfigDir: configDir, outputDir: join(root, "out"), home: root, systemBlocked: [] });
+
+    const source = mountSource(realpathSync.native(market));
+    const treeMount = result.args.find((arg) => arg.startsWith(`${source}:`));
+    assert.ok(treeMount, `expected the marketplace to be mounted, got ${JSON.stringify(result.args)}`);
+    const containerRoot = treeMount.slice(source.length + 1).replace(/:ro$/, "");
+    assert.match(containerRoot, /^\/mnt\/plugin-src\//);
+    const staged: unknown = JSON.parse(readFileSync(join(root, "out", "installed_plugins.json"), "utf-8"));
+    assert.deepEqual(staged, { version: 2, plugins: { "p@local": [{ installPath: `${containerRoot}/plugins/p` }] } });
   });
 
   // The tree mount is a plain directory; the ledger copies overlay files inside
@@ -355,8 +425,12 @@ describe("externalPluginMounts — what has to be mounted beyond the config dir"
     (hostPath: string): string | null =>
       missing.includes(hostPath) ? null : (links[hostPath] ?? hostPath);
 
-  const plan = (candidates: string[], links?: Record<string, string>, missing?: readonly string[]) =>
-    externalPluginMounts(candidates, CONFIG, "/", POSIX_PLATFORM, { home: HOME, resolveRealPath: resolver(links, missing) });
+  // The overlays a typical host has: `plugins` and `skills` as directories.
+  const VIEW = { hostConfigDir: CONFIG, sharedDirectories: ["plugins", "skills"] };
+  // A path ending `.file` stands for a regular file; everything else is a directory.
+  const isDirectory = (hostPath: string): boolean => !hostPath.endsWith(".file");
+  const plan = (candidates: string[], links?: Record<string, string>, missing?: readonly string[], view = VIEW) =>
+    externalPluginMounts(candidates, view, "/", POSIX_PLATFORM, { home: HOME, resolveRealPath: resolver(links, missing), isDirectory, claudeLogin: [] });
   const roots = (candidates: string[], links?: Record<string, string>, missing?: readonly string[]): string[] =>
     plan(candidates, links, missing).mounts.map((mount) => mount.hostPath);
   const mappingFor = (result: ReturnType<typeof plan>, alias: string): string | undefined =>
@@ -456,15 +530,72 @@ describe("externalPluginMounts — what has to be mounted beyond the config dir"
 
   // The config dir is ALREADY bind-mounted. Mounting it again because a symlink
   // named it would put the user's credentials at a second container path.
-  it("translates a spelling that resolves into the config dir without mounting it again", () => {
-    const result = plan([`${HOME}/sneaky`, `${HOME}/sneaky-deep`], {
-      [`${HOME}/sneaky`]: CONFIG,
-      [`${HOME}/sneaky-deep`]: `${CONFIG}/plugins/marketplaces/mp`,
-    });
+  it("translates a spelling that resolves into a shared entry without mounting it again", () => {
+    const result = plan([`${HOME}/sneaky-deep`], { [`${HOME}/sneaky-deep`]: `${CONFIG}/plugins/marketplaces/mp` });
 
-    assert.deepEqual(result.mounts, [], "the config dir is already mounted; a second mount exposes it twice");
-    assert.equal(mappingFor(result, `${HOME}/sneaky`), CONTAINER_CONFIG);
+    assert.deepEqual(result.mounts, [], "plugins/ is already overlaid; a second mount exposes it twice");
     assert.equal(mappingFor(result, `${HOME}/sneaky-deep`), `${CONTAINER_CONFIG}/plugins/marketplaces/mp`);
+  });
+
+  // The sandbox has its own config dir (#3865): the host's, with the login in it,
+  // must not reach the container under any spelling.
+  it("never mounts or maps a tree that contains the config dir", () => {
+    const result = plan([`${HOME}/sneaky`, CONFIG, HOME], { [`${HOME}/sneaky`]: CONFIG });
+
+    assert.deepEqual(result.mounts, []);
+    assert.deepEqual(result.mappings, []);
+  });
+
+  // Only an overlay that is actually mounted carries a path in (#3865 review):
+  // `commands` is a shared name, but this host has no such directory.
+  it("does not translate into a shared name that is not overlaid on this host", () => {
+    const result = plan([`${CONFIG}/commands/mp`], {}, [`${CONFIG}/commands/mp`]);
+
+    assert.deepEqual(result.mounts, []);
+    assert.equal(mappingFor(result, `${CONFIG}/commands/mp`), undefined);
+  });
+
+  it("mounts a tree under a shared name that is not overlaid on its own, when it exists", () => {
+    const linked = "/Users/fake/dev/skills-mp";
+    const result = plan([`${CONFIG}/commands/mp`], { [`${CONFIG}/commands/mp`]: linked });
+
+    assert.deepEqual(
+      result.mounts.map((mount) => mount.hostPath),
+      [linked],
+    );
+    assert.ok(!mappingFor(result, `${CONFIG}/commands/mp`)?.startsWith(CONTAINER_CONFIG));
+  });
+
+  it("mounts a link into a shared name that is not overlaid as its own tree", () => {
+    const alias = "/Users/fake/dev/mp-link";
+    const result = plan([alias], { [alias]: `${CONFIG}/commands/mp` });
+
+    assert.deepEqual(
+      result.mounts.map((mount) => mount.hostPath),
+      [`${CONFIG}/commands/mp`],
+    );
+    assert.ok(!mappingFor(result, alias)?.startsWith(CONTAINER_CONFIG));
+  });
+
+  it("does not mount a plugin root that is a file", () => {
+    const result = plan(["/Users/fake/dev/archive.file"]);
+
+    assert.deepEqual(result.mounts, []);
+    assert.deepEqual(result.mappings, []);
+  });
+
+  // A marketplace kept elsewhere in the config dir is not under a shared entry,
+  // so nothing carries it unless it is mounted on its own — read-only, like any
+  // other local marketplace.
+  it("mounts a tree elsewhere in the config dir on its own, under either spelling", () => {
+    const result = plan([`${CONFIG}/local-market`, `${HOME}/market-link`], { [`${HOME}/market-link`]: `${CONFIG}/local-market` });
+
+    assert.equal(result.mounts.length, 1);
+    assert.equal(result.mounts[0]?.hostPath, `${CONFIG}/local-market`);
+    const containerRoot = result.mounts[0]?.containerPath;
+    assert.ok(containerRoot !== undefined && !containerRoot.startsWith(CONTAINER_CONFIG), "not inside the sandbox's own config dir");
+    assert.equal(mappingFor(result, `${CONFIG}/local-market`), containerRoot);
+    assert.equal(mappingFor(result, `${HOME}/market-link`), containerRoot);
   });
 
   // Windows filesystems are case-insensitive, so these name ONE directory.
@@ -472,9 +603,11 @@ describe("externalPluginMounts — what has to be mounted beyond the config dir"
   // "inside" the other — and the nesting filter dropped BOTH, mounting nothing.
   it("keeps one representative when two Windows spellings differ only in case", () => {
     const winHome = "C:\\Users\\fake";
-    const result = externalPluginMounts(["C:\\Dev\\MP", "c:\\dev\\mp"], `${winHome}\\.claude`, "\\", "win32", {
+    const view = { hostConfigDir: `${winHome}\\.claude`, sharedDirectories: ["plugins"] };
+    const result = externalPluginMounts(["C:\\Dev\\MP", "c:\\dev\\mp"], view, "\\", "win32", {
       home: winHome,
       resolveRealPath: (hostPath: string) => hostPath,
+      isDirectory: () => true,
     });
 
     assert.equal(result.mounts.length, 1, "two spellings of one tree must still be mounted");

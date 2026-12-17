@@ -78,3 +78,25 @@ describe("isSensitiveMountPath", () => {
     });
   });
 });
+
+// The sandbox never sees the host's Claude login (#3865), so nothing that holds
+// it may be mounted, whatever else would allow it.
+describe("isSensitiveMountPath — the host's Claude login", () => {
+  const LOGIN = "/data/claude-config/.credentials.json";
+  const options = { ...POSIX, claudeLogin: [LOGIN] };
+
+  it("blocks the login file and every directory above it", () => {
+    [LOGIN, "/data/claude-config", "/data"].forEach((candidate) => assert.equal(isSensitiveMountPath(candidate, options), true, candidate));
+  });
+
+  it("allows a sibling and a directory beside the login", () => {
+    ["/data/claude-config/plugins", "/data/claude-config-backup", "/data/other"].forEach((candidate) =>
+      assert.equal(isSensitiveMountPath(candidate, options), false, candidate),
+    );
+  });
+
+  it("checks every spelling it is given", () => {
+    const linked = { ...POSIX, claudeLogin: ["/Users/fake/.claude/.credentials.json", "/data/real-claude/.credentials.json"] };
+    assert.equal(isSensitiveMountPath("/data/real-claude", linked), true);
+  });
+});

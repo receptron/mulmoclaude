@@ -53,6 +53,7 @@ SANDBOX_SSH_ALLOWED_HOSTS=github.com,gitlab.com,bitbucket.org
 ```
 
 The entrypoint generates a restrictive `~/.ssh/config` inside the container (SSH is first-match-wins, so whitelisted hosts come first):
+
 ```
 Host github.com
   IdentityAgent /ssh-agent    # exception: agent allowed
@@ -81,10 +82,10 @@ Set `SANDBOX_MOUNT_CONFIGS=<names>` to a comma-separated list of names from the 
 
 ### Allowlist
 
-| Name | Host path | Container path | Kind | What it enables |
-|---|---|---|---|---|
-| `gh` | `~/.config/gh` | `/home/node/.config/gh` | dir | `gh` CLI (`gh issue list`, `gh pr create`, etc.). Also makes `git push` to GitHub over HTTPS work via the `gh` credential helper. |
-| `gitconfig` | `~/.gitconfig` | `/home/node/.gitconfig` | file | `user.name`, `user.email`, signing key, global aliases. Needed to let `git commit` record an author identity. |
+| Name        | Host path      | Container path          | Kind | What it enables                                                                                                                   |
+| ----------- | -------------- | ----------------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `gh`        | `~/.config/gh` | `/home/node/.config/gh` | dir  | `gh` CLI (`gh issue list`, `gh pr create`, etc.). Also makes `git push` to GitHub over HTTPS work via the `gh` credential helper. |
+| `gitconfig` | `~/.gitconfig` | `/home/node/.gitconfig` | file | `user.name`, `user.email`, signing key, global aliases. Needed to let `git commit` record an author identity.                     |
 
 All mounts are **read-only**. The container cannot write back to your host config. (The flag that carries it is `-v … :ro`, or `--mount …,readonly` when the path holds a character `-v` cannot express — see [`claude-docker-boundary.md`](claude-docker-boundary.md#how-a-host-path-becomes-a-mount-argument).)
 
@@ -111,7 +112,7 @@ SANDBOX_ENV_FILE=/path/to/agent.env
 ```
 
 - **Values never appear in the docker command line, and nothing is written to disk.** `SANDBOX_ENV` names become `-e NAME` and docker reads the value from its own environment. The env file is checked, and the lines that pass are written into a pipe that docker reads as `--env-file /dev/fd/3`: docker never re-reads your file, no copy is made, and nothing appears as a file inside the container.
-- **Keep the env file outside every directory the sandbox mounts.** A file inside the workspace, `~/.claude`, a reference directory, a plugin tree, or any other path bind-mounted into the container is refused (`SANDBOX_ENV_FILE not passed to the container … inside a directory mounted into the sandbox`): the agent could read every value in it and rewrite it for the next run. So is a path that merely passes through one — every directory on the way, and every link it follows, must be outside the mounts — because a link inside a mount is the agent's to point at any other file on the host. A file with a second hard link is refused for the same reason: the other link may sit inside a mount. The mounts are read off the docker command itself, so this covers whatever the sandbox mounts on that run.
+- **Keep the env file outside every directory the sandbox mounts.** A file inside the workspace, a shared `~/.claude` entry (`plugins`, `skills`, …), a reference directory, a plugin tree, or any other path bind-mounted into the container is refused (`SANDBOX_ENV_FILE not passed to the container … inside a directory mounted into the sandbox`): the agent could read every value in it and rewrite it for the next run. So is a path that merely passes through one — every directory on the way, and every link it follows, must be outside the mounts — because a link inside a mount is the agent's to point at any other file on the host. A file with a second hard link is refused for the same reason: the other link may sit inside a mount. The mounts are read off the docker command itself, so this covers whatever the sandbox mounts on that run.
 - **The fixed variables cannot be overridden.** Names the sandbox sets (`HOME`, `MULMOCLAUDE_HOST`, `MULMOCLAUDE_CHAT_SESSION_ID`, `MCP_CONNECT_TIMEOUT_MS`, `GH_TOKEN`, …) the ones its entrypoint reads (`HOST_UID`, `HOST_GID`, `SSH_AUTH_SOCK`, `SANDBOX_SSH_ALLOWED_HOSTS`), and the image's own (`PATH`, `NODE_VERSION`, `YARN_VERSION` — a host `PATH` would stop the container from starting) are dropped from both settings and logged as `sandbox env entries ignored`.
 - **The env file follows docker's `--env-file` format**: one `KEY=VALUE` per line, `#` comments and blank lines skipped, CRLF line endings fine, no quote stripping, and a bare `KEY` line takes the host's value. A name must not be empty or contain whitespace. A line that breaks that rule, or whose value holds a NUL byte, is dropped on its own and logged by line number — never by its text, since a mistyped line can hold a secret. A file that is not valid UTF-8 is not passed at all, as docker would refuse it whole.
 - **When both set the same name, `SANDBOX_ENV` wins.**
@@ -130,10 +131,10 @@ INFO  [sandbox] host env passed to container names=["MY_SERVICE_TOKEN","MY_SERVI
 ## What we do NOT do
 
 - **We do not mount `~/.ssh`.** Direct filesystem access to private keys would defeat the point of the sandbox. Use `SANDBOX_SSH_AGENT_FORWARD=1` instead.
-- **We do not mount `~/.git-credentials`.** That file contains plaintext HTTPS tokens for *any* host; the blast radius is unbounded. If you need HTTPS for a specific service, set it up through that service's CLI (like `gh`) and mount the CLI's config dir instead.
+- **We do not mount `~/.git-credentials`.** That file contains plaintext HTTPS tokens for _any_ host; the blast radius is unbounded. If you need HTTPS for a specific service, set it up through that service's CLI (like `gh`) and mount the CLI's config dir instead.
 - **We do not support cloud-provider CLIs (`gcloud`, `aws`, Azure) today.** They're intentionally out of scope — larger attack surface, different threat model. A future issue can revisit this if concrete demand appears.
 - **We do not resolve symlinks for you.** If `~/.config/gh` is a symlink to a path outside your home directory, Docker will follow it and mount the target. Check that your config dirs are not symlinked to secrets you don't mean to expose.
-- **The read-only flag is not tamper-proof against a malicious image.** The sandbox runs images we build from `Dockerfile.sandbox`. If you replace that image with something hostile, it can read the mounted credentials. The point of the opt-in is to keep *unmodified-Claude-Code* safe, not to defend against a compromised container.
+- **The read-only flag is not tamper-proof against a malicious image.** The sandbox runs images we build from `Dockerfile.sandbox`. If you replace that image with something hostile, it can read the mounted credentials. The point of the opt-in is to keep _unmodified-Claude-Code_ safe, not to defend against a compromised container.
 
 ## What we cannot do
 
@@ -147,17 +148,21 @@ INFO  [sandbox] host env passed to container names=["MY_SERVICE_TOKEN","MY_SERVI
 ## Troubleshooting
 
 **`gh auth status` inside the container says "not logged in", but the mount is set.**
+
 - The server logged `config mount skipped (host path missing) name=gh hostPath=...`: your `~/.config/gh` doesn't exist on the host. Run `gh auth login` on the host first.
 - The mount is present but the `.config/gh/hosts.yml` file is writable only by root or a different user. Docker preserves uid/gid; the container runs as your host uid. Run `ls -l ~/.config/gh/hosts.yml` and confirm it's readable by you.
 
 **`git push` over SSH fails with `Permission denied (publickey)`.**
+
 - Confirm `SSH_AUTH_SOCK` is set inside the container: the startup log line should list `ssh-agent forward`. If it's not listed, the server logged a `SSH agent forward requested but skipped` warning with the reason.
 - Run `ssh-add -l` on the host — if it says "The agent has no identities", nothing is available to forward.
 
 **`git commit` inside the container errors with `Please tell me who you are`.**
+
 - You haven't mounted `gitconfig`. Either add it to `SANDBOX_MOUNT_CONFIGS` or let Claude set a per-repo identity with `git config user.email` inside the workspace.
 
 **I turned both flags on and see no extra mounts in `docker inspect`.**
+
 - Check the server log at startup for `unknown SANDBOX_MOUNT_CONFIGS entries ignored` — you may have a typo in the env var (`ghub`, `git-config`, etc. are not recognised; only the names in the allowlist table above).
 - `DISABLE_SANDBOX=1` also disables the sandbox entirely — in that case `git` and `gh` run on the host and use your host credentials directly, which is why the mounts look absent.
 

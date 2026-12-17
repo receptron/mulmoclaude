@@ -6,6 +6,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { ONE_SECOND_MS } from "../../server/utils/time.js";
 
 import {
   classifyCredentials,
@@ -16,6 +17,12 @@ import {
   recordRenewal,
   renewalDecision,
   RENEWAL_RETRY_COOLDOWN_MS,
+  credentialStoreKind,
+  renewalEnv,
+  keychainOrFileReader,
+  readBestCredentials,
+  settingsAuthCheck,
+  validAccessToken,
 } from "../../server/system/credentialsState.js";
 
 describe("readExpiresAt", () => {
@@ -194,5 +201,169 @@ describe("pickCredentials", () => {
   it("returns null when every read is missing or there are none", () => {
     assert.equal(pickCredentials([null, null], NOW_MS), null);
     assert.equal(pickCredentials([], NOW_MS), null);
+  });
+});
+
+// #3865: the sandbox gets the access token alone, and only while it is valid.
+describe("validAccessToken", () => {
+  it("returns the access token of a valid login", () => {
+    assert.equal(validAccessToken(blob({}), NOW_MS), "sk-ant-oat");
+  });
+
+  it("returns null once the token is expired or inside the expiry margin", () => {
+    assert.equal(validAccessToken(blob({ expiresAt: NOW_MS - ONE_HOUR_MS }), NOW_MS), null);
+    assert.equal(validAccessToken(blob({ expiresAt: NOW_MS + ONE_SECOND_MS }), NOW_MS), null);
+  });
+
+  it("returns null for a missing, empty or non-string token", () => {
+    [undefined, "", 42, null].forEach((accessToken) => assert.equal(validAccessToken(blob({ accessToken }), NOW_MS), null, String(accessToken)));
+  });
+
+  it("returns null for anything that is not a login", () => {
+    ["", "not json", "[]", JSON.stringify({}), JSON.stringify({ claudeAiOauth: "x" })].forEach((raw) => assert.equal(validAccessToken(raw, NOW_MS), null, raw));
+  });
+
+  // spawn throws on a control character and puts the value in its message.
+  it("returns null for a token that is not printable ASCII", () => {
+    ["dummy\u0000example", "with space", "tab\there", "line\nbreak", "ünicode"].forEach((accessToken) => {
+      assert.equal(validAccessToken(blob({ accessToken, expiresAt: NOW_MS + ONE_HOUR_MS }), NOW_MS), null, JSON.stringify(accessToken));
+    });
+  });
+
+  it("never hands out the refresh token", () => {
+    assert.notEqual(validAccessToken(blob({}), NOW_MS), "sk-ant-ort");
+  });
+});
+
+describe("settingsAuthCheck", () => {
+  it("finds a key helper, an AWS credential hook, or an auth variable in env", () => {
+    [
+      { apiKeyHelper: "~/bin/key.sh" },
+      { awsAuthRefresh: "aws sso login" },
+      { awsCredentialExport: "~/bin/aws.sh" },
+      { env: { ANTHROPIC_API_KEY: "k" } },
+      { env: { CLAUDE_CODE_USE_VERTEX: "1" } },
+      { env: { anthropic_profile: "work" } },
+    ].forEach((settings) => assert.equal(settingsAuthCheck(JSON.stringify(settings)), "selects-other-auth", JSON.stringify(settings)));
+  });
+
+  it("is clear for other settings, other env, or an empty helper", () => {
+    ["{}", JSON.stringify({ env: { DISABLE_TELEMETRY: "1" } }), JSON.stringify({ apiKeyHelper: "" }), JSON.stringify({ apiKeyHelper: 1 })].forEach((text) =>
+      assert.equal(settingsAuthCheck(text), "clear", text),
+    );
+  });
+
+  it("tells absence apart from text it cannot judge", () => {
+    assert.equal(settingsAuthCheck(null), "absent");
+    ["not json", "{", "[]", "null", "1"].forEach((text) => assert.equal(settingsAuthCheck(text), "unparseable", text));
+  });
+});
+
+describe("readBestCredentials", () => {
+  const READ_AT_MS = 1_000_000_000_000;
+  const now = (): number => READ_AT_MS;
+  const LATER_MS = READ_AT_MS + 60 * 60 * ONE_SECOND_MS;
+  const login = (accessToken: string, expiresAt: number): string => JSON.stringify({ claudeAiOauth: { accessToken, refreshToken: "r", expiresAt } });
+  const reading = (text: string | null) => async (): Promise<string | null> => text;
+
+  it("prefers the first store when both are valid", async () => {
+    assert.equal(await readBestCredentials([reading(login("keychain", LATER_MS)), reading(login("file", LATER_MS))], now), login("keychain", LATER_MS));
+  });
+
+  it("takes the file when the Keychain is empty or expired", async () => {
+    assert.equal(await readBestCredentials([reading(null), reading(login("file", LATER_MS))], now), login("file", LATER_MS));
+    assert.equal(await readBestCredentials([reading(login("old", READ_AT_MS)), reading(login("file", LATER_MS))], now), login("file", LATER_MS));
+  });
+
+  it("keeps an expired renewable login rather than nothing", async () => {
+    assert.equal(await readBestCredentials([reading(null), reading(login("old", READ_AT_MS))], now), login("old", READ_AT_MS));
+  });
+
+  it("is null when no store has anything", async () => {
+    assert.equal(await readBestCredentials([reading(null), reading(null)], now), null);
+  });
+});
+
+describe("credentialStoreKind", () => {
+  it("reads the Keychain on macOS", () => {
+    assert.equal(credentialStoreKind("darwin"), "keychain");
+  });
+
+  it("reads the credentials file everywhere else", () => {
+    const others: (typeof process.platform)[] = ["linux", "win32", "freebsd"];
+    others.forEach((platform) => assert.equal(credentialStoreKind(platform), "file"));
+  });
+});
+
+describe("renewalEnv", () => {
+  it("drops the OAuth variable, which the CLI would use instead of renewing", () => {
+    assert.deepEqual(renewalEnv({ PATH: "/bin", CLAUDE_CODE_OAUTH_TOKEN: "server-wide" }, "linux"), { PATH: "/bin" });
+  });
+
+  it("keeps the config paths that pick which login is renewed", () => {
+    const env = renewalEnv({ CLAUDE_CONFIG_DIR: "/cfg", HOME: "/home/user" }, "linux");
+    assert.deepEqual(env, { CLAUDE_CONFIG_DIR: "/cfg", HOME: "/home/user" });
+  });
+
+  it("on Windows, drops the variable under any spelling of its name", () => {
+    assert.deepEqual(renewalEnv({ Path: "C:\\bin", claude_code_oauth_token: "server-wide" }, "win32"), { Path: "C:\\bin" });
+  });
+
+  it("drops every variable the CLI would authenticate with before the stored login", () => {
+    const hostEnv = {
+      PATH: "/bin",
+      ANTHROPIC_API_KEY: "k",
+      ANTHROPIC_AUTH_TOKEN: "t",
+      CLAUDE_CODE_USE_BEDROCK: "1",
+      CLAUDE_CODE_USE_VERTEX: "1",
+      CLAUDE_CODE_USE_FOUNDRY: "1",
+    };
+    assert.deepEqual(renewalEnv(hostEnv, "linux"), { PATH: "/bin" });
+    assert.deepEqual(renewalEnv({ Path: "C:\\bin", anthropic_auth_token: "t", Claude_Code_Use_Bedrock: "1" }, "win32"), { Path: "C:\\bin" });
+  });
+
+  // An allowlist on purpose: a variable nobody listed here is dropped, even a harmless one.
+  it("keeps only what the CLI needs to start and reach the network", () => {
+    const hostEnv = { PATH: "/bin", LC_ALL: "C", https_proxy: "http://p", ANTHROPIC_PROFILE: "work", ANTHROPIC_FEDERATION_RULE_ID: "r", SOMETHING_NEW: "x" };
+    assert.deepEqual(renewalEnv(hostEnv, "linux"), { PATH: "/bin", LC_ALL: "C", https_proxy: "http://p" });
+  });
+
+  it("matches the listed names ignoring case on Windows only", () => {
+    assert.deepEqual(renewalEnv({ path: "/bin", lc_all: "C" }, "win32"), { path: "/bin", lc_all: "C" });
+    assert.deepEqual(renewalEnv({ path: "/bin" }, "linux"), {});
+  });
+
+  it("drops unset variables and leaves the input alone", () => {
+    const hostEnv = { PATH: "/bin", UNSET: undefined, CLAUDE_CODE_OAUTH_TOKEN: "server-wide" };
+    assert.deepEqual(renewalEnv(hostEnv, "linux"), { PATH: "/bin" });
+    assert.equal(hostEnv.CLAUDE_CODE_OAUTH_TOKEN, "server-wide");
+  });
+});
+
+describe("classifyCredentials — a token that could not be handed over", () => {
+  const READ_AT_MS = 1_000_000_000_000;
+  const LATER_MS = READ_AT_MS + 60 * 60 * ONE_SECOND_MS;
+  const login = (accessToken: string): string => JSON.stringify({ claudeAiOauth: { accessToken, refreshToken: "r", expiresAt: LATER_MS } });
+
+  it("is renewable, not valid, so it never outranks a usable login", () => {
+    assert.equal(classifyCredentials(login("bad token"), READ_AT_MS).kind, "expired");
+    assert.equal(pickCredentials([login("bad token"), login("good")], READ_AT_MS), login("good"));
+  });
+});
+
+describe("keychainOrFileReader", () => {
+  const READ_AT_MS = 1_000_000_000_000;
+  const LATER_MS = READ_AT_MS + 60 * 60 * ONE_SECOND_MS;
+  const login = (accessToken: string): string => JSON.stringify({ claudeAiOauth: { accessToken, refreshToken: "r", expiresAt: LATER_MS } });
+  const reader = (keychain: string | null, file: string | null) =>
+    keychainOrFileReader({ readKeychain: async () => keychain, readFile: async () => file, nowMs: () => READ_AT_MS });
+
+  it("prefers the Keychain when both are valid, and takes the file when the Keychain has nothing", async () => {
+    assert.equal(await reader(login("keychain"), login("file"))(), login("keychain"));
+    assert.equal(await reader(null, login("file"))(), login("file"));
+  });
+
+  it("keeps a usable file over a malformed Keychain token", async () => {
+    assert.equal(await reader(login("bad token"), login("file"))(), login("file"));
   });
 });

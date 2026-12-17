@@ -219,7 +219,7 @@ MulmoClaude uses Claude Code as its AI backend, which has access to tools includ
 
 **Without Docker**, Claude can access any file your user account can reach, including SSH keys and credentials stored outside your workspace. This is acceptable for personal local use, but worth understanding.
 
-**With Docker Desktop installed**, MulmoClaude automatically runs Claude inside a sandboxed container. Only your workspace and Claude's own config (`~/.claude`) are mounted — the rest of your filesystem is invisible to Claude. No configuration is required: the app detects Docker on startup and enables the sandbox automatically.
+**With Docker Desktop installed**, MulmoClaude automatically runs Claude inside a sandboxed container. Only your workspace, MulmoClaude's own code (read-only) and a sandbox-only Claude config are mounted (your `~/.claude` settings, plugins and skills are shared read-only; your login is never mounted) — the rest of your filesystem is invisible to Claude. No configuration is required: the app detects Docker on startup and enables the sandbox automatically.
 
 **Bearer token auth**: every `/api/*` endpoint requires an `Authorization: Bearer <token>` header. The token is auto-generated on server startup and injected into the browser via a `<meta>` tag — no manual setup. The HTTP exceptions are requests the browser makes itself without a header — chiefly `GET /api/files/*` (`<img>` tags in rendered documents); writes under `/api/files/` need the token, and the `/ws/pubsub` socket.io handshake presents the same token as `auth.token`. See [`docs/developer.md`](docs/developer.md#auth-bearer-token-on-api) for details.
 
@@ -261,15 +261,15 @@ examples, rotation behaviour, and recipes.
 
 Each role gives Claude a different persona, tool palette, and focus area:
 
-| Role                | What it does                                                         |
-| ------------------- | -------------------------------------------------------------------- |
-| **General**         | All-purpose assistant — todos, scheduler, wiki, documents, mind maps |
-| **Simple** | Light conversation — a small system prompt, with forms and collections only |
-| **Office**          | Documents, spreadsheets, forms, presentations, data dashboards       |
-| **Guide & Planner** | Travel guides, recipe books, trip planners with rich visual output   |
-| **Artist**          | Image generation, image editing, generative art with p5.js           |
-| **Tutor**           | Adaptive teaching — evaluates your level before explaining anything  |
-| **Storyteller**     | Interactive illustrated stories with images and HTML scenes          |
+| Role                | What it does                                                                |
+| ------------------- | --------------------------------------------------------------------------- |
+| **General**         | All-purpose assistant — todos, scheduler, wiki, documents, mind maps        |
+| **Simple**          | Light conversation — a small system prompt, with forms and collections only |
+| **Office**          | Documents, spreadsheets, forms, presentations, data dashboards              |
+| **Guide & Planner** | Travel guides, recipe books, trip planners with rich visual output          |
+| **Artist**          | Image generation, image editing, generative art with p5.js                  |
+| **Tutor**           | Adaptive teaching — evaluates your level before explaining anything         |
+| **Storyteller**     | Interactive illustrated stories with images and HTML scenes                 |
 
 Switching roles resets Claude's context and swaps in only the tools that role needs — keeping responses fast and focused.
 
@@ -290,10 +290,10 @@ No extra typing, no copy-pasting SKILL.md bodies — the Run button is a one-cli
 
 ### Skill discovery — three scopes
 
-| Scope           | Location                                                        | Semantics                                                                                 |
-| --------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| **User**        | `~/.claude/skills/<name>/SKILL.md`                              | Personal skills, shared across every project you open with the Claude CLI.                |
-| **Project**     | `~/mulmoclaude/.claude/skills/<name>/`                          | MulmoClaude-workspace-scoped skills. Project scope **wins** if a name collides with user. |
+| Scope                  | Location                                                        | Semantics                                                                                                                                                                                                                                                                                                      |
+| ---------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **User**               | `~/.claude/skills/<name>/SKILL.md`                              | Personal skills, shared across every project you open with the Claude CLI.                                                                                                                                                                                                                                     |
+| **Project**            | `~/mulmoclaude/.claude/skills/<name>/`                          | MulmoClaude-workspace-scoped skills. Project scope **wins** if a name collides with user.                                                                                                                                                                                                                      |
 | **Claude Code plugin** | `<plugin install path>/skills/<name>/` (from `/plugin install`) | Listed as `<plugin>:<name>`, the way the Claude CLI addresses them. Read-only, lowest precedence, and omitted for a plugin switched off in `enabledPlugins`. Not offered as a bridge slash command and not schedulable — a marketplace can ship hundreds of skills, and a bridge `/help` reply is one message. |
 
 Of the three scopes MulmoClaude writes only the project one — it can create, edit and delete those. User-scope and plugin skills are read-only here; edit them in their own source files.
@@ -648,15 +648,15 @@ PPTX conversion runs inside the Docker sandbox image (`libreoffice --headless`).
 
 The canvas (right panel) supports 8 view modes, switchable via the launcher toolbar, URL query param, or keyboard shortcut:
 
-| Shortcut     | View      | URL param         | Description                      |
-| ------------ | --------- | ----------------- | -------------------------------- |
-| `Cmd/Ctrl+1` | Single    | (default)         | Show the selected tool result    |
-| `Cmd/Ctrl+2` | Stack     | `?view=stack`     | All results stacked vertically   |
-| `Cmd/Ctrl+3` | Files     | `?view=files`     | Workspace file explorer          |
-| `Cmd/Ctrl+5` | Scheduler | `?view=scheduler` | Scheduled tasks calendar         |
-| `Cmd/Ctrl+6` | Wiki      | `?view=wiki`      | Wiki page index                  |
-| `Cmd/Ctrl+7` | Skills    | `?view=skills`    | Skills list and editor           |
-| `Cmd/Ctrl+8` | Roles     | `?view=roles`     | Role management                  |
+| Shortcut     | View      | URL param         | Description                    |
+| ------------ | --------- | ----------------- | ------------------------------ |
+| `Cmd/Ctrl+1` | Single    | (default)         | Show the selected tool result  |
+| `Cmd/Ctrl+2` | Stack     | `?view=stack`     | All results stacked vertically |
+| `Cmd/Ctrl+3` | Files     | `?view=files`     | Workspace file explorer        |
+| `Cmd/Ctrl+5` | Scheduler | `?view=scheduler` | Scheduled tasks calendar       |
+| `Cmd/Ctrl+6` | Wiki      | `?view=wiki`      | Wiki page index                |
+| `Cmd/Ctrl+7` | Skills    | `?view=skills`    | Skills list and editor         |
+| `Cmd/Ctrl+8` | Roles     | `?view=roles`     | Role management                |
 
 Every view mode is URL-driven: clicking a launcher button updates `?view=`, and landing on a URL with `?view=wiki` (for example) restores the corresponding view. The view mode list is defined once in `src/utils/canvas/viewMode.ts` — adding a new mode is a single array append.
 
@@ -792,16 +792,16 @@ Full documentation lives in [`docs/`](docs/README.md). Here are the key entry po
 
 ### For developers
 
-| Guide                                                                                | Description                                                                                                                                          |
-| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Developer Guide](docs/developer.md)                                                 | Environment variables, scripts, workspace structure, CI                                                                                              |
-| [Built-in Mulmo App Development](docs/developer.md#mulmo-app-development)            | Author a Mulmo App co-located in `packages/mulmoclaude/src/plugins/<name>/` — META shape, `useRuntime<E>()` API, mounting paths, sync invariants                             |
-| [Runtime-Loaded Mulmo Apps](docs/plugin-runtime.md)                                  | Author a Mulmo App distributed as an npm package and installed into a workspace at runtime                                                              |
-| [Bridge Protocol](docs/bridge-protocol.md)                                           | Wire-level spec for writing new messaging bridges                                                                                                    |
-| [Sandbox Credentials](docs/sandbox-credentials.md)                                   | Docker sandbox credential forwarding (SSH, GitHub CLI)                                                                                               |
-| [Logging](docs/logging.md)                                                           | Log levels, formats, file rotation                                                                                                                   |
-| [Troubleshooting](docs/troubleshooting.md)                                           | Setup problems — broken-looking UI, `dist/*` 404s, Windows/OneDrive, `401` after restart, boot warnings                                               |
-| [CHANGELOG](docs/CHANGELOG.md)                                                       | Release history                                                                                                                                      |
+| Guide                                                                     | Description                                                                                                                                      |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [Developer Guide](docs/developer.md)                                      | Environment variables, scripts, workspace structure, CI                                                                                          |
+| [Built-in Mulmo App Development](docs/developer.md#mulmo-app-development) | Author a Mulmo App co-located in `packages/mulmoclaude/src/plugins/<name>/` — META shape, `useRuntime<E>()` API, mounting paths, sync invariants |
+| [Runtime-Loaded Mulmo Apps](docs/plugin-runtime.md)                       | Author a Mulmo App distributed as an npm package and installed into a workspace at runtime                                                       |
+| [Bridge Protocol](docs/bridge-protocol.md)                                | Wire-level spec for writing new messaging bridges                                                                                                |
+| [Sandbox Credentials](docs/sandbox-credentials.md)                        | Docker sandbox credential forwarding (SSH, GitHub CLI)                                                                                           |
+| [Logging](docs/logging.md)                                                | Log levels, formats, file rotation                                                                                                               |
+| [Troubleshooting](docs/troubleshooting.md)                                | Setup problems — broken-looking UI, `dist/*` 404s, Windows/OneDrive, `401` after restart, boot warnings                                          |
+| [CHANGELOG](docs/CHANGELOG.md)                                            | Release history                                                                                                                                  |
 
 ## License
 

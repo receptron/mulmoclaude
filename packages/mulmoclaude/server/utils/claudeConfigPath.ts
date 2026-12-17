@@ -65,6 +65,12 @@ export function claudeConfigJson(
   return definedPath(override) ?? join(definedPath(dirOverride) ?? home ?? homedir(), ".claude.json");
 }
 
+/** The `.claude.json` the host's Claude Code itself reads, which is not
+ *  necessarily `claudeConfigJson()`: the CLI does not follow `CLAUDE_CONFIG_JSON`. */
+export function claudeCliConfigJson(home?: string, dirOverride: string | undefined = env.claudeConfigDir): string {
+  return join(definedPath(dirOverride) ?? home ?? homedir(), ".claude.json");
+}
+
 /** Absolute path to the user's Claude Code credentials file
  *  (`<claudeConfigDir>/.credentials.json`). */
 export function claudeCredentialsPath(home?: string, dirOverride?: string): string {
