@@ -12,8 +12,8 @@
 
 import path from "node:path";
 import { homedir } from "node:os";
-import { realpathSync } from "node:fs";
-import { claudeConfigDir, claudeCredentialsPath } from "./claudeConfigPath.js";
+import { claudeCredentialsPath } from "./claudeConfigPath.js";
+import { loginFileSpellings } from "./hostPathSpellings.js";
 
 /** Home-relative directories that must never be mounted. */
 // `.mulmoclaude` holds the owner's secrets, client tokens and the browser pairing key.
@@ -67,18 +67,8 @@ export interface SensitivePathOptions {
   claudeLogin?: readonly string[] | undefined;
 }
 
-const CREDENTIALS_FILE = ".credentials.json";
-
-/** The login file as configured and, when the config dir is a link, where it
- *  really is — the one filesystem read here, since a mount binds the latter. */
-function realClaudeLogin(): string[] {
-  const configured = claudeCredentialsPath();
-  try {
-    return [configured, path.join(realpathSync.native(claudeConfigDir()), CREDENTIALS_FILE)];
-  } catch {
-    return [configured];
-  }
-}
+// The one filesystem read here: a mount binds where a link leads, not its spelling.
+const realClaudeLogin = (): string[] => loginFileSpellings(claudeCredentialsPath());
 
 /**
  * Whether bind-mounting `absPath` into the sandbox would expose something it

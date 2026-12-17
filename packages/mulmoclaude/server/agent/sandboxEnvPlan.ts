@@ -9,6 +9,8 @@
 // its `--env-file`: docker then reads exactly what was checked, not the user's
 // file again after it might have changed.
 
+import type { BindMount } from "./sandboxMountBoundary.js";
+
 export type SandboxEnvSource = "SANDBOX_ENV" | "SANDBOX_ENV_FILE";
 
 export type SandboxEnvSkipReason = "invalid-name" | "invalid-value" | "reserved" | "unset-on-host";
@@ -115,15 +117,31 @@ function mountSource(value: string): string | null {
   return field === undefined ? null : field.slice(field.indexOf("=") + 1);
 }
 
+// The options after `SOURCE:TARGET`, e.g. `ro` or `ro,z`.
+function volumeReadOnly(value: string): boolean {
+  const options = value
+    .slice(volumeSource(value).length + 1)
+    .split(":")
+    .slice(1);
+  return options.some((field) => field.split(",").includes("ro"));
+}
+
+const MOUNT_READ_ONLY = /^(readonly|ro)(=(true|1))?$/;
+
+/** Every `-v` / `--mount` bind before `image`: its host side and whether it is read-only. */
+export function dockerBindMounts(dockerArgs: readonly string[], image: string): BindMount[] {
+  const options = optionsBeforeImage(dockerArgs, image);
+  return options.flatMap((value, index): BindMount[] => {
+    const flag = options[index - 1];
+    if (flag === "-v" || flag === "--volume") return [{ source: volumeSource(value), readOnly: volumeReadOnly(value) }];
+    const source = flag === "--mount" ? mountSource(value) : null;
+    return source === null ? [] : [{ source, readOnly: value.split(",").some((field) => MOUNT_READ_ONLY.test(field)) }];
+  });
+}
+
 /** The host side of every `-v` / `--mount` before `image`: what the container can read. */
 export function dockerMountSources(dockerArgs: readonly string[], image: string): string[] {
-  const options = optionsBeforeImage(dockerArgs, image);
-  return options.flatMap((value, index): string[] => {
-    const flag = options[index - 1];
-    if (flag === "-v" || flag === "--volume") return [volumeSource(value)];
-    const source = flag === "--mount" ? mountSource(value) : null;
-    return source === null ? [] : [source];
-  });
+  return dockerBindMounts(dockerArgs, image).map((mount) => mount.source);
 }
 
 /** Every path from the root down to `absolutePath` itself: `/a/b/f` → `/`, `/a`, `/a/b`, `/a/b/f`. */

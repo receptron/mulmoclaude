@@ -93,6 +93,11 @@ describe("hostConfigOverlap", () => {
     assert.deepEqual(hostConfigOverlap([CONFIG], [CONFIG]), { config: CONFIG, writable: CONFIG });
   });
 
+  it("counts a child whose name starts with two dots as inside", () => {
+    const child = path.join(CONFIG, "..hidden");
+    assert.deepEqual(hostConfigOverlap([CONFIG], [child]), { config: CONFIG, writable: child });
+  });
+
   it("does not mistake a shared name prefix for containment", () => {
     assert.equal(hostConfigOverlap([CONFIG], [`${CONFIG}-backup`]), null);
     assert.equal(hostConfigOverlap([CONFIG], [path.join(path.sep, "home", "user", ".cla")]), null);

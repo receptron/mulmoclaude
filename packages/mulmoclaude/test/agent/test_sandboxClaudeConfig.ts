@@ -7,11 +7,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
 import {
+  assertMountBoundary,
   dockerSpawnEnv,
   prepareSandboxClaudeConfig,
   removeOnClose,
   removeSandboxClaudeStaging,
   sandboxClaudeConfigPaths,
+  sandboxConfigOverlap,
   type SandboxClaudeConfigPaths,
 } from "../../server/agent/sandboxClaudeConfig.js";
 
@@ -246,5 +248,55 @@ describe("prepareSandboxClaudeConfig — a config the sandbox could write", () =
   it("reports which shared entries are overlaid as directories", () => {
     const paths = freshHome();
     assert.deepEqual(prepareSandboxClaudeConfig(WORKSPACE, paths).sharedDirectories, ["plugins"]);
+  });
+});
+
+describe("sandboxConfigOverlap — a missing leaf under a link", () => {
+  it("finds a sandbox dir that would be created inside the host config", posixOnly, () => {
+    const paths = freshHome();
+    const link = path.join(path.dirname(paths.hostConfigDir), "elsewhere");
+    symlinkSync(paths.hostConfigDir, link);
+    const reason = sandboxConfigOverlap(WORKSPACE, { ...paths, sandboxConfigDir: path.join(link, "not-yet", "sandbox") });
+    assert.match(reason ?? "", /overlaps/);
+  });
+
+  it("is null for the layout the sandbox normally runs with", () => {
+    assert.equal(sandboxConfigOverlap(WORKSPACE, freshHome()), null);
+  });
+});
+
+describe("assertMountBoundary — the finished docker argv", () => {
+  const IMAGE = "image";
+  const argv = (...binds: string[]): string[] => [...binds.flatMap((bind) => ["-v", bind]), IMAGE, "claude"];
+
+  it("lets the ordinary binds through", () => {
+    const paths = freshHome();
+    const args = argv(
+      `${WORKSPACE}:/home/node/workspace`,
+      `${paths.sandboxConfigDir}:/home/node/.claude`,
+      `${path.join(paths.hostConfigDir, "settings.json")}:/home/node/.claude/settings.json:ro`,
+    );
+    assert.doesNotThrow(() => assertMountBoundary(args, IMAGE, paths));
+  });
+
+  it("refuses a workspace folder linked into the host config", posixOnly, () => {
+    const paths = freshHome();
+    const workspace = mkdtempSync(path.join(root, "ws-"));
+    mkdirSync(path.join(paths.hostConfigDir, "hooks"));
+    symlinkSync(path.join(paths.hostConfigDir, "hooks"), path.join(workspace, "themes"));
+    const args = argv(`${path.join(workspace, "themes")}:/home/node/workspace/themes`);
+    assert.throws(() => assertMountBoundary(args, IMAGE, paths), /writable and overlaps/);
+    assert.doesNotThrow(() => assertMountBoundary(argv(`${path.join(workspace, "themes")}:/x:ro`), IMAGE, paths));
+  });
+
+  it("refuses a read-only tree holding the login, also where the login file links to", posixOnly, () => {
+    const paths = freshHome();
+    assert.throws(() => assertMountBoundary(argv(`${paths.hostConfigDir}:/x:ro`), IMAGE, paths), /holds the host's Claude login/);
+    const vault = mkdtempSync(path.join(root, "vault-"));
+    const loginFile = path.join(paths.hostConfigDir, ".credentials.json");
+    rmSync(loginFile);
+    writeFileSync(path.join(vault, "login.json"), "{}");
+    symlinkSync(path.join(vault, "login.json"), loginFile);
+    assert.throws(() => assertMountBoundary(argv(`${vault}:/ref:ro`), IMAGE, paths), /holds the host's Claude login/);
   });
 });

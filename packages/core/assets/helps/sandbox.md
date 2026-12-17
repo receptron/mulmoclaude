@@ -93,7 +93,7 @@ If the popup isn't showing what you expect, grep the startup log for `[sandbox]`
 
 ## First-Time Setup (macOS)
 
-On macOS, Claude Code keeps the login in the Keychain. The server reads it from there before each sandboxed turn and hands the container the access token. If a turn logs `no valid Claude login on the host to hand the sandbox`, run `claude /login` on the host, and check that the server can read the Keychain (a prompt may be waiting for it).
+On macOS, Claude Code keeps the login in the Keychain. The server reads it from there before each sandboxed turn (or from `~/.claude/.credentials.json` when the Keychain holds no valid login) and hands the container the access token. If a turn logs `no valid Claude login on the host to hand the sandbox`, run `claude /login` on the host, and check that the server can read the Keychain (a prompt may be waiting for it).
 
 At startup the server also copies the login to `~/.claude/.credentials.json` on the host when that file is missing (the container never sees it). Only if that startup copy fails:
 

@@ -2,15 +2,26 @@
  *  reads its login from it (#3865), and the host's renewal CLI must not see it. */
 export const CLAUDE_OAUTH_TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN";
 
-/** Whether an environment entry is that variable. Windows matches names
+/** Whether an environment entry is the variable `target`. Windows matches names
  *  ignoring case, so `claude_code_oauth_token` is the same variable there. */
-export function isOauthTokenEnvName(name: string, platform: typeof process.platform): boolean {
-  return platform === "win32" ? name.toUpperCase() === CLAUDE_OAUTH_TOKEN_ENV : name === CLAUDE_OAUTH_TOKEN_ENV;
+export function isEnvName(name: string, target: string, platform: typeof process.platform): boolean {
+  return platform === "win32" ? name.toUpperCase() === target.toUpperCase() : name === target;
 }
 
-/** The host environment without that variable, under any spelling the platform treats as it. */
-export function withoutOauthTokenEnv(hostEnv: Readonly<Record<string, string | undefined>>, platform: typeof process.platform): Record<string, string> {
+/** The host environment without `names`, under any spelling the platform treats as them. */
+export function withoutEnvNames(
+  hostEnv: Readonly<Record<string, string | undefined>>,
+  names: readonly string[],
+  platform: typeof process.platform,
+): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(hostEnv).filter((entry): entry is [string, string] => !isOauthTokenEnvName(entry[0], platform) && typeof entry[1] === "string"),
+    Object.entries(hostEnv).filter(
+      (entry): entry is [string, string] => !names.some((target) => isEnvName(entry[0], target, platform)) && typeof entry[1] === "string",
+    ),
   );
+}
+
+/** The host environment without the OAuth variable. */
+export function withoutOauthTokenEnv(hostEnv: Readonly<Record<string, string | undefined>>, platform: typeof process.platform): Record<string, string> {
+  return withoutEnvNames(hostEnv, [CLAUDE_OAUTH_TOKEN_ENV], platform);
 }

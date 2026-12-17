@@ -60,6 +60,21 @@ outside it, or take the refresh token.
   sandbox's own dir (real paths, either way round); the spawn refuses before
   creating anything.
 - A turn already stopped does not renew the login (renewal can launch a billed CLI).
+- One check over every bind in the finished docker argv (`sandboxMountBoundary.ts`),
+  each source judged where links lead (nearest existing ancestor resolved): none
+  may hold the login file (configured, in its resolved dir, or where a link at it
+  points); none writable may overlap the host config dir or `.claude.json`. The
+  per-source checks above stay as earlier, clearer refusals.
+- The config/workspace overlap is checked before the login is renewed or mirrored.
+- The renewal CLI runs without the variables Claude Code would authenticate with
+  before the stored login (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`,
+  `CLAUDE_CODE_USE_BEDROCK` / `_VERTEX` / `_FOUNDRY`, the OAuth variable).
+- No automatic renewal when an `apiKeyHelper` is set in the profile's or the
+  working directory's settings: the CLI would use it, bill that key and leave the
+  login expired. Managed settings are not read.
+- On macOS the token falls back to the credentials file when the Keychain has no
+  valid login. Which Keychain item belongs to a custom `CLAUDE_CONFIG_DIR` is not
+  resolved here: the lookup is the one the server already used for its mirror.
 
 ## Verification
 

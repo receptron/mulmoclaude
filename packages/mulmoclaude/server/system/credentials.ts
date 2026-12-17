@@ -9,9 +9,9 @@ import { dirname, join } from "path";
 import { log } from "./logger/index.js";
 import { ONE_SECOND_MS, SUBPROCESS_PROBE_TIMEOUT_MS } from "../utils/time.js";
 import { writeFileAtomic } from "../utils/files/atomic.js";
-import { claudeCredentialsPath } from "../utils/claudeConfigPath.js";
+import { claudeConfigDir, claudeCredentialsPath } from "../utils/claudeConfigPath.js";
 import { createCredentialsRefresher } from "./credentialsRefresh.js";
-import { classifyCredentials, credentialStoreKind, pickCredentials, renewalEnv, validAccessToken } from "./credentialsState.js";
+import { classifyCredentials, credentialStoreKind, definesApiKeyHelper, firstValidAccessToken, pickCredentials, renewalEnv } from "./credentialsState.js";
 import { claudeBinPath } from "../utils/claudeBin.js";
 import { pollUntil } from "../utils/pollUntil.js";
 
@@ -175,7 +175,28 @@ export function ensureSpawnHelperExecutable(): void {
   for (const platform of platforms) restoreSpawnHelperExec(join(prebuilds, platform, "spawn-helper"));
 }
 
+async function readTextOrNull(filePath: string): Promise<string | null> {
+  try {
+    return await readFile(filePath, "utf-8");
+  } catch {
+    return null;
+  }
+}
+
+// The settings the renewal CLI reads: the profile's, and the project's at its working directory.
+async function apiKeyHelperConfigured(): Promise<boolean> {
+  const projectDir = join(process.cwd(), ".claude");
+  const paths = [join(claudeConfigDir(), "settings.json"), join(projectDir, "settings.json"), join(projectDir, "settings.local.json")];
+  const texts = await Promise.all(paths.map(readTextOrNull));
+  return texts.some(definesApiKeyHelper);
+}
+
 async function renewTokenViaPty(read: CredentialStore["read"]): Promise<boolean> {
+  // The CLI would bill the helper's key and leave the stored login expired.
+  if (await apiKeyHelperConfigured()) {
+    log.warn("credentials", "an apiKeyHelper is configured; not renewing the login through the CLI, which would use it instead");
+    return false;
+  }
   // Dynamic import — node-pty is a native module that may not be present
   // on all platforms. Guard with try/catch.
   let pty: typeof import("node-pty");
@@ -223,6 +244,8 @@ export async function refreshCredentials(): Promise<boolean> {
  *  token, so nothing in the container can rotate the login. Null when the store
  *  holds no valid token. */
 export async function sandboxAccessToken(): Promise<string | null> {
-  const credentials = await store.read();
-  return credentials === null ? null : validAccessToken(credentials, Date.now());
+  // On macOS a login the CLI could not put in the Keychain stays in the file.
+  const reads = credentialStoreKind(process.platform) === "keychain" ? [store.read, readCredentialsFile] : [store.read];
+  const candidates = await Promise.all(reads.map((read) => read()));
+  return firstValidAccessToken(candidates, Date.now());
 }

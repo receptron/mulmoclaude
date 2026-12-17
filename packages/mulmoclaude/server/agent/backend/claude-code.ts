@@ -41,8 +41,10 @@ import { claudeBinPath } from "../../utils/claudeBin.js";
 import { requireSandboxTokenFile } from "../../api/auth/token.js";
 import { refreshCredentials, sandboxAccessToken } from "../../system/credentials.js";
 import {
+  assertMountBoundary,
   dockerSpawnEnv,
   prepareSandboxClaudeConfig,
+  sandboxConfigOverlap,
   removeOnClose,
   removeSandboxClaudeStaging,
   type PreparedSandboxClaudeConfig,
@@ -136,6 +138,7 @@ function spawnSandboxWithConfig(
     claudeConfigMounts,
     passOauthToken: oauthToken !== null,
   });
+  assertMountBoundary(sandbox.dockerArgs, SANDBOX_IMAGE);
   return spawnDocker(sandbox.dockerArgs, sandbox.envFileText, dockerSpawnEnv(process.env, oauthToken, process.platform));
 }
 
@@ -553,15 +556,31 @@ async function sendUserTurn(proc: ReturnType<typeof spawnClaude>, input: AgentIn
   return true;
 }
 
-async function* runClaudeAgent(input: AgentInput): AsyncGenerator<AgentEvent> {
-  const systemPromptPath = await writeSystemPromptFile(input);
-  const cliArgs = buildCliArgs(cliArgsForInput(input, systemPromptPath));
+export interface TurnStart {
+  /** Yielded first; the turn ends after them when there is nothing to launch. */
+  endWith: AgentEvent[];
+  launch: { cliArgs: string[]; oauthToken: string | null } | null;
+}
 
-  // Before the login too: renewing it can launch a billed CLI session.
-  if (input.abortSignal?.aborted) return;
-  const oauthToken = input.useDocker ? await sandboxLogin() : null;
+/** What has to hold before the CLI starts. `login` is a seam for tests: the real one can bill. */
+export async function prepareTurnStart(input: AgentInput, login: () => Promise<string | null> = sandboxLogin): Promise<TurnStart> {
+  const cliArgs = buildCliArgs(cliArgsForInput(input, await writeSystemPromptFile(input)));
+  const stopped: TurnStart = { endWith: [], launch: null };
+  // Before the login: renewing it can launch a billed CLI session.
+  if (input.abortSignal?.aborted) return stopped;
+  // Also before it: the login is renewed and mirrored into the host config this refuses.
+  const configOverlap = input.useDocker ? sandboxConfigOverlap(input.workspacePath) : null;
+  if (configOverlap !== null) return { endWith: [{ type: EVENT_TYPES.error, message: `Cannot start the sandbox: ${configOverlap}` }], launch: null };
+  const oauthToken = input.useDocker ? await login() : null;
   // Renewal can take a while; a Stop pressed meanwhile must not still send the turn.
-  if (input.abortSignal?.aborted) return;
+  return input.abortSignal?.aborted ? stopped : { endWith: [], launch: { cliArgs, oauthToken } };
+}
+
+async function* runClaudeAgent(input: AgentInput): AsyncGenerator<AgentEvent> {
+  const start = await prepareTurnStart(input);
+  yield* start.endWith;
+  if (start.launch === null) return;
+  const { cliArgs, oauthToken } = start.launch;
   // spawnClaude can throw synchronously when `claudeBinPath()` fails
   // to locate `claude.exe` on Windows — surface that through the same
   // AgentEvent error channel as the post-spawn "error" event so the

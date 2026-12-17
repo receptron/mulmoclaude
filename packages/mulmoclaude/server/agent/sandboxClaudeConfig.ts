@@ -1,7 +1,7 @@
 // The fs half of the sandbox's Claude config (#3865); what it mounts is
 // decided in `sandboxClaudeConfigPlan.ts`.
 
-import { chmodSync, closeSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, openSync, realpathSync, rmSync } from "node:fs";
+import { chmodSync, closeSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import type { EventEmitter } from "node:events";
@@ -10,6 +10,10 @@ import { log } from "../system/logger/index.js";
 import { errorMessage } from "../utils/errors.js";
 import { isErrorWithCode } from "../utils/types.js";
 import type { DockerMountSpec } from "./dockerMount.js";
+import { hostPathSpellings, loginFileSpellings } from "../utils/hostPathSpellings.js";
+import { mountBoundaryViolation } from "./sandboxMountBoundary.js";
+import { dockerBindMounts } from "./sandboxEnvPlan.js";
+
 import { CLAUDE_OAUTH_TOKEN_ENV, withoutOauthTokenEnv } from "../utils/claudeOauthEnv.js";
 import {
   SHARED_CLAUDE_ENTRIES,
@@ -19,6 +23,8 @@ import {
   type HostConfigEntry,
   type HostEntryKind,
 } from "./sandboxClaudeConfigPlan.js";
+
+const CREDENTIALS_FILE = ".credentials.json";
 
 const OWNER_ONLY_DIR_MODE = 0o700;
 const OWNER_ONLY_FILE_MODE = 0o600;
@@ -118,21 +124,27 @@ function stageClaudeJson(hostClaudeJson: string, stagingDir: string): string {
   return copy;
 }
 
-const realOrAsIs = (hostPath: string): string => {
-  try {
-    return realpathSync.native(hostPath);
-  } catch {
-    return hostPath;
-  }
-};
+const hostConfigSpellings = (paths: SandboxClaudeConfigPaths): string[] => [paths.hostConfigDir, paths.hostClaudeJson].flatMap(hostPathSpellings);
+
+/** Why the sandbox cannot run with this host config, or null. Side-effect free,
+ *  so it can run before the login is renewed or mirrored as well as here. */
+export function sandboxConfigOverlap(workspacePath: string, paths: SandboxClaudeConfigPaths = sandboxClaudeConfigPaths()): string | null {
+  const overlap = hostConfigOverlap(hostConfigSpellings(paths), [workspacePath, paths.sandboxConfigDir].flatMap(hostPathSpellings));
+  return overlap === null ? null : `the Claude config ${overlap.config} overlaps ${overlap.writable}, which the sandbox can write; move one of them`;
+}
 
 // Before anything is created: a sandbox dir inside the host config would be created there.
 function refuseOverlap(paths: SandboxClaudeConfigPaths, workspacePath: string): void {
-  const spell = (hostPath: string): string[] => [...new Set([hostPath, realOrAsIs(hostPath)])];
-  const overlap = hostConfigOverlap([paths.hostConfigDir, paths.hostClaudeJson].flatMap(spell), [workspacePath, paths.sandboxConfigDir].flatMap(spell));
-  if (overlap !== null) {
-    throw new Error(`the Claude config ${overlap.config} overlaps ${overlap.writable}, which the sandbox can write; move one of them`);
-  }
+  const reason = sandboxConfigOverlap(workspacePath, paths);
+  if (reason !== null) throw new Error(reason);
+}
+
+/** Throws when any bind in the finished docker argv would hand the sandbox the
+ *  host's login, or let it write the host's Claude config. */
+export function assertMountBoundary(dockerArgs: readonly string[], image: string, paths: SandboxClaudeConfigPaths = sandboxClaudeConfigPaths()): void {
+  const boundary = { login: loginFileSpellings(path.join(paths.hostConfigDir, CREDENTIALS_FILE)), hostConfig: hostConfigSpellings(paths) };
+  const violation = mountBoundaryViolation(dockerBindMounts(dockerArgs, image), boundary, hostPathSpellings, path.sep);
+  if (violation !== null) throw new Error(`refusing to start the sandbox: the mount source ${violation.source} ${violation.reason}`);
 }
 
 /** Make the sandbox's config dir ready for one spawn and return its mounts.

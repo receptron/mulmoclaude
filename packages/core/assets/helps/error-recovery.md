@@ -183,13 +183,25 @@ invalid`), what to check depends on the sandbox:
   overrides the stored login. The user unsets or replaces it and **restarts
   MulmoClaude**; a new terminal does not change the running server.
 - **Sandbox on** — the container never sees the host's login file. Before each turn
-  MulmoClaude reads the host login (the macOS Keychain, elsewhere
-  `~/.claude/.credentials.json`) and hands the container its access token alone as
+  MulmoClaude reads the host login (the macOS Keychain, then the credentials file;
+  elsewhere `~/.claude/.credentials.json`) and hands the container its access token alone as
   `CLAUDE_CODE_OAUTH_TOKEN`, which takes the place of any token set in the server's
   own environment. Do not chase the environment variable here — the host login is the one that
   counts. (Only with no valid host login does a token the server itself has reach the
-  container, and only when `SANDBOX_ENV` names the variable.) The server log line `no valid Claude login on the host to hand the sandbox`
+  container, and only when `SANDBOX_ENV` or `SANDBOX_ENV_FILE` passes the variable.) The server log line `no valid Claude login on the host to hand the sandbox`
   means that login is missing or expired and could not be renewed.
+
+A sandboxed turn can also stop before the container starts:
+
+- `Cannot start the sandbox: the Claude config <path> overlaps <path>, which the sandbox can write`
+  — the Claude config dir (`CLAUDE_CONFIG_DIR`) or `.claude.json` is inside the
+  workspace or the sandbox's own config dir, or contains one of them. Move one of
+  them; nothing was renewed or written.
+- `refusing to start the sandbox: the mount source <path> holds the host's Claude login`
+  or `… is writable and overlaps the host's Claude config` — something the
+  sandbox would mount (a reference directory, a plugin tree, a workspace folder
+  that is a link, a `SANDBOX_MOUNT_CONFIGS` entry) reaches the host's login or
+  config, judged where links lead. Remove or re-point that entry.
 
 With the sandbox on, when the host token has expired and a refresh token exists,
 MulmoClaude launches the `claude` CLI on the host to renew it (on macOS it also copies

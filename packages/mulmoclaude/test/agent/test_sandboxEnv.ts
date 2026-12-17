@@ -11,6 +11,7 @@ import { ENV_FILE_FD, readEnvFileInput, resolveSandboxEnv } from "../../server/a
 import { dockerMountArgs } from "../../server/agent/dockerMount.js";
 import {
   dockerEnvNames,
+  dockerBindMounts,
   dockerMountSources,
   ENTRYPOINT_ENV_NAMES,
   IMAGE_ENV_NAMES,
@@ -106,6 +107,49 @@ describe("dockerEnvNames", () => {
   it("reads every fixed variable off the real sandbox argv", () => {
     const names = dockerEnvNames(sandboxArgv(false), SANDBOX_IMAGE);
     ["HOME", "MULMOCLAUDE_HOST", "MULMOCLAUDE_CHAT_SESSION_ID", "MCP_CONNECT_TIMEOUT_MS", "GH_TOKEN"].forEach((name) => assert.ok(names.has(name), name));
+  });
+});
+
+describe("dockerBindMounts", () => {
+  it("reads whether each bind is read-only", () => {
+    const args = [
+      "-v",
+      "/rw:/a",
+      "-v",
+      "/ro:/b:ro",
+      "-v",
+      "/roz:/c:ro,z",
+      "-v",
+      "/z:/d:z",
+      "-v",
+      "C:/Users/me/ws:/e",
+      "-v",
+      "C:/Users/me/ro:/f:ro",
+      "--mount",
+      "type=bind,source=/m1,target=/g,readonly",
+      "--mount",
+      "type=bind,source=/m2,target=/h,readonly=true",
+      "--mount",
+      "type=bind,source=/m3,target=/i,ro",
+      "--mount",
+      "type=bind,source=/m4,target=/j",
+      "--mount",
+      "type=bind,source=/m5,target=/k,readonly=false",
+      SANDBOX_IMAGE,
+    ];
+    assert.deepEqual(dockerBindMounts(args, SANDBOX_IMAGE), [
+      { source: "/rw", readOnly: false },
+      { source: "/ro", readOnly: true },
+      { source: "/roz", readOnly: true },
+      { source: "/z", readOnly: false },
+      { source: "C:/Users/me/ws", readOnly: false },
+      { source: "C:/Users/me/ro", readOnly: true },
+      { source: "/m1", readOnly: true },
+      { source: "/m2", readOnly: true },
+      { source: "/m3", readOnly: true },
+      { source: "/m4", readOnly: false },
+      { source: "/m5", readOnly: false },
+    ]);
   });
 });
 

@@ -19,6 +19,8 @@ import {
   RENEWAL_RETRY_COOLDOWN_MS,
   credentialStoreKind,
   renewalEnv,
+  firstValidAccessToken,
+  definesApiKeyHelper,
   validAccessToken,
 } from "../../server/system/credentialsState.js";
 
@@ -232,6 +234,38 @@ describe("validAccessToken", () => {
   });
 });
 
+describe("definesApiKeyHelper", () => {
+  it("is true for a settings file that sets one", () => {
+    assert.equal(definesApiKeyHelper(JSON.stringify({ apiKeyHelper: "~/bin/key.sh" })), true);
+  });
+
+  it("is false for no file, no helper, an empty one, or unreadable text", () => {
+    [null, "{}", JSON.stringify({ apiKeyHelper: "" }), JSON.stringify({ apiKeyHelper: 1 }), "not json", "[]"].forEach((text) =>
+      assert.equal(definesApiKeyHelper(text), false, String(text)),
+    );
+  });
+});
+
+describe("firstValidAccessToken", () => {
+  const READ_AT_MS = 1_000_000_000_000;
+  const login = (accessToken: string, expiresAt: number): string => JSON.stringify({ claudeAiOauth: { accessToken, refreshToken: "r", expiresAt } });
+  const LATER_MS = READ_AT_MS + 60 * 60 * ONE_SECOND_MS;
+
+  it("takes the first source with a valid token", () => {
+    assert.equal(firstValidAccessToken([login("keychain", LATER_MS), login("file", LATER_MS)], READ_AT_MS), "keychain");
+  });
+
+  it("falls back when the first source is empty or expired", () => {
+    assert.equal(firstValidAccessToken([null, login("file", LATER_MS)], READ_AT_MS), "file");
+    assert.equal(firstValidAccessToken([login("old", READ_AT_MS), login("file", LATER_MS)], READ_AT_MS), "file");
+  });
+
+  it("is null when no source is valid", () => {
+    assert.equal(firstValidAccessToken([null, "not json", login("old", READ_AT_MS)], READ_AT_MS), null);
+    assert.equal(firstValidAccessToken([], READ_AT_MS), null);
+  });
+});
+
 describe("credentialStoreKind", () => {
   it("reads the Keychain on macOS", () => {
     assert.equal(credentialStoreKind("darwin"), "keychain");
@@ -255,6 +289,23 @@ describe("renewalEnv", () => {
 
   it("on Windows, drops the variable under any spelling of its name", () => {
     assert.deepEqual(renewalEnv({ Path: "C:\\bin", claude_code_oauth_token: "server-wide" }, "win32"), { Path: "C:\\bin" });
+  });
+
+  it("drops every variable the CLI would authenticate with before the stored login", () => {
+    const hostEnv = {
+      PATH: "/bin",
+      ANTHROPIC_API_KEY: "k",
+      ANTHROPIC_AUTH_TOKEN: "t",
+      CLAUDE_CODE_USE_BEDROCK: "1",
+      CLAUDE_CODE_USE_VERTEX: "1",
+      CLAUDE_CODE_USE_FOUNDRY: "1",
+    };
+    assert.deepEqual(renewalEnv(hostEnv, "linux"), { PATH: "/bin" });
+    assert.deepEqual(renewalEnv({ Path: "C:\\bin", anthropic_auth_token: "t", Claude_Code_Use_Bedrock: "1" }, "win32"), { Path: "C:\\bin" });
+  });
+
+  it("keeps a lower-case name on Linux, where it is another variable", () => {
+    assert.deepEqual(renewalEnv({ anthropic_api_key: "k" }, "linux"), { anthropic_api_key: "k" });
   });
 
   it("drops unset variables and leaves the input alone", () => {

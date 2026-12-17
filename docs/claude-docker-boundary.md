@@ -183,7 +183,17 @@ the agent plant code that ran outside the sandbox.
 - **No login file.** The host renews its token before each turn and hands the
   container the access token alone, as `CLAUDE_CODE_OAUTH_TOKEN`. The refresh
   token stays on the host, so nothing in the container can rotate the login,
-  and a turn that outlives the access token fails rather than renewing it.
+  and a turn that outlives the access token fails rather than renewing it. The
+  value reaches docker through its environment, never its argv; docker keeps a
+  container's environment in its own state, readable to whoever can run
+  `docker inspect`.
+
+One check runs over every bind in the finished docker argv, whichever code added
+it (`sandboxMountBoundary.ts`): no source may hold the host's login file, and no
+writable source may overlap the host's config dir or `.claude.json`. Sources are
+judged where links lead, so a workspace folder linked into `~/.claude` is refused
+as surely as `~/.claude` itself. A config dir that overlaps the workspace is
+refused earlier still, before the login is renewed or mirrored.
 
 Chats started before this change were recorded in the host's config, so the
 sandbox cannot `--resume` them; `resumeFailover.ts` retries without `--resume`

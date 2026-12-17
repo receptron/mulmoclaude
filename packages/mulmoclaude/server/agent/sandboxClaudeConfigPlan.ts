@@ -8,6 +8,7 @@
 // in its environment, so it holds no refresh token and no credentials file.
 
 import path from "node:path";
+import { isWithinRoot } from "@mulmoclaude/core/files";
 import type { DockerMountSpec } from "./dockerMount.js";
 import { CONTAINER_CLAUDE_CONFIG_DIR } from "./pluginLedgerPaths.js";
 
@@ -42,10 +43,7 @@ export function sharedEntriesToMount(hostEntries: readonly HostConfigEntry[]): H
   return hostEntries.filter(({ name, kind }) => SHARED.has(name) && (kind === "file" || kind === "directory"));
 }
 
-const isAtOrUnder = (candidate: string, root: string): boolean => {
-  const relative = path.relative(root, candidate);
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
-};
+const isAtOrUnder = (candidate: string, root: string): boolean => isWithinRoot(path.resolve(root), path.resolve(candidate));
 
 /** A host Claude config path that a writable sandbox mount would reach, either
  *  way round, or null. Written through such a mount, the host's config — and its

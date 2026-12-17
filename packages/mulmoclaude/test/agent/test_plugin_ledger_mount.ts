@@ -1,5 +1,6 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
+import { isRecord } from "../../server/utils/types.js";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
@@ -106,6 +107,8 @@ describe("pluginLedgerMountArgs", () => {
     const inPlugins = join(configDir, "plugins", "marketplaces", "mp");
     const inSkills = join(configDir, "skills", "mp");
     mkdirSync(inPlugins, { recursive: true });
+    // On disk, but not among the overlays this spawn prepared.
+    mkdirSync(inSkills, { recursive: true });
     writeLedgers(configDir, { mp: { installLocation: inPlugins }, sk: { installLocation: inSkills } }, { version: 2, plugins: {} });
 
     pluginLedgerMountArgs({
@@ -118,7 +121,10 @@ describe("pluginLedgerMountArgs", () => {
     });
 
     const staged: unknown = JSON.parse(readFileSync(join(root, "out", "known_marketplaces.json"), "utf-8"));
-    assert.deepEqual(staged, { mp: { installLocation: "/home/node/.claude/plugins/marketplaces/mp" }, sk: { installLocation: inSkills } });
+    assert.ok(isRecord(staged));
+    assert.deepEqual(staged.mp, { installLocation: "/home/node/.claude/plugins/marketplaces/mp" });
+    assert.ok(isRecord(staged.sk));
+    assert.match(String(staged.sk.installLocation), /^\/mnt\/plugin-src\//);
   });
 
   it("mounts a marketplace kept elsewhere in the config dir and points the ledger at that mount", () => {

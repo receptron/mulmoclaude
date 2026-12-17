@@ -1,0 +1,61 @@
+// A sandboxed turn whose host Claude config sits inside the workspace is refused
+// before the login is renewed or mirrored into that config (#3865).
+
+import { after, before, describe, it, mock } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import type { AgentInput } from "../../server/agent/backend/types.js";
+import type { TurnStart } from "../../server/agent/backend/claude-code.js";
+import { ROLES } from "../../src/config/roles.js";
+
+const root = mkdtempSync(path.join(tmpdir(), "claude-overlap-"));
+const holdsConfig = path.join(root, "workspace-with-config");
+const apart = path.join(root, "workspace");
+after(() => rmSync(root, { recursive: true, force: true }));
+
+type Prepare = (input: AgentInput, login: () => Promise<string | null>) => Promise<TurnStart>;
+const backend: { prepare: Prepare | null } = { prepare: null };
+// The config dir is read once, when the env module loads: set it before the backend is imported.
+before(async () => {
+  process.env.CLAUDE_CONFIG_DIR = path.join(holdsConfig, ".claude");
+  const { prepareTurnStart } = await import("../../server/agent/backend/claude-code.js");
+  backend.prepare = prepareTurnStart;
+});
+
+const input = (workspacePath: string): AgentInput => ({
+  systemPrompt: "",
+  message: "hello",
+  role: ROLES[0],
+  workspacePath,
+  sessionId: "overlap-test",
+  port: 0,
+  activePlugins: [],
+  extraAllowedTools: [],
+  abortSignal: new AbortController().signal,
+  useDocker: true,
+});
+
+async function prepare(workspacePath: string, login: () => Promise<string | null>): Promise<TurnStart> {
+  assert.ok(backend.prepare);
+  return backend.prepare(input(workspacePath), login);
+}
+
+describe("prepareTurnStart — host config inside the workspace", () => {
+  it("refuses the turn without logging in", async () => {
+    const login = mock.fn(async () => "token");
+    const start = await prepare(holdsConfig, login);
+    assert.equal(login.mock.callCount(), 0);
+    assert.equal(start.launch, null);
+    assert.match(JSON.stringify(start.endWith), /Cannot start the sandbox: the Claude config .* overlaps/);
+  });
+
+  it("logs in and launches when the config is elsewhere", async () => {
+    const login = mock.fn(async () => "token");
+    const start = await prepare(apart, login);
+    assert.equal(login.mock.callCount(), 1);
+    assert.deepEqual(start.endWith, []);
+    assert.equal(start.launch?.oauthToken, "token");
+  });
+});

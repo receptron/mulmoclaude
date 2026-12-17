@@ -1,6 +1,6 @@
 import { isRecord } from "../utils/types.js";
 import { ONE_MINUTE_MS } from "../utils/time.js";
-import { withoutOauthTokenEnv } from "../utils/claudeOauthEnv.js";
+import { CLAUDE_OAUTH_TOKEN_ENV, withoutEnvNames } from "../utils/claudeOauthEnv.js";
 
 /** Safety margin — treat tokens as expired 60s before actual expiry. */
 const EXPIRY_MARGIN_MS = ONE_MINUTE_MS;
@@ -69,10 +69,37 @@ export function credentialStoreKind(platform: typeof process.platform): "keychai
   return platform === "darwin" ? "keychain" : "file";
 }
 
-/** The renewal CLI's environment: without the OAuth variable, which it would
- *  authenticate with instead of renewing the stored login. */
+// Claude Code authenticates with any of these before the stored login, so the
+// renewal CLI would bill that account and leave the login it is meant to renew expired.
+const AUTH_OVERRIDE_ENV = [
+  CLAUDE_OAUTH_TOKEN_ENV,
+  "ANTHROPIC_API_KEY",
+  "ANTHROPIC_AUTH_TOKEN",
+  "CLAUDE_CODE_USE_BEDROCK",
+  "CLAUDE_CODE_USE_VERTEX",
+  "CLAUDE_CODE_USE_FOUNDRY",
+];
+
+/** The renewal CLI's environment: without anything it would authenticate with instead of the stored login. */
 export function renewalEnv(hostEnv: Readonly<Record<string, string | undefined>>, platform: typeof process.platform): Record<string, string> {
-  return withoutOauthTokenEnv(hostEnv, platform);
+  return withoutEnvNames(hostEnv, AUTH_OVERRIDE_ENV, platform);
+}
+
+/** Whether a settings file's text sets `apiKeyHelper`, which Claude Code
+ *  authenticates with before the stored login. Unreadable text sets nothing. */
+export function definesApiKeyHelper(settingsText: string | null): boolean {
+  if (settingsText === null) return false;
+  try {
+    const settings: unknown = JSON.parse(settingsText);
+    return isRecord(settings) && isNonEmptyString(settings.apiKeyHelper);
+  } catch {
+    return false;
+  }
+}
+
+/** The first candidate holding a usable access token, or null. */
+export function firstValidAccessToken(candidates: readonly (string | null)[], nowMs: number): string | null {
+  return candidates.reduce<string | null>((found, credentials) => found ?? (credentials === null ? null : validAccessToken(credentials, nowMs)), null);
 }
 
 // Printable ASCII without spaces: anything else cannot be an OAuth token, and a
