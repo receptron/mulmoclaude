@@ -3,16 +3,19 @@ import { ONE_SECOND_MS } from "../utils/time.js";
 import { makeSharedRun } from "../utils/sharedRun.js";
 import { classifyCredentials, NO_RENEWAL_FAILURES, recordRenewal, renewalDecision, type RenewalHistory } from "./credentialsState.js";
 
+/** One try at renewing through the CLI. "blocked": settings forbade the launch, so nothing ran. */
+export type CliRenewal = "responded" | "failed" | "blocked";
+
+type RenewalResult = "renewed" | "failed" | "blocked";
+
 /** The side effects a refresh needs; injected so the "never launch a billed
  *  renewal that cannot succeed" wiring is testable without a real store. */
 export interface CredentialsRefreshIo {
   /** Where the host's login lives, for log lines: the macOS Keychain or the credentials file. */
   storeName: string;
   readCredentials: () => Promise<string | null>;
-  /** Launch the `claude` CLI to renew — a billed session. True when it responded. */
-  renewViaCli: () => Promise<boolean>;
-  /** Why the CLI must not be launched now (settings it would obey or cannot be judged), or null. */
-  renewalBlocked: () => string | null;
+  /** Launch the `claude` CLI to renew — a billed session — unless settings forbid it. */
+  renewViaCli: () => Promise<CliRenewal>;
   nowMs: () => number;
 }
 
@@ -23,31 +26,32 @@ interface RefreshContext {
 
 const RELOGIN_HINT = "Run `claude /login` on the host; MulmoClaude picks the new login up on the next turn.";
 
-/** Renew through the CLI and re-read the store; the fresh blob, or null
- *  when the renewal did not produce a valid token. */
-async function renewAndReread({ refreshIo }: RefreshContext): Promise<string | null> {
-  if (!(await refreshIo.renewViaCli())) {
+/** Renew through the CLI and re-read the store: "renewed" only when it now holds a valid token. */
+async function renewAndReread({ refreshIo }: RefreshContext): Promise<RenewalResult> {
+  const launch = await refreshIo.renewViaCli();
+  if (launch === "blocked") return "blocked";
+  if (launch === "failed") {
     log.error("credentials", "Token renewal via claude CLI failed");
-    return null;
+    return "failed";
   }
   const credentials = await refreshIo.readCredentials();
   // The PTY check is a proxy for "Claude responded", not proof that the stored login was refreshed.
   const verdict = credentials === null ? null : classifyCredentials(credentials, refreshIo.nowMs());
   if (verdict?.kind !== "valid") {
     log.error("credentials", `${refreshIo.storeName} still has no valid token after renewal (${verdict?.kind ?? "missing"})`);
-    return null;
+    return "failed";
   }
   log.info("credentials", "Token renewed successfully via claude CLI");
-  return credentials;
+  return "renewed";
 }
 
 /** A throw still counts as a failed attempt; otherwise it would slip past the cap on every call. */
-async function renewAndRereadOrNull(context: RefreshContext): Promise<string | null> {
+async function renewAndRereadOrFailed(context: RefreshContext): Promise<RenewalResult> {
   try {
     return await renewAndReread(context);
   } catch (err) {
     log.error("credentials", "Token renewal threw", { error: String(err) });
-    return null;
+    return "failed";
   }
 }
 
@@ -66,25 +70,17 @@ function describeExpiry(expiresMs: number | null): string {
   return expiresMs === null ? "(no usable expiry)" : `at ${new Date(expiresMs).toISOString()}`;
 }
 
-// Not an attempt: nothing was launched, so the history is left as it is and a repaired file is tried next turn.
-function blockedFromRenewing(context: RefreshContext): boolean {
-  const blocked = context.refreshIo.renewalBlocked();
-  if (blocked !== null) log.warn("credentials", `Access token expired; not renewing the login through the CLI: ${blocked}`);
-  return blocked !== null;
-}
-
 async function renewExpired(context: RefreshContext, expiresMs: number | null): Promise<boolean> {
-  if (blockedFromRenewing(context) || !canAttemptRenewal(context)) return false;
-  log.warn("credentials", `Access token expired ${describeExpiry(expiresMs)}, launching claude CLI to renew...`);
-  const credentials = await renewAndRereadOrNull(context);
-  context.history = recordRenewal(context.history, credentials !== null, context.refreshIo.nowMs());
-  if (credentials === null) {
-    if (renewalDecision(context.history, context.refreshIo.nowMs()).kind === "exhausted") {
-      log.error("credentials", `Token renewal failed ${context.history.consecutiveFailures} times in a row; not trying again. ${RELOGIN_HINT}`);
-    }
-    return false;
+  if (!canAttemptRenewal(context)) return false;
+  log.warn("credentials", `Access token expired ${describeExpiry(expiresMs)}, renewing it through the claude CLI...`);
+  const result = await renewAndRereadOrFailed(context);
+  // Nothing was launched, so it is not an attempt: earlier failures and their wait stand as they are.
+  if (result === "blocked") return false;
+  context.history = recordRenewal(context.history, result === "renewed", context.refreshIo.nowMs());
+  if (result === "failed" && renewalDecision(context.history, context.refreshIo.nowMs()).kind === "exhausted") {
+    log.error("credentials", `Token renewal failed ${context.history.consecutiveFailures} times in a row; not trying again. ${RELOGIN_HINT}`);
   }
-  return true;
+  return result === "renewed";
 }
 
 async function judgeCredentials(context: RefreshContext, credentials: string): Promise<boolean> {

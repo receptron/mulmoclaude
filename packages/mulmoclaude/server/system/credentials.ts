@@ -10,7 +10,7 @@ import { ONE_SECOND_MS, SUBPROCESS_PROBE_TIMEOUT_MS } from "../utils/time.js";
 import { writeFileAtomic } from "../utils/files/atomic.js";
 import { readSmallRegularFile, type SmallFileRead } from "../utils/files/smallRegularFile.js";
 import { claudeConfigDir, claudeCredentialsPath } from "../utils/claudeConfigPath.js";
-import { createCredentialsRefresher } from "./credentialsRefresh.js";
+import { createCredentialsRefresher, type CliRenewal } from "./credentialsRefresh.js";
 import {
   classifyCredentials,
   credentialStoreKind,
@@ -251,19 +251,20 @@ async function loadNodePtySpawn(): Promise<SpawnPty | null> {
 
 const productionPtyDeps = (): PtyRenewalDeps => ({ loadSpawn: loadNodePtySpawn, binPath: claudeBinPath, cwd: process.cwd(), configDir: claudeConfigDir() });
 
-/** Renew the host login by launching its `claude` CLI in a PTY. True once the store holds a valid token. */
-export async function renewTokenViaPty(read: CredentialStore["read"], deps: PtyRenewalDeps = productionPtyDeps()): Promise<boolean> {
-  const blocked = settingsBlockingRenewal(deps);
-  if (blocked !== null) {
-    log.warn("credentials", `not renewing the login through the CLI: ${blocked}`);
-    return false;
-  }
+/** Renew the host login by launching its `claude` CLI in a PTY: "responded" once the store holds a valid token. */
+export async function renewTokenViaPty(read: CredentialStore["read"], deps: PtyRenewalDeps = productionPtyDeps()): Promise<CliRenewal> {
   const spawn = await deps.loadSpawn();
   if (spawn === null) {
     log.error("credentials", "node-pty not available, cannot renew token");
-    return false;
+    return "failed";
   }
-  return awaitTokenRenewal(spawn, deps, read);
+  // After the load, with nothing awaited before the launch, so the CLI starts with the settings judged here.
+  const blocked = settingsBlockingRenewal(deps);
+  if (blocked !== null) {
+    log.warn("credentials", `not renewing the login through the CLI: ${blocked}`);
+    return "blocked";
+  }
+  return (await awaitTokenRenewal(spawn, deps, read)) ? "responded" : "failed";
 }
 
 export async function writeCredentialsFile(credentials: string): Promise<void> {
@@ -278,7 +279,6 @@ const sharedRefresh = createCredentialsRefresher({
   storeName: store.name,
   readCredentials: store.read,
   renewViaCli: () => renewTokenViaPty(store.read),
-  renewalBlocked: () => settingsBlockingRenewal(productionPtyDeps()),
   nowMs: () => Date.now(),
 });
 

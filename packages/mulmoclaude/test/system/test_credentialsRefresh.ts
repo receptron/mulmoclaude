@@ -20,7 +20,8 @@ const EMPTY_ITEM = JSON.stringify({ claudeAiOauth: { accessToken: "", refreshTok
 interface FakeRefreshIo extends CredentialsRefreshIo {
   renewals: number;
   clockMs: number;
-  blockedBy: string | null;
+  /** While true the fake reports settings blocking the launch, and launches nothing. */
+  blockedBy: boolean;
 }
 
 /** Keychain returns `keychain[i]` on the i-th read (the last entry repeats); the CLI "responds" with `renewResponds`. */
@@ -29,14 +30,14 @@ function makeFakeRefreshIo(keychain: (string | null)[], renewResponds = true): F
   const fakeRefreshIo: FakeRefreshIo = {
     renewals: 0,
     clockMs: START_MS,
-    blockedBy: null,
+    blockedBy: false,
     storeName: "the test store",
     readCredentials: async () => keychain[Math.min(reads++, keychain.length - 1)] ?? null,
     renewViaCli: async () => {
+      if (fakeRefreshIo.blockedBy) return "blocked";
       fakeRefreshIo.renewals += 1;
-      return renewResponds;
+      return renewResponds ? "responded" : "failed";
     },
-    renewalBlocked: () => fakeRefreshIo.blockedBy,
     nowMs: () => fakeRefreshIo.clockMs,
   };
   return fakeRefreshIo;
@@ -153,11 +154,12 @@ describe("createCredentialsRefresher", () => {
 
   it("launches nothing while settings block renewal, and does not count it toward the cap", async () => {
     const fakeRefreshIo = makeFakeRefreshIo([EXPIRED], false);
-    fakeRefreshIo.blockedBy = "/home/u/.claude/settings.json could not be checked (not a JSON object)";
+    fakeRefreshIo.blockedBy = true;
     const refresh = createCredentialsRefresher(fakeRefreshIo);
+    assert.equal(await refresh(), false);
     await refreshPastCooldowns(refresh, fakeRefreshIo, MAX_CONSECUTIVE_RENEWAL_FAILURES + 1);
     assert.equal(fakeRefreshIo.renewals, 0);
-    fakeRefreshIo.blockedBy = null;
+    fakeRefreshIo.blockedBy = false;
     await refresh();
     assert.equal(fakeRefreshIo.renewals, 1);
   });
@@ -166,11 +168,23 @@ describe("createCredentialsRefresher", () => {
     const fakeRefreshIo = makeFakeRefreshIo([EXPIRED], false);
     const refresh = createCredentialsRefresher(fakeRefreshIo);
     await refreshPastCooldowns(refresh, fakeRefreshIo, MAX_CONSECUTIVE_RENEWAL_FAILURES - 1);
-    fakeRefreshIo.blockedBy = "blocked";
+    fakeRefreshIo.blockedBy = true;
     await refreshPastCooldowns(refresh, fakeRefreshIo, 1);
-    fakeRefreshIo.blockedBy = null;
+    fakeRefreshIo.blockedBy = false;
     await refreshPastCooldowns(refresh, fakeRefreshIo, 3);
     assert.equal(fakeRefreshIo.renewals, MAX_CONSECUTIVE_RENEWAL_FAILURES);
+  });
+
+  it("does not restart the wait: the call right after a repair launches", async () => {
+    const fakeRefreshIo = makeFakeRefreshIo([EXPIRED], false);
+    const refresh = createCredentialsRefresher(fakeRefreshIo);
+    await refresh();
+    fakeRefreshIo.clockMs += RENEWAL_RETRY_COOLDOWN_MS;
+    fakeRefreshIo.blockedBy = true;
+    await refresh();
+    fakeRefreshIo.blockedBy = false;
+    await refresh();
+    assert.equal(fakeRefreshIo.renewals, 2);
   });
 
   it("launches the CLI once for concurrent calls", async () => {
@@ -200,7 +214,7 @@ describe("createCredentialsRefresher — the macOS Keychain-or-file reader", () 
     fake.renewViaCli = async () => {
       fake.renewals += 1;
       file.text = blob({});
-      return true;
+      return "responded";
     };
     return fake;
   }
