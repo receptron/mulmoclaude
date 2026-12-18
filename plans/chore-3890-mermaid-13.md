@@ -24,7 +24,7 @@ Every type renders in 13 with only `startOnLoad: false, securityLevel: "strict"`
 
 ## Test
 
-`packages/mulmoclaude/test/utils/markdown/test_mermaidAppearancePin.ts` used to require the three pin keys. It now requires their absence, so re-pinning a look is a visible change. It still requires `startOnLoad: false` and `securityLevel: "strict"`. Checked against the previous `mermaidRender.ts`: the three appearance cases fail there.
+`packages/mulmoclaude/test/utils/markdown/test_mermaidAppearancePin.ts` used to require the three pin keys. It now parses `mermaidRender.ts` with the TypeScript compiler and allows exactly two options in the single `mermaid.initialize` call: `startOnLoad: false` and `securityLevel: "strict"`. It enumerates what is PERMITTED rather than what is forbidden, so a spread, a quoted, shorthand or computed key, or a changed value fails too. Some harmless forms fail as well; that is deliberate. Checked by mutating the source: the old pin, `...opts`, `"theme"`, shorthand `look`, `["theme"]`, a multi-line `theme`, `securityLevel: "loose"` and a removed call all fail; reordering the two permitted keys passes.
 
 ## Out of scope
 
