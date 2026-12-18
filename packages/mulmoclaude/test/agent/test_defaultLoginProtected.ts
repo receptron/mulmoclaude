@@ -103,6 +103,20 @@ describe("the default profile's login under a custom CLAUDE_CONFIG_DIR", () => {
     assertEveryMountRefused(judge(host, vault));
   });
 
+  // Whatever mounts that place could receive the login the moment it is written.
+  it("is protected where a link leads before the login exists", posixOnly, () => {
+    const viaFile = makeHost();
+    const vault = path.join(viaFile.home, "vault");
+    mkdirSync(vault);
+    rmSync(viaFile.defaultLogin);
+    symlinkSync(path.join(vault, "login.json"), viaFile.defaultLogin);
+    assert.match(judge(viaFile, vault).bindRefusal, /holds the host's Claude login/);
+    rmSync(viaFile.defaultDir, { recursive: true });
+    symlinkSync(path.join(vault, "not-yet"), viaFile.defaultDir);
+    assert.match(judge(viaFile, vault).bindRefusal, /holds the host's Claude login/);
+    assert.equal(judge(viaFile, viaFile.profile.replace("work-profile", "workspace")).bindRefusal, "");
+  });
+
   it("leaves the custom profile's own login protected", () => {
     const host = makeHost();
     assertEveryMountRefused(judge(host, host.profile));

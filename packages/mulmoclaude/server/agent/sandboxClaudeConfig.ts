@@ -152,7 +152,7 @@ function readLinkOrNull(entry: string): string | null {
   try {
     return readlinkSync(entry);
   } catch (error) {
-    if (isErrorWithCode(error) && (error.code === "EINVAL" || error.code === "ENOENT")) return null;
+    if (isErrorWithCode(error) && ["EINVAL", "ENOENT", "ENOTDIR"].includes(error.code)) return null;
     throw error;
   }
 }
@@ -165,6 +165,14 @@ function linkHops(entry: string, remaining: number = MAX_LINK_HOPS): string[] {
   const next = path.resolve(path.dirname(entry), target);
   return [next, ...linkHops(next, remaining - 1)];
 }
+
+// Where each login is or would be written: a dangling link at the file, or at its
+// directory, names a place that holds the login as soon as the host logs in.
+const loginSpellings = (paths: SandboxClaudeConfigPaths): string[] =>
+  paths.loginFiles
+    .flatMap((login) => [login, ...linkHops(path.dirname(login)).map((dir) => path.join(dir, path.basename(login)))])
+    .flatMap((login) => [login, ...linkHops(login)])
+    .flatMap(loginFileSpellings);
 
 // A top-level entry can be a link to somewhere else (a dotfiles checkout); the host
 // still loads it, so where it leads is protected like the directory itself.
@@ -225,7 +233,7 @@ function refuseConfig(paths: SandboxClaudeConfigPaths, workspacePath: string): v
 export function assertMountBoundary(dockerArgs: readonly string[], image: string, paths: SandboxClaudeConfigPaths = sandboxClaudeConfigPaths()): void {
   const identity = identityRefusal(paths);
   if (identity !== null) throw new Error(`refusing to start the sandbox: ${identity}`);
-  const boundary = { login: paths.loginFiles.flatMap(loginFileSpellings), hostConfig: hostConfigSpellings(paths) };
+  const boundary = { login: loginSpellings(paths), hostConfig: hostConfigSpellings(paths) };
   const violation = mountBoundaryViolation(dockerBindMounts(dockerArgs, image), boundary, hostPathSpellings, path.sep);
   if (violation !== null) throw new Error(`refusing to start the sandbox: the mount source ${violation.source} ${violation.reason}`);
 }
