@@ -3,15 +3,14 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { tmpdir } from "node:os";
+import { writeFileAtomic, writeFileAtomicSync } from "../../src/files/atomic.js";
 import {
-  writeFileAtomic,
-  writeFileAtomicSync,
   isTransientRenameError,
   renameWithWindowsRetry,
   renameSyncWithWindowsRetry,
   RENAME_RETRY_BUDGET_MS,
   RENAME_RETRY_BUDGET_SYNC_MS,
-} from "../../src/files/atomic.js";
+} from "../../src/files/rename.js";
 import { writeJsonAtomic } from "../../src/files/json.js";
 import { isEnoent } from "../../src/files/safe.js";
 

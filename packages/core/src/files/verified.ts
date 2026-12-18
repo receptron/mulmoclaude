@@ -7,7 +7,7 @@ import { constants, promises, type BigIntStats } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
-import { renameWithWindowsRetry } from "./atomic.js";
+import { renameWithWindowsRetry } from "./rename.js";
 import { isEnoent } from "./safe.js";
 import { isInsideRoot } from "./containment.js";
 
@@ -16,11 +16,19 @@ const READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants
 const CREATE_FLAGS = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0);
 const STAGING_SUFFIX_BYTES = 6;
 
+// NONBLOCK so a FIFO planted under the name fails instead of blocking the writer.
+const APPEND_FLAGS = constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+
 /** Test seams at the points where a real race would swap a path. */
 export interface VerifiedFileHooks {
   beforeOpen?: () => Promise<void>;
   afterOpen?: () => Promise<void>;
   beforeRename?: () => Promise<void>;
+}
+
+export interface VerifiedWriteOptions extends VerifiedFileHooks {
+  /** Permissions of the created file, as `open`'s `mode`. */
+  mode?: number | undefined;
 }
 
 /** Only a missing path reads as null; EACCES, ELOOP, ENOTDIR … propagate. */
@@ -126,9 +134,9 @@ async function verifiedCreatedFileDir(bound: BoundScope, dirReal: string, stagin
   return entry !== null && sameFile(entry, await handle.stat({ bigint: true })) ? dirAgain : null;
 }
 
-async function writeStaging(bound: BoundScope, dirReal: string, staging: string, content: string | Uint8Array, hooks: VerifiedFileHooks): Promise<string> {
+async function writeStaging(bound: BoundScope, dirReal: string, staging: string, content: string | Uint8Array, hooks: VerifiedWriteOptions): Promise<string> {
   await hooks.beforeOpen?.();
-  const handle = await promises.open(path.join(dirReal, staging), CREATE_FLAGS);
+  const handle = await promises.open(path.join(dirReal, staging), CREATE_FLAGS, hooks.mode);
   try {
     await hooks.afterOpen?.();
     const stagingDir = await verifiedCreatedFileDir(bound, dirReal, staging, handle);
@@ -174,7 +182,7 @@ export async function writeFileVerifiedInScope(
   dirReal: string,
   leaf: string,
   content: string | Uint8Array,
-  hooks: VerifiedFileHooks = {},
+  hooks: VerifiedWriteOptions = {},
 ): Promise<void> {
   assertSingleName(leaf);
   const bound = await bindScope(scope);
@@ -207,6 +215,29 @@ export async function createFileVerifiedInScope(
     await hooks.afterOpen?.();
     if ((await verifiedCreatedFileDir(bound, dirReal, leaf, handle)) === null) throw new Error(`refusing to write: ${dirReal} left the scope during the write`);
     await handle.writeFile(content);
+  } finally {
+    await handle.close();
+  }
+}
+
+/** Appends to `leaf` in `dirReal` (an already-confined directory of the scope), creating it when missing. A link under that
+ *  name is refused, and the bytes go through the handle proved to be the file the scope holds. */
+export async function appendFileVerifiedInScope(
+  scope: VerifiedScope,
+  dirReal: string,
+  leaf: string,
+  content: string | Uint8Array,
+  hooks: VerifiedFileHooks = {},
+): Promise<void> {
+  assertSingleName(leaf);
+  const bound = await bindScope(scope);
+  if (bound === null) throw new Error(`refusing to write: the trusted root ${scope.trustedReal} is gone`);
+  await hooks.beforeOpen?.();
+  const handle = await promises.open(path.join(dirReal, leaf), APPEND_FLAGS);
+  try {
+    await hooks.afterOpen?.();
+    if ((await verifiedCreatedFileDir(bound, dirReal, leaf, handle)) === null) throw new Error(`refusing to write: ${dirReal} left the scope during the write`);
+    await handle.appendFile(content);
   } finally {
     await handle.close();
   }

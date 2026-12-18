@@ -9,6 +9,7 @@
 // ~/mulmoclaude.
 
 import { readdir, readFile, rm, stat } from "node:fs/promises";
+import { workspaceEntryPath } from "@mulmoclaude/core/files";
 import path from "node:path";
 import { defaultSummarize, loadJsonlInput, type SummarizeFn } from "./summarizer.js";
 import { chatDirFor, indexEntryPathFor, manifestPathFor, sessionJsonlPathFor, sessionMetaPathFor } from "./paths.js";
@@ -128,7 +129,7 @@ export async function updateManifest(workspaceRoot: string, mutator: (m: ChatInd
 export async function removeSessionFromIndex(workspaceRoot: string, sessionId: string): Promise<void> {
   const safeId = safeSessionIdOrNull(sessionId);
   if (safeId === null) return;
-  await rm(indexEntryPathFor(workspaceRoot, safeId), { force: true });
+  await rm(workspaceEntryPath(indexEntryPathFor(workspaceRoot, safeId)), { force: true });
   await updateManifest(workspaceRoot, (manifest) => ({
     ...manifest,
     entries: manifest.entries.filter((entry) => entry.id !== safeId),

@@ -35,12 +35,26 @@ export async function readTextWithinRoot(rootReal: string, absPath: string): Pro
   }
 }
 
+export interface FileBytes {
+  content: Uint8Array;
+  mode: number;
+}
+
+const PERMISSION_BITS = 0o777;
+
 /** Sync twin of `readTextWithinRoot`. */
 export function readTextWithinRootSync(rootReal: string, absPath: string): string | null {
+  const bytes = readBytesWithinRootSync(rootReal, absPath);
+  return bytes === null ? null : Buffer.from(bytes.content).toString("utf-8");
+}
+
+/** The same read as bytes, with the file's permission bits. */
+export function readBytesWithinRootSync(rootReal: string, absPath: string): FileBytes | null {
   try {
     const descriptor = openSync(absPath, READ_FLAGS);
     try {
-      return isOpenedFileInside(rootReal, absPath, fstatSync(descriptor, { bigint: true })) ? readFileSync(descriptor, "utf-8") : null;
+      const opened = fstatSync(descriptor, { bigint: true });
+      return isOpenedFileInside(rootReal, absPath, opened) ? { content: readFileSync(descriptor), mode: Number(opened.mode) & PERMISSION_BITS } : null;
     } finally {
       closeSync(descriptor);
     }

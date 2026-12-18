@@ -19,7 +19,7 @@
 // workspaceRoot/clock so it is unit-testable against a temp workspace with
 // no network; `performImport` is the thin glue that fetches and calls it.
 
-import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, rm, stat } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import path from "node:path";
 
@@ -30,6 +30,7 @@ import { claudeSkillDir, dataSkillDir, mirrorSkillWrite } from "../../../skill-b
 import { log, projectSkillsDir, skillsStagingDir } from "../../server/host.js";
 import { errorMessage } from "../../server/util.js";
 import { writeFileAtomic } from "../../../files/atomic.js";
+import { workspaceEntryPath } from "../../../files/workspaceBoundary.js";
 import { isWithinRoot } from "../../../files/containment.js";
 import { isRecord } from "../guards.js";
 import { fetchAllRegistries } from "./client.js";
@@ -229,8 +230,7 @@ async function writeBundleFiles(targetDir: string, bundle: Map<string, string>, 
     if (rel.startsWith(SEED_PREFIX)) continue; // seed goes to dataPath, not the skill dir
     const dest = path.join(targetDir, ...rel.split("/"));
     if (!isWithinRoot(targetDir, dest)) continue; // belt-and-suspenders (paths pre-validated)
-    await mkdir(path.dirname(dest), { recursive: true });
-    await writeFile(dest, rel === SCHEMA_FILE ? `${JSON.stringify(schema, null, 2)}\n` : content, "utf-8");
+    await writeFileAtomic(dest, rel === SCHEMA_FILE ? `${JSON.stringify(schema, null, 2)}\n` : content);
   }
 }
 
@@ -238,7 +238,7 @@ async function materializeSeed(dataDir: string, bundle: Map<string, string>): Pr
   const seedEntries = [...bundle].filter(([rel]) => rel.startsWith(SEED_PREFIX));
   if (seedEntries.length === 0) return { written: 0, skipped: false };
   if (!(await isEmptyOrAbsentDir(dataDir))) return { written: 0, skipped: true };
-  await mkdir(dataDir, { recursive: true });
+  await mkdir(workspaceEntryPath(dataDir), { recursive: true });
   let written = 0;
   for (const [rel, content] of seedEntries) {
     const fileName = rel.slice(SEED_PREFIX.length);
@@ -246,7 +246,7 @@ async function materializeSeed(dataDir: string, bundle: Map<string, string>): Pr
       log.warn("collections-registry", "skipped unsafe seed record", { rel });
       continue;
     }
-    await writeFile(path.join(dataDir, fileName), content, "utf-8");
+    await writeFileAtomic(path.join(dataDir, fileName), content);
     written += 1;
   }
   return { written, skipped: false };
@@ -298,6 +298,8 @@ async function listFilesRecursive(root: string, prefix = ""): Promise<string[]> 
 // there leaves harmless stale leftovers but doesn't break the new install.
 // Compare with the old `mirrorSkillDelete`-first ordering, which could
 // silently leave an empty mirror if a subsequent write threw.
+const removeMirrorFile = async (filePath: string): Promise<void> => rm(workspaceEntryPath(filePath), { force: true });
+
 async function mirrorToClaudeSkills(workspaceRoot: string, localSlug: string, bundle: Map<string, string>): Promise<void> {
   const wanted = bridgeAllowlistFiles(bundle);
   // 1. Write the new set first (overwrites existing via tmp+rename).
@@ -309,7 +311,7 @@ async function mirrorToClaudeSkills(workspaceRoot: string, localSlug: string, bu
   const existing = await listFilesRecursive(mirrorRoot);
   for (const rel of existing) {
     if (wanted.has(rel)) continue;
-    await rm(path.join(mirrorRoot, ...rel.split("/")), { force: true }).catch(() => undefined);
+    await removeMirrorFile(path.join(mirrorRoot, ...rel.split("/"))).catch(() => undefined);
   }
 }
 
@@ -341,7 +343,8 @@ export async function writeImportedCollection(params: {
   // `data/skills/` (bundle + origin), so the prior install is untouched until
   // everything is durably written. Leftover staging/backup dirs from a
   // crashed import are cleaned first, keeping retries possible.
-  const skillsParent = path.dirname(target.targetDir);
+  const targetDir = workspaceEntryPath(target.targetDir);
+  const skillsParent = path.dirname(targetDir);
   await mkdir(skillsParent, { recursive: true }); // first-import case — data/skills/ may not exist
   const staging = path.join(skillsParent, `.importing-${localSlug}`);
   const backup = path.join(skillsParent, `.backup-${localSlug}`);
@@ -356,11 +359,11 @@ export async function writeImportedCollection(params: {
   // (rename), then discard the old. If the swap fails, restore the old so we
   // never end up with no installed collection. Records live in dataPath (a
   // separate dir) and are untouched.
-  if (target.updated) await rename(target.targetDir, backup);
+  if (target.updated) await rename(targetDir, backup);
   try {
-    await rename(staging, target.targetDir);
+    await rename(staging, targetDir);
   } catch (err) {
-    if (target.updated) await rename(backup, target.targetDir).catch(() => undefined);
+    if (target.updated) await rename(backup, targetDir).catch(() => undefined);
     throw err;
   }
   await rm(backup, { recursive: true, force: true });

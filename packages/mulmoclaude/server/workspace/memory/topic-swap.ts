@@ -16,6 +16,7 @@
 // migration on a richer workspace) don't clobber prior backups.
 
 import { mkdir, rename, stat } from "node:fs/promises";
+import { workspaceEntryPath } from "@mulmoclaude/core/files";
 import path from "node:path";
 
 import { log } from "../../system/logger/index.js";
@@ -57,7 +58,7 @@ async function backupExistingMemory(memoryPath: string): Promise<{ path: string 
   if (!(await pathExists(memoryPath))) return { path: null };
   const backupPath = await pickBackupPath(memoryPath);
   try {
-    await rename(memoryPath, backupPath);
+    await rename(workspaceEntryPath(memoryPath), workspaceEntryPath(backupPath));
     return { path: backupPath };
   } catch (err) {
     log.error("memory", "topic-swap: backup rename failed", { from: memoryPath, to: backupPath, error: errorMessage(err) });
@@ -76,7 +77,7 @@ async function promoteStagingWithRollback(
   backupPath: string | null,
 ): Promise<{ ok: true } | { ok: false; backupPath: string | null; reason: string }> {
   try {
-    await rename(stagingPath, memoryPath);
+    await rename(workspaceEntryPath(stagingPath), workspaceEntryPath(memoryPath));
     return { ok: true };
   } catch (err) {
     log.error("memory", "topic-swap: staging rename failed", { from: stagingPath, to: memoryPath, error: errorMessage(err) });
@@ -87,7 +88,7 @@ async function promoteStagingWithRollback(
 
 async function tryRollback(backupPath: string, memoryPath: string): Promise<boolean> {
   try {
-    await rename(backupPath, memoryPath);
+    await rename(workspaceEntryPath(backupPath), workspaceEntryPath(memoryPath));
     return true;
   } catch (err) {
     log.error("memory", "topic-swap: rollback failed; manual intervention needed", { backupPath, memoryPath, error: errorMessage(err) });
@@ -101,10 +102,10 @@ async function tryRollback(backupPath: string, memoryPath: string): Promise<bool
 // (staying at the sibling location if the move failed).
 async function parkBackupInsideMemory(backupPath: string, memoryPath: string): Promise<string> {
   const inside = path.join(memoryPath, ".atomic-backup");
-  await mkdir(inside, { recursive: true });
+  await mkdir(workspaceEntryPath(inside), { recursive: true });
   const finalLocation = path.join(inside, path.basename(backupPath));
   try {
-    await rename(backupPath, finalLocation);
+    await rename(workspaceEntryPath(backupPath), workspaceEntryPath(finalLocation));
     return finalLocation;
   } catch (err) {
     log.warn("memory", "topic-swap: failed to park backup inside memory/, leaving at sibling location", { backupPath, error: errorMessage(err) });

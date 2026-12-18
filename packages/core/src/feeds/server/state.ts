@@ -11,6 +11,7 @@
 
 import { isErrorWithCode, isRecord } from "@mulmoclaude/common";
 import { mkdir, readFile } from "node:fs/promises";
+import { workspaceEntryPath } from "../../files/workspaceBoundary.js";
 import path from "node:path";
 import type { CollectionSource } from "../../collection/index.js";
 import { log, requireFeedsHost } from "./host.js";
@@ -90,7 +91,7 @@ export async function readFeedState(workspaceRoot: string, target: StateTarget):
  *  if needed). The state path branches on `target.source`. */
 export async function writeFeedState(workspaceRoot: string, target: StateTarget, state: FeedState): Promise<void> {
   const file = stateFilePath(target, workspaceRoot);
-  await mkdir(path.dirname(file), { recursive: true });
+  await mkdir(workspaceEntryPath(path.dirname(file)), { recursive: true });
   await requireFeedsHost().writeFileAtomic(file, `${JSON.stringify(state, null, 2)}\n`);
 }
 

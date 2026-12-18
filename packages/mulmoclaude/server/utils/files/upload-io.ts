@@ -8,12 +8,12 @@
 
 import { mkdir } from "fs/promises";
 import path from "path";
-import { createFileVerifiedInScope } from "@mulmoclaude/core/files";
+import { createFileVerifiedInScope, workspaceEntryPath } from "@mulmoclaude/core/files";
 
 /** Create `absPath` holding `content`, creating parents as needed. `workspaceRoot` is the async realpath of the
  *  workspace: the new file is proven to sit inside it before any byte is written (#3573). Throws with
  *  `code: "EEXIST"` when the file is already there — the caller's cue to try the next `name (n).ext` candidate. */
 export async function writeNewFileExclusive(workspaceRoot: string, absPath: string, content: string | Uint8Array): Promise<void> {
-  await mkdir(path.dirname(absPath), { recursive: true });
+  await mkdir(workspaceEntryPath(path.dirname(absPath)), { recursive: true });
   await createFileVerifiedInScope({ trustedReal: workspaceRoot, scopeWithinTrusted: "" }, path.dirname(absPath), path.basename(absPath), content);
 }

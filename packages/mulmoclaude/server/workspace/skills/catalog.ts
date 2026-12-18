@@ -14,7 +14,8 @@
 // which `discoverSkills()` picks it up as a normal project-scope
 // skill on the next listing.
 
-import { copyFile, mkdir, readdir, readFile, stat } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat } from "node:fs/promises";
+import { copyFileAtPathSync, workspaceEntryPath } from "@mulmoclaude/core/files";
 import path from "node:path";
 import { workspacePath } from "../workspace.js";
 // WORKSPACE_DIRS — relative segments (e.g. "data/skills/catalog/preset").
@@ -289,7 +290,7 @@ export type StarResult =
   | { kind: "invalid-slug"; slug: string };
 
 async function copyDirTree(srcDir: string, destDir: string): Promise<void> {
-  await mkdir(destDir, { recursive: true });
+  await mkdir(workspaceEntryPath(destDir), { recursive: true });
   const entries = await readdir(srcDir, { withFileTypes: true });
   for (const entry of entries) {
     const srcPath = path.join(srcDir, entry.name);
@@ -297,7 +298,7 @@ async function copyDirTree(srcDir: string, destDir: string): Promise<void> {
     if (entry.isDirectory()) {
       await copyDirTree(srcPath, destPath);
     } else if (entry.isFile()) {
-      await copyFile(srcPath, destPath);
+      copyFileAtPathSync(srcPath, destPath);
     }
     // Symlinks / sockets / FIFOs are intentionally skipped — the
     // catalog is launcher-managed and shouldn't contain them.

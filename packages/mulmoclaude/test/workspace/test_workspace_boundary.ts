@@ -1,0 +1,116 @@
+// The stores, with the boundary bound as the server binds it: a folder of the workspace linked elsewhere is never
+// written to or deleted from while the agent is sandboxed. The sandbox has not been probed here, which counts as on.
+import { after, afterEach, before, beforeEach, describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { tmpdir } from "node:os";
+import { configureWorkspaceBoundary } from "@mulmoclaude/core/files";
+import { isolateHome } from "../helpers/isolatedHome.js";
+
+const SKILL = { description: "d", body: "b" };
+let home = "";
+let elsewhere = "";
+let restoreHome = (): void => {};
+
+const load = async () => ({
+  workspace: await import("../../server/workspace/workspace.js"),
+  boundary: await import("../../server/workspace/boundary.js"),
+  skills: await import("../../server/workspace/skills/writer.js"),
+  markdown: await import("../../server/utils/files/markdown-store.js"),
+  sessions: await import("../../server/utils/files/session-io.js"),
+  roles: await import("../../server/utils/files/roles-io.js"),
+  overrides: await import("../../server/utils/files/scheduler-overrides-io.js"),
+});
+let app: Awaited<ReturnType<typeof load>>;
+
+const inWorkspace = (...parts: string[]): string => path.join(app.workspace.workspacePath, ...parts);
+
+/** Puts a link to `elsewhere` where a workspace folder would be, with `files` already in it. */
+function linkAway(dir: string, files: Record<string, string>): void {
+  Object.entries(files).forEach(([name, text]) => {
+    mkdirSync(path.dirname(path.join(elsewhere, name)), { recursive: true });
+    writeFileSync(path.join(elsewhere, name), text);
+  });
+  rmSync(inWorkspace(dir), { recursive: true, force: true });
+  mkdirSync(path.dirname(inWorkspace(dir)), { recursive: true });
+  symlinkSync(elsewhere, inWorkspace(dir), "junction");
+}
+
+const snapshot = (): [string, string | null][] =>
+  readdirSync(elsewhere, { recursive: true, withFileTypes: true })
+    .map((entry): [string, string | null] => {
+      const full = path.join(entry.parentPath, entry.name);
+      return [path.relative(elsewhere, full), entry.isFile() ? readFileSync(full, "utf-8") : null];
+    })
+    .sort(([left], [right]) => left.localeCompare(right));
+
+async function leavesElsewhereAlone(act: () => unknown): Promise<void> {
+  const before_ = snapshot();
+  await assert.rejects(async () => act(), { name: "WorkspaceEscapeError" });
+  assert.deepEqual(snapshot(), before_);
+}
+
+describe("workspace boundary in the host's stores", () => {
+  before(async () => {
+    home = realpathSync.native(mkdtempSync(path.join(tmpdir(), "boundary-home-")));
+    restoreHome = isolateHome(home);
+    app = await load();
+    app.boundary.configureHostWorkspaceBoundary();
+  });
+  after(() => {
+    configureWorkspaceBoundary(null);
+    restoreHome();
+    rmSync(home, { recursive: true, force: true });
+  });
+  beforeEach(() => {
+    elsewhere = realpathSync.native(mkdtempSync(path.join(tmpdir(), "boundary-elsewhere-")));
+    mkdirSync(app.workspace.workspacePath, { recursive: true });
+  });
+  afterEach(() => {
+    rmSync(app.workspace.workspacePath, { recursive: true, force: true });
+    rmSync(elsewhere, { recursive: true, force: true });
+  });
+
+  it("saves, updates and deletes a skill in an ordinary workspace", async () => {
+    const input = { workspaceRoot: app.workspace.workspacePath, name: "plain", ...SKILL };
+    assert.equal((await app.skills.saveProjectSkill(input)).kind, "saved");
+    assert.equal((await app.skills.updateProjectSkill({ ...input, body: "b2" })).kind, "updated");
+    assert.match(readFileSync(inWorkspace(".claude", "skills", "plain", "SKILL.md"), "utf-8"), /b2/);
+    assert.equal((await app.skills.deleteProjectSkill(input)).kind, "deleted");
+    assert.equal(existsSync(inWorkspace(".claude", "skills", "plain")), false);
+  });
+
+  it("does not save, update or delete a skill through a linked skills folder", async () => {
+    linkAway(path.join(".claude", "skills"), { "taken/SKILL.md": "---\ndescription: theirs\n---\n\nkeep\n" });
+    const workspaceRoot = app.workspace.workspacePath;
+    await leavesElsewhereAlone(() => app.skills.saveProjectSkill({ workspaceRoot, name: "fresh", ...SKILL }));
+    await leavesElsewhereAlone(() => app.skills.updateProjectSkill({ workspaceRoot, name: "taken", ...SKILL }));
+    await leavesElsewhereAlone(() => app.skills.deleteProjectSkill({ workspaceRoot, name: "taken" }));
+  });
+
+  it("does not save a document through a linked artifacts folder", async () => {
+    linkAway("artifacts", {});
+    await leavesElsewhereAlone(() => app.markdown.saveMarkdown("text", "doc"));
+  });
+
+  it("does not append to or delete a session through a linked chat folder", async () => {
+    linkAway(path.join("conversations", "chat"), { "abc.jsonl": "theirs\n", "abc.json": "{}" });
+    await leavesElsewhereAlone(() => app.sessions.appendSessionLine("abc", "{}"));
+    await leavesElsewhereAlone(() => app.sessions.deleteSessionFiles("abc"));
+  });
+
+  it("does not save schedule overrides or delete a role through a linked config folder", async () => {
+    linkAway("config", { "roles/mine.json": "{}" });
+    await leavesElsewhereAlone(() => app.overrides.saveSchedulerOverrides({}, app.workspace.workspacePath));
+    await leavesElsewhereAlone(() => app.roles.deleteRole("mine", app.workspace.workspacePath));
+  });
+
+  it("still starts when a folder the setup writes to is a link out, and writes nothing there", () => {
+    linkAway("config", { "keep.txt": "theirs" });
+    const before_ = snapshot();
+    app.workspace.initWorkspace();
+    assert.deepEqual(snapshot(), before_);
+    assert.equal(existsSync(inWorkspace(".git")), true);
+  });
+});

@@ -7,12 +7,15 @@
 // against temp dirs with no discovery/network; performExport (separate file) is the
 // thin glue that resolves the collection from the live workspace.
 
-import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 
 import { log } from "../../server/host.js";
+import { writeFileAtomic } from "../../../files/atomic.js";
 import { isWithinRoot } from "../../../files/containment.js";
 import { toPosixRelPath } from "../../../files/relPath.js";
+import { workspaceEntryPath } from "../../../files/workspaceBoundary.js";
+import { readTextAtPathSync } from "../../../files/workspaceWrite.js";
 
 export const EXPORT_BASE = "data/registry-export";
 const BUNDLE_FILES = ["SKILL.md", "schema.json"] as const;
@@ -93,14 +96,14 @@ async function exportSeed(dataDir: string, outDir: string): Promise<{ count: num
   let skipped = 0;
   for (const name of names) {
     const base = path.basename(name);
-    const text = await readFile(path.join(dataDir, base), "utf-8");
+    const text = readTextAtPathSync(path.join(dataDir, base));
     if (hasSecret(text)) {
       warnings.push(`skipped ${base}: contains a possible credential`);
       skipped += 1;
       continue;
     }
     if (EMAIL_RE.test(text)) warnings.push(`${base}: contains a possible email/PII (kept — your responsibility)`);
-    await writeFile(path.join(seedDir, base), text, "utf-8");
+    await writeFileAtomic(path.join(seedDir, base), text);
     count += 1;
   }
   return { count, skipped, warnings };
@@ -139,10 +142,10 @@ export async function writeCollectionExport(params: {
 
   const wsRoot = path.resolve(workspaceRoot);
   const exportRoot = path.join(wsRoot, ...EXPORT_BASE.split("/"));
-  const outDir = resolveWithin(exportRoot, meta.author, meta.slug);
+  const namedOutDir = resolveWithin(exportRoot, meta.author, meta.slug);
   const safeSkillDir = resolveWithin(wsRoot, skillDir);
   const safeDataDir = resolveWithin(wsRoot, dataDir);
-  if (!outDir || !safeSkillDir || !safeDataDir) {
+  if (!namedOutDir || !safeSkillDir || !safeDataDir) {
     return { ok: false, status: STATUS_BAD_REQUEST, error: "resolved path escapes the workspace" };
   }
 
@@ -151,14 +154,15 @@ export async function writeCollectionExport(params: {
     return { ok: false, status: STATUS_BAD_REQUEST, error: `required bundle file missing: ${missing}` };
   }
 
+  const outDir = workspaceEntryPath(namedOutDir);
   await rm(outDir, { recursive: true, force: true });
   await mkdir(outDir, { recursive: true });
 
   const bundleCount = await copyBundle(safeSkillDir, outDir);
   const seed = includeSeed ? await exportSeed(safeDataDir, outDir) : { count: 0, skipped: 0, warnings: [] };
   const metaOut = { ...meta, ...(seed.count > 0 ? { dataConsent: true } : {}) };
-  await writeFile(path.join(outDir, "meta.json"), `${JSON.stringify(metaOut, null, 2)}\n`, "utf-8");
+  await writeFileAtomic(path.join(outDir, "meta.json"), `${JSON.stringify(metaOut, null, 2)}\n`);
   log.info("collections-registry", "exported collection", { slug: meta.slug, author: meta.author, seedCount: seed.count });
-  const outRel = toPosixRelPath(path.relative(wsRoot, outDir));
+  const outRel = toPosixRelPath(path.relative(wsRoot, namedOutDir));
   return { ok: true, outputPath: outRel, fileCount: bundleCount + 1, seedCount: seed.count, seedSkipped: seed.skipped, warnings: seed.warnings };
 }

@@ -1,5 +1,6 @@
 import path from "node:path";
 import fsp from "node:fs/promises";
+import { workspaceEntryPath } from "@mulmoclaude/core/files";
 import { workspacePath } from "../../workspace/paths.js";
 import { writeFileAtomic } from "./atomic.js";
 import { writeJsonAtomic } from "./json.js";
@@ -110,8 +111,8 @@ export async function archiveTopic(slug: string, rootOverride?: string): Promise
   const src = topicPathFor(root(rootOverride), slug);
   const dst = path.join(summariesRoot(root(rootOverride)), ARCHIVE_DIR, TOPICS_DIR, `${slug}.md`);
   try {
-    await fsp.mkdir(path.dirname(dst), { recursive: true });
-    await fsp.rename(src, dst);
+    await fsp.mkdir(workspaceEntryPath(path.dirname(dst)), { recursive: true });
+    await fsp.rename(workspaceEntryPath(src), workspaceEntryPath(dst));
     return true;
   } catch (err) {
     log.warn("journal-io", `archiveTopic(${slug}) failed`, {

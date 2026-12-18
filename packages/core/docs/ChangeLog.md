@@ -2,6 +2,14 @@
 
 Newest first. Each entry corresponds to a tagged release. Written in English.
 
+## @mulmoclaude/core@7.15.0 — unreleased
+
+**A host can keep its workspace writes inside the workspace.** `configureWorkspaceBoundary({ root, enforced })`, new in `./files`, makes `writeFileAtomic` and `writeFileAtomicSync` refuse a path named inside the workspace whose folder leads outside it. Core's own appends, copies, moves and deletes in the workspace follow the same rule. With no boundary configured, or while `enforced()` is false, nothing changes.
+
+**New exports** from `./files`: `configureWorkspaceBoundary`, `workspaceEntryPath`, `isWorkspaceEscapeError`, `appendFileAtPath`, `createFileAtPath`, `copyFileAtPathSync`, `readTextAtPathSync` and `appendFileVerifiedInScope`. `writeFileVerifiedInScope` takes an optional `mode`.
+
+Every workspace consumer's core range moves to `^7.15.0` with this release.
+
 ## @mulmoclaude/core@7.14.0 — 2026-12-19
 
 **A `path` to an existing file is checked by the file it resolves to** (#3888). `createByPathFileOps` and `existsAsFile` applied the extension check to the name they were given; the resolved file must now have one of the extensions too. Both take an optional `refusesTarget`, so a host can decline a resolved file. Reads and writes go through the verified-open helpers, `stat` on a folder named like a document fails as `read` already did, and a missing file's error carries `code: "ENOENT"`.

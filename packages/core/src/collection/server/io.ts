@@ -3,10 +3,12 @@
 // atomic; deletes are idempotent enough to expose a clear 404 when
 // the file is missing.
 
-import { lstat, mkdir, open, readdir, readFile, unlink } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import { collectionChangePayload, getWorkspaceRoot, log, publishCollectionChange } from "./host";
 import { writeFileAtomic } from "../../files/atomic.js";
+import { workspaceEntryPath } from "../../files/workspaceBoundary.js";
+import { createFileAtPath } from "../../files/workspaceWrite.js";
 import { newItemId } from "../core/itemId";
 import { isContainedInRoot, itemFilePath, safeRecordId } from "./paths";
 import type { CollectionItem, CollectionSchema } from "../core/schema";
@@ -182,23 +184,17 @@ export async function writeItem(dataDir: string, itemId: string, item: Collectio
   // a symlink racing in between the two — belt + suspenders, cheap
   // and the only honest defense against TOCTOU on directory creation.
   if (escapesWorkspace(dataDir, workspaceRoot, safeId, "writeItem (pre-mkdir)")) return { kind: "path-escape", itemId: safeId };
-  await mkdir(dataDir, { recursive: true });
+  await mkdir(workspaceEntryPath(dataDir), { recursive: true });
   if (escapesWorkspace(dataDir, workspaceRoot, safeId, "writeItem (post-mkdir)")) return { kind: "path-escape", itemId: safeId };
   const filePath = itemFilePath(dataDir, safeId);
   const payload = `${JSON.stringify(item, null, 2)}\n`;
 
   if (opts.refuseOverwrite) {
-    let handle;
     try {
-      handle = await open(filePath, "wx");
+      await createFileAtPath(filePath, payload);
     } catch (err) {
       if (isErrorWithCode(err) && err.code === "EEXIST") return { kind: "conflict", itemId: safeId };
       throw err;
-    }
-    try {
-      await handle.writeFile(payload);
-    } finally {
-      await handle.close();
     }
   } else {
     await writeFileAtomic(filePath, payload);
@@ -219,7 +215,7 @@ export async function deleteItem(dataDir: string, itemId: string, opts: IoOption
   if (escapesWorkspace(dataDir, workspaceRoot, safeId, "deleteItem")) return { kind: "path-escape", itemId: safeId };
   const filePath = itemFilePath(dataDir, safeId);
   try {
-    await unlink(filePath);
+    await unlink(workspaceEntryPath(filePath));
     if (opts.slug) publishCollectionChange(collectionChangePayload({ slug: opts.slug, ids: [safeId], op: "delete" }, opts.workspaceRoot));
     return { kind: "ok", itemId: safeId };
   } catch (err) {

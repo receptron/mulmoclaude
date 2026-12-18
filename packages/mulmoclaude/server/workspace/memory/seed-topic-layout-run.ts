@@ -1,7 +1,7 @@
 import { lstatSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 
-import { readTextWithinRootSync } from "@mulmoclaude/core/files";
+import { readTextWithinRootSync, workspaceEntryPath } from "@mulmoclaude/core/files";
 import { WORKSPACE_DIRS, WORKSPACE_FILES } from "../paths.js";
 import { locateWithinWorkspace } from "../../utils/files/within-workspace.js";
 import { MEMORY_TYPES } from "./types.js";
@@ -53,7 +53,7 @@ export function seedTopicLayoutIfFresh(workspaceRoot: string): boolean {
   if (!shouldSeedTopicLayout(readMemoryLayoutState(workspaceRoot))) return false;
   const memoryRoot = path.join(workspaceRoot, WORKSPACE_DIRS.memoryDir);
   try {
-    MEMORY_TYPES.forEach((type) => mkdirSync(path.join(memoryRoot, type), { recursive: true }));
+    MEMORY_TYPES.forEach((type) => mkdirSync(workspaceEntryPath(path.join(memoryRoot, type)), { recursive: true }));
     return true;
   } catch (err) {
     log.warn("memory", "could not create the topic memory layout; staying on the atomic one", { memoryRoot, error: errorMessage(err) });

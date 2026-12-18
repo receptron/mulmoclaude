@@ -15,7 +15,7 @@ import path from "node:path";
 import { defaultWorkspaceRoot } from "./context.js";
 import { isJournalEntry } from "./journal.js";
 import { ACCOUNTING_DIRS as WORKSPACE_DIRS, resolveFiscalYearEnd } from "../shared";
-import { writeJsonAtomic, isEnoent } from "@mulmoclaude/core/files";
+import { appendFileAtPath, writeJsonAtomic, isEnoent, workspaceEntryPath } from "@mulmoclaude/core/files";
 import type { AccountingConfig, MonthSnapshot } from "./types.js";
 import type { Account, BookSummary, JournalEntry } from "../shared/types.js";
 
@@ -72,6 +72,10 @@ function snapshotsDir(bookId: string, workspaceRoot?: string): string {
 
 function snapshotFileFor(bookId: string, period: string, workspaceRoot?: string): string {
   return path.join(snapshotsDir(bookId, workspaceRoot), `${period}.json`);
+}
+
+async function makeWorkspaceDir(dir: string): Promise<void> {
+  await fsPromises.mkdir(workspaceEntryPath(dir), { recursive: true });
 }
 
 async function fileExists(filePath: string): Promise<boolean> {
@@ -170,8 +174,8 @@ export function periodFromDate(date: string): string {
 export async function appendJournal(bookId: string, entry: JournalEntry, workspaceRoot?: string): Promise<void> {
   const period = periodFromDate(entry.date);
   const file = journalFileFor(bookId, period, workspaceRoot);
-  await fsPromises.mkdir(path.dirname(file), { recursive: true });
-  await fsPromises.appendFile(file, `${JSON.stringify(entry)}\n`, { encoding: "utf-8" });
+  await makeWorkspaceDir(path.dirname(file));
+  await appendFileAtPath(file, `${JSON.stringify(entry)}\n`);
 }
 
 function groupEntriesByPeriod(entries: readonly JournalEntry[]): Map<string, JournalEntry[]> {
@@ -200,9 +204,9 @@ export async function appendJournalBatch(bookId: string, entries: readonly Journ
   const byPeriod = groupEntriesByPeriod(entries);
   for (const [period, items] of byPeriod) {
     const file = journalFileFor(bookId, period, workspaceRoot);
-    await fsPromises.mkdir(path.dirname(file), { recursive: true });
+    await makeWorkspaceDir(path.dirname(file));
     const chunk = items.map((entry) => `${JSON.stringify(entry)}\n`).join("");
-    await fsPromises.appendFile(file, chunk, { encoding: "utf-8" });
+    await appendFileAtPath(file, chunk);
   }
 }
 
@@ -263,7 +267,7 @@ export async function readSnapshot(bookId: string, period: string, workspaceRoot
 
 export async function writeSnapshot(bookId: string, snapshot: MonthSnapshot, workspaceRoot?: string): Promise<void> {
   const file = snapshotFileFor(bookId, snapshot.period, workspaceRoot);
-  await fsPromises.mkdir(path.dirname(file), { recursive: true });
+  await makeWorkspaceDir(path.dirname(file));
   // `uniqueTmp` guards against the lazy fallback in `getOrBuildSnapshot`
   // racing with the background rebuild — both can land in
   // `writeSnapshot` for the same period at once. Distinct tmp file
@@ -290,7 +294,7 @@ export async function invalidateSnapshotsFrom(bookId: string, fromPeriod: string
     const [, period] = match;
     if (period === undefined) continue;
     if (period >= fromPeriod) {
-      await fsPromises.rm(path.join(snapshotsDir(bookId, workspaceRoot), name), { force: true });
+      await fsPromises.rm(workspaceEntryPath(path.join(snapshotsDir(bookId, workspaceRoot), name)), { force: true });
       removed.push(period);
     }
   }
@@ -311,13 +315,13 @@ export async function bookExists(bookId: string, workspaceRoot?: string): Promis
 }
 
 export async function ensureBookDir(bookId: string, workspaceRoot?: string): Promise<void> {
-  await fsPromises.mkdir(bookRoot(bookId, workspaceRoot), { recursive: true });
-  await fsPromises.mkdir(journalDir(bookId, workspaceRoot), { recursive: true });
-  await fsPromises.mkdir(snapshotsDir(bookId, workspaceRoot), { recursive: true });
+  await makeWorkspaceDir(bookRoot(bookId, workspaceRoot));
+  await makeWorkspaceDir(journalDir(bookId, workspaceRoot));
+  await makeWorkspaceDir(snapshotsDir(bookId, workspaceRoot));
 }
 
 /** Recursively delete a book's directory. Used by `deleteBook` after
  *  the config has been updated to drop the entry. */
 export async function removeBookDir(bookId: string, workspaceRoot?: string): Promise<void> {
-  await fsPromises.rm(bookRoot(bookId, workspaceRoot), { recursive: true, force: true });
+  await fsPromises.rm(workspaceEntryPath(bookRoot(bookId, workspaceRoot)), { recursive: true, force: true });
 }

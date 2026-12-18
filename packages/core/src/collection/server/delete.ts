@@ -17,11 +17,13 @@
 // skills (`~/.claude/skills/`) are read-only from MulmoClaude, and a
 // preset (`mc-*`) re-seeds on next boot so deleting it is futile.
 
-import { cp, mkdir, rm, rmdir, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, rm, rmdir, stat } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { isWithinRoot } from "../../files/containment.js";
 import { log, getWorkspaceRoot, isPresetSlug, stagingSkillDir, archiveDir as archiveRelDir } from "./host";
+import { writeFileAtomic } from "../../files/atomic.js";
+import { workspaceEntryPath } from "../../files/workspaceBoundary.js";
 import { isContainedInRoot } from "./paths";
 import { checkpointSqliteDatabase } from "./sqliteStore";
 import { ingestStatePath } from "../../feeds/paths";
@@ -241,7 +243,7 @@ async function writeArchive(collection: LoadedCollection, archiveDir: string, wo
       }
     }
   }
-  await writeFile(path.join(archiveDir, "RESTORE.md"), buildRestoreDoc(collection, staging !== null), "utf-8");
+  await writeFileAtomic(path.join(archiveDir, "RESTORE.md"), buildRestoreDoc(collection, staging !== null));
 }
 
 /** Remove all three locations. `rm -rf`-style (force) so a missing dir
@@ -252,10 +254,10 @@ async function removeLocations(collection: LoadedCollection, workspaceRoot: stri
   // here instead of null would have this `rm -rf` delete the committed skill
   // under the name "staging" — see the `skillsStagingDir` contract.
   const staging = stagingSkillDir(workspaceRoot, collection.slug);
-  if (staging !== null) await rm(staging, { recursive: true, force: true });
-  await rm(collection.skillDir, { recursive: true, force: true });
-  await rm(collection.dataDir, { recursive: true, force: true });
-  await rmdir(path.dirname(collection.dataDir)).catch(() => undefined);
+  if (staging !== null) await rm(workspaceEntryPath(staging), { recursive: true, force: true });
+  await rm(workspaceEntryPath(collection.skillDir), { recursive: true, force: true });
+  await rm(workspaceEntryPath(collection.dataDir), { recursive: true, force: true });
+  await rmdir(workspaceEntryPath(path.dirname(collection.dataDir))).catch(() => undefined);
   // The retrieval cursor lives in a SHARED dir (`data/ingest-state/<slug>.json`),
   // outside every per-collection location above, so nothing else would remove
   // it. Left behind, a collection recreated under the same slug inherits the old
@@ -263,14 +265,14 @@ async function removeLocations(collection: LoadedCollection, workspaceRoot: stri
   // `isDailyAtHourDue` instead of fetching immediately — it just sits empty
   // (#2550). Deliberately not archived: the archive restores user data, and
   // restoring a stale cursor would reintroduce exactly this bug.
-  await rm(ingestStatePath(collection.slug, workspaceRoot), { force: true });
+  await rm(workspaceEntryPath(ingestStatePath(collection.slug, workspaceRoot)), { force: true });
   // The archived copy above is the backup; remove the live db (+ sqlite
   // sidecars) so a deleted collection doesn't leave orphaned data behind.
   if (collection.storageFile !== undefined) {
-    await rm(collection.storageFile, { force: true });
-    await rm(`${collection.storageFile}-wal`, { force: true });
-    await rm(`${collection.storageFile}-journal`, { force: true });
-    await rm(`${collection.storageFile}-shm`, { force: true });
+    await rm(workspaceEntryPath(collection.storageFile), { force: true });
+    await rm(workspaceEntryPath(`${collection.storageFile}-wal`), { force: true });
+    await rm(workspaceEntryPath(`${collection.storageFile}-journal`), { force: true });
+    await rm(workspaceEntryPath(`${collection.storageFile}-shm`), { force: true });
   }
 }
 
@@ -292,7 +294,7 @@ export async function deleteCollection(collection: LoadedCollection, opts: Delet
     return { kind: "path-escape", slug };
   }
   const archiveRel = path.join(archiveRelDir(), `${opts.dateStamp ?? todayStamp()}-${randomUUID()}`);
-  const archiveDir = path.join(workspaceRoot, archiveRel);
+  const archiveDir = workspaceEntryPath(path.join(workspaceRoot, archiveRel));
   await mkdir(archiveDir, { recursive: true });
   await writeArchive(collection, archiveDir, workspaceRoot);
   await removeLocations(collection, workspaceRoot);

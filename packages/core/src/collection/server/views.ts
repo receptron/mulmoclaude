@@ -23,6 +23,7 @@ import { isErrorWithCode, isRecord, isUnknownArray } from "@mulmoclaude/common";
 import { readFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import { writeFileAtomic } from "../../files/atomic.js";
+import { workspaceEntryPath } from "../../files/workspaceBoundary.js";
 import { getWorkspaceRoot, isPresetSlug } from "./host";
 import { stagedSkillDir } from "./skillAssets";
 import { resolveTemplatePath, safeSlugName, SCHEMA_FILE } from "./paths";
@@ -71,7 +72,7 @@ async function schemaWriteTargets(collection: Pick<LoadedCollection, "source" | 
  *  cleaned), but a real error (permissions, etc.) propagates. */
 async function unlinkIfPresent(target: string): Promise<void> {
   try {
-    await unlink(target);
+    await unlink(workspaceEntryPath(target));
   } catch (err) {
     if (!isErrorWithCode(err) || err.code !== "ENOENT") throw err;
   }

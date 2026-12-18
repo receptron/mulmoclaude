@@ -126,6 +126,7 @@ import { preflightUserServers, logPreflightResult } from "./agent/mcpPreflight.j
 import { currentMcpConfigProblem, loadMcpConfig, loadSettings } from "./system/config.js";
 import { getVoiceInputStatus, stopWhisperSidecar, warmupVoiceInput } from "./system/whisper/index.js";
 import { initWorkspace, workspacePath } from "./workspace/workspace.js";
+import { configureHostWorkspaceBoundary } from "./workspace/boundary.js";
 import { startMemoryMigrations } from "./workspace/memory/startup.js";
 import { migrateCookingRecipesFromPlugin } from "./workspace/cooking-recipes/migrate.js";
 import { env, isAblated, isGeminiAvailable } from "./system/env.js";
@@ -322,6 +323,9 @@ async function refuseSecondInstance(): Promise<void> {
 }
 await refuseSecondInstance();
 
+configureHostWorkspaceBoundary();
+// The boundary holds only for a sandboxed agent, so the answer has to be known before the first write; it is cached for `setupSandbox`.
+await isDockerAvailable();
 initWorkspace();
 warnIfCspExtended();
 

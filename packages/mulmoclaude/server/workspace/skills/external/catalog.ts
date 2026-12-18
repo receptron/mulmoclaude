@@ -13,7 +13,8 @@
 // round-trip sanitiser the rest of the catalog uses, so CodeQL's
 // `js/path-injection` rule recognises the joined paths as safe.
 
-import { copyFile, mkdir, readFile, readdir, stat } from "node:fs/promises";
+import { mkdir, readFile, readdir, stat } from "node:fs/promises";
+import { copyFileAtPathSync, workspaceEntryPath } from "@mulmoclaude/core/files";
 import path from "node:path";
 
 import { workspacePath } from "../../workspace.js";
@@ -238,7 +239,7 @@ export async function readExternalCatalogDetail(
 }
 
 async function copyDirTree(srcDir: string, destDir: string): Promise<void> {
-  await mkdir(destDir, { recursive: true });
+  await mkdir(workspaceEntryPath(destDir), { recursive: true });
   const entries = await readdir(srcDir, { withFileTypes: true });
   for (const entry of entries) {
     // Skip the metadata sentinel and any hidden / dot-prefixed entry
@@ -255,7 +256,7 @@ async function copyDirTree(srcDir: string, destDir: string): Promise<void> {
     if (entry.isDirectory()) {
       await copyDirTree(srcPath, destPath);
     } else if (entry.isFile()) {
-      await copyFile(srcPath, destPath);
+      copyFileAtPathSync(srcPath, destPath);
     }
   }
 }

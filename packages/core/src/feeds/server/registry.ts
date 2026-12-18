@@ -5,6 +5,7 @@
 // `collection/server/discovery.ts` (source === "feed").
 
 import { rm } from "node:fs/promises";
+import { workspaceEntryPath } from "../../files/workspaceBoundary.js";
 import { discoverCollections, resolveDataDir, safeSlugName, type LoadedCollection } from "../../collection/server/index.js";
 import { log, requireFeedsHost } from "./host.js";
 import { feedDir } from "../paths.js";
@@ -30,8 +31,8 @@ export async function removeFeed(workspaceRoot: string, slug: string): Promise<b
   if (safe === null) return false;
   const recordsDir = resolveDataDir(`data/feeds/${safe}`, workspaceRoot);
   try {
-    if (recordsDir) await rm(recordsDir, { recursive: true, force: true });
-    await rm(feedDir(safe, workspaceRoot), { recursive: true, force: true });
+    if (recordsDir) await rm(workspaceEntryPath(recordsDir), { recursive: true, force: true });
+    await rm(workspaceEntryPath(feedDir(safe, workspaceRoot)), { recursive: true, force: true });
     log.info("feeds", "feed + records removed", { slug: safe });
     return true;
   } catch (error) {

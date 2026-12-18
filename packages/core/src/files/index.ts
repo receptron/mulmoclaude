@@ -3,7 +3,7 @@
 // plugins: atomic file I/O — tmp-write + rename, with the Windows retry loop —
 // lives in exactly one place (#2399), and so does the realpath-based
 // path-containment check (#2461). Internal-only helpers (isTransientRenameError,
-// renameWithWindowsRetry) stay off this barrel and are imported from ./atomic by tests.
+// renameWithWindowsRetry) stay off this barrel and are imported from ./rename by tests.
 export { writeFileAtomic, writeFileAtomicSync, type WriteAtomicOptions } from "./atomic.js";
 export { writeJsonAtomic } from "./json.js";
 export { isEnoent, resolveWithinRoot } from "./safe.js";
@@ -12,12 +12,16 @@ export {
   openVerifiedWithinScope,
   writeFileVerifiedInScope,
   createFileVerifiedInScope,
+  appendFileVerifiedInScope,
   scopeRealpath,
   resolveExistingWithinRoot,
   realpathIfPresent,
   type VerifiedScope,
   type VerifiedFileHooks,
 } from "./verified.js";
+// What the host changes inside the workspace must stay inside it while the agent is sandboxed.
+export { configureWorkspaceBoundary, isWorkspaceEscapeError, workspaceEntryPath, type WorkspaceBoundary } from "./workspaceBoundary.js";
+export { appendFileAtPath, copyFileAtPathSync, createFileAtPath, readTextAtPathSync } from "./workspaceWrite.js";
 // The sync containment and whole-file read, for callers that cannot await.
 export { isInsideRoot, isWithinRoot, realpathSyncOrNull } from "./containment.js";
 export { readTextWithinRoot, readTextWithinRootSync } from "./withinRoot.js";
