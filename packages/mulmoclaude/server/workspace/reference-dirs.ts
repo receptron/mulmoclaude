@@ -10,6 +10,7 @@ import { createHash } from "crypto";
 import { realpathSync } from "fs";
 import path from "path";
 import { homedir } from "os";
+import { realpathSyncOrNull } from "@mulmoclaude/core/files";
 import { log } from "../system/logger/index.js";
 import { readReferenceDirsJson, writeReferenceDirsJson, isExistingDirectory } from "../utils/files/reference-dirs-io.js";
 import { hasStringProp, isRecord } from "../utils/types.js";
@@ -93,7 +94,9 @@ export function resolveReferenceDir(hostPath: string, options: ReferenceDirResol
     }
   })();
   if (realPath === null) return { kind: "missing" };
-  return isSensitiveMountPath(realPath, options.sensitive ?? {}) ? { kind: "blocked", realPath } : { kind: "ok", realPath };
+  // `realpathSync` keeps the letter case it was given; the name on disk is what the blocklist holds.
+  const spellings = [realPath, realpathSyncOrNull(realPath) ?? realPath];
+  return spellings.some((spelling) => isSensitiveMountPath(spelling, options.sensitive ?? {})) ? { kind: "blocked", realPath } : { kind: "ok", realPath };
 }
 
 function validateEntry(raw: unknown): ReferenceDirEntry | null {

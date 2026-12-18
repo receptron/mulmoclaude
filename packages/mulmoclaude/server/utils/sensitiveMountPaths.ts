@@ -39,15 +39,17 @@ function windowsSystemBlocked(): string[] {
  *  the Windows rule could not be asserted from a POSIX runner at all — which is
  *  the discipline `toPosixRelPath` established here, for the same reason.
  *
- *  Windows filesystems are case-insensitive, so `c:\windows` and `C:\Windows`
- *  name one directory and comparing them verbatim would let the lowercase
- *  spelling walk past the blocklist. The POSIX system list is dead weight on
- *  Windows — `win32.resolve("/etc")` yields `<drive>:\etc`, which matches no
- *  entry — so each platform carries only its own vocabulary. */
+ *  Windows and macOS filesystems are case-insensitive by default, so `c:\windows`
+ *  and `C:\Windows`, or `~/.SSH` and `~/.ssh`, name one directory and comparing
+ *  them verbatim would let the other spelling walk past the blocklist. On a
+ *  case-sensitive macOS volume this blocks a little more than it must. The POSIX
+ *  system list is dead weight on Windows — `win32.resolve("/etc")` yields
+ *  `<drive>:\etc`, which matches no entry — so each platform carries only its own
+ *  vocabulary. */
 function comparisonRules(platform: typeof process.platform): { paths: typeof path.posix; key: (value: string) => string; systemBlocked: string[] } {
-  return platform === "win32"
-    ? { paths: path.win32, key: (value) => value.toLowerCase(), systemBlocked: windowsSystemBlocked() }
-    : { paths: path.posix, key: (value) => value, systemBlocked: POSIX_SYSTEM_BLOCKED };
+  const foldCase = (value: string): string => value.toLowerCase();
+  if (platform === "win32") return { paths: path.win32, key: foldCase, systemBlocked: windowsSystemBlocked() };
+  return { paths: path.posix, key: platform === "darwin" ? foldCase : (value) => value, systemBlocked: POSIX_SYSTEM_BLOCKED };
 }
 
 export interface SensitivePathOptions {
