@@ -539,7 +539,11 @@ export async function writeSystemPromptFile(input: AgentInput): Promise<string> 
 async function sandboxLogin(): Promise<string | null> {
   await refreshCredentials();
   const login = await sandboxAccessToken();
-  if (login === null) log.warn("sandbox", "no valid Claude login on the host to hand the sandbox; run `claude /login` on the host");
+  if (login === null)
+    log.warn(
+      "sandbox",
+      "no valid Claude login on the host to hand the sandbox; run `claude /login` on the host, with the server's CLAUDE_CONFIG_DIR if it sets one",
+    );
   return login;
 }
 

@@ -20,6 +20,7 @@ import {
   credentialStoreKind,
   renewalEnv,
   keychainOrFileReader,
+  ownFileLogin,
   readBestCredentials,
   settingsAuthCheck,
   validAccessToken,
@@ -365,5 +366,38 @@ describe("keychainOrFileReader", () => {
 
   it("keeps a usable file over a malformed Keychain token", async () => {
     assert.equal(await reader(login("bad token"), login("file"))(), login("file"));
+  });
+});
+
+describe("ownFileLogin", () => {
+  const login = (accessToken: string, refreshToken: string): string => JSON.stringify({ claudeAiOauth: { accessToken, refreshToken } });
+  const read = (file: string | null, defaultLogin: string | null) =>
+    ownFileLogin(
+      async () => file,
+      async () => defaultLogin,
+    );
+
+  it("ignores a file that shares either token with the default login", async () => {
+    assert.equal(await read(login("a", "r"), login("a", "r")), null);
+    assert.equal(await read(login("a", "r"), login("a", "r-rotated")), null);
+    assert.equal(await read(login("a", "r"), login("a-renewed", "r")), null);
+  });
+
+  it("keeps the profile's own file login", async () => {
+    const own = login("own", "own-refresh");
+    assert.equal(await read(own, login("a", "r")), own);
+    assert.equal(await read(own, null), own);
+    assert.equal(await read(own, "not json"), own);
+  });
+
+  it("does not take two empty or missing tokens for a shared one", async () => {
+    const withoutRefresh = login("own", "");
+    assert.equal(await read(withoutRefresh, login("a", "")), withoutRefresh);
+    assert.equal(await read("{}", "{}"), "{}");
+  });
+
+  it("does not look the default login up when there is no file", async () => {
+    const neverRead = (): Promise<string | null> => assert.fail("the default login was read");
+    assert.equal(await ownFileLogin(async () => null, neverRead), null);
   });
 });

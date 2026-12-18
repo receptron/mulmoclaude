@@ -248,23 +248,32 @@ Look for one of these server log lines:
 
 The fix is the same `claude /login` on the host; the next turn picks the new login up
 without a restart. If the server itself would not start (it exited asking for this, and
-`yarn dev` did not restart it), start it again after `/login`. If `/login` succeeds and
-the "cannot be renewed" line keeps coming back, the Keychain may hold a second, empty
-`Claude Code-credentials` item. MulmoClaude reads both the item under the user's login
-name and whatever a lookup by service name returns, and uses the better one, so a stray
-item only matters when the real login is stored under another account name.
-`security find-generic-password -s "Claude Code-credentials"` prints the account (`acct`)
-of the item a service-only lookup returns; an account such as `unknown` is the stray item,
-removed with `security delete-generic-password -s "Claude Code-credentials" -a <that acct>`.
+`yarn dev` did not restart it), start it again after `/login`.
 
-With `CLAUDE_CONFIG_DIR` set, Claude Code keeps that profile's login in its own item,
-`Claude Code-credentials-<8 hex>`: the first eight hex digits of the SHA-256 of the
-`CLAUDE_CONFIG_DIR` value exactly as written (`printf '%s' "$CLAUDE_CONFIG_DIR" | shasum -a 256`).
-MulmoClaude reads only that item for such a profile, never the default one, so "No valid
-Claude login" there means that profile has not logged in: run `claude /login` with the
-same `CLAUDE_CONFIG_DIR` the server uses, spelled the same way (a trailing slash names
-another item). Only when the value is the default `~/.claude` itself is the default item
-read as a fallback.
+On macOS, first work out which Keychain item the server reads, from the `CLAUDE_CONFIG_DIR`
+it was started with (shell or `.env`):
+
+- unset or blank — `Claude Code-credentials`.
+- any other value — `Claude Code-credentials-<8 hex>`, the first eight hex digits of the
+  SHA-256 of the value exactly as written
+  (`printf '%s' "$CLAUDE_CONFIG_DIR" | shasum -a 256`). A trailing slash names another item.
+  The unsuffixed item belongs to the default profile and is never used here.
+- exactly the default dir (`/Users/<name>/.claude`) — both of the above, the better one winning.
+
+So `/login` has to run with the same `CLAUDE_CONFIG_DIR`, spelled the same way. "No valid
+Claude login" means no usable login was found there: not logged in under that profile, a
+Keychain prompt waiting for an answer, or a renewal that did not work (see the lines above).
+A `.credentials.json` in another profile's dir that holds the default profile's tokens (older
+versions copied it there) is ignored; `/login` for that profile replaces it.
+
+If `/login` succeeds and the "cannot be renewed" line keeps coming back, there may be a
+second, empty item under the same service name. MulmoClaude reads both the item under the
+user's login name and whatever a lookup by service name returns, and uses the better one, so
+a stray item only matters when the real login is stored under another account name.
+`security find-generic-password -s "<service>"`, with the service worked out above, prints
+the account (`acct`) of the item that lookup returns. An unfamiliar account name alone does
+not make an item stray: ask the user to confirm it is not a login they use before removing
+it with `security delete-generic-password -s "<service>" -a "<that acct>"`.
 
 You will usually be reading this AFTER the user re-logged in (a failing turn never
 reaches you); answer "why did that happen" with the cause above rather than

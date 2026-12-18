@@ -945,11 +945,14 @@ async function ensureCredentialsAvailable(): Promise<void> {
     if (refreshSucceeded) return;
     log.error(
       "sandbox",
-      "No valid Claude login in the macOS Keychain or ~/.claude/.credentials.json. Run `claude /login`, or `npm run sandbox:login` to export it.",
+      `No valid Claude login in the macOS Keychain or ${credentialsPath}. Run \`claude /login\` with the CLAUDE_CONFIG_DIR this server uses, if it sets one.`,
     );
     process.exit(EXIT_CODE_NEEDS_USER_ACTION);
   }
-  log.error("sandbox", "Missing credentials file at ~/.claude/.credentials.json. Run `claude auth login` to authenticate Claude Code.");
+  log.error(
+    "sandbox",
+    `Missing credentials file at ${credentialsPath}. Run \`claude auth login\` with the CLAUDE_CONFIG_DIR this server uses, if it sets one.`,
+  );
   process.exit(EXIT_CODE_NEEDS_USER_ACTION);
 }
 

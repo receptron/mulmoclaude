@@ -1,6 +1,8 @@
 // `yarn sandbox:login`: export the Claude Code login from the macOS Keychain to
 // the Claude config dir's .credentials.json with the same item selection the server uses.
 
+// First, as in the server: `.env` can set CLAUDE_CONFIG_DIR, and the imports below read it as they load.
+import "../packages/mulmoclaude/server/system/loadEnv.js";
 import { profileKeychainServices, readFromKeychain, writeCredentialsFile } from "../packages/mulmoclaude/server/system/credentials.js";
 import { classifyCredentials } from "../packages/mulmoclaude/server/system/credentialsState.js";
 import { claudeCredentialsPath } from "../packages/mulmoclaude/server/utils/claudeConfigPath.js";
@@ -16,7 +18,7 @@ async function main(): Promise<number> {
   }
   const verdict = classifyCredentials(credentials, Date.now());
   if (verdict.kind === "unusable") {
-    console.error(`The Keychain login cannot be used (${verdict.reason}). Run \`claude /login\` first.`);
+    console.error(`The Keychain login cannot be used (${verdict.reason}). Run \`claude /login\` with the same CLAUDE_CONFIG_DIR first.`);
     return 1;
   }
   await writeCredentialsFile(credentials);

@@ -35,6 +35,12 @@ function definedPath(override: string | undefined): string | undefined {
   return override?.trim() || undefined;
 }
 
+// Not trimmed: Claude Code uses the value exactly as written, as a path and to name its
+// Keychain item, so a padded value is another directory and not this one tidied up.
+function definedDir(override: string | undefined): string | undefined {
+  return definedPath(override) === undefined ? undefined : override;
+}
+
 /** Absolute path to the user's Claude Code config directory.
  *
  *  Default: `<home>/.claude` (where `home` defaults to `os.homedir()`).
@@ -42,7 +48,7 @@ function definedPath(override: string | undefined): string | undefined {
  *  for tests that thread a fake home through callers like
  *  `buildDockerSpawnArgs`; production passes nothing and gets `homedir()`. */
 export function claudeConfigDir(home?: string, override: string | undefined = env.claudeConfigDir): string {
-  return definedPath(override) ?? join(home ?? homedir(), ".claude");
+  return definedDir(override) ?? join(home ?? homedir(), ".claude");
 }
 
 /** Absolute path to the user's top-level Claude Code JSON config file.
@@ -62,13 +68,13 @@ export function claudeConfigJson(
   override: string | undefined = env.claudeConfigJson,
   dirOverride: string | undefined = env.claudeConfigDir,
 ): string {
-  return definedPath(override) ?? join(definedPath(dirOverride) ?? home ?? homedir(), ".claude.json");
+  return definedPath(override) ?? join(definedDir(dirOverride) ?? home ?? homedir(), ".claude.json");
 }
 
 /** The `.claude.json` the host's Claude Code itself reads, which is not
  *  necessarily `claudeConfigJson()`: the CLI does not follow `CLAUDE_CONFIG_JSON`. */
 export function claudeCliConfigJson(home?: string, dirOverride: string | undefined = env.claudeConfigDir): string {
-  return join(definedPath(dirOverride) ?? home ?? homedir(), ".claude.json");
+  return join(definedDir(dirOverride) ?? home ?? homedir(), ".claude.json");
 }
 
 /** Absolute path to the user's Claude Code credentials file

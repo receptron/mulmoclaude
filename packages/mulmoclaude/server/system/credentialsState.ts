@@ -161,6 +161,21 @@ export function settingsAuthCheck(settingsText: string | null): SettingsAuthChec
   return selects ? "selects-other-auth" : "clear";
 }
 
+/** Whether two logins are copies of one: separate logins never share a token. */
+function shareToken(left: string, right: string): boolean {
+  const [leftOauth, rightOauth] = [readOauth(left), readOauth(right)];
+  return ["accessToken", "refreshToken"].some((key) => isNonEmptyString(leftOauth?.[key]) && leftOauth?.[key] === rightOauth?.[key]);
+}
+
+/** Another profile's credentials file, or null when it is a copy of the default profile's
+ *  login: earlier servers wrote the default Keychain login into it. */
+export async function ownFileLogin(readFile: () => Promise<string | null>, readDefaultLogin: () => Promise<string | null>): Promise<string | null> {
+  const fileLogin = await readFile();
+  if (fileLogin === null) return null;
+  const defaultLogin = await readDefaultLogin();
+  return defaultLogin !== null && shareToken(fileLogin, defaultLogin) ? null : fileLogin;
+}
+
 export interface KeychainOrFileIo {
   readKeychain: () => Promise<string | null>;
   readFile: () => Promise<string | null>;

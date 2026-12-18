@@ -5,10 +5,13 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { claudeKeychainServices, DEFAULT_KEYCHAIN_SERVICE } from "../../server/system/claudeKeychainService.js";
+import { userInfo } from "node:os";
+import { claudeKeychainServices, isSeparateProfile } from "../../server/system/claudeKeychainService.js";
 import { readFromKeychain, type KeychainLookup } from "../../server/system/credentials.js";
 import { ONE_HOUR_MS } from "../../server/utils/time.js";
 
+// Literal on purpose: the CLI chose the name, so a changed constant must fail here.
+const DEFAULT_KEYCHAIN_SERVICE = "Claude Code-credentials";
 const DEFAULT_DIR = "/Users/u/.claude";
 const WORK_DIR = "/Users/u/.claude-work";
 
@@ -25,8 +28,26 @@ describe("claudeKeychainServices", () => {
     assert.deepEqual(claudeKeychainServices(`${WORK_DIR}/`, DEFAULT_DIR), ["Claude Code-credentials-3da2f7b1"]);
   });
 
+  it("gives a padded or relative value, or the default dir with a slash, an item of its own", () => {
+    assert.deepEqual(claudeKeychainServices(`${DEFAULT_DIR} `, DEFAULT_DIR), ["Claude Code-credentials-26c133d7"]);
+    assert.deepEqual(claudeKeychainServices(`${DEFAULT_DIR}/`, DEFAULT_DIR), ["Claude Code-credentials-e28f4e3b"]);
+    assert.deepEqual(claudeKeychainServices("profiles/work", DEFAULT_DIR), ["Claude Code-credentials-1a698e18"]);
+  });
+
   it("falls back to the default item only when the value is the default dir", () => {
     assert.deepEqual(claudeKeychainServices(DEFAULT_DIR, DEFAULT_DIR), ["Claude Code-credentials-ff2684fe", DEFAULT_KEYCHAIN_SERVICE]);
+  });
+});
+
+describe("isSeparateProfile", () => {
+  it("is false for the default dir in any spelling, and when unset or blank", () => {
+    [undefined, "", "  ", DEFAULT_DIR, `${DEFAULT_DIR}/`, `${DEFAULT_DIR}/../.claude`].forEach((value) =>
+      assert.equal(isSeparateProfile(value, DEFAULT_DIR), false, String(value)),
+    );
+  });
+
+  it("is true for another dir, a padded one included", () => {
+    [WORK_DIR, `${DEFAULT_DIR} `, "profiles/work"].forEach((value) => assert.equal(isSeparateProfile(value, DEFAULT_DIR), true, value));
   });
 });
 
@@ -69,5 +90,15 @@ describe("readFromKeychain — two profiles under one macOS user", () => {
     assert.equal(await readFromKeychain(services, hashedEmpty), defaultLogin);
     const hashedOnly = twoProfileKeychain({ "Claude Code-credentials-ff2684fe": workLogin });
     assert.equal(await readFromKeychain(services, hashedOnly), workLogin);
+  });
+
+  it("looks each item up under the OS account and by service alone", async () => {
+    const lookups: string[][] = [];
+    await readFromKeychain(["Claude Code-credentials-87169a1d"], async (lookupArgs) => {
+      lookups.push([...lookupArgs]);
+      return null;
+    });
+    const byService = ["-s", "Claude Code-credentials-87169a1d"];
+    assert.deepEqual(lookups, [[...byService, "-a", userInfo().username], byService]);
   });
 });

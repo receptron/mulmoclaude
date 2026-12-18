@@ -12,11 +12,12 @@ import { writeFileAtomic } from "../utils/files/atomic.js";
 import { readSmallRegularFile, type SmallFileRead } from "../utils/files/smallRegularFile.js";
 import { claudeConfigDir, claudeCredentialsPath } from "../utils/claudeConfigPath.js";
 import { createCredentialsRefresher, type CliRenewal } from "./credentialsRefresh.js";
-import { claudeKeychainServices } from "./claudeKeychainService.js";
+import { claudeKeychainServices, DEFAULT_KEYCHAIN_SERVICE, isSeparateProfile } from "./claudeKeychainService.js";
 import {
   classifyCredentials,
   credentialStoreKind,
   keychainOrFileReader,
+  ownFileLogin,
   pickCredentials,
   renewalEnv,
   settingsAuthCheck,
@@ -64,8 +65,10 @@ function serviceLookups(service: string, account: string | null): string[][] {
   return [...(account === null ? [] : [["-s", service, "-a", account]]), ["-s", service]];
 }
 
+const DEFAULT_CONFIG_DIR = claudeConfigDir(homedir(), "");
+
 /** The Keychain items that can hold this server's Claude profile login. */
-export const profileKeychainServices = (): string[] => claudeKeychainServices(env.claudeConfigDir, claudeConfigDir(homedir(), ""));
+export const profileKeychainServices = (): string[] => claudeKeychainServices(env.claudeConfigDir, DEFAULT_CONFIG_DIR);
 
 /** Read the profile's login from the macOS Keychain; the best of its items wins. The CLI can
  *  leave the hashed item for the default dir with empty tokens and keep them in the default item. */
@@ -88,6 +91,12 @@ async function readCredentialsFile(): Promise<string | null> {
   return textOrNull(readSmallRegularFile(CREDENTIALS_PATH, MAX_CONFIG_FILE_BYTES));
 }
 
+// Beside the Keychain only: elsewhere the file is the one place a login can be.
+const readProfileFile = (): Promise<string | null> =>
+  isSeparateProfile(env.claudeConfigDir, DEFAULT_CONFIG_DIR)
+    ? ownFileLogin(readCredentialsFile, () => readFromKeychain([DEFAULT_KEYCHAIN_SERVICE]))
+    : readCredentialsFile();
+
 interface CredentialStore {
   name: string;
   read: () => Promise<string | null>;
@@ -99,7 +108,7 @@ const credentialStore = (): CredentialStore =>
   credentialStoreKind(process.platform) === "keychain"
     ? {
         name: `the macOS Keychain or ${CREDENTIALS_PATH}`,
-        read: keychainOrFileReader({ readKeychain: readFromKeychain, readFile: readCredentialsFile, nowMs: Date.now }),
+        read: keychainOrFileReader({ readKeychain: readFromKeychain, readFile: readProfileFile, nowMs: Date.now }),
       }
     : { name: CREDENTIALS_PATH, read: readCredentialsFile };
 
@@ -285,7 +294,7 @@ export async function writeCredentialsFile(credentials: string): Promise<void> {
   // Atomic so a readers mid-refresh can't see a truncated creds
   // file; mode preserves the 0o600 we always set on this file.
   await writeFileAtomic(CREDENTIALS_PATH, `${credentials}\n`, { mode: 0o600 });
-  log.info("credentials", "Fresh credentials written to ~/.claude/.credentials.json");
+  log.info("credentials", `Fresh credentials written to ${CREDENTIALS_PATH}`);
 }
 
 const store = credentialStore();

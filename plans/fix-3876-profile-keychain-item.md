@@ -15,3 +15,6 @@ Checked with `claude auth status` and a temporary item holding a fake token, rem
 
 - `claudeKeychainServices` (pure) returns the items for a profile; the default item is included only when the variable is unset, blank, or exactly the default dir.
 - `readFromKeychain` looks all of them up and keeps the best login. Startup, renewal polling, the sandbox handoff and `scripts/sandbox-login.ts` all read through it.
+- The config dir is used exactly as written everywhere, as the CLI does, so the Keychain item and the credentials file always belong to the same directory.
+- On macOS, another profile's `.credentials.json` is ignored when it shares a token with the default Keychain login: earlier servers copied that login there. A file login of the profile's own still works. For the default dir, however spelled, the file is read as before.
+- `scripts/sandbox-login.ts` loads `.env` first, like the server, so both pick the same profile.
