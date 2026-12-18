@@ -132,7 +132,6 @@ import { env, isAblated, isGeminiAvailable } from "./system/env.js";
 import { buildSandboxStatus } from "./api/sandboxStatus.js";
 import { buildDiagnosticsMarkdown } from "./utils/diagnostics/collect.js";
 import { existsSync, readFileSync } from "fs";
-import { realpath as fsRealpath, stat as fsStat } from "fs/promises";
 import { makeCachedRealpath } from "./utils/files/safe.js";
 import { artifactMount, sendArtifactFile } from "./utils/files/artifactMount.js";
 import { cpus, loadavg } from "os";
@@ -178,6 +177,8 @@ import { EVENT_TYPES } from "../src/types/events.js";
 import { SESSION_ORIGINS } from "../src/types/session.js";
 import { buildHtmlPreviewCsp } from "../src/utils/html/previewCsp.js";
 import { readCspExtraSync, warnIfCspExtended } from "./utils/files/csp-io.js";
+import { refusesTarget } from "./utils/files/by-path.js";
+import { htmlFileTarget } from "./utils/files/htmlFileTarget.js";
 import { readAndInjectHtmlArtifact, readAndInjectHtmlFile } from "./utils/html/htmlArtifactSplicer.js";
 import { resolveHtmlFileRequestPath } from "@mulmoclaude/core/files";
 import { HTML_FILE_MOUNT } from "@mulmoclaude/html-plugin";
@@ -542,20 +543,8 @@ app.use(HTML_FILE_MOUNT, htmlFileRateLimit, async (req, res, next) => {
   }
   const workspaceReal = await getWorkspaceDirReal();
   const absPath = workspaceReal === null ? null : resolveHtmlFileRequestPath(workspaceReal, req.path);
-  if (absPath === null) {
-    res.status(404).end();
-    return;
-  }
-  // Judge the symlink by what it points at, and refuse anything that is not a
-  // regular file (a directory named `page.html` would otherwise 500 the read).
-  let realFile: string;
-  try {
-    realFile = await fsRealpath(absPath);
-    if (!(await fsStat(realFile)).isFile()) {
-      res.status(404).end();
-      return;
-    }
-  } catch {
+  const realFile = absPath === null ? null : await htmlFileTarget(absPath, { extension: HTML_PREVIEW_EXT_RE, refusesTarget });
+  if (realFile === null) {
     res.status(404).end();
     return;
   }

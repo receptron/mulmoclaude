@@ -21,13 +21,10 @@ import {
   RENDER_SHAPE_SCRIPT_TOOL_NAME,
   RENDER_TOOL_TIMEOUT_MS,
 } from "@gui-chat-plugin/shapescript/render";
-import { isShapeArtifactPath, isPresentableShapePath, toArtifactsRelative, SHAPE_EXTENSIONS } from "@gui-chat-plugin/shapescript";
-import { readFile } from "fs/promises";
-import path from "node:path";
+import { isShapeArtifactPath, isPresentableShapePath, toArtifactsRelative } from "@gui-chat-plugin/shapescript";
 import { saveImage } from "../../utils/files/image-store.js";
-import { resolveByPath } from "../../utils/files/by-path.js";
-import { workspacePath } from "../../workspace/workspace.js";
 import { log } from "../../system/logger/index.js";
+import { shapeFiles } from "./exportShapeScriptUsdz.js";
 import type { McpTool } from "./index.js";
 
 /** Read the source a `path` argument names — an `artifacts/shapes/**` file this
@@ -35,12 +32,9 @@ import type { McpTool } from "./index.js";
  *  so `renderShapeScript` and `presentShapeScript` accept exactly the same
  *  paths. */
 async function readShapeFile(filePath: string): Promise<string> {
-  if (isShapeArtifactPath(filePath)) {
-    return readFile(path.join(workspacePath, "artifacts", toArtifactsRelative(filePath)), "utf-8");
-  }
-  const resolved = isPresentableShapePath(filePath) ? resolveByPath(filePath, SHAPE_EXTENSIONS) : null;
-  if (!resolved) throw new Error("`path` must name a .shape file, without `.` / `..` segments");
-  return readFile(resolved, "utf-8");
+  if (isShapeArtifactPath(filePath)) return shapeFiles.artifacts.read(toArtifactsRelative(filePath));
+  if (!isPresentableShapePath(filePath)) throw new Error("`path` must name a .shape file, without `.` / `..` segments");
+  return shapeFiles.byPath.read(filePath);
 }
 
 export const renderShapeScript: McpTool = {

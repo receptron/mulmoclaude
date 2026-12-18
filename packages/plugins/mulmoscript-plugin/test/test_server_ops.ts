@@ -404,7 +404,10 @@ describe("resolveStory — the absolute form", () => {
 
   /** Ops whose stories dir does NOT exist and is never created: an absolute
    *  path is relative to nothing, so it must resolve without one. */
-  function makeOpsOutside(opts: { byPath?: boolean } = {}): { ops: ReturnType<typeof createMulmoScriptServerOps>; outside: string } {
+  function makeOpsOutside(opts: { byPath?: boolean; refusesTarget?: (target: string) => boolean } = {}): {
+    ops: ReturnType<typeof createMulmoScriptServerOps>;
+    outside: string;
+  } {
     const outside = mkdtempSync(path.join(tmpdir(), "mulmoscript-outside-"));
     dirs.push(outside);
     return {
@@ -414,6 +417,7 @@ describe("resolveStory — the absolute form", () => {
         // Present by default: `byPath` is the host's opt-in to the absolute
         // form, and these tests are about what it lets through.
         ...(opts.byPath === false ? {} : { byPath: stubFileOps }),
+        ...(opts.refusesTarget ? { refusesTarget: opts.refusesTarget } : {}),
         writeFileAtomic: async () => {},
       }),
       outside,
@@ -476,6 +480,19 @@ describe("resolveStory — the absolute form", () => {
     const resolved = ops.resolveStory(link);
     assert.ok(resolved.ok);
     assert.equal(resolved.absolutePath, realpathSync(real));
+  });
+
+  it("lets the host refuse the resolved file, whatever the link is called", () => {
+    const { ops, outside } = makeOpsOutside({ refusesTarget: (target) => path.basename(target) === "private.json" });
+    const real = path.join(outside, "private.json");
+    writeFileSync(real, "{}");
+    const alias = path.join(outside, "alias.json");
+    symlinkSync(real, alias);
+    for (const spelling of [real, alias]) {
+      const resolved = ops.resolveStory(spelling);
+      assert.ok(!resolved.ok);
+      assert.equal(resolved.code, "bad_request");
+    }
   });
 
   it("refuses an absolute path outright when the host supplied no byPath", () => {

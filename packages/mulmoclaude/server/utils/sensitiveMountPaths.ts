@@ -17,7 +17,7 @@ import { loginFileSpellings } from "./hostPathSpellings.js";
 
 /** Home-relative directories that must never be mounted. */
 // `.mulmoclaude` holds the owner's secrets, client tokens and the browser pairing key.
-const HOME_RELATIVE_BLOCKED = [".ssh", ".aws", ".gnupg", ".config/gh", ".kube", ".docker", ".mulmoclaude"];
+export const HOME_RELATIVE_BLOCKED = [".ssh", ".aws", ".gnupg", ".config/gh", ".kube", ".docker", ".mulmoclaude"];
 
 /** Absolute system paths that must never be mounted, POSIX spelling. */
 const POSIX_SYSTEM_BLOCKED = ["/etc", "/root", "/var", "/proc", "/sys", "/boot", "/private/etc", "/private/var", "/System", "/Library"];

@@ -24,17 +24,21 @@
 //     lands under the process cwd — a file nobody named.
 //   - reads and writes require a REGULAR FILE, judged through `realpath` so a
 //     symlink is assessed by what it points at and a directory named `x.md`
-//     cannot masquerade as a document.
+//     cannot masquerade as a document. The target needs one of the extensions
+//     too, whatever the link is called.
+//   - a host may refuse further targets (`refusesTarget`), judged on that same
+//     resolved file.
 //   - `write` overwrites only. Neither tool creates a file at a caller-supplied
 //     path, so a write to a path that does not exist means the view is stale or
 //     the path was wrong — refusing keeps a typo from scattering files.
 //   - `readDir` and `unlink` are refused outright: this capability exists to
 //     read and re-save ONE named document, not to browse or delete.
 
-import { readFile, realpath, stat as fsStat } from "node:fs/promises";
+import { realpath, stat as fsStat } from "node:fs/promises";
 import path from "node:path";
 import { classifyFilePath } from "../artifacts/paths.js";
-import { writeFileAtomic } from "./atomic.js";
+import { isInsideRoot } from "./containment.js";
+import { openVerifiedWithinScope, realpathIfPresent, writeFileVerifiedInScope, type VerifiedScope } from "./verified.js";
 
 export const MARKDOWN_EXTENSIONS = [".md"] as const;
 export const HTML_EXTENSIONS = [".html", ".htm"] as const;
@@ -61,17 +65,21 @@ export function resolveByPath(root: string, value: string, extensions: readonly 
   return path.isAbsolute(value) ? path.resolve(value) : null;
 }
 
-/** True when the path names an existing regular file. */
-export async function existsAsFile(root: string, value: string, extensions: readonly string[]): Promise<boolean> {
+/** True when the path names an existing regular file these ops would open. */
+export async function existsAsFile(root: string, value: string, extensions: readonly string[], refusesTarget?: RefusesTarget): Promise<boolean> {
   const absPath = resolveByPath(root, value, extensions);
-  return absPath === null ? false : (await regularFileTarget(absPath)) !== null;
+  return absPath === null ? false : (await documentTarget(absPath, extensions, refusesTarget)) !== null;
 }
+
+/** A host's own rule about files a path may not reach, asked about the RESOLVED file. */
+export type RefusesTarget = (target: string) => boolean;
 
 export interface ByPathOptions {
   /** The root relative values resolve against, read PER CALL — hosts inject the
    *  workspace after these ops are already bound into plugin closures. */
   rootFor: () => string;
   extensions: readonly string[];
+  refusesTarget?: RefusesTarget | undefined;
 }
 
 function resolveOrThrow({ rootFor, extensions }: ByPathOptions, value: string): string {
@@ -83,7 +91,7 @@ function resolveOrThrow({ rootFor, extensions }: ByPathOptions, value: string): 
 /** The canonical REGULAR FILE a path names, or null when it is missing, is a
  *  directory, or is anything else (a FIFO would block a read forever).
  *  Resolved through `realpath` so a symlink is judged — and later written — by
- *  what it points at: `writeFileAtomic` renames a temp file into place, which
+ *  what it points at: an atomic write renames a temp file into place, which
  *  through a link would replace the link itself and leave the real document
  *  untouched. */
 async function regularFileTarget(absPath: string): Promise<string | null> {
@@ -95,12 +103,43 @@ async function regularFileTarget(absPath: string): Promise<string | null> {
   }
 }
 
+/** `regularFileTarget`, when it is also a document of this kind and the host allows it. */
+async function documentTarget(absPath: string, extensions: readonly string[], refusesTarget: RefusesTarget | undefined): Promise<string | null> {
+  const target = await regularFileTarget(absPath);
+  if (target === null || !extensions.includes(path.extname(target).toLowerCase())) return null;
+  return refusesTarget?.(target) === true ? null : target;
+}
+
 /** The file to read or overwrite. Throws rather than creating: neither tool
  *  ever writes to a path that does not already hold a document. */
 async function existingFileFor(options: ByPathOptions, rel: string): Promise<string> {
-  const target = await regularFileTarget(resolveOrThrow(options, rel));
+  const target = await documentTarget(resolveOrThrow(options, rel), options.extensions, options.refusesTarget);
   if (target === null) throw new Error(`no file exists at ${rel}`);
   return target;
+}
+
+// The root's own files are read and written by others while this runs, so for them the
+// root is the anchor: a folder swapped for a link mid-call cannot lead out of it.
+async function scopeOf(root: string, target: string): Promise<VerifiedScope> {
+  const rootReal = await realpathIfPresent(root);
+  const trustedReal = rootReal !== null && isInsideRoot(rootReal, target) ? rootReal : path.dirname(target);
+  return { trustedReal, scopeWithinTrusted: "" };
+}
+
+async function readDocument(options: ByPathOptions, rel: string): Promise<Buffer> {
+  const target = await existingFileFor(options, rel);
+  const handle = await openVerifiedWithinScope(await scopeOf(options.rootFor(), target), target);
+  if (handle === null) throw new Error(`no file exists at ${rel}`);
+  try {
+    return await handle.readFile();
+  } finally {
+    await handle.close();
+  }
+}
+
+async function overwriteDocument(options: ByPathOptions, rel: string, content: string | Uint8Array): Promise<void> {
+  const target = await existingFileFor(options, rel);
+  await writeFileVerifiedInScope(await scopeOf(options.rootFor(), target), path.dirname(target), path.basename(target), content);
 }
 
 /** Browsing and deleting are NOT part of this capability: it exists so a view
@@ -115,18 +154,18 @@ function unsupported(operation: string): () => Promise<never> {
  *  method takes the same value the tool call carried, not a scope-relative one. */
 export function createByPathFileOps(options: ByPathOptions): ByPathFileOps {
   return {
-    read: async (rel) => readFile(await existingFileFor(options, rel), "utf-8"),
+    read: async (rel) => (await readDocument(options, rel)).toString("utf-8"),
     readBytes: async (rel) => {
-      const buf = await readFile(await existingFileFor(options, rel));
+      const buf = await readDocument(options, rel);
       return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
     },
-    write: async (rel, content) => writeFileAtomic(await existingFileFor(options, rel), content),
+    write: (rel, content) => overwriteDocument(options, rel, content),
     readDir: unsupported("readDir"),
     stat: async (rel) => {
-      const { mtimeMs, size } = await fsStat(resolveOrThrow(options, rel));
+      const { mtimeMs, size } = await fsStat(await existingFileFor(options, rel));
       return { mtimeMs, size };
     },
-    exists: (rel) => existsAsFile(options.rootFor(), rel, options.extensions),
+    exists: (rel) => existsAsFile(options.rootFor(), rel, options.extensions, options.refusesTarget),
     unlink: unsupported("unlink"),
   };
 }

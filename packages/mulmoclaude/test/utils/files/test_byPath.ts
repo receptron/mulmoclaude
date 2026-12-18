@@ -9,7 +9,7 @@
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync } from "fs";
-import { mkdtemp, rm, writeFile } from "fs/promises";
+import { link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import path from "path";
 import { isolateHome } from "../../helpers/isolatedHome.js";
@@ -100,5 +100,69 @@ describe("makeByPathFileOps — refused operations", () => {
 
   it("refuses to read a directory named like a document", async () => {
     await assert.rejects(() => fileOps.read("docs-dir.md"), /no file exists/);
+  });
+});
+
+// What a path is called says nothing about the file it leads to.
+describe("makeByPathFileOps — the resolved file", () => {
+  const SECRET = "dummy-secret";
+
+  async function hostFile(...segments: string[]): Promise<string> {
+    const file = path.join(tmpRoot, ...segments);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, SECRET, "utf-8");
+    return file;
+  }
+
+  async function assertRefused(value: string, file: string): Promise<void> {
+    await assert.rejects(() => fileOps.read(value), /no file exists/);
+    await assert.rejects(() => fileOps.readBytes(value), /no file exists/);
+    await assert.rejects(() => fileOps.stat(value), /no file exists/);
+    await assert.rejects(() => fileOps.write(value, "x"), /no file exists/);
+    assert.equal(await fileOps.exists(value), false);
+    assert.equal(await readFile(file, "utf-8"), SECRET);
+  }
+
+  it("needs the extension on the target, not only on the link", async () => {
+    const target = await hostFile("elsewhere", "notes.txt");
+    await symlink(target, path.join(workspaceDir, "renamed.md"));
+    await assertRefused("renamed.md", target);
+  });
+
+  it("still follows a link to a document outside the workspace, and keeps the link", async () => {
+    const target = await hostFile("elsewhere", "design.MD");
+    await symlink(target, path.join(workspaceDir, "design.md"));
+    assert.equal(await fileOps.read("design.md"), SECRET);
+    await fileOps.write("design.md", "edited");
+    assert.equal(await readFile(target, "utf-8"), "edited");
+    assert.equal(await fileOps.read("design.md"), "edited");
+  });
+
+  [
+    [".claude", "CLAUDE.md"],
+    [".claude", "skills", "x", "SKILL.md"],
+    [".ssh", "notes.md"],
+    [".mulmoclaude", "notes.md"],
+  ].forEach((segments) => {
+    const name = segments.join("/");
+    it(`refuses ~/${name}, by name and through a link`, async () => {
+      const target = await hostFile(...segments);
+      const linkName = `link-${segments.join("-")}`;
+      await symlink(target, path.join(workspaceDir, linkName));
+      await assertRefused(target, target);
+      await assertRefused(linkName, target);
+    });
+  });
+
+  it("refuses a file reached through a linked folder", async () => {
+    const target = await hostFile(".aws", "inside.md");
+    await symlink(path.dirname(target), path.join(workspaceDir, "cloud"), "dir");
+    await assertRefused("cloud/inside.md", target);
+  });
+
+  it("refuses a second hard link to the host's Claude instructions", async () => {
+    const target = await hostFile(".claude", "CLAUDE.md");
+    await link(target, path.join(workspaceDir, "hard.md"));
+    await assertRefused("hard.md", target);
   });
 });

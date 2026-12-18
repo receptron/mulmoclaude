@@ -177,7 +177,8 @@ function hostConfigEntryPaths(hostConfigDir: string): string[] {
   }
 }
 
-const hostConfigSpellings = (paths: SandboxClaudeConfigPaths): string[] =>
+/** Every place the host's Claude config is, links followed. */
+export const hostConfigSpellings = (paths: SandboxClaudeConfigPaths): string[] =>
   [paths.hostConfigDir, paths.hostClaudeJson, paths.cliClaudeJson, ...hostConfigEntryPaths(paths.hostConfigDir)]
     .flatMap((entry) => [entry, ...linkHops(entry)])
     .flatMap(hostPathSpellings);
