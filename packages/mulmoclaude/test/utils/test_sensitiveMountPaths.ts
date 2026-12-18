@@ -5,6 +5,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { posix } from "node:path";
 import { isSensitiveMountPath } from "../../server/utils/sensitiveMountPaths.ts";
 
 const HOME = "/Users/someone";
@@ -62,20 +63,21 @@ describe("isSensitiveMountPath", () => {
     const MACOS = { home: HOME, platform: "darwin" as const };
 
     it("compares case-insensitively", () => {
-      [`${HOME}/.SSH`, `${HOME}/.Ssh/keys`, "/users/SOMEONE", "/LIBRARY/x", `/system/volumes/data${HOME}/.ssh`].forEach((spelling) =>
-        assert.equal(isSensitiveMountPath(spelling, MACOS), true, spelling),
+      [posix.join(HOME, ".SSH"), posix.join(HOME, ".Ssh", "keys"), "/users/SOMEONE", "/LIBRARY/x", posix.join("/system/volumes/data", HOME, ".ssh")].forEach(
+        (spelling) => assert.equal(isSensitiveMountPath(spelling, MACOS), true, spelling),
       );
       assert.equal(isSensitiveMountPath("/DATA/Claude", { ...MACOS, claudeLogin: ["/data/claude/.credentials.json"] }), true);
     });
 
     it("still allows an ordinary directory and a name-prefixed sibling", () => {
-      [`${HOME}/Dev/Project`, `${HOME}/.SSH-notes`].forEach((spelling) => assert.equal(isSensitiveMountPath(spelling, MACOS), false, spelling));
+      [posix.join(HOME, "Dev", "Project"), posix.join(HOME, ".SSH-notes")].forEach((spelling) =>
+        assert.equal(isSensitiveMountPath(spelling, MACOS), false, spelling),
+      );
     });
   });
 
-  // Elsewhere two spellings are two directories.
-  it("compares exactly on Linux", () => {
-    assert.equal(isSensitiveMountPath(`${HOME}/.SSH`, POSIX), false);
+  it("compares spellings exactly on Linux", () => {
+    assert.equal(isSensitiveMountPath(posix.join(HOME, ".SSH"), POSIX), false);
   });
 
   describe("windows", () => {
