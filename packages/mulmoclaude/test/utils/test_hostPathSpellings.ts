@@ -2,7 +2,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, realpathSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { nearestRealPath } from "../../server/utils/hostPathSpellings.js";
 import { makeTempDir } from "../helpers/tempDir.js";
@@ -11,11 +11,11 @@ const posixOnly = { skip: process.platform === "win32" };
 const makeRoot = (): string => realpathSync.native(makeTempDir("spellings-"));
 
 const SEED = 3884;
-const TREES = 150;
-const MIN_CHECKED = 50;
-const ENTRIES_PER_TREE = 10;
-const NAMES = ["a", "b", "c", "d"];
-const LINK_PARTS = [...NAMES, ".."];
+const TREES = 200;
+const MIN_CHECKED = 100;
+const FOLDERS_PER_TREE = 4;
+const LINKS_PER_TREE = 6;
+const NAMES = ["a", "b", "c"];
 
 type Random = (limit: number) => number;
 
@@ -27,38 +27,39 @@ function randomFrom(seed: number): Random {
   };
 }
 
-const randomPath = (random: Random, parts: readonly string[]): string =>
-  Array.from({ length: 1 + random(3) }, () => parts[random(parts.length)] ?? "a").join("/");
+const randomName = (random: Random): string => NAMES[random(NAMES.length)] ?? "a";
+const randomFolder = (random: Random): string => Array.from({ length: 1 + random(3) }, () => randomName(random)).join("/");
 
-function addEntry(root: string, random: Random): void {
-  const entry = path.join(root, randomPath(random, NAMES));
+// A link names a folder, or goes through an earlier link and often back out of it with `..`.
+// Only earlier links, so each one climbs at most one folder further than the last.
+function randomTarget(random: Random, index: number): string {
+  if (index === 0 || random(3) === 0) return randomFolder(random);
+  const earlier = `link${random(index)}`;
+  return random(3) === 0 ? `${earlier}/${randomName(random)}` : `${earlier}/../${randomName(random)}`;
+}
+
+/** Where the system creates a file asked for by this name, or null when it cannot. */
+function createdThrough(asked: string): string | null {
   try {
-    if (random(2) === 0) mkdirSync(entry, { recursive: true });
-    else symlinkSync(randomPath(random, LINK_PARTS), entry);
+    writeFileSync(asked, "", { flag: "a" });
+    return realpathSync.native(asked);
   } catch {
-    // The name is taken or its folder is missing: the tree just has one entry fewer.
+    return null;
   }
 }
 
-// Nothing can be created where links lead in a circle.
-function createdAt(dir: string): boolean {
-  try {
-    mkdirSync(dir, { recursive: true });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** How many missing paths led to the predicted place once it was created. */
-function predictionsHeld(root: string, random: Random): number {
-  Array.from({ length: ENTRIES_PER_TREE }).forEach(() => addEntry(root, random));
-  return NAMES.map((name) => path.join(root, name)).filter((asked) => {
-    const predicted = nearestRealPath(asked);
-    if (existsSync(asked) || !predicted.startsWith(root + path.sep)) return false;
-    if (!createdAt(predicted) || !existsSync(asked)) return false; // also a link through a folder that is still missing
-    assert.equal(realpathSync.native(asked), predicted, `seed ${SEED}, ${asked}`);
-    return true;
+/** How many dangling links the system could create a file through, each at the predicted place. */
+function predictionsHeld(random: Random): number {
+  const tree = path.join(makeRoot(), ...Array.from({ length: LINKS_PER_TREE }, () => "up"));
+  Array.from({ length: FOLDERS_PER_TREE }).forEach(() => mkdirSync(path.join(tree, randomFolder(random)), { recursive: true }));
+  const links = Array.from({ length: LINKS_PER_TREE }, (_unused, index) => path.join(tree, `link${index}`));
+  links.forEach((link, index) => symlinkSync(randomTarget(random, index), link));
+  return links.filter((link) => {
+    if (existsSync(link)) return false;
+    const predicted = nearestRealPath(link);
+    const created = createdThrough(link);
+    if (created !== null) assert.equal(predicted, created, `seed ${SEED}, ${link}`);
+    return created !== null;
   }).length;
 }
 
@@ -96,12 +97,9 @@ describe("nearestRealPath", () => {
     assert.ok(nearestRealPath(path.join(root, "ping")).startsWith(root));
   });
 
-  // The filesystem is the judge: once something is created at the predicted place, the path must lead there.
+  // The system is the judge: a file created through the link must land on the predicted place.
   it("names the place the filesystem then uses, over generated trees of links", posixOnly, () => {
-    const checked = Array.from({ length: TREES }, (_unused, tree) => predictionsHeld(makeRoot(), randomFrom(SEED + tree))).reduce(
-      (sum, count) => sum + count,
-      0,
-    );
+    const checked = Array.from({ length: TREES }, (_unused, tree) => predictionsHeld(randomFrom(SEED + tree))).reduce((sum, count) => sum + count, 0);
     assert.ok(checked >= MIN_CHECKED, `too few missing paths were checked (${checked}), so the generator no longer exercises this`);
   });
 });

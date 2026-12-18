@@ -209,15 +209,17 @@ A sandboxed turn can also stop before the container starts:
   entries link to (a `settings.json` kept in a dotfiles checkout counts) and the
   CLI's own `.claude.json`. Remove or re-point that entry.
 - `Cannot start the sandbox: <path> is the host's Claude login, not its .claude.json`
-  — `CLAUDE_CONFIG_JSON` names a login file, this profile's or the default one (or a link to it). Point it at the real
-  `.claude.json`.
+  — the named file is a login file, this profile's or the default one, or a link to
+  one. If `CLAUDE_CONFIG_JSON` is set, point it at the real `.claude.json`; otherwise
+  replace the link at the named path.
 - `Cannot start the sandbox: <path> has another hard link, which a mount could expose`
-  — the login, a `.claude.json`, or a shared config file (`settings.json`,
-  `CLAUDE.md`) has a second name somewhere a mount could reach. Remove the extra
+  — the named file (a login, this profile's or the default one, a `.claude.json`, or a
+  shared config file such as `settings.json`) has a second name that a mount could reach. Remove the extra
   hard link (`ls -i` shows which files share it).
 - `Cannot start the sandbox: the host's Claude config could not be checked (<error>)`
-  — the config dir could not be listed or a file in it could not be examined. Fix
-  its permissions.
+  — the config dir could not be listed, or a file in it or the default login in
+  `~/.claude` could not be examined. The error names the path and the reason; for
+  `EACCES` or `EPERM`, fix the permissions there.
 
 These are checked before the turn's login is renewed, and again when the sandbox starts
 (where they read `refusing to start the sandbox: …`).
