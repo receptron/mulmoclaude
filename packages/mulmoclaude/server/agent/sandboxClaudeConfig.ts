@@ -127,13 +127,14 @@ interface FileStats {
   extraLinks: boolean;
 }
 
-// Absence is an answer; any other failure means the file cannot be vouched for.
+// Absence is an answer, and nothing can exist under a parent that is not a directory;
+// any other failure means the file cannot be vouched for.
 function fileStats(file: string): FileStats | null {
   try {
     const stats = statSync(file);
     return { identity: `${stats.dev}:${stats.ino}`, extraLinks: stats.isFile() && stats.nlink > 1 };
   } catch (error) {
-    if (isErrorWithCode(error) && error.code === "ENOENT") return null;
+    if (isErrorWithCode(error) && (error.code === "ENOENT" || error.code === "ENOTDIR")) return null;
     throw error;
   }
 }

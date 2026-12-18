@@ -5,7 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { linkSync, mkdirSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, linkSync, mkdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -15,6 +15,7 @@ import { makeUnblockedTempDir } from "../helpers/tempDir.js";
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const serverUrl = (...segments: string[]): string => JSON.stringify(pathToFileURL(path.join(packageRoot, "server", ...segments)).href);
 const TSX_LOADER_URL = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href;
+const OWNER_ONLY_DIR_MODE = 0o700;
 const posixOnly = { skip: process.platform === "win32" };
 
 interface Host {
@@ -71,7 +72,7 @@ function judge(host: Host, target: string, extraEnv: Record<string, string> = {}
   const script = probeScript(target, host.profile, path.join(host.home, "workspace"));
   const stdout = execFileSync(process.execPath, ["--import", TSX_LOADER_URL, "--input-type=module", "-e", script], {
     cwd: packageRoot,
-    env: { ...inherited, HOME: host.home, USERPROFILE: host.home, CLAUDE_CONFIG_DIR: host.profile, ...extraEnv },
+    env: { ...inherited, HOME: host.home, USERPROFILE: host.home, CLAUDE_CONFIG_DIR: host.profile, LOG_FILE_ENABLED: "false", ...extraEnv },
     encoding: "utf-8",
   });
   const parsed: unknown = JSON.parse(stdout.slice(stdout.lastIndexOf("\n") + 1));
@@ -110,6 +111,28 @@ describe("the default profile's login under a custom CLAUDE_CONFIG_DIR", () => {
   it("still allows a folder beside the login", () => {
     const host = makeHost();
     assert.deepEqual(judge(host, path.join(host.defaultDir, "plugins")), { referenceDir: "ok", pluginMounts: 1, bindRefusal: "", configRefusal: "" });
+  });
+
+  it("does not stop the profile when ~/.claude is missing or is a file", () => {
+    const host = makeHost();
+    const folder = path.join(host.home, "notes");
+    mkdirSync(folder);
+    const allowed = { referenceDir: "ok", pluginMounts: 1, bindRefusal: "", configRefusal: "" };
+    rmSync(host.defaultDir, { recursive: true });
+    assert.deepEqual(judge(host, folder), allowed);
+    writeFileSync(host.defaultDir, "");
+    assert.deepEqual(judge(host, folder), allowed);
+  });
+
+  // Root reads through any mode, so the case cannot be set up there.
+  it("stops the sandbox when the default login cannot be checked", { skip: process.platform === "win32" || process.getuid?.() === 0 }, () => {
+    const host = makeHost();
+    chmodSync(host.defaultDir, 0);
+    try {
+      assert.match(judge(host, host.profile).configRefusal, /could not be checked \(EACCES/);
+    } finally {
+      chmodSync(host.defaultDir, OWNER_ONLY_DIR_MODE);
+    }
   });
 
   it("is refused as CLAUDE_CONFIG_JSON", () => {
