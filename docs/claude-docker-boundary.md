@@ -189,12 +189,13 @@ the agent plant code that ran outside the sandbox.
   `docker inspect`.
 
 One check runs over every bind in the finished docker argv, whichever code added
-it (`sandboxMountBoundary.ts`): no source may hold the host's login file, and no
+it (`sandboxMountBoundary.ts`): no source may hold a host login file — the configured
+profile's, or the default `~/.claude` one when `CLAUDE_CONFIG_DIR` names another — and no
 writable source may overlap the host's config dir or `.claude.json`. Sources are
 judged where links lead, so a workspace folder linked into `~/.claude` is refused
 as surely as `~/.claude` itself. A config dir that overlaps the workspace is
 refused earlier still, before the login is renewed, as are a `.claude.json` that is
-the login and a login or shared config file with a second hard link (a renewal
+either login and a login or shared config file with a second hard link (a renewal
 replaces the login file, which would hide its old hard link from the later check).
 
 Chats started before this change were recorded in the host's config, so the

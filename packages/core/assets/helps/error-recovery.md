@@ -203,11 +203,13 @@ A sandboxed turn can also stop before the container starts:
   or `… is writable and overlaps the host's Claude config` — something the
   sandbox would mount (a reference directory, a plugin tree, a workspace folder
   that is a link, a `SANDBOX_MOUNT_CONFIGS` entry) reaches the host's login or
-  config, judged where links lead. The host config includes where its top-level
+  config, judged where links lead. With `CLAUDE_CONFIG_DIR` set, the default profile's
+  `~/.claude/.credentials.json` is protected as well, so `~/.claude` cannot be a
+  reference directory (a folder inside it, such as `~/.claude/skills`, can). The host config includes where its top-level
   entries link to (a `settings.json` kept in a dotfiles checkout counts) and the
   CLI's own `.claude.json`. Remove or re-point that entry.
 - `Cannot start the sandbox: <path> is the host's Claude login, not its .claude.json`
-  — `CLAUDE_CONFIG_JSON` names the login file (or a link to it). Point it at the real
+  — `CLAUDE_CONFIG_JSON` names a login file, this profile's or the default one (or a link to it). Point it at the real
   `.claude.json`.
 - `Cannot start the sandbox: <path> has another hard link, which a mount could expose`
   — the login, a `.claude.json`, or a shared config file (`settings.json`,

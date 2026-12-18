@@ -58,6 +58,7 @@ function freshHome(): SandboxClaudeConfigPaths {
     hostConfigDir,
     hostClaudeJson: path.join(home, ".claude.json"),
     cliClaudeJson: path.join(home, ".claude.json"),
+    loginFiles: [path.join(hostConfigDir, ".credentials.json")],
     stagingRoot,
   };
 }

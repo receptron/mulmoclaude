@@ -1,0 +1,129 @@
+// With CLAUDE_CONFIG_DIR naming another profile, the default profile's login is
+// still a login the sandbox must not see (#3884). The profile is read once, when
+// the env module loads, so each case runs the production defaults in a fresh process.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { linkSync, mkdirSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { isRecord } from "../../server/utils/types.js";
+import { makeUnblockedTempDir } from "../helpers/tempDir.js";
+
+const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const serverUrl = (...segments: string[]): string => JSON.stringify(pathToFileURL(path.join(packageRoot, "server", ...segments)).href);
+const TSX_LOADER_URL = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href;
+const posixOnly = { skip: process.platform === "win32" };
+
+interface Host {
+  home: string;
+  profile: string;
+  defaultDir: string;
+  defaultLogin: string;
+}
+
+function makeHost(): Host {
+  const home = realpathSync(makeUnblockedTempDir("default-login-"));
+  const profile = path.join(home, "work-profile");
+  const defaultDir = path.join(home, ".claude");
+  const defaultLogin = path.join(defaultDir, ".credentials.json");
+  [profile, path.join(defaultDir, "plugins")].forEach((dir) => mkdirSync(dir, { recursive: true }));
+  writeFileSync(path.join(profile, ".claude.json"), "{}");
+  writeFileSync(defaultLogin, '{"dummy":true}');
+  return { home, profile, defaultDir, defaultLogin };
+}
+
+interface Verdict {
+  referenceDir: string;
+  pluginMounts: number;
+  bindRefusal: string;
+  configRefusal: string;
+}
+
+const isVerdict = (value: unknown): value is Verdict =>
+  isRecord(value) &&
+  typeof value.referenceDir === "string" &&
+  typeof value.pluginMounts === "number" &&
+  typeof value.bindRefusal === "string" &&
+  typeof value.configRefusal === "string";
+
+const probeScript = (target: string, profile: string, workspace: string): string => `
+  const { resolveReferenceDir } = await import(${serverUrl("workspace", "reference-dirs.ts")});
+  const { externalPluginMounts } = await import(${serverUrl("agent", "pluginLedgerMount.ts")});
+  const { assertMountBoundary, sandboxConfigRefusal } = await import(${serverUrl("agent", "sandboxClaudeConfig.ts")});
+  const target = ${JSON.stringify(target)};
+  const refusalOf = (check) => { try { check(); return ""; } catch (error) { return error.message; } };
+  const view = { hostConfigDir: ${JSON.stringify(profile)}, sharedDirectories: [] };
+  const verdict = {
+    referenceDir: resolveReferenceDir(target).kind,
+    pluginMounts: externalPluginMounts([target], view, ${JSON.stringify(path.sep)}, process.platform).mounts.length,
+    bindRefusal: refusalOf(() => assertMountBoundary(["-v", target + ":/ref:ro", "image"], "image")),
+    configRefusal: sandboxConfigRefusal(${JSON.stringify(workspace)}) ?? "",
+  };
+  process.stdout.write("\\n" + JSON.stringify(verdict));
+`;
+
+function judge(host: Host, target: string, extraEnv: Record<string, string> = {}): Verdict {
+  const inherited = { ...process.env };
+  delete inherited.CLAUDE_CONFIG_JSON;
+  const script = probeScript(target, host.profile, path.join(host.home, "workspace"));
+  const stdout = execFileSync(process.execPath, ["--import", TSX_LOADER_URL, "--input-type=module", "-e", script], {
+    cwd: packageRoot,
+    env: { ...inherited, HOME: host.home, USERPROFILE: host.home, CLAUDE_CONFIG_DIR: host.profile, ...extraEnv },
+    encoding: "utf-8",
+  });
+  const parsed: unknown = JSON.parse(stdout.slice(stdout.lastIndexOf("\n") + 1));
+  assert.ok(isVerdict(parsed), `child returned a malformed payload: ${stdout}`);
+  return parsed;
+}
+
+function assertEveryMountRefused(verdict: Verdict): void {
+  assert.equal(verdict.referenceDir, "blocked");
+  assert.equal(verdict.pluginMounts, 0);
+  assert.match(verdict.bindRefusal, /holds the host's Claude login/);
+}
+
+describe("the default profile's login under a custom CLAUDE_CONFIG_DIR", () => {
+  it("is kept out of reference directories, plugin trees and the final bind check", () => {
+    const host = makeHost();
+    const verdict = judge(host, host.defaultDir);
+    assertEveryMountRefused(verdict);
+    assert.equal(verdict.configRefusal, "");
+  });
+
+  it("is protected where a link at the login file leads", posixOnly, () => {
+    const host = makeHost();
+    const vault = path.join(host.home, "vault");
+    mkdirSync(vault);
+    renameSync(host.defaultLogin, path.join(vault, "login.json"));
+    symlinkSync(path.join(vault, "login.json"), host.defaultLogin);
+    assertEveryMountRefused(judge(host, vault));
+  });
+
+  it("leaves the custom profile's own login protected", () => {
+    const host = makeHost();
+    assertEveryMountRefused(judge(host, host.profile));
+  });
+
+  it("still allows a folder beside the login", () => {
+    const host = makeHost();
+    assert.deepEqual(judge(host, path.join(host.defaultDir, "plugins")), { referenceDir: "ok", pluginMounts: 1, bindRefusal: "", configRefusal: "" });
+  });
+
+  it("is refused as CLAUDE_CONFIG_JSON", () => {
+    const host = makeHost();
+    const verdict = judge(host, path.join(host.defaultDir, "plugins"), { CLAUDE_CONFIG_JSON: host.defaultLogin });
+    assert.match(verdict.configRefusal, /is the host's Claude login/);
+    assert.match(verdict.bindRefusal, /is the host's Claude login/);
+  });
+
+  it("is refused with a second hard link", posixOnly, () => {
+    const host = makeHost();
+    linkSync(host.defaultLogin, path.join(host.home, "copy.json"));
+    const verdict = judge(host, path.join(host.defaultDir, "plugins"));
+    assert.match(verdict.configRefusal, /another hard link/);
+    assert.match(verdict.bindRefusal, /another hard link/);
+  });
+});

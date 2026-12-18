@@ -83,6 +83,12 @@ export function claudeCredentialsPath(home?: string, dirOverride?: string): stri
   return join(claudeConfigDir(home, dirOverride), ".credentials.json");
 }
 
+/** Every login file the sandbox must never see: the configured profile's, and the
+ *  default profile's, which is still a login when `CLAUDE_CONFIG_DIR` names another. */
+export function claudeLoginFiles(home?: string, dirOverride?: string): string[] {
+  return [...new Set([claudeCredentialsPath(home, dirOverride), claudeCredentialsPath(home, "")])];
+}
+
 /** Absolute path to the user's Claude Code skills directory
  *  (`<claudeConfigDir>/skills`). */
 export function claudeSkillsDir(home?: string, dirOverride?: string): string {
