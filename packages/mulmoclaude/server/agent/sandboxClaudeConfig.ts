@@ -10,7 +10,7 @@ import { log } from "../system/logger/index.js";
 import { errorMessage } from "../utils/errors.js";
 import { isErrorWithCode } from "../utils/types.js";
 import type { DockerMountSpec } from "./dockerMount.js";
-import { hostPathSpellings, loginFileSpellings } from "../utils/hostPathSpellings.js";
+import { hostPathSpellings, loginFileSpellings, nearestRealPath } from "../utils/hostPathSpellings.js";
 import { mountBoundaryViolation } from "./sandboxMountBoundary.js";
 import { dockerBindMounts } from "./sandboxEnvPlan.js";
 
@@ -152,7 +152,7 @@ function readLinkOrNull(entry: string): string | null {
   try {
     return readlinkSync(entry);
   } catch (error) {
-    if (isErrorWithCode(error) && ["EINVAL", "ENOENT", "ENOTDIR"].includes(error.code)) return null;
+    if (isErrorWithCode(error) && (error.code === "EINVAL" || error.code === "ENOENT")) return null;
     throw error;
   }
 }
@@ -162,17 +162,9 @@ function readLinkOrNull(entry: string): string | null {
 function linkHops(entry: string, remaining: number = MAX_LINK_HOPS): string[] {
   const target = remaining === 0 ? null : readLinkOrNull(entry);
   if (target === null) return [];
-  const next = path.resolve(path.dirname(entry), target);
+  const next = path.resolve(nearestRealPath(path.dirname(entry)), target);
   return [next, ...linkHops(next, remaining - 1)];
 }
-
-// Where each login is or would be written: a dangling link at the file, or at its
-// directory, names a place that holds the login as soon as the host logs in.
-const loginSpellings = (paths: SandboxClaudeConfigPaths): string[] =>
-  paths.loginFiles
-    .flatMap((login) => [login, ...linkHops(path.dirname(login)).map((dir) => path.join(dir, path.basename(login)))])
-    .flatMap((login) => [login, ...linkHops(login)])
-    .flatMap(loginFileSpellings);
 
 // A top-level entry can be a link to somewhere else (a dotfiles checkout); the host
 // still loads it, so where it leads is protected like the directory itself.
@@ -233,7 +225,7 @@ function refuseConfig(paths: SandboxClaudeConfigPaths, workspacePath: string): v
 export function assertMountBoundary(dockerArgs: readonly string[], image: string, paths: SandboxClaudeConfigPaths = sandboxClaudeConfigPaths()): void {
   const identity = identityRefusal(paths);
   if (identity !== null) throw new Error(`refusing to start the sandbox: ${identity}`);
-  const boundary = { login: loginSpellings(paths), hostConfig: hostConfigSpellings(paths) };
+  const boundary = { login: paths.loginFiles.flatMap(loginFileSpellings), hostConfig: hostConfigSpellings(paths) };
   const violation = mountBoundaryViolation(dockerBindMounts(dockerArgs, image), boundary, hostPathSpellings, path.sep);
   if (violation !== null) throw new Error(`refusing to start the sandbox: the mount source ${violation.source} ${violation.reason}`);
 }

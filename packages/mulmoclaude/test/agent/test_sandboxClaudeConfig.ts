@@ -375,6 +375,18 @@ describe("the host config the sandbox must not write — links and listing", () 
     assert.throws(() => assertMountBoundary(["-v", `${workspace}:/home/node/workspace`, IMAGE], IMAGE, paths), /writable and overlaps/);
   });
 
+  it("follows a relative settings link from the folder it is really in", posixOnly, () => {
+    const paths = freshHome();
+    const home = path.dirname(paths.hostConfigDir);
+    const realDir = path.join(home, "dotfiles", "claude");
+    mkdirSync(realDir, { recursive: true });
+    rmSync(paths.hostConfigDir, { recursive: true });
+    symlinkSync(realDir, paths.hostConfigDir);
+    symlinkSync(path.join("..", "shared", "settings.json"), path.join(realDir, "settings.json"));
+    assert.match(sandboxConfigRefusal(path.join(home, "dotfiles", "shared"), paths) ?? "", /overlaps/);
+    assert.equal(sandboxConfigRefusal(path.join(home, "shared"), paths), null);
+  });
+
   it("refuses a config dir it cannot list", { skip: process.platform === "win32" || process.getuid?.() === 0 }, () => {
     const paths = freshHome();
     chmodSync(paths.hostConfigDir, 0o311);

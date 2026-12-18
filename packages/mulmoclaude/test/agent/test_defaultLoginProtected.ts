@@ -104,17 +104,35 @@ describe("the default profile's login under a custom CLAUDE_CONFIG_DIR", () => {
   });
 
   // Whatever mounts that place could receive the login the moment it is written.
-  it("is protected where a link leads before the login exists", posixOnly, () => {
-    const viaFile = makeHost();
-    const vault = path.join(viaFile.home, "vault");
+  it("is protected where a link at the file leads before the login exists", posixOnly, () => {
+    const host = makeHost();
+    const vault = path.join(host.home, "vault");
     mkdirSync(vault);
-    rmSync(viaFile.defaultLogin);
-    symlinkSync(path.join(vault, "login.json"), viaFile.defaultLogin);
-    assert.match(judge(viaFile, vault).bindRefusal, /holds the host's Claude login/);
-    rmSync(viaFile.defaultDir, { recursive: true });
-    symlinkSync(path.join(vault, "not-yet"), viaFile.defaultDir);
-    assert.match(judge(viaFile, vault).bindRefusal, /holds the host's Claude login/);
-    assert.equal(judge(viaFile, viaFile.profile.replace("work-profile", "workspace")).bindRefusal, "");
+    rmSync(host.defaultLogin);
+    symlinkSync(path.join(vault, "login.json"), host.defaultLogin);
+    assertEveryMountRefused(judge(host, vault));
+  });
+
+  it("is protected where a link at ~/.claude leads before that exists", posixOnly, () => {
+    const host = makeHost();
+    const vault = path.join(host.home, "vault");
+    mkdirSync(vault);
+    rmSync(host.defaultDir, { recursive: true });
+    symlinkSync(path.join(vault, "not-yet"), host.defaultDir);
+    assertEveryMountRefused(judge(host, vault));
+  });
+
+  it("follows a relative link from the folder it is really in", posixOnly, () => {
+    const host = makeHost();
+    const realDir = path.join(host.home, "dotfiles", "claude");
+    const target = path.join(host.home, "dotfiles", "vault");
+    const unrelated = path.join(host.home, "vault");
+    rmSync(host.defaultDir, { recursive: true });
+    [realDir, target, unrelated].forEach((dir) => mkdirSync(dir, { recursive: true }));
+    symlinkSync(realDir, host.defaultDir);
+    symlinkSync(path.join("..", "vault", "login.json"), path.join(realDir, ".credentials.json"));
+    assertEveryMountRefused(judge(host, target));
+    assert.deepEqual(judge(host, unrelated), { referenceDir: "ok", pluginMounts: 1, bindRefusal: "", configRefusal: "" });
   });
 
   it("leaves the custom profile's own login protected", () => {

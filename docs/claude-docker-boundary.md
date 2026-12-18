@@ -168,7 +168,7 @@ prompt hands the agent that host path and the agent's own reads follow the link
 
 ## Which Claude config the sandbox holds
 
-The sandbox never writes the host's `~/.claude` ([#3865](https://github.com/receptron/mulmoclaude/issues/3865)).
+The sandbox never writes the host's configured Claude dir (`~/.claude`, or `CLAUDE_CONFIG_DIR`) ([#3865](https://github.com/receptron/mulmoclaude/issues/3865)).
 What is written there — hooks, settings, plugins, the login — is what the
 host's own Claude Code later runs or uses as the user, so a writable mount let
 the agent plant code that ran outside the sandbox.
@@ -191,9 +191,9 @@ the agent plant code that ran outside the sandbox.
 One check runs over every bind in the finished docker argv, whichever code added
 it (`sandboxMountBoundary.ts`): no source may hold a host login file — the configured
 profile's, or the default `~/.claude` one when `CLAUDE_CONFIG_DIR` names another — and no
-writable source may overlap the host's config dir or `.claude.json`. Sources are
-judged where links lead, so a workspace folder linked into `~/.claude` is refused
-as surely as `~/.claude` itself. A config dir that overlaps the workspace is
+writable source may overlap the configured profile's config dir or `.claude.json`. Sources are
+judged where links lead, so a workspace folder linked into that config dir is refused
+as surely as the dir itself. A config dir that overlaps the workspace is
 refused earlier still, before the login is renewed, as are a `.claude.json` that is
 either login and a login or shared config file with a second hard link (a renewal
 replaces the login file, which would hide its old hard link from the later check).
