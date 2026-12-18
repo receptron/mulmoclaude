@@ -95,8 +95,9 @@ export function resolveReferenceDir(hostPath: string, options: ReferenceDirResol
   })();
   if (realPath === null) return { kind: "missing" };
   // `realpathSync` keeps the letter case it was given; the name on disk is what the blocklist holds.
-  const spellings = [realPath, realpathSyncOrNull(realPath) ?? realPath];
-  return spellings.some((spelling) => isSensitiveMountPath(spelling, options.sensitive ?? {})) ? { kind: "blocked", realPath } : { kind: "ok", realPath };
+  // That name is only checked, never returned: on Windows it can rewrite a mapped drive.
+  const spellings = new Set([realPath, realpathSyncOrNull(realPath) ?? realPath]);
+  return [...spellings].some((spelling) => isSensitiveMountPath(spelling, options.sensitive ?? {})) ? { kind: "blocked", realPath } : { kind: "ok", realPath };
 }
 
 function validateEntry(raw: unknown): ReferenceDirEntry | null {
