@@ -69,7 +69,7 @@ export interface SensitivePathOptions {
   claudeLogin?: readonly string[] | undefined;
 }
 
-// The one filesystem read here: a mount binds where a link leads, not its spelling.
+// The only part that reads the filesystem: a mount binds where a link leads, not its spelling.
 const realClaudeLogins = (): string[] => claudeLoginFiles().flatMap(loginFileSpellings);
 
 /**
@@ -78,9 +78,8 @@ const realClaudeLogins = (): string[] => claudeLoginFiles().flatMap(loginFileSpe
  * carries `.ssh` and the rest), a known credential directory, a system
  * directory, or a directory holding one of the host's Claude logins (#3865).
  *
- * THE COMPARISON IS LEXICAL — beyond locating the login files, it never
- * touches the filesystem, so it cannot see
- * through a symlink. Docker binds the symlink's TARGET (measured against the
+ * THE COMPARISON IS LEXICAL — only the login files are resolved on disk, never
+ * `absPath`, so it cannot see through a symlink. Docker binds the symlink's TARGET (measured against the
  * daemon: `-v <link>:/x:ro` exposes the target's contents), so a caller that
  * mounts a path the user supplied MUST resolve it to its real location first
  * and ask about THAT, then bind the resolved path. Asking about the spelling

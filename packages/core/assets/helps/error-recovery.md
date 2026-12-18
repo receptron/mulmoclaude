@@ -210,8 +210,9 @@ A sandboxed turn can also stop before the container starts:
   CLI's own `.claude.json`. Remove or re-point that entry.
 - `Cannot start the sandbox: <path> is the host's Claude login, not its .claude.json`
   — the named file is a login file, this profile's or the default one, or a link to
-  one. If `CLAUDE_CONFIG_JSON` is set, point it at the real `.claude.json`; otherwise
-  replace the link at the named path.
+  one — or a login file is a link to the named file. If `CLAUDE_CONFIG_JSON` is set,
+  point it at the real `.claude.json`; otherwise check the named file and both login
+  files (`ls -li`) and replace the one that is a link.
 - `Cannot start the sandbox: <path> has another hard link, which a mount could expose`
   — the named file (a login, this profile's or the default one, a `.claude.json`, or a
   shared config file such as `settings.json`) has a second name that a mount could reach. Remove the extra
@@ -221,8 +222,9 @@ A sandboxed turn can also stop before the container starts:
   `~/.claude` could not be examined. The error names the path and the reason; for
   `EACCES` or `EPERM`, fix the permissions there.
 
-These are checked before the turn's login is renewed, and again when the sandbox starts
-(where they read `refusing to start the sandbox: …`).
+Those that start with `Cannot start the sandbox` are checked before the turn's login is
+renewed, and again when the sandbox starts (where they read `refusing to start the
+sandbox: …`). The mount source check runs only when the sandbox starts.
 
 With the sandbox on, when the host token has expired and a refresh token exists,
 MulmoClaude launches the `claude` CLI on the host to renew it. Nothing is copied or

@@ -73,8 +73,8 @@ export interface ReferenceDirResolveOptions {
 /**
  * Where a reference directory actually is, for the callers that act on it.
  *
- * `isSensitiveMountPath` is LEXICAL by contract — it never touches the
- * filesystem — so asking it about the entry's own spelling says nothing about
+ * `isSensitiveMountPath` is LEXICAL by contract — it never resolves the path it
+ * is given — so asking it about the entry's own spelling says nothing about
  * what a symlink points at. Everything that consumes a reference directory
  * follows that symlink: Docker binds the target, and the file API realpaths
  * before serving. Checking the spelling and using the target is how
