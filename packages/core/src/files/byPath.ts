@@ -82,8 +82,11 @@ export interface ByPathOptions {
   refusesTarget?: RefusesTarget | undefined;
 }
 
-function resolveOrThrow({ rootFor, extensions }: ByPathOptions, value: string): string {
-  const absPath = resolveByPath(rootFor(), value, extensions);
+/** The options for one call: its root is fixed, so a host changing workspace cannot split it over two. */
+type CallOptions = Omit<ByPathOptions, "rootFor"> & { root: string };
+
+function resolveOrThrow({ root, extensions }: CallOptions, value: string): string {
+  const absPath = resolveByPath(root, value, extensions);
   if (absPath === null) throw new Error(`invalid path: ${value}`);
   return absPath;
 }
@@ -114,7 +117,7 @@ const noFileAt = (rel: string): Error => Object.assign(new Error(`no file exists
 
 /** The file to read or overwrite. Throws rather than creating: neither tool
  *  ever writes to a path that does not already hold a document. */
-async function existingFileFor(options: ByPathOptions, rel: string): Promise<string> {
+async function existingFileFor(options: CallOptions, rel: string): Promise<string> {
   const target = await documentTarget(resolveOrThrow(options, rel), options.extensions, options.refusesTarget);
   if (target === null) throw noFileAt(rel);
   return target;
@@ -134,8 +137,8 @@ export async function openResolvedFile(root: string, target: string): Promise<Fi
   return openVerifiedWithinScope(await scopeOf(root, target), target);
 }
 
-async function readDocument(options: ByPathOptions, rel: string): Promise<Buffer> {
-  const handle = await openResolvedFile(options.rootFor(), await existingFileFor(options, rel));
+async function readDocument(options: CallOptions, rel: string): Promise<Buffer> {
+  const handle = await openResolvedFile(options.root, await existingFileFor(options, rel));
   if (handle === null) throw noFileAt(rel);
   try {
     return await handle.readFile();
@@ -144,9 +147,15 @@ async function readDocument(options: ByPathOptions, rel: string): Promise<Buffer
   }
 }
 
-async function overwriteDocument(options: ByPathOptions, rel: string, content: string | Uint8Array): Promise<void> {
+async function statDocument(options: CallOptions, rel: string): Promise<{ mtimeMs: number; size: number }> {
+  const { mtimeMs, size } = await fsStat(resolveOrThrow(options, rel)); // first, for its own error when it fails
+  await existingFileFor(options, rel);
+  return { mtimeMs, size };
+}
+
+async function overwriteDocument(options: CallOptions, rel: string, content: string | Uint8Array): Promise<void> {
   const target = await existingFileFor(options, rel);
-  await writeFileVerifiedInScope(await scopeOf(options.rootFor(), target), path.dirname(target), path.basename(target), content);
+  await writeFileVerifiedInScope(await scopeOf(options.root, target), path.dirname(target), path.basename(target), content);
 }
 
 /** Browsing and deleting are NOT part of this capability: it exists so a view
@@ -159,21 +168,18 @@ function unsupported(operation: string): () => Promise<never> {
 /** FileOps over caller-supplied paths — what a host injects as `files.byPath`
  *  for plugins whose `path` argument may leave their artifact directory. Every
  *  method takes the same value the tool call carried, not a scope-relative one. */
-export function createByPathFileOps(options: ByPathOptions): ByPathFileOps {
+export function createByPathFileOps({ rootFor, extensions, refusesTarget }: ByPathOptions): ByPathFileOps {
+  const thisCall = (): CallOptions => ({ root: rootFor(), extensions, refusesTarget });
   return {
-    read: async (rel) => (await readDocument(options, rel)).toString("utf-8"),
+    read: async (rel) => (await readDocument(thisCall(), rel)).toString("utf-8"),
     readBytes: async (rel) => {
-      const buf = await readDocument(options, rel);
+      const buf = await readDocument(thisCall(), rel);
       return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
     },
-    write: (rel, content) => overwriteDocument(options, rel, content),
+    write: async (rel, content) => overwriteDocument(thisCall(), rel, content),
     readDir: unsupported("readDir"),
-    stat: async (rel) => {
-      const { mtimeMs, size } = await fsStat(resolveOrThrow(options, rel)); // first, for its own error when it fails
-      await existingFileFor(options, rel);
-      return { mtimeMs, size };
-    },
-    exists: (rel) => existsAsFile(options.rootFor(), rel, options.extensions, options.refusesTarget),
+    stat: async (rel) => statDocument(thisCall(), rel),
+    exists: async (rel) => existsAsFile(rootFor(), rel, extensions, refusesTarget),
     unlink: unsupported("unlink"),
   };
 }

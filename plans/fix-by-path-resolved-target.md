@@ -30,4 +30,5 @@ read or write happened on the file that name resolved to. Check the resolved fil
 - A path may still name a file outside the workspace; that is what the argument is for.
 - A file deleted between the check and an overwrite can still be created again, as before.
 - The operations limited to `artifacts/` already check where a path leads, and are not touched.
+- The files MulmoScript writes beside a script, and the ones a script refers to, are a separate change.
 - Without the sandbox, rule 2 does not apply: the agent opens those files directly.

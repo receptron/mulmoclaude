@@ -55,6 +55,32 @@ describe("createByPathFileOps", () => {
     assert.equal(await ops.exists("gone.md"), false);
   });
 
+  it("round-trips bytes that are not text", async () => {
+    const bytes = new Uint8Array([0, 255, 128, 10]);
+    await writeFile(path.join(root, "bytes.md"), "");
+    await opsAt(root).write("bytes.md", bytes);
+    assert.deepEqual(await opsAt(root).readBytes("bytes.md"), bytes);
+  });
+
+  it("refuses to stat a folder named like a document", async () => {
+    await mkdir(path.join(root, "folder.md"));
+    await assert.rejects(opsAt(root).stat("folder.md"), /no file exists/);
+  });
+
+  it("asks for the root once per call", async () => {
+    const roots = [root, path.join(base, "gone")];
+    const nextRoot = (remaining: string[]): string => remaining.shift() ?? assert.fail("asked for the root again");
+    const moving = () => createByPathFileOps({ rootFor: () => nextRoot(roots), extensions: EXTENSIONS });
+    await moving().stat("a.md");
+    assert.equal(roots.length, 1);
+    roots.unshift(root);
+    await moving().read("a.md");
+    assert.equal(roots.length, 1);
+    roots.unshift(root);
+    await moving().write("a.md", "a");
+    assert.equal(roots.length, 1);
+  });
+
   it("keeps the filesystem's own message when a path cannot be looked at", async () => {
     await assert.rejects(opsAt(root).stat("a.md/below.md"), (err: unknown) => err instanceof Error && !err.message.includes("no file exists"));
   });

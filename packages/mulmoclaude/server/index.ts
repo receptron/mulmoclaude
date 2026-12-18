@@ -179,8 +179,8 @@ import { buildHtmlPreviewCsp } from "../src/utils/html/previewCsp.js";
 import { readCspExtraSync, warnIfCspExtended } from "./utils/files/csp-io.js";
 import { refusesTarget } from "./utils/files/by-path.js";
 import { openHtmlFile } from "./utils/files/htmlFileTarget.js";
-import { sendFileHandle } from "./utils/files/sendFileHandle.js";
-import { readAndInjectHtmlArtifact, readAndInjectHtmlHandle } from "./utils/html/htmlArtifactSplicer.js";
+import { HTML_DOCUMENT_EXT_RE, sendHtmlFile } from "./utils/files/htmlFileResponse.js";
+import { readAndInjectHtmlArtifact } from "./utils/html/htmlArtifactSplicer.js";
 import { resolveHtmlFileRequestPath } from "@mulmoclaude/core/files";
 import { HTML_FILE_MOUNT } from "@mulmoclaude/html-plugin";
 import { ONE_SECOND_MS, ONE_MINUTE_MS, ONE_HOUR_MS, STARTUP_FAILURE_FORCE_EXIT_MS, FATAL_LOG_FLUSH_MS } from "./utils/time.js";
@@ -496,7 +496,6 @@ app.use("/artifacts/images", artifactMount(workspacePath, WORKSPACE_DIRS.images,
 //
 // eslint-disable-next-line sonarjs/regex-complexity -- flat extension allowlist with no nested quantifiers, ReDoS-safe; complexity is just the disjunction count
 const HTML_PREVIEW_EXT_RE = /\.(html?|png|jpe?g|webp|gif|svg|ico|mp4|webm|mov|m4v|ogv|mp3|ogg|oga|wav|m4a|aac)$/i;
-const HTML_DOCUMENT_EXT_RE = /\.html?$/i;
 app.use(
   "/artifacts/html",
   artifactMount(workspacePath, WORKSPACE_DIRS.htmls, HTML_PREVIEW_EXT_RE, async (req, res, scope, relPath) => {
@@ -550,19 +549,7 @@ app.use(HTML_FILE_MOUNT, htmlFileRateLimit, async (req, res) => {
     res.status(404).end();
     return;
   }
-  res.setHeader("X-Content-Type-Options", "nosniff");
-  if (!HTML_DOCUMENT_EXT_RE.test(req.path)) {
-    await sendFileHandle(req, res, page.handle, page.target);
-    return;
-  }
-  res.setHeader("Content-Security-Policy", buildHtmlPreviewCsp(browserVisibleOrigin(req), undefined, readCspExtraSync()));
-  const spliced = await readAndInjectHtmlHandle(page.handle);
-  if (spliced === null) {
-    res.status(404).end();
-    return;
-  }
-  res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.send(spliced);
+  await sendHtmlFile(req, res, page, () => buildHtmlPreviewCsp(browserVisibleOrigin(req), undefined, readCspExtraSync()));
 });
 
 // Static mount for SVG artifacts. SVG files are loaded into the View
