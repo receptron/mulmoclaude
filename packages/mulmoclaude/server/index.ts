@@ -178,8 +178,9 @@ import { SESSION_ORIGINS } from "../src/types/session.js";
 import { buildHtmlPreviewCsp } from "../src/utils/html/previewCsp.js";
 import { readCspExtraSync, warnIfCspExtended } from "./utils/files/csp-io.js";
 import { refusesTarget } from "./utils/files/by-path.js";
-import { htmlFileTarget } from "./utils/files/htmlFileTarget.js";
-import { readAndInjectHtmlArtifact, readAndInjectHtmlFile } from "./utils/html/htmlArtifactSplicer.js";
+import { openHtmlFile } from "./utils/files/htmlFileTarget.js";
+import { sendFileHandle } from "./utils/files/sendFileHandle.js";
+import { readAndInjectHtmlArtifact, readAndInjectHtmlHandle } from "./utils/html/htmlArtifactSplicer.js";
 import { resolveHtmlFileRequestPath } from "@mulmoclaude/core/files";
 import { HTML_FILE_MOUNT } from "@mulmoclaude/html-plugin";
 import { ONE_SECOND_MS, ONE_MINUTE_MS, ONE_HOUR_MS, STARTUP_FAILURE_FORCE_EXIT_MS, FATAL_LOG_FLUSH_MS } from "./utils/time.js";
@@ -536,27 +537,26 @@ const getWorkspaceDirReal = makeCachedRealpath(workspacePath);
 const HTML_FILE_RATE_LIMIT_PER_MINUTE = 600;
 const INDEX_HTML_RATE_LIMIT_PER_MINUTE = 600;
 const htmlFileRateLimit = makeViewActionRateLimiter(HTML_FILE_RATE_LIMIT_PER_MINUTE, ONE_MINUTE_MS);
-app.use(HTML_FILE_MOUNT, htmlFileRateLimit, async (req, res, next) => {
+app.use(HTML_FILE_MOUNT, htmlFileRateLimit, async (req, res) => {
   if (!HTML_PREVIEW_EXT_RE.test(req.path)) {
     res.status(404).end();
     return;
   }
   const workspaceReal = await getWorkspaceDirReal();
   const absPath = workspaceReal === null ? null : resolveHtmlFileRequestPath(workspaceReal, req.path);
-  const realFile = absPath === null ? null : await htmlFileTarget(absPath, { extension: HTML_PREVIEW_EXT_RE, refusesTarget });
-  if (realFile === null) {
+  const rules = { workspaceRoot: workspacePath, extension: HTML_PREVIEW_EXT_RE, refusesTarget };
+  const handle = absPath === null ? null : await openHtmlFile(absPath, rules);
+  if (handle === null) {
     res.status(404).end();
     return;
   }
   res.setHeader("X-Content-Type-Options", "nosniff");
   if (!HTML_DOCUMENT_EXT_RE.test(req.path)) {
-    res.sendFile(realFile, (err) => {
-      if (err) next(err);
-    });
+    await sendFileHandle(req, res, handle, req.path);
     return;
   }
   res.setHeader("Content-Security-Policy", buildHtmlPreviewCsp(browserVisibleOrigin(req), undefined, readCspExtraSync()));
-  const spliced = await readAndInjectHtmlFile(realFile);
+  const spliced = await readAndInjectHtmlHandle(handle);
   if (spliced === null) {
     res.status(404).end();
     return;

@@ -34,11 +34,11 @@
 //   - `readDir` and `unlink` are refused outright: this capability exists to
 //     read and re-save ONE named document, not to browse or delete.
 
-import { realpath, stat as fsStat } from "node:fs/promises";
+import { realpath, stat as fsStat, type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { classifyFilePath } from "../artifacts/paths.js";
 import { isInsideRoot } from "./containment.js";
-import { openVerifiedWithinScope, realpathIfPresent, writeFileVerifiedInScope, type VerifiedScope } from "./verified.js";
+import { openVerifiedWithinScope, writeFileVerifiedInScope, type VerifiedScope } from "./verified.js";
 
 export const MARKDOWN_EXTENSIONS = [".md"] as const;
 export const HTML_EXTENSIONS = [".html", ".htm"] as const;
@@ -106,30 +106,37 @@ async function regularFileTarget(absPath: string): Promise<string | null> {
 /** `regularFileTarget`, when it is also a document of this kind and the host allows it. */
 async function documentTarget(absPath: string, extensions: readonly string[], refusesTarget: RefusesTarget | undefined): Promise<string | null> {
   const target = await regularFileTarget(absPath);
-  if (target === null || !extensions.includes(path.extname(target).toLowerCase())) return null;
+  if (target === null || !extensions.some((extension) => target.toLowerCase().endsWith(extension))) return null;
   return refusesTarget?.(target) === true ? null : target;
 }
+
+const noFileAt = (rel: string): Error => Object.assign(new Error(`no file exists at ${rel}`), { code: "ENOENT" });
 
 /** The file to read or overwrite. Throws rather than creating: neither tool
  *  ever writes to a path that does not already hold a document. */
 async function existingFileFor(options: ByPathOptions, rel: string): Promise<string> {
   const target = await documentTarget(resolveOrThrow(options, rel), options.extensions, options.refusesTarget);
-  if (target === null) throw new Error(`no file exists at ${rel}`);
+  if (target === null) throw noFileAt(rel);
   return target;
 }
 
 // The root's own files are read and written by others while this runs, so for them the
 // root is the anchor: a folder swapped for a link mid-call cannot lead out of it.
 async function scopeOf(root: string, target: string): Promise<VerifiedScope> {
-  const rootReal = await realpathIfPresent(root);
+  const rootReal = await realpath(root).catch(() => null);
   const trustedReal = rootReal !== null && isInsideRoot(rootReal, target) ? rootReal : path.dirname(target);
   return { trustedReal, scopeWithinTrusted: "" };
 }
 
+/** Opens a file already resolved to `target` (a realpath). Null when it is gone, or when a target
+ *  inside `root` leads out of it by the time it is open. The caller closes the handle. */
+export async function openResolvedFile(root: string, target: string): Promise<FileHandle | null> {
+  return openVerifiedWithinScope(await scopeOf(root, target), target);
+}
+
 async function readDocument(options: ByPathOptions, rel: string): Promise<Buffer> {
-  const target = await existingFileFor(options, rel);
-  const handle = await openVerifiedWithinScope(await scopeOf(options.rootFor(), target), target);
-  if (handle === null) throw new Error(`no file exists at ${rel}`);
+  const handle = await openResolvedFile(options.rootFor(), await existingFileFor(options, rel));
+  if (handle === null) throw noFileAt(rel);
   try {
     return await handle.readFile();
   } finally {

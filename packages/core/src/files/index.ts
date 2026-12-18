@@ -30,6 +30,7 @@ export {
   resolveByPath,
   existsAsFile,
   createByPathFileOps,
+  openResolvedFile,
   MARKDOWN_EXTENSIONS,
   HTML_EXTENSIONS,
   type ByPathFileOps,

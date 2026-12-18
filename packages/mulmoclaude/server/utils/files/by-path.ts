@@ -12,6 +12,7 @@ import type { FileOps } from "gui-chat-protocol";
 import { workspacePath } from "../../workspace/workspace.js";
 import { agentRunsOnHost } from "../../system/docker.js";
 import { log } from "../../system/logger/index.js";
+import { errorMessage } from "../errors.js";
 import { isProtectedHostFile } from "../../agent/protectedHostFiles.js";
 
 export { HTML_EXTENSIONS, MARKDOWN_EXTENSIONS } from "@mulmoclaude/core/files";
@@ -20,8 +21,13 @@ const rootFor = () => workspacePath;
 
 // Without a sandbox the agent reads and writes these files directly, so there is nothing to keep from it.
 export function refusesTarget(target: string): boolean {
-  if (agentRunsOnHost() || !isProtectedHostFile(target)) return false;
-  log.warn("files", "a path argument reached a file the sandbox is kept from; refused", { path: target });
+  if (agentRunsOnHost()) return false;
+  try {
+    if (!isProtectedHostFile(target)) return false;
+    log.warn("files", "a path argument reached a file the sandbox is kept from; refused", { path: target });
+  } catch (error) {
+    log.error("files", "could not check a path argument against the host's private files; refused", { path: target, error: errorMessage(error) });
+  }
   return true;
 }
 

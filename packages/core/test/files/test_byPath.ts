@@ -1,0 +1,81 @@
+// A host that supplies no rule of its own: what the operations do by themselves.
+
+import { after, before, describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { renameSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { createByPathFileOps } from "../../src/files/byPath.js";
+
+const EXTENSIONS = [".md"];
+
+describe("createByPathFileOps", () => {
+  let base: string;
+  let root: string;
+  const opsAt = (rootDir: string, refusesTarget?: (target: string) => boolean) =>
+    createByPathFileOps({ rootFor: () => rootDir, extensions: EXTENSIONS, refusesTarget });
+
+  before(async () => {
+    base = await mkdtemp(path.join(tmpdir(), "core-by-path-"));
+    root = path.join(base, "root");
+    await mkdir(root);
+    await writeFile(path.join(root, "a.md"), "a");
+    await writeFile(path.join(root, ".md"), "nameless");
+    await writeFile(path.join(base, "outside.md"), "outside");
+    await symlink(root, path.join(base, "root-link"), "dir");
+  });
+
+  after(() => rm(base, { recursive: true, force: true }));
+
+  it("reads, stats and overwrites inside a root that is itself a link", async () => {
+    const ops = opsAt(path.join(base, "root-link"));
+    assert.equal(await ops.read("a.md"), "a");
+    assert.equal((await ops.stat("a.md")).size, 1);
+    await ops.write("a.md", "b");
+    assert.equal(await readFile(path.join(root, "a.md"), "utf-8"), "b");
+    await ops.write("a.md", "a");
+  });
+
+  it("opens a file outside the root, even when the root is missing or not a folder", async () => {
+    const outside = path.join(base, "outside.md");
+    const roots = [root, path.join(base, "gone"), path.join(outside, "below-a-file")];
+    const texts = await Promise.all(roots.map((rootDir) => opsAt(rootDir).read(outside)));
+    assert.deepEqual(texts, ["outside", "outside", "outside"]);
+  });
+
+  it("accepts a file whose whole name is the extension", async () => {
+    assert.equal(await opsAt(root).read(".md"), "nameless");
+  });
+
+  it("reports a missing file as ENOENT and never creates it", async () => {
+    const ops = opsAt(root);
+    await assert.rejects(ops.stat("gone.md"), { code: "ENOENT" });
+    await assert.rejects(ops.write("gone.md", "x"), { code: "ENOENT" });
+    assert.equal(await ops.exists("gone.md"), false);
+  });
+
+  // The host's rule runs after the path is resolved and before the file is opened.
+  it("does not follow a link put in a parent folder's place after the check", async () => {
+    const elsewhere = path.join(base, "elsewhere");
+    const folder = path.join(root, "folder");
+    await mkdir(elsewhere);
+    await writeFile(path.join(elsewhere, "x.md"), "elsewhere");
+    const swapped = async (act: (ops: ReturnType<typeof opsAt>) => Promise<unknown>): Promise<void> => {
+      await mkdir(folder);
+      await writeFile(path.join(folder, "x.md"), "inside");
+      const ops = opsAt(root, () => {
+        renameSync(folder, path.join(root, "moved"));
+        symlinkSync(elsewhere, folder, "dir");
+        return false;
+      });
+      await assert.rejects(act(ops));
+      await unlink(folder);
+      await rm(path.join(root, "moved"), { recursive: true });
+    };
+    await swapped((ops) => ops.read("folder/x.md"));
+    await swapped((ops) => ops.readBytes("folder/x.md"));
+    await swapped((ops) => ops.write("folder/x.md", "changed"));
+    assert.equal(await readFile(path.join(elsewhere, "x.md"), "utf-8"), "elsewhere");
+  });
+});

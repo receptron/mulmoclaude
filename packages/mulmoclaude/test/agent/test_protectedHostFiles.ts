@@ -4,12 +4,21 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { isProtectedHostFile } from "../../server/agent/protectedHostFiles.js";
-import { sandboxClaudeConfigPaths } from "../../server/agent/sandboxClaudeConfig.js";
+import type { SandboxClaudeConfigPaths } from "../../server/agent/sandboxClaudeConfig.js";
 
 describe("isProtectedHostFile", () => {
   let home: string;
   const inHome = (...segments: string[]): string => path.join(home, ...segments);
-  const isProtected = (target: string): boolean => isProtectedHostFile(target, home, sandboxClaudeConfigPaths(home));
+  // Spelled out: the production defaults follow CLAUDE_CONFIG_DIR, which the machine running this may set.
+  const configAt = (hostConfigDir: string, hostClaudeJson: string): SandboxClaudeConfigPaths => ({
+    hostConfigDir,
+    hostClaudeJson,
+    cliClaudeJson: hostClaudeJson,
+    loginFiles: [path.join(hostConfigDir, ".credentials.json"), inHome(".claude", ".credentials.json")],
+    sandboxConfigDir: inHome(".mulmoclaude", "sandbox-claude"),
+    stagingRoot: home,
+  });
+  const isProtected = (target: string, config = configAt(inHome(".claude"), inHome(".claude.json"))): boolean => isProtectedHostFile(target, home, config);
 
   before(async () => {
     home = await realpath(await mkdtemp(path.join(tmpdir(), "mulmo-protected-")));
@@ -33,6 +42,18 @@ describe("isProtectedHostFile", () => {
   it("covers credential folders, including files that do not exist yet", () => {
     assert.equal(isProtected(inHome(".config", "gh", "hosts.json")), true);
     assert.equal(isProtected(inHome(".docker", "config.json")), true);
+  });
+
+  it("keeps the default profile covered when another one is configured", () => {
+    const elsewhere = configAt(inHome("other-profile"), inHome("other-profile", ".claude.json"));
+    assert.equal(isProtected(inHome(".claude.json"), elsewhere), true);
+    assert.equal(isProtected(inHome(".claude", "settings.json"), elsewhere), true);
+    assert.equal(isProtected(inHome("other-profile", "settings.json"), elsewhere), true);
+  });
+
+  it("throws rather than answering when the config cannot be listed", () => {
+    const notAFolder = configAt(inHome("project", "package.json"), inHome(".claude.json"));
+    assert.throws(() => isProtected(inHome("dotfiles", "other.json"), notAFolder), /ENOTDIR/);
   });
 
   it("leaves ordinary files and look-alike names alone", () => {

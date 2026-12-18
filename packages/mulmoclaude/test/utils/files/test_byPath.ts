@@ -9,7 +9,7 @@
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync } from "fs";
-import { link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "fs/promises";
+import { link, lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import path from "path";
 import { isolateHome } from "../../helpers/isolatedHome.js";
@@ -19,6 +19,8 @@ type ByPathModule = typeof import("../../../server/utils/files/by-path.js");
 type FileOpsUnderTest = ReturnType<ByPathModule["makeByPathFileOps"]>;
 
 const MARKDOWN = [".md"] as const;
+// Read once at import, and each one changes which files are refused.
+const HOST_SETTINGS = ["DISABLE_SANDBOX", "CLAUDE_CONFIG_DIR", "CLAUDE_CONFIG_JSON"] as const;
 
 let tmpRoot: string;
 let workspaceDir: string;
@@ -28,7 +30,13 @@ let fileOps: FileOpsUnderTest;
 
 before(async () => {
   tmpRoot = await mkdtemp(path.join(tmpdir(), "mulmo-by-path-"));
-  restoreHome = isolateHome(tmpRoot);
+  const restoreDirs = isolateHome(tmpRoot);
+  const saved = HOST_SETTINGS.map((name) => [name, process.env[name]] as const);
+  HOST_SETTINGS.forEach((name) => Reflect.deleteProperty(process.env, name));
+  restoreHome = () => {
+    restoreDirs();
+    saved.forEach(([name, value]) => value !== undefined && Reflect.set(process.env, name, value));
+  };
 
   const { workspacePath } = await import("../../../server/workspace/workspace.js");
   workspaceDir = workspacePath;
@@ -135,7 +143,7 @@ describe("makeByPathFileOps — the resolved file", () => {
     assert.equal(await fileOps.read("design.md"), SECRET);
     await fileOps.write("design.md", "edited");
     assert.equal(await readFile(target, "utf-8"), "edited");
-    assert.equal(await fileOps.read("design.md"), "edited");
+    assert.equal((await lstat(path.join(workspaceDir, "design.md"))).isSymbolicLink(), true);
   });
 
   [
