@@ -90,6 +90,8 @@ let createHandler: Handler;
 let updateHandler: Handler;
 // Assigned in `before` — a path outside the workspace entirely.
 let outsideAbsolutePath: string;
+// A document the sandboxed agent is kept from.
+let privatePath: string;
 
 before(async () => {
   tmpRoot = await mkdtemp(path.join(tmpdir(), "mulmo-present-document-route-"));
@@ -110,6 +112,10 @@ before(async () => {
   outsideAbsolutePath = path.join(tmpRoot, "elsewhere", "notes.md");
   mkdirSync(path.dirname(outsideAbsolutePath), { recursive: true });
   await writeFile(outsideAbsolutePath, "# elsewhere\n", "utf-8");
+
+  privatePath = path.join(tmpRoot, ".claude", "CLAUDE.md");
+  mkdirSync(path.dirname(privatePath), { recursive: true });
+  await writeFile(privatePath, "# private\n", "utf-8");
 
   const pluginsMod: PluginsModule = await import("../../server/api/routes/plugins.js");
   createHandler = extractRouteHandler(pluginsMod, "/api/markdown", "post");
@@ -198,6 +204,13 @@ describe("POST /api/markdown — `path` form", () => {
     assert.match(state.body?.error ?? "", /No document exists/);
   });
 
+  it("rejects a document private to the host", async () => {
+    const { state, res } = mockRes();
+    await createHandler(req({ title: "T", path: privatePath }), res);
+
+    assert.equal(state.status, 400);
+  });
+
   it("rejects a directory that merely ends in .md", async () => {
     const { state, res } = mockRes();
     await createHandler(req({ title: "T", path: DIR_REL }), res);
@@ -242,6 +255,14 @@ describe("PUT /api/markdown/update — write-back", () => {
     // same status presentHtml's update route returns for the same race.
     assert.equal(state.status, 400);
     await assert.rejects(readFile(target, "utf-8"), "a write to a vanished path must not scatter a new file");
+  });
+
+  it("refuses a document private to the host, leaving it as it was", async () => {
+    const { state, res } = mockRes();
+    await updateHandler(req({ relativePath: privatePath, markdown: "# nope\n" }), res);
+
+    assert.equal(state.status, 400);
+    assert.equal(await readFile(privatePath, "utf-8"), "# private\n");
   });
 
   it("refuses a non-markdown path", async () => {

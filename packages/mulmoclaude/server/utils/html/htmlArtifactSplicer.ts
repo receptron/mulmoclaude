@@ -15,7 +15,7 @@
 // tests can import the helpers without dragging the entire server
 // startup as an import side effect.
 
-import { readFile as fsReadFile } from "fs/promises";
+import type { FileHandle } from "node:fs/promises";
 import type { VerifiedScope } from "@mulmoclaude/core/files";
 import { openArtifactFile } from "../files/artifactMount.js";
 import { injectImageRepairScript } from "../../../src/utils/image/imageRepairInlineScript.js";
@@ -23,32 +23,20 @@ import { injectHeightReporterScript } from "../../../src/utils/html/iframeHeight
 
 const spliceHelperScripts = (raw: string): string => injectHeightReporterScript(injectImageRepairScript(raw));
 
-/** Read an HTML artifact under `scope` through a verified handle and splice the helper scripts.
- *  Null when the file is missing, outside the scope, not a regular file, or unreadable. */
-export async function readAndInjectHtmlArtifact(scope: VerifiedScope, relPath: string): Promise<string | null> {
+/** The page in `handle` with the helper scripts spliced in; null when it cannot be read. Closes the handle. */
+export async function readAndInjectHtmlHandle(handle: FileHandle): Promise<string | null> {
   try {
-    const handle = await openArtifactFile(scope, relPath);
-    if (handle === null) return null;
-    try {
-      return spliceHelperScripts(await handle.readFile("utf8"));
-    } finally {
-      await handle.close();
-    }
+    return spliceHelperScripts(await handle.readFile("utf8"));
   } catch {
     return null;
+  } finally {
+    await handle.close();
   }
 }
 
-/** Same splice, for a page the caller has ALREADY resolved to an absolute path.
- *  The `/htmlfile` mount serves pages outside `artifacts/html/` (presentHtml's
- *  `path` form), so there is no root to contain them to — its own resolver
- *  (`htmlFileRequest.ts`) is what vets the request before this point. */
-export async function readAndInjectHtmlFile(absPath: string): Promise<string | null> {
-  let raw: string;
-  try {
-    raw = await fsReadFile(absPath, "utf8");
-  } catch {
-    return null;
-  }
-  return spliceHelperScripts(raw);
+/** Read an HTML artifact under `scope` through a verified handle and splice the helper scripts.
+ *  Null when the file is missing, outside the scope, not a regular file, or unreadable. */
+export async function readAndInjectHtmlArtifact(scope: VerifiedScope, relPath: string): Promise<string | null> {
+  const handle = await openArtifactFile(scope, relPath).catch(() => null);
+  return handle === null ? null : readAndInjectHtmlHandle(handle);
 }

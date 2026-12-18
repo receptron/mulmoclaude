@@ -159,6 +159,8 @@ export interface MulmoScriptServerBackend {
    * rather than resolving it somewhere else.
    */
   byPath?: FileOps;
+  /** Files no `filePath` may reach, whichever form it takes; asked about the resolved file. */
+  refusesTarget?: (absolutePath: string) => boolean;
   /** Atomic file write (tmp alongside destination + rename; parent dirs
    *  created). Hosts inject their hardened implementation. */
   writeFileAtomic: (absolutePath: string, data: string | Uint8Array) => Promise<void>;

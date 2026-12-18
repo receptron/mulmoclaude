@@ -405,6 +405,11 @@ export function createMulmoScriptServerOps(backend: MulmoScriptServerBackend) {
    * location. ENOENT and traversal are distinguished (404 vs 400).
    */
   function resolveStory(filePath: string, root?: string): { ok: true; absolutePath: string } | OpFailure {
+    const resolved = locateStory(filePath, root);
+    return resolved.ok && backend.refusesTarget?.(resolved.absolutePath) ? opBadRequest("Invalid filePath") : resolved;
+  }
+
+  function locateStory(filePath: string, root?: string): { ok: true; absolutePath: string } | OpFailure {
     // An ABSOLUTE path names a script (or one of its generated artifacts)
     // living outside the stories dir, and is taken as named — the same rule
     // `presentDocument` / `presentHtml` apply to their `path` argument

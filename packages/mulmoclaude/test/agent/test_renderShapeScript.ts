@@ -5,6 +5,9 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 import { renderShapeScript } from "../../server/agent/mcp-tools/renderShapeScript.js";
 import { gridFor, viewAngles } from "@gui-chat-plugin/shapescript/render";
@@ -58,6 +61,17 @@ describe("renderShapeScript arguments", () => {
 
   it("refuses a path that is not a .shape file", async () => {
     await assert.rejects(() => renderShapeScript.handler({ path: "artifacts/shapes/a.txt" }), /must name a .shape file/);
+  });
+
+  it("refuses a path whose file is not a shape", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "mulmo-render-shape-"));
+    try {
+      await writeFile(path.join(dir, "data.json"), "{}");
+      await symlink(path.join(dir, "data.json"), path.join(dir, "alias.shape"));
+      await assert.rejects(() => renderShapeScript.handler({ path: path.join(dir, "alias.shape") }), /no file exists/);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   // Nothing else gates this: the tool is offered only to roles that list it,

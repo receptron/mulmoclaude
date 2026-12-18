@@ -22,7 +22,7 @@ import {
 } from "@mulmoclaude/mulmoscript-plugin/server";
 import type { ParsedStoryRoot } from "../api/routes/mulmoScriptWriteRoot.js";
 import { STORY_SCRIPT_EXTENSIONS } from "@mulmoclaude/mulmoscript-plugin";
-import { makeByPathFileOps } from "../utils/files/by-path.js";
+import { makeByPathFileOps, refusesTarget } from "../utils/files/by-path.js";
 import { WORKSPACE_PATHS } from "../workspace/paths.js";
 import { writeFileAtomic } from "../utils/files/atomic.js";
 import { depStatus } from "../system/optionalDeps.js";
@@ -45,6 +45,7 @@ const rawOps = createMulmoScriptServerOps({
   // Lets `filePath` name a .json script outside `artifacts/stories/` — see
   // the `byPath` doc on MulmoScriptServerBackend.
   byPath: makeByPathFileOps(STORY_SCRIPT_EXTENSIONS),
+  refusesTarget,
   writeFileAtomic: async (absolutePath, data) => {
     await writeFileAtomic(absolutePath, typeof data === "string" ? data : Buffer.from(data.buffer, data.byteOffset, data.byteLength));
   },

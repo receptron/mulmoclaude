@@ -2,6 +2,14 @@
 
 Newest first. Each entry corresponds to a tagged release. Written in English.
 
+## @mulmoclaude/core@7.14.0 — unreleased
+
+**A `path` to an existing file is checked by the file it resolves to** (#3888). `createByPathFileOps` and `existsAsFile` applied the extension check to the name they were given; the resolved file must now have one of the extensions too. Both take an optional `refusesTarget`, so a host can decline a resolved file. Reads and writes go through the verified-open helpers, `stat` on a folder named like a document fails as `read` already did, and a missing file's error carries `code: "ENOENT"`.
+
+**New export `openResolvedFile`** from `./files`: opens an already resolved file and returns the verified handle.
+
+Every workspace consumer's core range moves to `^7.14.0` with this release.
+
 ## @mulmoclaude/core@7.13.3 — unreleased
 
 **A reload no longer overtakes a run that is still being saved** (#3830). A host that calls `initScheduler` again to reload (MulmoTerminal does when the built-in task set changes) loaded `config/scheduler/state.json` outside the queue that state updates go through. A load that read the file before an in-flight save landed planned catch-up without that run and ran its window again, and showed the run as missing until the next save. The load now waits in the same queue, so it reads what every earlier update saved. The other half of the issue, two hosts rolling each other's counters back by saving whole snapshots, was closed for core's writers by #3835: each update re-reads the file and merges its one entry, with the file winning for every task it holds. A host that writes the file itself outside core (MulmoTerminal's first-run seed) is not covered.

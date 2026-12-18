@@ -132,8 +132,6 @@ import { env, isAblated, isGeminiAvailable } from "./system/env.js";
 import { buildSandboxStatus } from "./api/sandboxStatus.js";
 import { buildDiagnosticsMarkdown } from "./utils/diagnostics/collect.js";
 import { existsSync, readFileSync } from "fs";
-import { realpath as fsRealpath, stat as fsStat } from "fs/promises";
-import { makeCachedRealpath } from "./utils/files/safe.js";
 import { artifactMount, sendArtifactFile } from "./utils/files/artifactMount.js";
 import { cpus, loadavg } from "os";
 import { agentRunsOnHost, isDockerAvailable, ensureSandboxImage } from "./system/docker.js";
@@ -178,8 +176,9 @@ import { EVENT_TYPES } from "../src/types/events.js";
 import { SESSION_ORIGINS } from "../src/types/session.js";
 import { buildHtmlPreviewCsp } from "../src/utils/html/previewCsp.js";
 import { readCspExtraSync, warnIfCspExtended } from "./utils/files/csp-io.js";
-import { readAndInjectHtmlArtifact, readAndInjectHtmlFile } from "./utils/html/htmlArtifactSplicer.js";
-import { resolveHtmlFileRequestPath } from "@mulmoclaude/core/files";
+import { HTML_DOCUMENT_EXT_RE } from "./utils/files/htmlFileTarget.js";
+import { htmlFileMount } from "./utils/files/htmlFileMount.js";
+import { readAndInjectHtmlArtifact } from "./utils/html/htmlArtifactSplicer.js";
 import { HTML_FILE_MOUNT } from "@mulmoclaude/html-plugin";
 import { ONE_SECOND_MS, ONE_MINUTE_MS, ONE_HOUR_MS, STARTUP_FAILURE_FORCE_EXIT_MS, FATAL_LOG_FLUSH_MS } from "./utils/time.js";
 import { isPortFree, findAvailablePort, MAX_PORT_PROBES } from "./utils/port.mjs";
@@ -494,7 +493,6 @@ app.use("/artifacts/images", artifactMount(workspacePath, WORKSPACE_DIRS.images,
 //
 // eslint-disable-next-line sonarjs/regex-complexity -- flat extension allowlist with no nested quantifiers, ReDoS-safe; complexity is just the disjunction count
 const HTML_PREVIEW_EXT_RE = /\.(html?|png|jpe?g|webp|gif|svg|ico|mp4|webm|mov|m4v|ogv|mp3|ogg|oga|wav|m4a|aac)$/i;
-const HTML_DOCUMENT_EXT_RE = /\.html?$/i;
 app.use(
   "/artifacts/html",
   artifactMount(workspacePath, WORKSPACE_DIRS.htmls, HTML_PREVIEW_EXT_RE, async (req, res, scope, relPath) => {
@@ -518,16 +516,15 @@ app.use(
 // accepts any page on disk, so the View's iframe needs a URL for one. The
 // `/htmlfile/<scope>/<segments…>` scheme and the reasons it is path-shaped
 // rather than `?path=` live in `src/config/htmlFileUrl.ts`; the resolver and
-// what it refuses are in `server/utils/files/htmlFileRequest.ts`.
+// what it refuses are in `@mulmoclaude/core/files` (`htmlFileRequest.ts`).
 //
 // Same guards as `/artifacts/html` — extension allowlist, dotfile refusal,
 // realpath + regular-file check, CSP header on documents, `nosniff` — with ONE
 // deliberate difference: there is no containment root, because a page the tool
-// was pointed at may legitimately live anywhere. The trust boundary is
-// therefore entirely the loopback-only listener plus `requireSameOrigin`
-// (bearer auth does not apply outside `/api`, and an iframe `src` cannot carry
-// an Authorization header anyway).
-const getWorkspaceDirReal = makeCachedRealpath(workspacePath);
+// was pointed at may legitimately live anywhere, except where `refusesTarget`
+// keeps the sandbox out. The trust boundary is otherwise entirely the
+// loopback-only listener plus `requireSameOrigin` (bearer auth does not apply
+// outside `/api`, and an iframe `src` cannot carry an Authorization header).
 // A page legitimately pulls a burst of subresources (images, media) through this
 // same mount while it renders, so the bucket is roomy — it exists to bound a
 // runaway loop hammering the filesystem, not to police normal use. Same limiter
@@ -535,46 +532,11 @@ const getWorkspaceDirReal = makeCachedRealpath(workspacePath);
 const HTML_FILE_RATE_LIMIT_PER_MINUTE = 600;
 const INDEX_HTML_RATE_LIMIT_PER_MINUTE = 600;
 const htmlFileRateLimit = makeViewActionRateLimiter(HTML_FILE_RATE_LIMIT_PER_MINUTE, ONE_MINUTE_MS);
-app.use(HTML_FILE_MOUNT, htmlFileRateLimit, async (req, res, next) => {
-  if (!HTML_PREVIEW_EXT_RE.test(req.path)) {
-    res.status(404).end();
-    return;
-  }
-  const workspaceReal = await getWorkspaceDirReal();
-  const absPath = workspaceReal === null ? null : resolveHtmlFileRequestPath(workspaceReal, req.path);
-  if (absPath === null) {
-    res.status(404).end();
-    return;
-  }
-  // Judge the symlink by what it points at, and refuse anything that is not a
-  // regular file (a directory named `page.html` would otherwise 500 the read).
-  let realFile: string;
-  try {
-    realFile = await fsRealpath(absPath);
-    if (!(await fsStat(realFile)).isFile()) {
-      res.status(404).end();
-      return;
-    }
-  } catch {
-    res.status(404).end();
-    return;
-  }
-  res.setHeader("X-Content-Type-Options", "nosniff");
-  if (!HTML_DOCUMENT_EXT_RE.test(req.path)) {
-    res.sendFile(realFile, (err) => {
-      if (err) next(err);
-    });
-    return;
-  }
-  res.setHeader("Content-Security-Policy", buildHtmlPreviewCsp(browserVisibleOrigin(req), undefined, readCspExtraSync()));
-  const spliced = await readAndInjectHtmlFile(realFile);
-  if (spliced === null) {
-    res.status(404).end();
-    return;
-  }
-  res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.send(spliced);
-});
+app.use(
+  HTML_FILE_MOUNT,
+  htmlFileRateLimit,
+  htmlFileMount(HTML_PREVIEW_EXT_RE, (req) => buildHtmlPreviewCsp(browserVisibleOrigin(req), undefined, readCspExtraSync())),
+);
 
 // Static mount for SVG artifacts. SVG files are loaded into the View
 // and Preview as `<img src="/artifacts/svg/<name>.svg">`. Browsers
