@@ -19,7 +19,7 @@ export function isSeparateProfile(configDirEnv: string | undefined, defaultConfi
  *  the CLI's per-profile item, `Claude Code-credentials-` plus the first eight hex digits of
  *  the SHA-256 of the value exactly as written (a trailing slash names another item). The
  *  default item is a fallback only when the value IS the default dir, as the CLI does;
- *  for any other profile it holds another login and is never read. */
+ *  for any other profile it holds another login and never supplies one. */
 export function claudeKeychainServices(configDirEnv: string | undefined, defaultConfigDir: string): string[] {
   if (isBlank(configDirEnv)) return [DEFAULT_KEYCHAIN_SERVICE];
   const profileHash = createHash("sha256").update(configDirEnv).digest("hex").slice(0, PROFILE_HASH_HEX_CHARS);

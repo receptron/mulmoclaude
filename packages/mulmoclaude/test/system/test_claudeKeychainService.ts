@@ -90,6 +90,8 @@ describe("readFromKeychain — two profiles under one macOS user", () => {
     assert.equal(await readFromKeychain(services, hashedEmpty), defaultLogin);
     const hashedOnly = twoProfileKeychain({ "Claude Code-credentials-ff2684fe": workLogin });
     assert.equal(await readFromKeychain(services, hashedOnly), workLogin);
+    const bothValid = twoProfileKeychain({ [DEFAULT_KEYCHAIN_SERVICE]: defaultLogin, "Claude Code-credentials-ff2684fe": workLogin });
+    assert.equal(await readFromKeychain(services, bothValid), workLogin);
   });
 
   it("looks each item up under the OS account and by service alone", async () => {

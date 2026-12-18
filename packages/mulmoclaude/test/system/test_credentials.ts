@@ -371,10 +371,10 @@ describe("keychainOrFileReader", () => {
 
 describe("ownFileLogin", () => {
   const login = (accessToken: string, refreshToken: string): string => JSON.stringify({ claudeAiOauth: { accessToken, refreshToken } });
-  const read = (file: string | null, defaultLogin: string | null) =>
+  const read = (file: string | null, ...defaultLogins: (string | null)[]) =>
     ownFileLogin(
       async () => file,
-      async () => defaultLogin,
+      async () => defaultLogins,
     );
 
   it("ignores a file that shares either token with the default login", async () => {
@@ -396,8 +396,20 @@ describe("ownFileLogin", () => {
     assert.equal(await read("{}", "{}"), "{}");
   });
 
+  it("compares with every default login, not only the first", async () => {
+    assert.equal(await read(login("b", "r2"), login("a", "r"), null, login("b", "r2")), null);
+  });
+
+  it("rejects when the default logins cannot be read", async () => {
+    const locked = (): Promise<never> => Promise.reject(new Error("locked"));
+    await assert.rejects(
+      ownFileLogin(async () => login("a", "r"), locked),
+      /locked/,
+    );
+  });
+
   it("does not look the default login up when there is no file", async () => {
-    const neverRead = (): Promise<string | null> => assert.fail("the default login was read");
+    const neverRead = (): Promise<never> => assert.fail("the default login was read");
     assert.equal(await ownFileLogin(async () => null, neverRead), null);
   });
 });

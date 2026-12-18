@@ -172,7 +172,9 @@ MulmoClaude side can refresh it.
 ### Fix
 
 The user runs `claude /login` (or `claude login`) in a terminal **on the host**, then
-resends the message. If they authenticate with `ANTHROPIC_API_KEY` instead, check that
+resends the message. If the server runs with `CLAUDE_CONFIG_DIR` set (in its shell or in
+`.env`), the login must use the same value, or it signs in to another profile:
+`CLAUDE_CONFIG_DIR='<the server's value>' claude /login`. If they authenticate with `ANTHROPIC_API_KEY` instead, check that
 key. Switching auth mode is not the fix — a fresh `/login` is.
 
 If `/login` succeeds and the error persists (typically `401 OAuth access token is
@@ -184,7 +186,7 @@ invalid`), what to check depends on the sandbox:
   MulmoClaude**; a new terminal does not change the running server.
 - **Sandbox on** — the container never sees the host's login file. Before each turn
   MulmoClaude reads the host login (on macOS the better of the Keychain and the credentials file;
-  elsewhere `~/.claude/.credentials.json`) and hands the container its access token alone as
+  elsewhere `.credentials.json` in the Claude config dir) and hands the container its access token alone as
   `CLAUDE_CODE_OAUTH_TOKEN`, which takes the place of any token set in the server's
   own environment. Do not chase the environment variable here — the host login is the one that
   counts. (Only with no valid host login does a token the server itself has reach the
@@ -256,15 +258,17 @@ it was started with (shell or `.env`):
 - unset or blank — `Claude Code-credentials`.
 - any other value — `Claude Code-credentials-<8 hex>`, the first eight hex digits of the
   SHA-256 of the value exactly as written
-  (`printf '%s' "$CLAUDE_CONFIG_DIR" | shasum -a 256`). A trailing slash names another item.
-  The unsuffixed item belongs to the default profile and is never used here.
+  (`printf '%s' '<the server's value>' | shasum -a 256`). A trailing slash names another item.
+  The unsuffixed item belongs to the default profile and never supplies the login here.
 - exactly the default dir (`/Users/<name>/.claude`) — both of the above, the better one winning.
 
 So `/login` has to run with the same `CLAUDE_CONFIG_DIR`, spelled the same way. "No valid
 Claude login" means no usable login was found there: not logged in under that profile, a
 Keychain prompt waiting for an answer, or a renewal that did not work (see the lines above).
-A `.credentials.json` in another profile's dir that holds the default profile's tokens (older
-versions copied it there) is ignored; `/login` for that profile replaces it.
+For another profile, its `.credentials.json` is ignored when it shares a token with a login the
+default profile still holds (older versions copied it there), and also when the default login
+could not be read to compare (`ignoring <file>: …` in the log): unlock the Keychain, or log in
+under that profile.
 
 If `/login` succeeds and the "cannot be renewed" line keeps coming back, there may be a
 second, empty item under the same service name. MulmoClaude reads both the item under the

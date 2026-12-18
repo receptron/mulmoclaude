@@ -8,11 +8,12 @@ import { dirname, join } from "path";
 import { log } from "./logger/index.js";
 import { env } from "./env.js";
 import { ONE_SECOND_MS, SUBPROCESS_PROBE_TIMEOUT_MS } from "../utils/time.js";
+import { isRecord } from "../utils/types.js";
 import { writeFileAtomic } from "../utils/files/atomic.js";
 import { readSmallRegularFile, type SmallFileRead } from "../utils/files/smallRegularFile.js";
 import { claudeConfigDir, claudeCredentialsPath } from "../utils/claudeConfigPath.js";
 import { createCredentialsRefresher, type CliRenewal } from "./credentialsRefresh.js";
-import { claudeKeychainServices, DEFAULT_KEYCHAIN_SERVICE, isSeparateProfile } from "./claudeKeychainService.js";
+import { claudeKeychainServices, isSeparateProfile } from "./claudeKeychainService.js";
 import {
   classifyCredentials,
   credentialStoreKind,
@@ -39,11 +40,25 @@ const PTY_TIMEOUT_MS = 30 * ONE_SECOND_MS;
 const PTY_INPUT_DELAY_MS = 3 * ONE_SECOND_MS;
 const RENEWAL_POLL_INTERVAL_MS = ONE_SECOND_MS;
 
-async function findKeychainPassword(lookupArgs: readonly string[]): Promise<string | null> {
+// What `security` exits with when no item matches; any other failure leaves the answer unknown.
+const SECURITY_ITEM_NOT_FOUND = 44;
+const isItemNotFound = (error: unknown): boolean => isRecord(error) && error.code === SECURITY_ITEM_NOT_FOUND;
+
+/** The item's password, or null when there is no such item. Rejects when the Keychain could not answer. */
+async function queryKeychain(lookupArgs: readonly string[]): Promise<string | null> {
   try {
     // Bounded: a locked Keychain can hold `security` on a prompt, and the renewal's deadline depends on every read returning.
     const { stdout } = await execFileAsync("security", ["find-generic-password", ...lookupArgs, "-w"], { timeout: SUBPROCESS_PROBE_TIMEOUT_MS });
     return stdout.trim() || null;
+  } catch (error) {
+    if (isItemNotFound(error)) return null;
+    throw error;
+  }
+}
+
+async function findKeychainPassword(lookupArgs: readonly string[]): Promise<string | null> {
+  try {
+    return await queryKeychain(lookupArgs);
   } catch {
     return null;
   }
@@ -91,11 +106,32 @@ async function readCredentialsFile(): Promise<string | null> {
   return textOrNull(readSmallRegularFile(CREDENTIALS_PATH, MAX_CONFIG_FILE_BYTES));
 }
 
+function readDefaultFile(): string | null {
+  const read = readSmallRegularFile(claudeCredentialsPath(homedir(), ""), MAX_CONFIG_FILE_BYTES);
+  if (read.kind === "refused") throw new Error(`the default credentials file could not be read: ${read.reason}`);
+  return textOrNull(read);
+}
+
+/** Every login the default profile holds, unranked: a copy can match one that is not the best. */
+async function readDefaultLogins(): Promise<(string | null)[]> {
+  const account = currentUserName();
+  const lookups = claudeKeychainServices(DEFAULT_CONFIG_DIR, DEFAULT_CONFIG_DIR).flatMap((service) => serviceLookups(service, account));
+  return [readDefaultFile(), ...(await Promise.all(lookups.map(queryKeychain)))];
+}
+
+async function readOtherProfileFile(): Promise<string | null> {
+  try {
+    return await ownFileLogin(readCredentialsFile, readDefaultLogins);
+  } catch {
+    // The error is not logged: a failed `security` call can carry what it printed.
+    log.warn("credentials", `ignoring ${CREDENTIALS_PATH}: the default profile's login could not be read to tell whether this is a copy of it`);
+    return null;
+  }
+}
+
 // Beside the Keychain only: elsewhere the file is the one place a login can be.
 const readProfileFile = (): Promise<string | null> =>
-  isSeparateProfile(env.claudeConfigDir, DEFAULT_CONFIG_DIR)
-    ? ownFileLogin(readCredentialsFile, () => readFromKeychain([DEFAULT_KEYCHAIN_SERVICE]))
-    : readCredentialsFile();
+  isSeparateProfile(env.claudeConfigDir, DEFAULT_CONFIG_DIR) ? readOtherProfileFile() : readCredentialsFile();
 
 interface CredentialStore {
   name: string;

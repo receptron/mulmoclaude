@@ -18,14 +18,22 @@ const TSX_LOADER_URL = pathToFileURL(createRequire(import.meta.url).resolve("tsx
 const CREDENTIALS_URL = pathToFileURL(join(repoRoot, "packages", "mulmoclaude", "server", "system", "credentials.ts")).href;
 const SANDBOX_LOGIN = join(repoRoot, "scripts", "sandbox-login.ts");
 
+const DEFAULT_ITEM = "Claude Code-credentials";
+
 const SECURITY_STUB = `#!/bin/sh
 while [ $# -gt 0 ]; do
-  if [ "$1" = "-s" ]; then service="$2"; fi
+  if [ "$1" = "-s" ]; then item="$FAKE_KEYCHAIN/$2"; fi
+  if [ "$1" = "-a" ]; then byaccount=1; fi
   shift
 done
-exec cat "$FAKE_KEYCHAIN/$service"
+if [ -e "$item.locked" ]; then exit 36; fi
+if [ -n "$byaccount" ] && [ -e "$item.account" ]; then exec cat "$item.account"; fi
+if [ -e "$item" ]; then exec cat "$item"; fi
+exit 44
 `;
 
+// The stub answers like `security`: 44 for no such item, 36 when the Keychain is locked.
+// `<item>.account` is what a lookup that also names the OS account finds.
 const PRINT_SANDBOX_TOKEN = `
   Object.defineProperty(process, "platform", { value: "darwin" });
   const { sandboxAccessToken } = await import(${JSON.stringify(CREDENTIALS_URL)});
@@ -72,7 +80,7 @@ describe("the login of the Claude profile in use", { skip: process.platform === 
   before(() => {
     [bin, home, keychain, launchDir].forEach((dir) => mkdirSync(dir));
     writeFileSync(join(bin, "security"), SECURITY_STUB, { mode: 0o755 });
-    addItem("Claude Code-credentials", login("default-login"));
+    addItem(DEFAULT_ITEM, login("default-login"));
   });
   after(() => rmSync(root, { recursive: true, force: true }));
 
@@ -92,6 +100,42 @@ describe("the login of the Claude profile in use", { skip: process.platform === 
     assert.equal(sandboxToken(newDir), "null");
     addFile(newDir, login("default-login"));
     assert.equal(sandboxToken(newDir), "null");
+  });
+
+  it("is the one named by the config dir exactly as written", () => {
+    const paddedDir = `${join(root, "padded")} `;
+    addItem(profileItem(paddedDir), login("padded-login"));
+    addItem(profileItem(paddedDir.trim()), login("trimmed-login"));
+    assert.equal(sandboxToken(paddedDir), "padded-login");
+  });
+
+  it("is none when its file copies any login the default profile holds, its best one or not", () => {
+    const copyDir = join(root, "copy");
+    addFile(copyDir, login("service-only-login"));
+    assert.equal(sandboxToken(copyDir), "service-only-login");
+    addItem(DEFAULT_ITEM, login("service-only-login"));
+    addItem(`${DEFAULT_ITEM}.account`, login("default-login"));
+    assert.equal(sandboxToken(copyDir), "null");
+    rmSync(join(keychain, `${DEFAULT_ITEM}.account`));
+    addItem(DEFAULT_ITEM, login("default-login"));
+
+    addItem(profileItem(defaultDir), login("service-only-login"));
+    assert.equal(sandboxToken(copyDir), "null");
+    rmSync(join(keychain, profileItem(defaultDir)));
+
+    addFile(defaultDir, login("service-only-login"));
+    assert.equal(sandboxToken(copyDir), "null");
+    rmSync(defaultDir, { recursive: true });
+  });
+
+  it("is never an unchecked file: with the default item locked, only the profile's own item counts", () => {
+    const lockedDir = join(root, "locked");
+    addFile(lockedDir, login("default-login"));
+    addItem(`${DEFAULT_ITEM}.locked`, "");
+    assert.equal(sandboxToken(lockedDir), "null");
+    addItem(profileItem(lockedDir), login("own-item-login"));
+    assert.equal(sandboxToken(lockedDir), "own-item-login");
+    rmSync(join(keychain, `${DEFAULT_ITEM}.locked`));
   });
 
   it("is the profile's own credentials file when only that holds it", () => {
