@@ -115,35 +115,40 @@ describe("the login of the Claude profile in use", { skip: process.platform === 
     assert.equal(sandboxToken(paddedDir), "padded-login");
   });
 
-  it("is none when its file copies any login the default profile holds, its best one or not", () => {
-    const copyDir = join(root, "copy");
-    addFile(copyDir, login("service-only-login"));
-    assert.equal(sandboxToken(copyDir), "service-only-login");
-    addItem(DEFAULT_ITEM, login("service-only-login"));
-    addItem(`${DEFAULT_ITEM}.account`, login("default-login"));
-    assert.equal(sandboxToken(copyDir), "null");
-    addItem(DEFAULT_ITEM, login("default-login"));
-    addItem(`${DEFAULT_ITEM}.account`, login("service-only-login"));
-    assert.equal(sandboxToken(copyDir), "null");
-    rmSync(join(keychain, `${DEFAULT_ITEM}.account`));
+  // The default profile can hold its login in either item, the hashed one when its dir is set explicitly.
+  [DEFAULT_ITEM, profileItem(defaultDir)].forEach((item, index) => {
+    it(`is none when its file copies what either lookup of the default profile's item finds (${item})`, () => {
+      const copyDir = join(root, `copy-${index}`);
+      addFile(copyDir, login("copied-login"));
+      assert.equal(sandboxToken(copyDir), "copied-login");
+      addItem(item, login("copied-login"));
+      addItem(`${item}.account`, login("other-login"));
+      assert.equal(sandboxToken(copyDir), "null");
+      addItem(item, login("other-login"));
+      addItem(`${item}.account`, login("copied-login"));
+      assert.equal(sandboxToken(copyDir), "null");
+      [item, `${item}.account`].forEach((name) => rmSync(join(keychain, name)));
+      addItem(DEFAULT_ITEM, login("default-login"));
+    });
 
-    addItem(profileItem(defaultDir), login("service-only-login"));
-    assert.equal(sandboxToken(copyDir), "null");
-    rmSync(join(keychain, profileItem(defaultDir)));
-
-    addFile(defaultDir, login("service-only-login"));
-    assert.equal(sandboxToken(copyDir), "null");
-    rmSync(defaultDir, { recursive: true });
+    it(`is never an unchecked file: with the default profile's item locked, only the profile's own item counts (${item})`, () => {
+      const lockedDir = join(root, `locked-${index}`);
+      addFile(lockedDir, login("unchecked-login"));
+      assert.equal(sandboxToken(lockedDir), "unchecked-login");
+      addItem(`${item}.locked`, "");
+      assert.equal(sandboxToken(lockedDir), "null");
+      addItem(profileItem(lockedDir), login("own-item-login"));
+      assert.equal(sandboxToken(lockedDir), "own-item-login");
+      rmSync(join(keychain, `${item}.locked`));
+    });
   });
 
-  it("is never an unchecked file: with the default item locked, only the profile's own item counts", () => {
-    const lockedDir = join(root, "locked");
-    addFile(lockedDir, login("default-login"));
-    addItem(`${DEFAULT_ITEM}.locked`, "");
-    assert.equal(sandboxToken(lockedDir), "null");
-    addItem(profileItem(lockedDir), login("own-item-login"));
-    assert.equal(sandboxToken(lockedDir), "own-item-login");
-    rmSync(join(keychain, `${DEFAULT_ITEM}.locked`));
+  it("is none when its file copies the default profile's file", () => {
+    const copyDir = join(root, "copy-of-file");
+    addFile(copyDir, login("copied-login"));
+    addFile(defaultDir, login("copied-login"));
+    assert.equal(sandboxToken(copyDir), "null");
+    rmSync(defaultDir, { recursive: true });
   });
 
   it("is never an unchecked file: not when the OS account or the default file cannot be read either", () => {
