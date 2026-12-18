@@ -9,7 +9,7 @@ import { posix } from "node:path";
 import { isSensitiveMountPath } from "../../server/utils/sensitiveMountPaths.ts";
 
 const HOME = "/Users/someone";
-const POSIX = { home: HOME, platform: "linux" as const };
+const POSIX = { home: HOME, platform: "linux" as const, claudeLogin: [] };
 
 describe("isSensitiveMountPath", () => {
   it("allows an ordinary directory", () => {
@@ -60,7 +60,7 @@ describe("isSensitiveMountPath", () => {
   });
 
   describe("macOS", () => {
-    const MACOS = { home: HOME, platform: "darwin" as const };
+    const MACOS = { home: HOME, platform: "darwin" as const, claudeLogin: [] };
 
     it("compares case-insensitively", () => {
       [posix.join(HOME, ".SSH"), posix.join(HOME, ".Ssh", "keys"), "/users/SOMEONE", "/LIBRARY/x", posix.join("/system/volumes/data", HOME, ".ssh")].forEach(
@@ -82,7 +82,7 @@ describe("isSensitiveMountPath", () => {
 
   describe("windows", () => {
     const WINDOWS_HOME = "C:\\Users\\Someone";
-    const WINDOWS = { home: WINDOWS_HOME, platform: "win32" as const };
+    const WINDOWS = { home: WINDOWS_HOME, platform: "win32" as const, claudeLogin: [] };
 
     // Windows filesystems are case-insensitive, so the lowercase spelling names
     // the same directory and must not walk past the blocklist.

@@ -210,9 +210,11 @@ A sandboxed turn can also stop before the container starts:
   CLI's own `.claude.json`. Remove or re-point that entry.
 - `Cannot start the sandbox: <path> is the host's Claude login, not its .claude.json`
   — the named file is a login file, this profile's or the default one, or a link to
-  one — or a login file is a link to the named file. If `CLAUDE_CONFIG_JSON` is set,
-  point it at the real `.claude.json`; otherwise check the named file and both login
-  files (`ls -li`) and replace the one that is a link.
+  one — or a login file is a link to the named file. If `CLAUDE_CONFIG_JSON` names the
+  wrong file, point it at the real `.claude.json`. Otherwise compare the named file with
+  both login files (`ls -li`): replace the one that is a link with a file of its own. The
+  same number in the first column is a hard link: copy the file and move the copy over
+  the name that should not share it.
 - `Cannot start the sandbox: <path> has another hard link, which a mount could expose`
   — the named file (a login, this profile's or the default one, a `.claude.json`, or a
   shared config file such as `settings.json`) has a second name that a mount could reach. Remove the extra
