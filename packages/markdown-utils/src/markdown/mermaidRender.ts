@@ -38,11 +38,10 @@ async function loadMermaid(): Promise<MermaidRuntime> {
     // instead of letting mermaid walk the document on DOMContentLoaded.
     // `securityLevel: "strict"` — mermaid sanitises its own labels and
     // will not execute user-authored HTML/JS in diagram text.
-    // `layout` / `look` / `theme` — mermaid 12 moved its defaults to ELK +
-    // redux-color + neo, which re-lays out and recolours every diagram that
-    // already exists. These three pin the pre-12 appearance; changing the
-    // look is a deliberate design decision, not a side effect of an upgrade.
-    mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "default", layout: "dagre", look: "classic" });
+    // No `theme` / `layout` / `look`: mermaid 13's own appearance was adopted
+    // on purpose. 13 hard-codes stepped edge routing, so the pre-12 look can
+    // no longer be reproduced exactly; re-pinning a look is a design decision.
+    mermaid.initialize({ startOnLoad: false, securityLevel: "strict" });
     return mermaid;
   });
   // Share the in-flight promise with parallel callers, but drop the

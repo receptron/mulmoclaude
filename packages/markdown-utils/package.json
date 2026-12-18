@@ -40,12 +40,12 @@
   },
   "peerDependencies": {
     "mathjax-full": "^3.2.2",
-    "mermaid": "^12.0.0",
+    "mermaid": "^13.0.0",
     "vue": "^3.5.0"
   },
   "devDependencies": {
     "mathjax-full": "^3.2.2",
-    "mermaid": "^12.4.1",
+    "mermaid": "^13.0.0",
     "typescript": "^6.0.3",
     "vue": "^3.5.47"
   },
