@@ -5,12 +5,12 @@ import { chmodSync, closeSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, 
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import type { EventEmitter } from "node:events";
-import { claudeCliConfigJson, claudeConfigDir, claudeConfigJson } from "../utils/claudeConfigPath.js";
+import { claudeCliConfigJson, claudeConfigDir, claudeConfigJson, claudeLoginFiles } from "../utils/claudeConfigPath.js";
 import { log } from "../system/logger/index.js";
 import { errorMessage } from "../utils/errors.js";
 import { isErrorWithCode } from "../utils/types.js";
 import type { DockerMountSpec } from "./dockerMount.js";
-import { hostPathSpellings, loginFileSpellings } from "../utils/hostPathSpellings.js";
+import { hostPathSpellings, linkDestination, loginFileSpellings } from "../utils/hostPathSpellings.js";
 import { mountBoundaryViolation } from "./sandboxMountBoundary.js";
 import { dockerBindMounts } from "./sandboxEnvPlan.js";
 
@@ -23,8 +23,6 @@ import {
   type HostConfigEntry,
   type HostEntryKind,
 } from "./sandboxClaudeConfigPlan.js";
-
-const CREDENTIALS_FILE = ".credentials.json";
 
 const OWNER_ONLY_DIR_MODE = 0o700;
 const OWNER_ONLY_FILE_MODE = 0o600;
@@ -42,6 +40,8 @@ export interface SandboxClaudeConfigPaths {
   hostClaudeJson: string;
   /** The JSON the host's CLI itself reads: it does not follow `CLAUDE_CONFIG_JSON`. */
   cliClaudeJson: string;
+  /** The configured profile's login file and the default profile's. */
+  loginFiles: readonly string[];
   sandboxConfigDir: string;
   /** The shared directory each spawn's own staging dir is created in. Never
    *  created or changed here: on a shared /tmp another user may own it. */
@@ -63,6 +63,7 @@ export function sandboxClaudeConfigPaths(home?: string): SandboxClaudeConfigPath
     hostConfigDir: claudeConfigDir(home),
     hostClaudeJson: claudeConfigJson(home),
     cliClaudeJson: claudeCliConfigJson(home),
+    loginFiles: claudeLoginFiles(home),
     sandboxConfigDir: sandboxClaudeConfigDir(home),
     stagingRoot: tmpdir(),
   };
@@ -126,13 +127,14 @@ interface FileStats {
   extraLinks: boolean;
 }
 
-// Absence is an answer; any other failure means the file cannot be vouched for.
+// Absence is an answer, and nothing can exist under a parent that is not a directory;
+// any other failure means the file cannot be vouched for.
 function fileStats(file: string): FileStats | null {
   try {
     const stats = statSync(file);
     return { identity: `${stats.dev}:${stats.ino}`, extraLinks: stats.isFile() && stats.nlink > 1 };
   } catch (error) {
-    if (isErrorWithCode(error) && error.code === "ENOENT") return null;
+    if (isErrorWithCode(error) && (error.code === "ENOENT" || error.code === "ENOTDIR")) return null;
     throw error;
   }
 }
@@ -143,8 +145,6 @@ function stageClaudeJson(hostClaudeJson: string, stagingDir: string): string {
   chmodSync(copy, OWNER_ONLY_FILE_MODE);
   return copy;
 }
-
-const loginFileOf = (paths: SandboxClaudeConfigPaths): string => path.join(paths.hostConfigDir, CREDENTIALS_FILE);
 
 const MAX_LINK_HOPS = 40;
 
@@ -162,7 +162,7 @@ function readLinkOrNull(entry: string): string | null {
 function linkHops(entry: string, remaining: number = MAX_LINK_HOPS): string[] {
   const target = remaining === 0 ? null : readLinkOrNull(entry);
   if (target === null) return [];
-  const next = path.resolve(path.dirname(entry), target);
+  const next = linkDestination(entry, target);
   return [next, ...linkHops(next, remaining - 1)];
 }
 
@@ -184,15 +184,15 @@ const hostConfigSpellings = (paths: SandboxClaudeConfigPaths): string[] =>
 
 // Files whose second hard link would be a writable or readable name no path check knows.
 const hardLinkGuarded = (paths: SandboxClaudeConfigPaths): string[] => [
-  loginFileOf(paths),
+  ...paths.loginFiles,
   paths.hostClaudeJson,
   paths.cliClaudeJson,
   ...SHARED_CLAUDE_ENTRIES.map((name) => path.join(paths.hostConfigDir, name)),
 ];
 
 function identityRefusal(paths: SandboxClaudeConfigPaths): string | null {
-  const login = fileStats(loginFileOf(paths));
-  if (login !== null && fileStats(paths.hostClaudeJson)?.identity === login.identity) {
+  const claudeJson = fileStats(paths.hostClaudeJson);
+  if (claudeJson !== null && paths.loginFiles.some((login) => fileStats(login)?.identity === claudeJson.identity)) {
     return `${paths.hostClaudeJson} is the host's Claude login, not its .claude.json`;
   }
   const linked = hardLinkGuarded(paths).find((file) => fileStats(file)?.extraLinks === true);
@@ -225,7 +225,7 @@ function refuseConfig(paths: SandboxClaudeConfigPaths, workspacePath: string): v
 export function assertMountBoundary(dockerArgs: readonly string[], image: string, paths: SandboxClaudeConfigPaths = sandboxClaudeConfigPaths()): void {
   const identity = identityRefusal(paths);
   if (identity !== null) throw new Error(`refusing to start the sandbox: ${identity}`);
-  const boundary = { login: loginFileSpellings(loginFileOf(paths)), hostConfig: hostConfigSpellings(paths) };
+  const boundary = { login: paths.loginFiles.flatMap(loginFileSpellings), hostConfig: hostConfigSpellings(paths) };
   const violation = mountBoundaryViolation(dockerBindMounts(dockerArgs, image), boundary, hostPathSpellings, path.sep);
   if (violation !== null) throw new Error(`refusing to start the sandbox: the mount source ${violation.source} ${violation.reason}`);
 }

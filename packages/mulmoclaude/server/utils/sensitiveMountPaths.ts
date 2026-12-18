@@ -12,7 +12,7 @@
 
 import path from "node:path";
 import { homedir } from "node:os";
-import { claudeCredentialsPath } from "./claudeConfigPath.js";
+import { claudeLoginFiles } from "./claudeConfigPath.js";
 import { loginFileSpellings } from "./hostPathSpellings.js";
 
 /** Home-relative directories that must never be mounted. */
@@ -62,21 +62,21 @@ export interface SensitivePathOptions {
    *  is what stops a sandboxed reviewer running such a file at all (#3196).
    *  Production passes nothing and gets the real list. */
   systemBlocked?: readonly string[] | undefined;
-  /** Where the host's Claude login file is, under every spelling. Defaults to
-   *  the real one, as configured and as resolved. Injected by tests. */
+  /** Where the host's Claude login files are, under every spelling. Defaults to
+   *  the real ones, as configured and as resolved. Injected by tests. */
   claudeLogin?: readonly string[] | undefined;
 }
 
 // The one filesystem read here: a mount binds where a link leads, not its spelling.
-const realClaudeLogin = (): string[] => loginFileSpellings(claudeCredentialsPath());
+const realClaudeLogins = (): string[] => claudeLoginFiles().flatMap(loginFileSpellings);
 
 /**
  * Whether bind-mounting `absPath` into the sandbox would expose something it
  * must never see: the filesystem root, `$HOME` itself (which transitively
  * carries `.ssh` and the rest), a known credential directory, a system
- * directory, or a directory holding the host's Claude login (#3865).
+ * directory, or a directory holding one of the host's Claude logins (#3865).
  *
- * THE COMPARISON IS LEXICAL — beyond locating the login file once, it never
+ * THE COMPARISON IS LEXICAL — beyond locating the login files, it never
  * touches the filesystem, so it cannot see
  * through a symlink. Docker binds the symlink's TARGET (measured against the
  * daemon: `-v <link>:/x:ro` exposes the target's contents), so a caller that
@@ -101,6 +101,6 @@ export function isSensitiveMountPath(absPath: string, options: SensitivePathOpti
     const loginKey = key(paths.resolve(login));
     return loginKey === target || loginKey.startsWith(target + paths.sep);
   };
-  if ((options.claudeLogin ?? realClaudeLogin()).some(holdsLogin)) return true;
+  if ((options.claudeLogin ?? realClaudeLogins()).some(holdsLogin)) return true;
   return systemBlocked.some((blocked) => isAtOrUnder(blocked));
 }

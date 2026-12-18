@@ -9,7 +9,7 @@ export interface BindMount {
 }
 
 export interface MountBoundary {
-  /** Every spelling of the host's Claude login file. */
+  /** Every spelling of the host's Claude login files. */
   login: readonly string[];
   /** Every spelling of the host's Claude config dir and `.claude.json`. */
   hostConfig: readonly string[];
