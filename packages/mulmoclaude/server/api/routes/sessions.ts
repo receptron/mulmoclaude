@@ -1,7 +1,7 @@
 import { isNonEmptyString, isRecord } from "../../utils/types.js";
 import { Router, Request, Response } from "express";
 import { readdir, stat } from "fs/promises";
-import { readTextSafe } from "../../utils/files/safe.js";
+import { readResolvedText } from "../../utils/files/by-path.js";
 import { workspacePath } from "../../workspace/workspace.js";
 import { WORKSPACE_PATHS } from "../../workspace/paths.js";
 import { isChatModel } from "../../../src/config/models.js";
@@ -341,7 +341,7 @@ async function enrichWithMulmoScript(entry: PresentMulmoScriptToolResult): Promi
     if (!parsedRoot.ok) return entry;
     const resolved = mulmoScriptOps.resolveStory(filePath, parsedRoot.root);
     if (!resolved.ok) return entry;
-    const scriptJson = (await readTextSafe(resolved.absolutePath)) ?? "";
+    const scriptJson = (await readResolvedText(resolved.absolutePath)) ?? "";
     const script: unknown = JSON.parse(scriptJson);
     return {
       ...entry,

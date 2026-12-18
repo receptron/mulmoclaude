@@ -67,6 +67,21 @@ describe("createByPathFileOps", () => {
     await assert.rejects(opsAt(root).stat("folder.md"), /no file exists/);
   });
 
+  it("judges a link by the extension of its target, without a host rule", async () => {
+    await writeFile(path.join(root, "data.txt"), "data");
+    await symlink(path.join(root, "data.txt"), path.join(root, "data.md"));
+    assert.equal(await opsAt(root).exists("data.md"), false);
+    await assert.rejects(opsAt(root).read("data.md"), /no file exists/);
+  });
+
+  it("follows a host that replaces its root", async () => {
+    const options = { rootFor: () => path.join(base, "gone"), extensions: EXTENSIONS };
+    const ops = createByPathFileOps(options);
+    assert.equal(await ops.exists("a.md"), false);
+    options.rootFor = () => root;
+    assert.equal(await ops.read("a.md"), "a");
+  });
+
   it("asks for the root once per call", async () => {
     const roots = [root, path.join(base, "gone")];
     const nextRoot = (remaining: string[]): string => remaining.shift() ?? assert.fail("asked for the root again");

@@ -2,10 +2,8 @@
 
 import type { Request, Response } from "express";
 import { readAndInjectHtmlHandle } from "../html/htmlArtifactSplicer.js";
-import type { OpenedHtmlFile } from "./htmlFileTarget.js";
+import { HTML_DOCUMENT_EXT_RE, type OpenedHtmlFile } from "./htmlFileTarget.js";
 import { sendFileHandle } from "./sendFileHandle.js";
-
-export const HTML_DOCUMENT_EXT_RE = /\.html?$/i;
 
 /** Sends `page` and closes it. The file's own name decides whether it is a document: a page reached
  *  under an image's name must not go out as HTML without the CSP. */

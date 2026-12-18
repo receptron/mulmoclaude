@@ -65,7 +65,7 @@ export function resolveByPath(root: string, value: string, extensions: readonly 
   return path.isAbsolute(value) ? path.resolve(value) : null;
 }
 
-/** True when the path names an existing regular file these ops would open. */
+/** True when the path names an existing regular file these ops accept. */
 export async function existsAsFile(root: string, value: string, extensions: readonly string[], refusesTarget?: RefusesTarget): Promise<boolean> {
   const absPath = resolveByPath(root, value, extensions);
   return absPath === null ? false : (await documentTarget(absPath, extensions, refusesTarget)) !== null;
@@ -168,8 +168,8 @@ function unsupported(operation: string): () => Promise<never> {
 /** FileOps over caller-supplied paths — what a host injects as `files.byPath`
  *  for plugins whose `path` argument may leave their artifact directory. Every
  *  method takes the same value the tool call carried, not a scope-relative one. */
-export function createByPathFileOps({ rootFor, extensions, refusesTarget }: ByPathOptions): ByPathFileOps {
-  const thisCall = (): CallOptions => ({ root: rootFor(), extensions, refusesTarget });
+export function createByPathFileOps(options: ByPathOptions): ByPathFileOps {
+  const thisCall = (): CallOptions => ({ root: options.rootFor(), extensions: options.extensions, refusesTarget: options.refusesTarget });
   return {
     read: async (rel) => (await readDocument(thisCall(), rel)).toString("utf-8"),
     readBytes: async (rel) => {
@@ -179,7 +179,7 @@ export function createByPathFileOps({ rootFor, extensions, refusesTarget }: ByPa
     write: async (rel, content) => overwriteDocument(thisCall(), rel, content),
     readDir: unsupported("readDir"),
     stat: async (rel) => statDocument(thisCall(), rel),
-    exists: async (rel) => existsAsFile(rootFor(), rel, extensions, refusesTarget),
+    exists: async (rel) => existsAsFile(options.rootFor(), rel, options.extensions, options.refusesTarget),
     unlink: unsupported("unlink"),
   };
 }

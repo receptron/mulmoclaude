@@ -1,6 +1,6 @@
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -29,10 +29,16 @@ describe("sendHtmlFile", () => {
     await symlink(path.join(dir, "page.html"), path.join(dir, "page.png"));
     await symlink(path.join(dir, "photo.jpg"), path.join(dir, "photo.html"));
     await symlink(path.join(dir, "photo.jpg"), path.join(dir, "photo.png"));
+    await mkdir(path.join(dir, ".hidden"));
+    await writeFile(path.join(dir, ".hidden", "icon.png"), IMAGE);
+    await symlink(path.join(dir, ".hidden", "icon.png"), path.join(dir, "icon.png"));
     const app = express();
     app.use(async (req, res) => {
       const page = await openHtmlFile(path.join(dir, req.path), { workspaceRoot: dir, extension: EXTENSION, refusesTarget: () => false });
-      assert.ok(page);
+      if (page === null) {
+        res.status(404).end();
+        return;
+      }
       await sendHtmlFile(req, res, page, () => CSP);
     });
     server = http.createServer(app);
@@ -52,6 +58,10 @@ describe("sendHtmlFile", () => {
       assert.equal(response.headers.get("x-content-type-options"), "nosniff");
       assert.match(await response.text(), /<p>hi<\/p>[\s\S]*<script/);
     });
+  });
+
+  it("does not follow a link to an image in a hidden folder", async () => {
+    assert.equal((await get("icon.png")).status, 404);
   });
 
   ["photo.jpg", "photo.png", "photo.html"].forEach((name) => {

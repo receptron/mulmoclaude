@@ -7,7 +7,7 @@
 // call cannot mean two different things in the two apps. This file only supplies
 // the root, and which host files stay out of reach while the agent is sandboxed.
 
-import { createByPathFileOps, existsAsFile as coreExistsAsFile, resolveByPath as coreResolveByPath } from "@mulmoclaude/core/files";
+import { createByPathFileOps, existsAsFile as coreExistsAsFile, openResolvedFile, resolveByPath as coreResolveByPath } from "@mulmoclaude/core/files";
 import type { FileOps } from "gui-chat-protocol";
 import { workspacePath } from "../../workspace/workspace.js";
 import { agentRunsOnHost } from "../../system/docker.js";
@@ -39,6 +39,17 @@ export function resolveByPath(value: string, extensions: readonly string[]): str
 /** True when the path names an existing regular file. */
 export async function existsAsFile(value: string, extensions: readonly string[]): Promise<boolean> {
   return coreExistsAsFile(rootFor(), value, extensions, refusesTarget);
+}
+
+/** The text of a file already resolved to `target` (a realpath), or null when it is gone or has moved out of the workspace. */
+export async function readResolvedText(target: string): Promise<string | null> {
+  const handle = await openResolvedFile(rootFor(), target);
+  if (handle === null) return null;
+  try {
+    return await handle.readFile("utf-8");
+  } finally {
+    await handle.close();
+  }
 }
 
 /** `FileOps` over caller-supplied paths — the host's `files.byPath` capability. */
