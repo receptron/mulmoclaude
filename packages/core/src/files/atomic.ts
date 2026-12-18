@@ -7,7 +7,7 @@
 
 import { mkdirSync, promises, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { randomBytes } from "node:crypto";
+import { stagingNameFor } from "./stagingName.js";
 import { renameSyncWithWindowsRetry, renameWithWindowsRetry } from "./rename.js";
 import { writeInsideWorkspace, writeInsideWorkspaceSync } from "./workspaceWrite.js";
 
@@ -36,7 +36,7 @@ export interface WriteAtomicOptions {
 const DEFAULT_UNIQUE_TMP = true;
 
 function tmpPathFor(filePath: string, uniqueTmp: boolean | undefined): string {
-  return (uniqueTmp ?? DEFAULT_UNIQUE_TMP) ? `${filePath}.${randomBytes(6).toString("hex")}.tmp` : `${filePath}.tmp`;
+  return (uniqueTmp ?? DEFAULT_UNIQUE_TMP) ? path.join(path.dirname(filePath), stagingNameFor(path.basename(filePath))) : `${filePath}.tmp`;
 }
 
 // Forcing utf-8 on a Uint8Array would re-encode the bytes — wrong for PNGs and other binary blobs.

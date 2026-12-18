@@ -17,15 +17,14 @@ import {
 } from "node:fs";
 import type { BigIntStats } from "node:fs";
 import path from "node:path";
-import { randomBytes } from "node:crypto";
 import { renameSyncWithWindowsRetry } from "./rename.js";
+import { stagingNameFor } from "./stagingName.js";
 import { realpathSyncOrNull } from "./containment.js";
 import { appendFileVerifiedInScope, createFileVerifiedInScope, writeFileVerifiedInScope, type VerifiedScope } from "./verified.js";
 import { readBytesWithinRootSync, type FileBytes } from "./withinRoot.js";
 import { workspaceEntry, WorkspaceEscapeError, type WorkspaceEntry } from "./workspaceBoundary.js";
 
 const STAGING_FLAGS = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0);
-const STAGING_SUFFIX_BYTES = 6;
 
 interface Destination {
   scope: VerifiedScope;
@@ -96,7 +95,7 @@ function removeQuietlySync(absPath: string): void {
 export function writeInsideWorkspaceSync(filePath: string, content: string | Uint8Array, mode: number | undefined): boolean {
   const target = destinationSync(filePath);
   if (target === null) return false;
-  const staging = path.join(target.dirReal, `${target.leaf}.${randomBytes(STAGING_SUFFIX_BYTES).toString("hex")}.tmp`);
+  const staging = path.join(target.dirReal, stagingNameFor(target.leaf));
   try {
     writeStagingSync(filePath, staging, content, mode);
     renameSyncWithWindowsRetry(staging, path.join(target.dirReal, target.leaf));

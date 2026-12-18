@@ -15,6 +15,7 @@ sync did not.
 - `writeFileAtomic` / `writeFileAtomicSync` apply it themselves, so every store that uses them is covered. They verify the
   staging file is inside before writing any byte, through the helpers `confined-file-ops.ts` uses.
 - `appendFileAtPath`, `createFileAtPath`, `copyFileAtPathSync` and `readTextAtPathSync` do the same for the other shapes.
+- A staging name leaves out a file name too long to carry the suffix, so a long record id still exports and imports.
 - `workspaceEntryPath` gives `unlink` / `rm` / `rename` / `mkdir` a path whose folders are already resolved and checked.
 - The Docker check runs before `initWorkspace()`, so the rule is right from the first write. A linked folder costs its own
   setup step and an error line, not the start.

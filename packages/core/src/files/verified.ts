@@ -6,7 +6,7 @@
 import { constants, promises, type BigIntStats } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
 import path from "node:path";
-import { randomBytes } from "node:crypto";
+import { stagingNameFor } from "./stagingName.js";
 import { renameWithWindowsRetry } from "./rename.js";
 import { isEnoent } from "./safe.js";
 import { isInsideRoot } from "./containment.js";
@@ -14,7 +14,6 @@ import { isInsideRoot } from "./containment.js";
 // O_NOFOLLOW / O_NONBLOCK are undefined on Windows; a FIFO planted in the workspace must not block the read.
 const READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
 const CREATE_FLAGS = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0);
-const STAGING_SUFFIX_BYTES = 6;
 
 // NONBLOCK so a FIFO planted under the name fails instead of blocking the writer.
 const APPEND_FLAGS = constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
@@ -154,8 +153,6 @@ const assertSingleName = (leaf: string): void => {
     throw new Error(`refusing to write: ${JSON.stringify(leaf)} is not a single file name`);
   }
 };
-
-const stagingNameFor = (leaf: string): string => `${leaf}.${randomBytes(STAGING_SUFFIX_BYTES).toString("hex")}.tmp`;
 
 const removeQuietly = async (absPath: string): Promise<void> => {
   await promises.unlink(absPath).catch(() => {});
