@@ -132,7 +132,6 @@ import { env, isAblated, isGeminiAvailable } from "./system/env.js";
 import { buildSandboxStatus } from "./api/sandboxStatus.js";
 import { buildDiagnosticsMarkdown } from "./utils/diagnostics/collect.js";
 import { existsSync, readFileSync } from "fs";
-import { makeCachedRealpath } from "./utils/files/safe.js";
 import { artifactMount, sendArtifactFile } from "./utils/files/artifactMount.js";
 import { cpus, loadavg } from "os";
 import { agentRunsOnHost, isDockerAvailable, ensureSandboxImage } from "./system/docker.js";
@@ -177,11 +176,9 @@ import { EVENT_TYPES } from "../src/types/events.js";
 import { SESSION_ORIGINS } from "../src/types/session.js";
 import { buildHtmlPreviewCsp } from "../src/utils/html/previewCsp.js";
 import { readCspExtraSync, warnIfCspExtended } from "./utils/files/csp-io.js";
-import { refusesTarget } from "./utils/files/by-path.js";
-import { HTML_DOCUMENT_EXT_RE, openHtmlFile } from "./utils/files/htmlFileTarget.js";
-import { sendHtmlFile } from "./utils/files/htmlFileResponse.js";
+import { HTML_DOCUMENT_EXT_RE } from "./utils/files/htmlFileTarget.js";
+import { htmlFileMount } from "./utils/files/htmlFileMount.js";
 import { readAndInjectHtmlArtifact } from "./utils/html/htmlArtifactSplicer.js";
-import { resolveHtmlFileRequestPath } from "@mulmoclaude/core/files";
 import { HTML_FILE_MOUNT } from "@mulmoclaude/html-plugin";
 import { ONE_SECOND_MS, ONE_MINUTE_MS, ONE_HOUR_MS, STARTUP_FAILURE_FORCE_EXIT_MS, FATAL_LOG_FLUSH_MS } from "./utils/time.js";
 import { isPortFree, findAvailablePort, MAX_PORT_PROBES } from "./utils/port.mjs";
@@ -525,10 +522,9 @@ app.use(
 // realpath + regular-file check, CSP header on documents, `nosniff` — with ONE
 // deliberate difference: there is no containment root, because a page the tool
 // was pointed at may legitimately live anywhere, except where `refusesTarget`
-// keeps the sandbox out. The trust boundary is otherwise entirely the loopback-only listener plus `requireSameOrigin`
-// (bearer auth does not apply outside `/api`, and an iframe `src` cannot carry
-// an Authorization header anyway).
-const getWorkspaceDirReal = makeCachedRealpath(workspacePath);
+// keeps the sandbox out. The trust boundary is otherwise entirely the
+// loopback-only listener plus `requireSameOrigin` (bearer auth does not apply
+// outside `/api`, and an iframe `src` cannot carry an Authorization header).
 // A page legitimately pulls a burst of subresources (images, media) through this
 // same mount while it renders, so the bucket is roomy — it exists to bound a
 // runaway loop hammering the filesystem, not to police normal use. Same limiter
@@ -536,21 +532,11 @@ const getWorkspaceDirReal = makeCachedRealpath(workspacePath);
 const HTML_FILE_RATE_LIMIT_PER_MINUTE = 600;
 const INDEX_HTML_RATE_LIMIT_PER_MINUTE = 600;
 const htmlFileRateLimit = makeViewActionRateLimiter(HTML_FILE_RATE_LIMIT_PER_MINUTE, ONE_MINUTE_MS);
-app.use(HTML_FILE_MOUNT, htmlFileRateLimit, async (req, res) => {
-  if (!HTML_PREVIEW_EXT_RE.test(req.path)) {
-    res.status(404).end();
-    return;
-  }
-  const workspaceReal = await getWorkspaceDirReal();
-  const absPath = workspaceReal === null ? null : resolveHtmlFileRequestPath(workspaceReal, req.path);
-  const rules = { workspaceRoot: workspacePath, extension: HTML_PREVIEW_EXT_RE, refusesTarget };
-  const page = absPath === null ? null : await openHtmlFile(absPath, rules);
-  if (page === null) {
-    res.status(404).end();
-    return;
-  }
-  await sendHtmlFile(req, res, page, () => buildHtmlPreviewCsp(browserVisibleOrigin(req), undefined, readCspExtraSync()));
-});
+app.use(
+  HTML_FILE_MOUNT,
+  htmlFileRateLimit,
+  htmlFileMount(HTML_PREVIEW_EXT_RE, (req) => buildHtmlPreviewCsp(browserVisibleOrigin(req), undefined, readCspExtraSync())),
+);
 
 // Static mount for SVG artifacts. SVG files are loaded into the View
 // and Preview as `<img src="/artifacts/svg/<name>.svg">`. Browsers

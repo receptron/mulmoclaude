@@ -7,7 +7,8 @@
 // MulmoTerminal's backend bind their own workspace root to it), because the
 // judgement of what a `path` argument may reach is exactly the thing that must
 // not drift between them: a host that accepts what the other refuses turns one
-// tool call into two different behaviours.
+// tool call into two different behaviours. The one difference a host may add is
+// `refusesTarget`: files of its own that it keeps from a sandboxed agent.
 //
 // The rules:
 //   - `classifyFilePath` (also what the plugins' `path` gate calls) decides the
@@ -15,9 +16,9 @@
 //     lexical guard is what stops a vetted path from being re-pointed later.
 //   - relative paths resolve against the injected root; absolute paths are taken
 //     as given. There is deliberately NO containment check — opening a file
-//     outside the workspace is the documented purpose of the `path` form. The
-//     agent can already read and write those files directly; what is new is that
-//     the view can too.
+//     outside the workspace is the documented purpose of the `path` form. An
+//     agent outside a sandbox can already read and write those files directly;
+//     what is new is that the view can too.
 //   - a value that is absolute only under ANOTHER platform's rules is refused:
 //     `classifyFilePath` recognises `C:\proj\x.md` everywhere (the value may
 //     come from a remote host), but on POSIX `path.resolve("C:/proj/x.md")`

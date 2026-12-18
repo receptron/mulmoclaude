@@ -22,7 +22,7 @@ read or write happened on the file that name resolved to. Check the resolved fil
 - `server/agent/protectedHostFiles.ts`: the list behind rule 2. `server/utils/files/by-path.ts` applies it.
 - `renderShapeScript` reads through the same operations as the other ShapeScript tools.
 - `mulmoscript-plugin`'s `resolveStory` takes the same optional `refusesTarget`.
-- The `/htmlfile` mount checks the resolved file (`server/utils/files/htmlFileTarget.ts`) and serves it
+- The `/htmlfile` mount (`server/utils/files/htmlFileMount.ts`) checks the resolved file and serves it
   from the handle it checked.
 
 ## Not changed

@@ -2,10 +2,13 @@
 
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import express from "express";
 import { SAMPLE_SCRIPT } from "kenteiscript/plugin";
+import { HTML_FILE_MOUNT, htmlFileUrl } from "@mulmoclaude/html-plugin";
 import { isolateHome } from "../helpers/isolatedHome.js";
 
 const KEY = "TYPESAFE_API_KEY";
@@ -15,6 +18,18 @@ describe("path tools and the host's private files", () => {
   let home = "";
   let restoreHome: () => void = () => {};
   let accepts: Record<string, (file: string) => Promise<boolean>> = {};
+
+  let server: http.Server;
+
+  // Through a link, because the URL itself may not name a hidden folder.
+  const servesPage = async (file: string): Promise<boolean> => {
+    const link = path.join(await mkdtemp(path.join(home, "link-")), "page.html");
+    await symlink(file, link);
+    const address = server.address();
+    assert.ok(address !== null && typeof address === "object");
+    const response = await fetch(`http://127.0.0.1:${address.port}${htmlFileUrl(link)}`);
+    return response.ok;
+  };
 
   const plain = (name: string): string => path.join(home, "plain", name);
   const priv = (name: string): string => path.join(home, ".claude", name);
@@ -29,17 +44,22 @@ describe("path tools and the host's private files", () => {
     const { mulmoScriptOps } = await import("../../server/plugins/mulmoscript-server.js");
     const { executeKenteiScript } = await import("../../server/plugins/kentei-builtin.js");
     const { shapeFiles } = await import("../../server/agent/mcp-tools/exportShapeScriptUsdz.js");
-    const { readResolvedText, refusesTarget } = await import("../../server/utils/files/by-path.js");
-    const { openHtmlFile } = await import("../../server/utils/files/htmlFileTarget.js");
+    const { readResolvedText } = await import("../../server/utils/files/by-path.js");
+    const { htmlFileMount } = await import("../../server/utils/files/htmlFileMount.js");
+    const { workspacePath } = await import("../../server/workspace/workspace.js");
+    await mkdir(workspacePath, { recursive: true });
+    const app = express();
+    app.use(
+      HTML_FILE_MOUNT,
+      htmlFileMount(/\.html$/, () => "default-src 'none'"),
+    );
+    server = http.createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     accepts = {
       "doc.json": async (file) => mulmoScriptOps.resolveStory(file, defaultRoot.root).ok,
       "quiz.json": async (file) => /valid KenteiScript/.test(JSON.stringify(await executeKenteiScript({}, { action: "checkScript", path: file }))),
       "model.shape": async (file) => shapeFiles.byPath.exists(file),
-      "page.html": async (file) => {
-        const page = await openHtmlFile(file, { workspaceRoot: home, extension: /\.html$/, refusesTarget });
-        await page?.handle.close();
-        return page !== null;
-      },
+      "page.html": servesPage,
     };
     await Promise.all([mkdir(path.join(home, "plain")), mkdir(path.join(home, ".claude"))]);
     const files = Object.keys(accepts).flatMap((name) => [plain(name), priv(name)]);
@@ -49,6 +69,7 @@ describe("path tools and the host's private files", () => {
   });
 
   after(async () => {
+    await new Promise((resolve) => server.close(resolve));
     if (savedKey === undefined) delete process.env.TYPESAFE_API_KEY;
     else process.env[KEY] = savedKey;
     restoreHome();

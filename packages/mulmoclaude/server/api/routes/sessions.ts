@@ -33,6 +33,7 @@ import { errorMessage } from "../../utils/errors.js";
 import { log } from "../../system/logger/index.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { parseSuppliedRoot } from "./mulmoScriptWriteRoot.js";
+import { STORY_SCRIPT_EXTENSIONS } from "@mulmoclaude/mulmoscript-plugin";
 
 interface SessionMeta {
   roleId: string;
@@ -315,6 +316,9 @@ function isPresentMulmoScriptToolResult(entry: unknown): entry is PresentMulmoSc
   return isRecord(data) && typeof data.filePath === "string";
 }
 
+// `resolveStory` also resolves the movies and PDFs made from a script.
+const isStoryScript = (absolutePath: string): boolean => STORY_SCRIPT_EXTENSIONS.some((extension) => absolutePath.toLowerCase().endsWith(extension));
+
 // Re-read the MulmoScript JSON pointed at by `entry.result.data.filePath`
 // and merge it into a copy of the entry. Returns the original entry on
 // any failure (missing file, traversal escape, parse error) so the detail
@@ -340,7 +344,7 @@ async function enrichWithMulmoScript(entry: PresentMulmoScriptToolResult): Promi
     const parsedRoot = parseSuppliedRoot(root);
     if (!parsedRoot.ok) return entry;
     const resolved = mulmoScriptOps.resolveStory(filePath, parsedRoot.root);
-    if (!resolved.ok) return entry;
+    if (!resolved.ok || !isStoryScript(resolved.absolutePath)) return entry;
     const scriptJson = (await readResolvedText(resolved.absolutePath)) ?? "";
     const script: unknown = JSON.parse(scriptJson);
     return {
