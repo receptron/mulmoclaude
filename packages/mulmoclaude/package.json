@@ -1,6 +1,6 @@
 {
   "name": "mulmoclaude",
-  "version": "2.22.0",
+  "version": "2.23.0",
   "description": "MulmoClaude — GUI-chat with Claude Code + long-term memory. One command to start.",
   "type": "module",
   "bin": {
@@ -43,7 +43,7 @@
     "@mulmoclaude/html-plugin": "^7.1.1",
     "@mulmoclaude/markdown-plugin": "^8.0.2",
     "@mulmoclaude/markdown-utils": "^3.0.5",
-    "@mulmoclaude/mulmoscript-plugin": "^8.0.1",
+    "@mulmoclaude/mulmoscript-plugin": "^8.1.0",
     "@mulmoclaude/spotify-plugin": "^2.0.5",
     "@mulmoclaude/x-plugin": "^1.0.6",
     "@receptron/task-scheduler": "^2.0.0",
