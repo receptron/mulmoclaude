@@ -6,7 +6,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import path from "path";
 import { homedir } from "os";
 import {
@@ -422,6 +422,20 @@ describe("resolveReferenceDir — the blocklist must see what the path POINTS AT
     // The real path has to travel with the verdict: the entry's own spelling
     // looks innocent, so a log naming only that would say nothing useful.
     assert.equal(target.kind === "blocked" ? target.realPath : "", realSecrets);
+  });
+
+  // `ſ` is `s` to a case-insensitive macOS disk but not to `toLowerCase`, so only the name on disk gives it away.
+  ["SECRETS", "\u017fecrets"].forEach((spelling) => {
+    it(`refuses a blocked directory spelled ${spelling}, where the disk takes it for the same one`, (context) => {
+      const { realSecrets, options, plan } = fixture();
+      const respelled = path.join(path.dirname(realSecrets), spelling);
+      if (!existsSync(respelled)) {
+        context.skip("this disk tells the two names apart");
+        return;
+      }
+      assert.equal(resolveReferenceDir(respelled, options).kind, "blocked");
+      assert.deepEqual(plan([{ hostPath: respelled, label: "notes" }], true).args, []);
+    });
   });
 
   it("reports a path that does not resolve as missing", () => {

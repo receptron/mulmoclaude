@@ -298,8 +298,8 @@ export function externalPluginMounts(
 }
 
 export interface PluginLedgerMountParams {
-  /** `process.platform` at the call site. Only `win32` differs, and only in
-   *  which separator the host's recorded paths use. */
+  /** `process.platform` at the call site. Decides which separator the host's
+   *  recorded paths use, and how the sensitive-path check compares names. */
   platform: Platform;
   /** Test seam. Production passes nothing and gets the real config dir. */
   hostConfigDir?: string;

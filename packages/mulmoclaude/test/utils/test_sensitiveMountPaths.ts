@@ -5,10 +5,11 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { posix } from "node:path";
 import { isSensitiveMountPath } from "../../server/utils/sensitiveMountPaths.ts";
 
 const HOME = "/Users/someone";
-const POSIX = { home: HOME, platform: "linux" as const };
+const POSIX = { home: HOME, platform: "linux" as const, claudeLogin: [] };
 
 describe("isSensitiveMountPath", () => {
   it("allows an ordinary directory", () => {
@@ -58,9 +59,30 @@ describe("isSensitiveMountPath", () => {
     assert.equal(isSensitiveMountPath(`${HOME}/.ssh`, { ...POSIX, systemBlocked: [] }), true);
   });
 
+  describe("macOS", () => {
+    const MACOS = { home: HOME, platform: "darwin" as const, claudeLogin: [] };
+
+    it("compares case-insensitively", () => {
+      [posix.join(HOME, ".SSH"), posix.join(HOME, ".Ssh", "keys"), "/users/SOMEONE", "/LIBRARY/x", posix.join("/system/volumes/data", HOME, ".ssh")].forEach(
+        (spelling) => assert.equal(isSensitiveMountPath(spelling, MACOS), true, spelling),
+      );
+      assert.equal(isSensitiveMountPath("/DATA/Claude", { ...MACOS, claudeLogin: ["/data/claude/.credentials.json"] }), true);
+    });
+
+    it("still allows an ordinary directory and a name-prefixed sibling", () => {
+      [posix.join(HOME, "Dev", "Project"), posix.join(HOME, ".SSH-notes")].forEach((spelling) =>
+        assert.equal(isSensitiveMountPath(spelling, MACOS), false, spelling),
+      );
+    });
+  });
+
+  it("compares spellings exactly on Linux", () => {
+    assert.equal(isSensitiveMountPath(posix.join(HOME, ".SSH"), POSIX), false);
+  });
+
   describe("windows", () => {
     const WINDOWS_HOME = "C:\\Users\\Someone";
-    const WINDOWS = { home: WINDOWS_HOME, platform: "win32" as const };
+    const WINDOWS = { home: WINDOWS_HOME, platform: "win32" as const, claudeLogin: [] };
 
     // Windows filesystems are case-insensitive, so the lowercase spelling names
     // the same directory and must not walk past the blocklist.

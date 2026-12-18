@@ -10,6 +10,7 @@ import { createHash } from "crypto";
 import { realpathSync } from "fs";
 import path from "path";
 import { homedir } from "os";
+import { realpathSyncOrNull } from "@mulmoclaude/core/files";
 import { log } from "../system/logger/index.js";
 import { readReferenceDirsJson, writeReferenceDirsJson, isExistingDirectory } from "../utils/files/reference-dirs-io.js";
 import { hasStringProp, isRecord } from "../utils/types.js";
@@ -72,8 +73,8 @@ export interface ReferenceDirResolveOptions {
 /**
  * Where a reference directory actually is, for the callers that act on it.
  *
- * `isSensitiveMountPath` is LEXICAL by contract — it never touches the
- * filesystem — so asking it about the entry's own spelling says nothing about
+ * `isSensitiveMountPath` is LEXICAL by contract — it never resolves the path it
+ * is given — so asking it about the entry's own spelling says nothing about
  * what a symlink points at. Everything that consumes a reference directory
  * follows that symlink: Docker binds the target, and the file API realpaths
  * before serving. Checking the spelling and using the target is how
@@ -93,7 +94,10 @@ export function resolveReferenceDir(hostPath: string, options: ReferenceDirResol
     }
   })();
   if (realPath === null) return { kind: "missing" };
-  return isSensitiveMountPath(realPath, options.sensitive ?? {}) ? { kind: "blocked", realPath } : { kind: "ok", realPath };
+  // `realpathSync` keeps the letter case it was given; the name on disk is what the blocklist holds.
+  // That name is only checked, never returned: on Windows it can rewrite a mapped drive.
+  const spellings = new Set([realPath, realpathSyncOrNull(realPath) ?? realPath]);
+  return [...spellings].some((spelling) => isSensitiveMountPath(spelling, options.sensitive ?? {})) ? { kind: "blocked", realPath } : { kind: "ok", realPath };
 }
 
 function validateEntry(raw: unknown): ReferenceDirEntry | null {
