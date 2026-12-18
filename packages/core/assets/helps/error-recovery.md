@@ -257,6 +257,15 @@ item only matters when the real login is stored under another account name.
 of the item a service-only lookup returns; an account such as `unknown` is the stray item,
 removed with `security delete-generic-password -s "Claude Code-credentials" -a <that acct>`.
 
+With `CLAUDE_CONFIG_DIR` set, Claude Code keeps that profile's login in its own item,
+`Claude Code-credentials-<8 hex>`: the first eight hex digits of the SHA-256 of the
+`CLAUDE_CONFIG_DIR` value exactly as written (`printf '%s' "$CLAUDE_CONFIG_DIR" | shasum -a 256`).
+MulmoClaude reads only that item for such a profile, never the default one, so "No valid
+Claude login" there means that profile has not logged in: run `claude /login` with the
+same `CLAUDE_CONFIG_DIR` the server uses, spelled the same way (a trailing slash names
+another item). Only when the value is the default `~/.claude` itself is the default item
+read as a fallback.
+
 You will usually be reading this AFTER the user re-logged in (a failing turn never
 reaches you); answer "why did that happen" with the cause above rather than
 investigating MulmoClaude's settings.

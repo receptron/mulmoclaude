@@ -1,14 +1,17 @@
 // `yarn sandbox:login`: export the Claude Code login from the macOS Keychain to
 // the Claude config dir's .credentials.json with the same item selection the server uses.
 
-import { readFromKeychain, writeCredentialsFile } from "../packages/mulmoclaude/server/system/credentials.js";
+import { profileKeychainServices, readFromKeychain, writeCredentialsFile } from "../packages/mulmoclaude/server/system/credentials.js";
 import { classifyCredentials } from "../packages/mulmoclaude/server/system/credentialsState.js";
 import { claudeCredentialsPath } from "../packages/mulmoclaude/server/utils/claudeConfigPath.js";
 
 async function main(): Promise<number> {
   const credentials = await readFromKeychain();
   if (credentials === null) {
-    console.error("No 'Claude Code-credentials' item in the macOS Keychain. Run `claude /login` first.");
+    const items = profileKeychainServices()
+      .map((service) => `'${service}'`)
+      .join(" or ");
+    console.error(`No login in the macOS Keychain item ${items} for this Claude profile. Run \`claude /login\` with the same CLAUDE_CONFIG_DIR first.`);
     return 1;
   }
   const verdict = classifyCredentials(credentials, Date.now());

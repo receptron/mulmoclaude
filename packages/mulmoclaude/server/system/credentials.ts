@@ -3,14 +3,16 @@ import { promisify } from "util";
 import { setTimeout as sleep } from "timers/promises";
 import { chmodSync, existsSync, readdirSync, statSync } from "fs";
 import { createRequire } from "module";
-import { userInfo } from "os";
+import { homedir, userInfo } from "os";
 import { dirname, join } from "path";
 import { log } from "./logger/index.js";
+import { env } from "./env.js";
 import { ONE_SECOND_MS, SUBPROCESS_PROBE_TIMEOUT_MS } from "../utils/time.js";
 import { writeFileAtomic } from "../utils/files/atomic.js";
 import { readSmallRegularFile, type SmallFileRead } from "../utils/files/smallRegularFile.js";
 import { claudeConfigDir, claudeCredentialsPath } from "../utils/claudeConfigPath.js";
 import { createCredentialsRefresher, type CliRenewal } from "./credentialsRefresh.js";
+import { claudeKeychainServices } from "./claudeKeychainService.js";
 import {
   classifyCredentials,
   credentialStoreKind,
@@ -29,7 +31,6 @@ const execFileAsync = promisify(execFile);
 const SPAWN_HELPER_EXEC_BITS = 0o111;
 
 const CREDENTIALS_PATH = claudeCredentialsPath();
-const KEYCHAIN_SERVICE = "Claude Code-credentials";
 
 /** Maximum time to wait for the renewed token to reach the Keychain. */
 const PTY_TIMEOUT_MS = 30 * ONE_SECOND_MS;
@@ -55,14 +56,26 @@ function currentUserName(): string | null {
   }
 }
 
-/** Read the credentials from the macOS Keychain. Claude Code stores its own
- *  item under the OS user name; the service-only lookup still covers installs
- *  that use another account name, and the better of the two wins. */
-export async function readFromKeychain(): Promise<string | null> {
+export type KeychainLookup = (lookupArgs: readonly string[]) => Promise<string | null>;
+
+// Claude Code stores an item under the OS user name; the service-only lookup still covers
+// installs that use another account name.
+function serviceLookups(service: string, account: string | null): string[][] {
+  return [...(account === null ? [] : [["-s", service, "-a", account]]), ["-s", service]];
+}
+
+/** The Keychain items that can hold this server's Claude profile login. */
+export const profileKeychainServices = (): string[] => claudeKeychainServices(env.claudeConfigDir, claudeConfigDir(homedir(), ""));
+
+/** Read the profile's login from the macOS Keychain; the best of its items wins. The CLI can
+ *  leave the hashed item for the default dir with empty tokens and keep them in the default item. */
+export async function readFromKeychain(
+  services: readonly string[] = profileKeychainServices(),
+  find: KeychainLookup = findKeychainPassword,
+): Promise<string | null> {
   const account = currentUserName();
-  const lookups = [...(account === null ? [] : [["-s", KEYCHAIN_SERVICE, "-a", account]]), ["-s", KEYCHAIN_SERVICE]];
-  const candidates = await Promise.all(lookups.map(findKeychainPassword));
-  return pickCredentials(candidates, Date.now());
+  const lookups = services.flatMap((service) => serviceLookups(service, account));
+  return pickCredentials(await Promise.all(lookups.map(find)), Date.now());
 }
 
 // Far above any real login or settings file; a bound so a special file cannot run away.
