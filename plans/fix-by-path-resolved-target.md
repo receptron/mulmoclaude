@@ -31,5 +31,6 @@ read or write happened on the file that name resolved to. Check the resolved fil
 - A file deleted between the check and an overwrite can still be created again, as before.
 - The operations limited to `artifacts/` already check where a path leads, and are not touched.
 - MulmoScript generation: `mulmocast` opens the script, the files it refers to and its outputs by name, so
-  rule 3 does not cover them. That is a separate change; rules 1 and 2 are applied to the script here.
+  rule 3 does not cover them. That is a separate change. Rule 2 is applied to the script here, and rule 1
+  with every extension the plugin's tools accept, media included; only session restore requires a script.
 - Without the sandbox, rule 2 does not apply: the agent opens those files directly.

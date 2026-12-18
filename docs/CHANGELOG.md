@@ -8,6 +8,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
+Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.14.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@8.0.2`, `@mulmoclaude/markdown-utils@3.0.5`, `@mulmoclaude/mulmoscript-plugin@8.0.1`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
+
+### Changed
+
+#### A `path` to an existing file is checked by the file it resolves to (#3888)
+
+`presentDocument`, `presentHtml`, the ShapeScript tools, MulmoScript and the quiz tool check the extension of the resolved file, not only of the name they were given. With the Docker sandbox on, they also decline files the sandbox's mounts already keep from the agent.
+
 ## [2.22.0] - 2026-12-17
 
 **The Docker sandbox no longer holds the owner token, cannot rewrite `config/`, and cannot plant a `.env` the launcher would load; spreadsheets move to v6.**
