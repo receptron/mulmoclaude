@@ -135,6 +135,18 @@ describe("the default profile's login under a custom CLAUDE_CONFIG_DIR", () => {
     assert.deepEqual(judge(host, unrelated), { referenceDir: "ok", pluginMounts: 1, bindRefusal: "", configRefusal: "" });
   });
 
+  it("applies a `..` in a link after following the folder before it", posixOnly, () => {
+    const host = makeHost();
+    const target = path.join(host.home, "dotfiles", "projects");
+    const unrelated = path.join(host.home, "projects");
+    [path.join(host.home, "dotfiles", "inner"), target, unrelated].forEach((dir) => mkdirSync(dir, { recursive: true }));
+    symlinkSync(path.join("dotfiles", "inner"), path.join(host.home, "current"));
+    rmSync(host.defaultLogin);
+    symlinkSync("../current/../projects/login.json", host.defaultLogin);
+    assertEveryMountRefused(judge(host, target));
+    assert.deepEqual(judge(host, unrelated), { referenceDir: "ok", pluginMounts: 1, bindRefusal: "", configRefusal: "" });
+  });
+
   it("leaves the custom profile's own login protected", () => {
     const host = makeHost();
     assertEveryMountRefused(judge(host, host.profile));

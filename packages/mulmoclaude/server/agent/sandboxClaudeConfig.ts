@@ -10,7 +10,7 @@ import { log } from "../system/logger/index.js";
 import { errorMessage } from "../utils/errors.js";
 import { isErrorWithCode } from "../utils/types.js";
 import type { DockerMountSpec } from "./dockerMount.js";
-import { hostPathSpellings, loginFileSpellings, nearestRealPath } from "../utils/hostPathSpellings.js";
+import { hostPathSpellings, linkDestination, loginFileSpellings } from "../utils/hostPathSpellings.js";
 import { mountBoundaryViolation } from "./sandboxMountBoundary.js";
 import { dockerBindMounts } from "./sandboxEnvPlan.js";
 
@@ -162,7 +162,7 @@ function readLinkOrNull(entry: string): string | null {
 function linkHops(entry: string, remaining: number = MAX_LINK_HOPS): string[] {
   const target = remaining === 0 ? null : readLinkOrNull(entry);
   if (target === null) return [];
-  const next = path.resolve(nearestRealPath(path.dirname(entry)), target);
+  const next = linkDestination(entry, target);
   return [next, ...linkHops(next, remaining - 1)];
 }
 

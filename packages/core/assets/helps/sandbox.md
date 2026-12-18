@@ -22,7 +22,7 @@ MulmoClaude runs the Claude Code agent inside a **Docker sandbox** when Docker i
 | `~/.claude/` `settings.json`, `CLAUDE.md`, `plugins`, `skills`, `commands`, `agents`, `hooks`, `output-styles` | the same names under `/home/node/.claude` | read-only                                                            |
 | a copy of `~/.claude.json`, made for each turn                                                                 | `/home/node/.claude.json`                 | read-write (discarded afterwards)                                    |
 
-The host's login (`~/.claude/.credentials.json`, and the one in `CLAUDE_CONFIG_DIR` when that names another profile) is never mounted. In this table `~/.claude` and `~/.claude.json` stand for the files in `CLAUDE_CONFIG_DIR` when that is set. Before each sandboxed turn the server renews that profile's login if needed and passes the container the access token alone, as `CLAUDE_CODE_OAUTH_TOKEN`.
+The host's login (`~/.claude/.credentials.json`, and the one in `CLAUDE_CONFIG_DIR` when that names another profile) is never mounted. In this table `~/.claude` and `~/.claude.json` stand for the files in `CLAUDE_CONFIG_DIR` when that is set (and `CLAUDE_CONFIG_JSON`, when set, names the `.claude.json` to copy). Before each sandboxed turn the server renews that profile's login if needed and passes the container the access token alone, as `CLAUDE_CODE_OAUTH_TOKEN`.
 
 The app's `server/` and `src/` are `packages/mulmoclaude/server/` and `packages/mulmoclaude/src/` in a source checkout, and `dist/server/` and `dist/src/` inside the installed `mulmoclaude` package.
 

@@ -387,6 +387,17 @@ describe("the host config the sandbox must not write — links and listing", () 
     assert.equal(sandboxConfigRefusal(path.join(home, "shared"), paths), null);
   });
 
+  it("applies a `..` in a settings link after following the folder before it", posixOnly, () => {
+    const paths = freshHome();
+    const home = path.dirname(paths.hostConfigDir);
+    mkdirSync(path.join(home, "dotfiles", "inner"), { recursive: true });
+    symlinkSync(path.join("dotfiles", "inner"), path.join(home, "current"));
+    rmSync(path.join(paths.hostConfigDir, "settings.json"));
+    symlinkSync("../current/../projects/settings.json", path.join(paths.hostConfigDir, "settings.json"));
+    assert.match(sandboxConfigRefusal(path.join(home, "dotfiles", "projects"), paths) ?? "", /overlaps/);
+    assert.equal(sandboxConfigRefusal(path.join(home, "projects"), paths), null);
+  });
+
   it("refuses a config dir it cannot list", { skip: process.platform === "win32" || process.getuid?.() === 0 }, () => {
     const paths = freshHome();
     chmodSync(paths.hostConfigDir, 0o311);
