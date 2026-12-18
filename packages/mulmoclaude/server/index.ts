@@ -117,6 +117,7 @@ import { browserVisibleOrigin } from "./utils/forwardedOrigin.js";
 import { decideOwnerTokenHandoff } from "./api/auth/ownerTokenHandoff.js";
 import { decidePageAuth, pairingSetCookie, type PageAuthDecision } from "./api/auth/browserPairing.js";
 import { homedir } from "node:os";
+import { shortenHome } from "./utils/diagnostics/report.js";
 import { browserKeyPath, readOrCreateBrowserKey, takeLaunchPairCode } from "./utils/browser-key.mjs";
 import { UNPAIRED_PAGE_HTML } from "./api/auth/unpairedPage.js";
 import { makeUuid } from "./utils/id.js";
@@ -938,6 +939,7 @@ async function resolvePort(): Promise<number> {
 async function ensureCredentialsAvailable(): Promise<void> {
   const credentialsPath = claudeCredentialsPath();
   if (existsSync(credentialsPath)) return;
+  const shownPath = shortenHome(credentialsPath, homedir());
 
   if (process.platform === "darwin") {
     const { refreshCredentials } = await import("./system/credentials.js");
@@ -945,14 +947,11 @@ async function ensureCredentialsAvailable(): Promise<void> {
     if (refreshSucceeded) return;
     log.error(
       "sandbox",
-      `No valid Claude login in the macOS Keychain or ${credentialsPath}. Run \`claude /login\` with the CLAUDE_CONFIG_DIR this server uses, if it sets one.`,
+      `No valid Claude login in the macOS Keychain or ${shownPath}. Run \`claude /login\` with the CLAUDE_CONFIG_DIR this server uses, if it sets one.`,
     );
     process.exit(EXIT_CODE_NEEDS_USER_ACTION);
   }
-  log.error(
-    "sandbox",
-    `Missing credentials file at ${credentialsPath}. Run \`claude auth login\` with the CLAUDE_CONFIG_DIR this server uses, if it sets one.`,
-  );
+  log.error("sandbox", `Missing credentials file at ${shownPath}. Run \`claude auth login\` with the CLAUDE_CONFIG_DIR this server uses, if it sets one.`);
   process.exit(EXIT_CODE_NEEDS_USER_ACTION);
 }
 

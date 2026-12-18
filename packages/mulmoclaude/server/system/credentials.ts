@@ -26,6 +26,7 @@ import {
   validAccessToken,
 } from "./credentialsState.js";
 import { claudeBinPath } from "../utils/claudeBin.js";
+import { shortenHome } from "../utils/diagnostics/report.js";
 import { pollUntil } from "../utils/pollUntil.js";
 
 const execFileAsync = promisify(execFile);
@@ -33,6 +34,8 @@ const execFileAsync = promisify(execFile);
 const SPAWN_HELPER_EXEC_BITS = 0o111;
 
 const CREDENTIALS_PATH = claudeCredentialsPath();
+/** For messages: logs do not name the user's home. */
+const SHOWN_CREDENTIALS_PATH = shortenHome(CREDENTIALS_PATH, homedir());
 
 /** Maximum time to wait for the renewed token to reach the Keychain. */
 const PTY_TIMEOUT_MS = 30 * ONE_SECOND_MS;
@@ -112,9 +115,10 @@ function readDefaultFile(): string | null {
   return textOrNull(read);
 }
 
-/** Every login the default profile holds, unranked: a copy can match one that is not the best. */
+/** Every login the default profile holds, unranked: a copy can match one that is not the best.
+ *  Rejects unless all of them could be looked up, the OS account's items included. */
 async function readDefaultLogins(): Promise<(string | null)[]> {
-  const account = currentUserName();
+  const account = userInfo().username;
   const lookups = claudeKeychainServices(DEFAULT_CONFIG_DIR, DEFAULT_CONFIG_DIR).flatMap((service) => serviceLookups(service, account));
   return [readDefaultFile(), ...(await Promise.all(lookups.map(queryKeychain)))];
 }
@@ -124,7 +128,7 @@ async function readOtherProfileFile(): Promise<string | null> {
     return await ownFileLogin(readCredentialsFile, readDefaultLogins);
   } catch {
     // The error is not logged: a failed `security` call can carry what it printed.
-    log.warn("credentials", `ignoring ${CREDENTIALS_PATH}: the default profile's login could not be read to tell whether this is a copy of it`);
+    log.warn("credentials", `ignoring ${SHOWN_CREDENTIALS_PATH}: the default profile's login could not be read to tell whether this is a copy of it`);
     return null;
   }
 }
@@ -143,10 +147,10 @@ interface CredentialStore {
 const credentialStore = (): CredentialStore =>
   credentialStoreKind(process.platform) === "keychain"
     ? {
-        name: `the macOS Keychain or ${CREDENTIALS_PATH}`,
+        name: `the macOS Keychain or ${SHOWN_CREDENTIALS_PATH}`,
         read: keychainOrFileReader({ readKeychain: readFromKeychain, readFile: readProfileFile, nowMs: Date.now }),
       }
-    : { name: CREDENTIALS_PATH, read: readCredentialsFile };
+    : { name: SHOWN_CREDENTIALS_PATH, read: readCredentialsFile };
 
 async function storeHasValidToken(read: CredentialStore["read"]): Promise<boolean> {
   const credentials = await read();
@@ -320,7 +324,7 @@ export async function renewTokenViaPty(read: CredentialStore["read"], deps: PtyR
   // Last before the launch, with nothing awaited or probed in between.
   const blocked = settingsBlockingRenewal(deps);
   if (blocked !== null) {
-    log.warn("credentials", `not renewing the login through the CLI: ${blocked}`);
+    log.warn("credentials", `not renewing the login through the CLI: ${shortenHome(blocked, homedir())}`);
     return "blocked";
   }
   return (await awaitTokenRenewal(spawnClaude(spawn, binPath, deps.cwd), read)) ? "responded" : "failed";
@@ -330,7 +334,7 @@ export async function writeCredentialsFile(credentials: string): Promise<void> {
   // Atomic so a readers mid-refresh can't see a truncated creds
   // file; mode preserves the 0o600 we always set on this file.
   await writeFileAtomic(CREDENTIALS_PATH, `${credentials}\n`, { mode: 0o600 });
-  log.info("credentials", `Fresh credentials written to ${CREDENTIALS_PATH}`);
+  log.info("credentials", `Fresh credentials written to ${SHOWN_CREDENTIALS_PATH}`);
 }
 
 const store = credentialStore();

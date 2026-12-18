@@ -40,6 +40,12 @@ const PRINT_SANDBOX_TOKEN = `
   process.stdout.write("TOKEN=" + String(await sandboxAccessToken()));
 `;
 
+const FAIL_USER_INFO = `
+  const os = await import("node:os");
+  os.default.userInfo = () => { throw new Error("no such user"); };
+  (await import("node:module")).syncBuiltinESMExports();
+`;
+
 const login = (accessToken: string): string =>
   JSON.stringify({ claudeAiOauth: { accessToken, refreshToken: `${accessToken}-refresh`, expiresAt: Date.now() + ONE_HOUR_MS } });
 
@@ -68,8 +74,8 @@ describe("the login of the Claude profile in use", { skip: process.platform === 
     delete inherited.CLAUDE_CONFIG_DIR;
     return configDir === undefined ? inherited : { ...inherited, CLAUDE_CONFIG_DIR: configDir };
   };
-  const sandboxToken = (configDir?: string): string | undefined =>
-    execFileSync(process.execPath, ["--import", TSX_LOADER_URL, "--input-type=module", "-e", PRINT_SANDBOX_TOKEN], {
+  const sandboxToken = (configDir?: string, setup = ""): string | undefined =>
+    execFileSync(process.execPath, ["--import", TSX_LOADER_URL, "--input-type=module", "-e", setup + PRINT_SANDBOX_TOKEN], {
       cwd: launchDir,
       env: childEnv(configDir),
       encoding: "utf-8",
@@ -116,8 +122,10 @@ describe("the login of the Claude profile in use", { skip: process.platform === 
     addItem(DEFAULT_ITEM, login("service-only-login"));
     addItem(`${DEFAULT_ITEM}.account`, login("default-login"));
     assert.equal(sandboxToken(copyDir), "null");
-    rmSync(join(keychain, `${DEFAULT_ITEM}.account`));
     addItem(DEFAULT_ITEM, login("default-login"));
+    addItem(`${DEFAULT_ITEM}.account`, login("service-only-login"));
+    assert.equal(sandboxToken(copyDir), "null");
+    rmSync(join(keychain, `${DEFAULT_ITEM}.account`));
 
     addItem(profileItem(defaultDir), login("service-only-login"));
     assert.equal(sandboxToken(copyDir), "null");
@@ -136,6 +144,20 @@ describe("the login of the Claude profile in use", { skip: process.platform === 
     addItem(profileItem(lockedDir), login("own-item-login"));
     assert.equal(sandboxToken(lockedDir), "own-item-login");
     rmSync(join(keychain, `${DEFAULT_ITEM}.locked`));
+  });
+
+  it("is never an unchecked file: not when the OS account or the default file cannot be read either", () => {
+    const uncheckedDir = join(root, "unchecked");
+    addFile(uncheckedDir, login("unchecked-login"));
+    assert.equal(sandboxToken(uncheckedDir), "unchecked-login");
+    assert.equal(sandboxToken(uncheckedDir, FAIL_USER_INFO), "null");
+    addItem(profileItem(uncheckedDir), login("own-item-login"));
+    assert.equal(sandboxToken(uncheckedDir, FAIL_USER_INFO), "own-item-login");
+    rmSync(join(keychain, profileItem(uncheckedDir)));
+
+    mkdirSync(join(defaultDir, ".credentials.json"), { recursive: true });
+    assert.equal(sandboxToken(uncheckedDir), "null");
+    rmSync(defaultDir, { recursive: true });
   });
 
   it("is the profile's own credentials file when only that holds it", () => {
