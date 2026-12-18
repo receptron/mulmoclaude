@@ -169,7 +169,8 @@ export function createByPathFileOps(options: ByPathOptions): ByPathFileOps {
     write: (rel, content) => overwriteDocument(options, rel, content),
     readDir: unsupported("readDir"),
     stat: async (rel) => {
-      const { mtimeMs, size } = await fsStat(await existingFileFor(options, rel));
+      const { mtimeMs, size } = await fsStat(resolveOrThrow(options, rel)); // first, for its own error when it fails
+      await existingFileFor(options, rel);
       return { mtimeMs, size };
     },
     exists: (rel) => existsAsFile(options.rootFor(), rel, options.extensions, options.refusesTarget),

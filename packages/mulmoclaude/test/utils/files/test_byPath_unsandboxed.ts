@@ -1,0 +1,34 @@
+// Its own file: the setting is read once, when the server modules are imported.
+
+import { after, before, describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { isolateHome } from "../../helpers/isolatedHome.js";
+
+describe("makeByPathFileOps without the sandbox", () => {
+  let home: string;
+  let restoreHome: () => void = () => {};
+  let files: ReturnType<(typeof import("../../../server/utils/files/by-path.js"))["makeByPathFileOps"]>;
+
+  before(async () => {
+    home = await mkdtemp(path.join(tmpdir(), "mulmo-by-path-env-"));
+    restoreHome = isolateHome(home);
+    process.env.DISABLE_SANDBOX = "1";
+    const { makeByPathFileOps } = await import("../../../server/utils/files/by-path.js");
+    files = makeByPathFileOps([".md"]);
+    await mkdir(path.join(home, ".claude"));
+    await writeFile(path.join(home, ".claude", "CLAUDE.md"), "host");
+    await writeFile(path.join(home, "plain.md"), "plain");
+  });
+
+  after(async () => {
+    restoreHome();
+    await rm(home, { recursive: true, force: true });
+  });
+
+  it("opens the files the sandbox is kept from", async () => {
+    assert.equal(await files.read(path.join(home, ".claude", "CLAUDE.md")), "host");
+  });
+});

@@ -20,13 +20,20 @@ async function regularFileOrClose(handle: FileHandle): Promise<FileHandle | null
   return null;
 }
 
-/** A handle on a regular file this mount may serve, or null. The caller closes it. */
-export async function openHtmlFile(absPath: string, rules: HtmlFileRules): Promise<FileHandle | null> {
+export interface OpenedHtmlFile {
+  handle: FileHandle;
+  /** The file's own path, links followed: its extension says what the bytes are. */
+  target: string;
+}
+
+/** A regular file this mount may serve, opened, or null. The caller closes the handle. */
+export async function openHtmlFile(absPath: string, rules: HtmlFileRules): Promise<OpenedHtmlFile | null> {
   try {
     const target = await realpath(absPath);
     if (!rules.extension.test(path.basename(target)) || rules.refusesTarget(target)) return null;
-    const handle = await openResolvedFile(rules.workspaceRoot, target);
-    return handle === null ? null : await regularFileOrClose(handle);
+    const opened = await openResolvedFile(rules.workspaceRoot, target);
+    const handle = opened === null ? null : await regularFileOrClose(opened);
+    return handle === null ? null : { handle, target };
   } catch {
     return null;
   }

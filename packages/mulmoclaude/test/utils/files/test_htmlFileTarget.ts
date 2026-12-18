@@ -15,12 +15,13 @@ describe("openHtmlFile", () => {
   const inDir = (name: string): string => path.join(dir, name);
 
   async function served(absPath: string, refusesTarget: (target: string) => boolean = allowAll): Promise<string | null> {
-    const handle = await openHtmlFile(absPath, { workspaceRoot: dir, extension: EXTENSION, refusesTarget });
-    if (handle === null) return null;
+    const page = await openHtmlFile(absPath, { workspaceRoot: dir, extension: EXTENSION, refusesTarget });
+    if (page === null) return null;
     try {
-      return await handle.readFile("utf8");
+      assert.equal(page.target, inDir("page.html"));
+      return await page.handle.readFile("utf8");
     } finally {
-      await handle.close();
+      await page.handle.close();
     }
   }
 

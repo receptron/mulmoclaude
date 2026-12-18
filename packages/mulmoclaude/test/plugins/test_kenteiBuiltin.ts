@@ -13,11 +13,13 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { MISSING_KEY_MESSAGE, SAMPLE_SCRIPT } from "kenteiscript/plugin";
-import { executeKenteiScript } from "../../server/plugins/kentei-builtin.js";
-import { getBuiltinDispatch } from "../../server/plugins/builtin-dispatch.js";
+import { isolateHome } from "../helpers/isolatedHome.js";
 import { isRecord } from "../../server/utils/types.js";
 
 const KEY = "TYPESAFE_API_KEY";
+
+let executeKenteiScript: (typeof import("../../server/plugins/kentei-builtin.js"))["executeKenteiScript"];
+let getBuiltinDispatch: (typeof import("../../server/plugins/builtin-dispatch.js"))["getBuiltinDispatch"];
 
 function messageOf(result: unknown): string {
   assert.ok(isRecord(result), "the executor returns an object");
@@ -33,15 +35,20 @@ function withKey(value: string | undefined): void {
 describe("kentei built-in", () => {
   const savedKey = process.env[KEY];
   let dir = "";
+  let restoreHome: () => void = () => {};
 
-  before(() => {
+  before(async () => {
     dir = mkdtempSync(path.join(tmpdir(), "kentei-builtin-"));
     writeFileSync(path.join(dir, "quiz.json"), JSON.stringify(SAMPLE_SCRIPT));
     writeFileSync(path.join(dir, "quiz.txt"), JSON.stringify(SAMPLE_SCRIPT));
+    restoreHome = isolateHome(dir);
+    ({ executeKenteiScript } = await import("../../server/plugins/kentei-builtin.js"));
+    ({ getBuiltinDispatch } = await import("../../server/plugins/builtin-dispatch.js"));
   });
 
   after(() => {
     withKey(savedKey);
+    restoreHome();
     rmSync(dir, { recursive: true, force: true });
   });
 

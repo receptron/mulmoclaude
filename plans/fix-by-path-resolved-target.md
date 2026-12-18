@@ -2,7 +2,7 @@
 
 ## Goal
 
-`presentDocument`, `presentHtml`, the ShapeScript tools, MulmoScript and the spreadsheet tools accept a
+`presentDocument`, `presentHtml`, the ShapeScript tools, MulmoScript and the quiz tool accept a
 path to a file the user already has. The extension was checked on the name that was passed, while the
 read or write happened on the file that name resolved to. Check the resolved file as well.
 

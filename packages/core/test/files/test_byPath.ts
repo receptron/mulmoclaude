@@ -55,6 +55,10 @@ describe("createByPathFileOps", () => {
     assert.equal(await ops.exists("gone.md"), false);
   });
 
+  it("keeps the filesystem's own message when a path cannot be looked at", async () => {
+    await assert.rejects(opsAt(root).stat("a.md/below.md"), (err: unknown) => err instanceof Error && !err.message.includes("no file exists"));
+  });
+
   // The host's rule runs after the path is resolved and before the file is opened.
   it("does not follow a link put in a parent folder's place after the check", async () => {
     const elsewhere = path.join(base, "elsewhere");

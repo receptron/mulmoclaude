@@ -520,13 +520,13 @@ app.use(
 // accepts any page on disk, so the View's iframe needs a URL for one. The
 // `/htmlfile/<scope>/<segments…>` scheme and the reasons it is path-shaped
 // rather than `?path=` live in `src/config/htmlFileUrl.ts`; the resolver and
-// what it refuses are in `server/utils/files/htmlFileRequest.ts`.
+// what it refuses are in `@mulmoclaude/core/files` (`htmlFileRequest.ts`).
 //
 // Same guards as `/artifacts/html` — extension allowlist, dotfile refusal,
 // realpath + regular-file check, CSP header on documents, `nosniff` — with ONE
 // deliberate difference: there is no containment root, because a page the tool
-// was pointed at may legitimately live anywhere. The trust boundary is
-// therefore entirely the loopback-only listener plus `requireSameOrigin`
+// was pointed at may legitimately live anywhere, except where `refusesTarget`
+// keeps the sandbox out. The trust boundary is otherwise entirely the loopback-only listener plus `requireSameOrigin`
 // (bearer auth does not apply outside `/api`, and an iframe `src` cannot carry
 // an Authorization header anyway).
 const getWorkspaceDirReal = makeCachedRealpath(workspacePath);
@@ -545,18 +545,18 @@ app.use(HTML_FILE_MOUNT, htmlFileRateLimit, async (req, res) => {
   const workspaceReal = await getWorkspaceDirReal();
   const absPath = workspaceReal === null ? null : resolveHtmlFileRequestPath(workspaceReal, req.path);
   const rules = { workspaceRoot: workspacePath, extension: HTML_PREVIEW_EXT_RE, refusesTarget };
-  const handle = absPath === null ? null : await openHtmlFile(absPath, rules);
-  if (handle === null) {
+  const page = absPath === null ? null : await openHtmlFile(absPath, rules);
+  if (page === null) {
     res.status(404).end();
     return;
   }
   res.setHeader("X-Content-Type-Options", "nosniff");
   if (!HTML_DOCUMENT_EXT_RE.test(req.path)) {
-    await sendFileHandle(req, res, handle, req.path);
+    await sendFileHandle(req, res, page.handle, page.target);
     return;
   }
   res.setHeader("Content-Security-Policy", buildHtmlPreviewCsp(browserVisibleOrigin(req), undefined, readCspExtraSync()));
-  const spliced = await readAndInjectHtmlHandle(handle);
+  const spliced = await readAndInjectHtmlHandle(page.handle);
   if (spliced === null) {
     res.status(404).end();
     return;
