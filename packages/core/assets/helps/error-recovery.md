@@ -172,7 +172,9 @@ MulmoClaude side can refresh it.
 ### Fix
 
 The user runs `claude /login` (or `claude login`) in a terminal **on the host**, then
-resends the message. If they authenticate with `ANTHROPIC_API_KEY` instead, check that
+resends the message. If the server runs with `CLAUDE_CONFIG_DIR` set (in its shell or in
+`.env`), the login must use the same value, or it signs in to another profile:
+`CLAUDE_CONFIG_DIR='<the server's value>' claude /login`. If they authenticate with `ANTHROPIC_API_KEY` instead, check that
 key. Switching auth mode is not the fix — a fresh `/login` is.
 
 If `/login` succeeds and the error persists (typically `401 OAuth access token is
@@ -184,7 +186,7 @@ invalid`), what to check depends on the sandbox:
   MulmoClaude**; a new terminal does not change the running server.
 - **Sandbox on** — the container never sees the host's login file. Before each turn
   MulmoClaude reads the host login (on macOS the better of the Keychain and the credentials file;
-  elsewhere `~/.claude/.credentials.json`) and hands the container its access token alone as
+  elsewhere `.credentials.json` in the Claude config dir) and hands the container its access token alone as
   `CLAUDE_CODE_OAUTH_TOKEN`, which takes the place of any token set in the server's
   own environment. Do not chase the environment variable here — the host login is the one that
   counts. (Only with no valid host login does a token the server itself has reach the
@@ -248,14 +250,34 @@ Look for one of these server log lines:
 
 The fix is the same `claude /login` on the host; the next turn picks the new login up
 without a restart. If the server itself would not start (it exited asking for this, and
-`yarn dev` did not restart it), start it again after `/login`. If `/login` succeeds and
-the "cannot be renewed" line keeps coming back, the Keychain may hold a second, empty
-`Claude Code-credentials` item. MulmoClaude reads both the item under the user's login
-name and whatever a lookup by service name returns, and uses the better one, so a stray
-item only matters when the real login is stored under another account name.
-`security find-generic-password -s "Claude Code-credentials"` prints the account (`acct`)
-of the item a service-only lookup returns; an account such as `unknown` is the stray item,
-removed with `security delete-generic-password -s "Claude Code-credentials" -a <that acct>`.
+`yarn dev` did not restart it), start it again after `/login`.
+
+On macOS, first work out which Keychain item the server reads, from the `CLAUDE_CONFIG_DIR`
+it was started with (shell or `.env`):
+
+- unset or blank — `Claude Code-credentials`.
+- any other value — `Claude Code-credentials-<8 hex>`, the first eight hex digits of the
+  SHA-256 of the value exactly as written
+  (`printf '%s' '<the server's value>' | shasum -a 256`). A trailing slash names another item.
+  The unsuffixed item belongs to the default profile and never supplies the login here.
+- exactly the default dir (`/Users/<name>/.claude`) — both of the above, the better one winning.
+
+So `/login` has to run with the same `CLAUDE_CONFIG_DIR`, spelled the same way. "No valid
+Claude login" means no usable login was found there: not logged in under that profile, a
+Keychain prompt waiting for an answer, or a renewal that did not work (see the lines above).
+For another profile, its `.credentials.json` is ignored when it shares a token with a login the
+default profile still holds (older versions copied it there), and also when the default login
+could not be read to compare (`ignoring <file>: …` in the log): unlock the Keychain, or log in
+under that profile.
+
+If `/login` succeeds and the "cannot be renewed" line keeps coming back, there may be a
+second, empty item under the same service name. MulmoClaude reads both the item under the
+user's login name and whatever a lookup by service name returns, and uses the better one, so
+a stray item only matters when the real login is stored under another account name.
+`security find-generic-password -s "<service>"`, with the service worked out above, prints
+the account (`acct`) of the item that lookup returns. An unfamiliar account name alone does
+not make an item stray: ask the user to confirm it is not a login they use before removing
+it with `security delete-generic-password -s "<service>" -a "<that acct>"`.
 
 You will usually be reading this AFTER the user re-logged in (a failing turn never
 reaches you); answer "why did that happen" with the cause above rather than

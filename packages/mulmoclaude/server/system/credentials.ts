@@ -3,18 +3,22 @@ import { promisify } from "util";
 import { setTimeout as sleep } from "timers/promises";
 import { chmodSync, existsSync, readdirSync, statSync } from "fs";
 import { createRequire } from "module";
-import { userInfo } from "os";
+import { homedir, userInfo } from "os";
 import { dirname, join } from "path";
 import { log } from "./logger/index.js";
+import { env } from "./env.js";
 import { ONE_SECOND_MS, SUBPROCESS_PROBE_TIMEOUT_MS } from "../utils/time.js";
+import { isRecord } from "../utils/types.js";
 import { writeFileAtomic } from "../utils/files/atomic.js";
 import { readSmallRegularFile, type SmallFileRead } from "../utils/files/smallRegularFile.js";
 import { claudeConfigDir, claudeCredentialsPath } from "../utils/claudeConfigPath.js";
 import { createCredentialsRefresher, type CliRenewal } from "./credentialsRefresh.js";
+import { claudeKeychainServices, isSeparateProfile } from "./claudeKeychainService.js";
 import {
   classifyCredentials,
   credentialStoreKind,
   keychainOrFileReader,
+  ownFileLogin,
   pickCredentials,
   renewalEnv,
   settingsAuthCheck,
@@ -22,6 +26,7 @@ import {
   validAccessToken,
 } from "./credentialsState.js";
 import { claudeBinPath } from "../utils/claudeBin.js";
+import { shortenHome } from "../utils/diagnostics/report.js";
 import { pollUntil } from "../utils/pollUntil.js";
 
 const execFileAsync = promisify(execFile);
@@ -29,7 +34,8 @@ const execFileAsync = promisify(execFile);
 const SPAWN_HELPER_EXEC_BITS = 0o111;
 
 const CREDENTIALS_PATH = claudeCredentialsPath();
-const KEYCHAIN_SERVICE = "Claude Code-credentials";
+/** For messages: logs do not name the user's home. */
+const SHOWN_CREDENTIALS_PATH = shortenHome(CREDENTIALS_PATH, homedir());
 
 /** Maximum time to wait for the renewed token to reach the Keychain. */
 const PTY_TIMEOUT_MS = 30 * ONE_SECOND_MS;
@@ -37,11 +43,25 @@ const PTY_TIMEOUT_MS = 30 * ONE_SECOND_MS;
 const PTY_INPUT_DELAY_MS = 3 * ONE_SECOND_MS;
 const RENEWAL_POLL_INTERVAL_MS = ONE_SECOND_MS;
 
-async function findKeychainPassword(lookupArgs: readonly string[]): Promise<string | null> {
+// What `security` exits with when no item matches; any other failure leaves the answer unknown.
+const SECURITY_ITEM_NOT_FOUND = 44;
+const isItemNotFound = (error: unknown): boolean => isRecord(error) && error.code === SECURITY_ITEM_NOT_FOUND;
+
+/** The item's password, or null when there is no such item. Rejects when the Keychain could not answer. */
+async function queryKeychain(lookupArgs: readonly string[]): Promise<string | null> {
   try {
     // Bounded: a locked Keychain can hold `security` on a prompt, and the renewal's deadline depends on every read returning.
     const { stdout } = await execFileAsync("security", ["find-generic-password", ...lookupArgs, "-w"], { timeout: SUBPROCESS_PROBE_TIMEOUT_MS });
     return stdout.trim() || null;
+  } catch (error) {
+    if (isItemNotFound(error)) return null;
+    throw error;
+  }
+}
+
+async function findKeychainPassword(lookupArgs: readonly string[]): Promise<string | null> {
+  try {
+    return await queryKeychain(lookupArgs);
   } catch {
     return null;
   }
@@ -55,14 +75,28 @@ function currentUserName(): string | null {
   }
 }
 
-/** Read the credentials from the macOS Keychain. Claude Code stores its own
- *  item under the OS user name; the service-only lookup still covers installs
- *  that use another account name, and the better of the two wins. */
-export async function readFromKeychain(): Promise<string | null> {
+export type KeychainLookup = (lookupArgs: readonly string[]) => Promise<string | null>;
+
+// Claude Code stores an item under the OS user name; the service-only lookup still covers
+// installs that use another account name.
+function serviceLookups(service: string, account: string | null): string[][] {
+  return [...(account === null ? [] : [["-s", service, "-a", account]]), ["-s", service]];
+}
+
+const DEFAULT_CONFIG_DIR = claudeConfigDir(homedir(), "");
+
+/** The Keychain items that can hold this server's Claude profile login. */
+export const profileKeychainServices = (): string[] => claudeKeychainServices(env.claudeConfigDir, DEFAULT_CONFIG_DIR);
+
+/** Read the profile's login from the macOS Keychain; the best of its items wins. The CLI can
+ *  leave the hashed item for the default dir with empty tokens and keep them in the default item. */
+export async function readFromKeychain(
+  services: readonly string[] = profileKeychainServices(),
+  find: KeychainLookup = findKeychainPassword,
+): Promise<string | null> {
   const account = currentUserName();
-  const lookups = [...(account === null ? [] : [["-s", KEYCHAIN_SERVICE, "-a", account]]), ["-s", KEYCHAIN_SERVICE]];
-  const candidates = await Promise.all(lookups.map(findKeychainPassword));
-  return pickCredentials(candidates, Date.now());
+  const lookups = services.flatMap((service) => serviceLookups(service, account));
+  return pickCredentials(await Promise.all(lookups.map(find)), Date.now());
 }
 
 // Far above any real login or settings file; a bound so a special file cannot run away.
@@ -75,6 +109,34 @@ async function readCredentialsFile(): Promise<string | null> {
   return textOrNull(readSmallRegularFile(CREDENTIALS_PATH, MAX_CONFIG_FILE_BYTES));
 }
 
+function readDefaultFile(): string | null {
+  const read = readSmallRegularFile(claudeCredentialsPath(homedir(), ""), MAX_CONFIG_FILE_BYTES);
+  if (read.kind === "refused") throw new Error(`the default credentials file could not be read: ${read.reason}`);
+  return textOrNull(read);
+}
+
+/** Every login the default profile holds, unranked: a copy can match one that is not the best.
+ *  Rejects unless all of them could be looked up, the OS account's items included. */
+async function readDefaultLogins(): Promise<(string | null)[]> {
+  const account = userInfo().username;
+  const lookups = claudeKeychainServices(DEFAULT_CONFIG_DIR, DEFAULT_CONFIG_DIR).flatMap((service) => serviceLookups(service, account));
+  return [readDefaultFile(), ...(await Promise.all(lookups.map(queryKeychain)))];
+}
+
+async function readOtherProfileFile(): Promise<string | null> {
+  try {
+    return await ownFileLogin(readCredentialsFile, readDefaultLogins);
+  } catch {
+    // The error is not logged: a failed `security` call can carry what it printed.
+    log.warn("credentials", `ignoring ${SHOWN_CREDENTIALS_PATH}: the default profile's login could not be read to tell whether this is a copy of it`);
+    return null;
+  }
+}
+
+// Beside the Keychain only: elsewhere the file is the one place a login can be.
+const readProfileFile = (): Promise<string | null> =>
+  isSeparateProfile(env.claudeConfigDir, DEFAULT_CONFIG_DIR) ? readOtherProfileFile() : readCredentialsFile();
+
 interface CredentialStore {
   name: string;
   read: () => Promise<string | null>;
@@ -85,10 +147,10 @@ interface CredentialStore {
 const credentialStore = (): CredentialStore =>
   credentialStoreKind(process.platform) === "keychain"
     ? {
-        name: `the macOS Keychain or ${CREDENTIALS_PATH}`,
-        read: keychainOrFileReader({ readKeychain: readFromKeychain, readFile: readCredentialsFile, nowMs: Date.now }),
+        name: `the macOS Keychain or ${SHOWN_CREDENTIALS_PATH}`,
+        read: keychainOrFileReader({ readKeychain: readFromKeychain, readFile: readProfileFile, nowMs: Date.now }),
       }
-    : { name: CREDENTIALS_PATH, read: readCredentialsFile };
+    : { name: SHOWN_CREDENTIALS_PATH, read: readCredentialsFile };
 
 async function storeHasValidToken(read: CredentialStore["read"]): Promise<boolean> {
   const credentials = await read();
@@ -262,7 +324,7 @@ export async function renewTokenViaPty(read: CredentialStore["read"], deps: PtyR
   // Last before the launch, with nothing awaited or probed in between.
   const blocked = settingsBlockingRenewal(deps);
   if (blocked !== null) {
-    log.warn("credentials", `not renewing the login through the CLI: ${blocked}`);
+    log.warn("credentials", `not renewing the login through the CLI: ${shortenHome(blocked, homedir())}`);
     return "blocked";
   }
   return (await awaitTokenRenewal(spawnClaude(spawn, binPath, deps.cwd), read)) ? "responded" : "failed";
@@ -272,7 +334,7 @@ export async function writeCredentialsFile(credentials: string): Promise<void> {
   // Atomic so a readers mid-refresh can't see a truncated creds
   // file; mode preserves the 0o600 we always set on this file.
   await writeFileAtomic(CREDENTIALS_PATH, `${credentials}\n`, { mode: 0o600 });
-  log.info("credentials", "Fresh credentials written to ~/.claude/.credentials.json");
+  log.info("credentials", `Fresh credentials written to ${SHOWN_CREDENTIALS_PATH}`);
 }
 
 const store = credentialStore();

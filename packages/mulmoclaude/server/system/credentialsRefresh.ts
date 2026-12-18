@@ -24,7 +24,8 @@ interface RefreshContext {
   history: RenewalHistory;
 }
 
-const RELOGIN_HINT = "Run `claude /login` on the host; MulmoClaude picks the new login up on the next turn.";
+const RELOGIN_HINT =
+  "Run `claude /login` on the host (with the server's CLAUDE_CONFIG_DIR, if it sets one); MulmoClaude picks the new login up on the next turn.";
 
 /** Renew through the CLI and re-read the store: "renewed" only when it now holds a valid token. */
 async function renewAndReread({ refreshIo }: RefreshContext): Promise<RenewalResult> {

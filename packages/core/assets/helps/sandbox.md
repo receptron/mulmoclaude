@@ -93,13 +93,11 @@ If the popup isn't showing what you expect, grep the startup log for `[sandbox]`
 
 ## First-Time Setup (macOS)
 
-On macOS, Claude Code keeps the login in the Keychain. The server reads it from there before each sandboxed turn (or from `~/.claude/.credentials.json` when the Keychain holds no valid login) and hands the container the access token. If a turn logs `no valid Claude login on the host to hand the sandbox`, run `claude /login` on the host, and check that the server can read the Keychain (a prompt may be waiting for it).
+On macOS, Claude Code keeps the login in the Keychain. Below, `~/.claude` stands for the server's `CLAUDE_CONFIG_DIR` when that is set; run `claude /login` with the same value. The server reads it from there before each sandboxed turn (or from `~/.claude/.credentials.json` when the Keychain holds no valid login) and hands the container the access token. If a turn logs `no valid Claude login on the host to hand the sandbox`, run `claude /login` on the host, and check that the server can read the Keychain (a prompt may be waiting for it).
 
-At startup, when `~/.claude/.credentials.json` is missing, the server checks the Keychain login (renewing it if it has expired); nothing is copied out of the Keychain. Only if that check fails:
+At startup, when `~/.claude/.credentials.json` is missing, the server checks the Keychain login (renewing it if it has expired); nothing is copied out of the Keychain. If that check fails, run `claude /login` (or unlock the Keychain) and start the server again.
 
-```
-yarn sandbox:login
-```
+`yarn sandbox:login` copies a login the Keychain already holds into that file. It cannot repair a missing or unreadable one.
 
 ## Building the Image
 

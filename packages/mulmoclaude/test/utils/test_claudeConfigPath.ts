@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { claudeConfigDir, claudeConfigJson, claudeCredentialsPath, claudeSkillsDir } from "../../server/utils/claudeConfigPath.js";
+import { claudeCliConfigJson, claudeConfigDir, claudeConfigJson, claudeCredentialsPath, claudeSkillsDir } from "../../server/utils/claudeConfigPath.js";
 
 // Each helper accepts an explicit `override` whose default is the
 // frozen `env.claudeConfigDir` / `env.claudeConfigJson` snapshot
@@ -40,6 +40,14 @@ describe("claudeConfigDir", () => {
 
   it("override wins over home param", () => {
     assert.equal(claudeConfigDir("/some/other/home", ENV_DIR), ENV_DIR);
+  });
+
+  it("keeps a padded override as written, since the CLI does", () => {
+    const padded = `${ENV_DIR} `;
+    assert.equal(claudeConfigDir(FAKE_HOME, padded), padded);
+    assert.equal(claudeConfigJson(FAKE_HOME, NO_OVERRIDE, padded), join(padded, ".claude.json"));
+    assert.equal(claudeCliConfigJson(FAKE_HOME, padded), join(padded, ".claude.json"));
+    assert.equal(claudeCredentialsPath(FAKE_HOME, padded), join(padded, ".credentials.json"));
   });
 
   BLANK_OVERRIDES.forEach((blank) => {
