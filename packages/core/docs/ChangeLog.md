@@ -2,7 +2,7 @@
 
 Newest first. Each entry corresponds to a tagged release. Written in English.
 
-## @mulmoclaude/core@7.14.0 — unreleased
+## @mulmoclaude/core@7.14.0 — 2026-12-19
 
 **A `path` to an existing file is checked by the file it resolves to** (#3888). `createByPathFileOps` and `existsAsFile` applied the extension check to the name they were given; the resolved file must now have one of the extensions too. Both take an optional `refusesTarget`, so a host can decline a resolved file. Reads and writes go through the verified-open helpers, `stat` on a folder named like a document fails as `read` already did, and a missing file's error carries `code: "ENOENT"`.
 

@@ -8,13 +8,41 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
-Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.14.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@8.0.2`, `@mulmoclaude/markdown-utils@3.0.5`, `@mulmoclaude/mulmoscript-plugin@8.0.1`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
+## [2.23.0] - 2026-12-19
+
+**The Docker sandbox runs on a Claude config of its own, and tools that open a file by path check the file it resolves to.**
+
+Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.14.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@8.0.2`, `@mulmoclaude/markdown-utils@3.0.5`, `@mulmoclaude/mulmoscript-plugin@8.1.0`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
 
 ### Changed
+
+#### The Docker sandbox has its own Claude config (#3865, #3875)
+
+The container no longer gets the host's `~/.claude` writable. It uses `~/.mulmoclaude/sandbox-claude`, with the host's settings, `CLAUDE.md`, plugins, skills, commands, agents, hooks and output styles mounted read-only over it. The host renews its login before a turn and passes only the access token.
 
 #### A `path` to an existing file is checked by the file it resolves to (#3888)
 
 `presentDocument`, `presentHtml`, the ShapeScript tools, MulmoScript and the quiz tool check the extension of the resolved file, not only of the name they were given. With the Docker sandbox on, they also decline files the sandbox's mounts already keep from the agent.
+
+### Fixed
+
+#### Each launcher page is its own file (#3866, #3868)
+
+Two desktop launches close together could replace each other's progress page before the browser read it.
+
+#### A turn no longer waits forever when the CLI exits early (#3878, #3882)
+
+A CLI that exited while attachments were still being converted left the turn waiting.
+
+#### Fixing a Claude settings file is enough to renew the login again (#3877, #3881)
+
+Settings that forbid the renewal counted as failed renewals, so after a few of them only a restart helped.
+
+#### `CLAUDE_CONFIG_DIR` uses that profile's own login (#3876, #3883, #3884, #3885)
+
+On macOS the server read the default profile's Keychain item whatever the profile. The sandbox's mount checks now cover both profiles' logins.
+
+#### A blocked reference directory is refused in any letter case on macOS (#3886, #3887)
 
 ## [2.22.0] - 2026-12-17
 
