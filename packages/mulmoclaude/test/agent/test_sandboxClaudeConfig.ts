@@ -58,6 +58,7 @@ function freshHome(): SandboxClaudeConfigPaths {
     hostConfigDir,
     hostClaudeJson: path.join(home, ".claude.json"),
     cliClaudeJson: path.join(home, ".claude.json"),
+    loginFiles: [path.join(hostConfigDir, ".credentials.json")],
     stagingRoot,
   };
 }
@@ -372,6 +373,29 @@ describe("the host config the sandbox must not write — links and listing", () 
     symlinkSync(path.join(workspace, "dotfiles", "settings.json"), path.join(paths.hostConfigDir, "settings.json"));
     assert.match(sandboxConfigRefusal(workspace, paths) ?? "", /overlaps/);
     assert.throws(() => assertMountBoundary(["-v", `${workspace}:/home/node/workspace`, IMAGE], IMAGE, paths), /writable and overlaps/);
+  });
+
+  it("follows a relative settings link from the folder it is really in", posixOnly, () => {
+    const paths = freshHome();
+    const home = path.dirname(paths.hostConfigDir);
+    const realDir = path.join(home, "dotfiles", "claude");
+    mkdirSync(realDir, { recursive: true });
+    rmSync(paths.hostConfigDir, { recursive: true });
+    symlinkSync(realDir, paths.hostConfigDir);
+    symlinkSync(path.join("..", "shared", "settings.json"), path.join(realDir, "settings.json"));
+    assert.match(sandboxConfigRefusal(path.join(home, "dotfiles", "shared"), paths) ?? "", /overlaps/);
+    assert.equal(sandboxConfigRefusal(path.join(home, "shared"), paths), null);
+  });
+
+  it("applies a `..` in a settings link after following the folder before it", posixOnly, () => {
+    const paths = freshHome();
+    const home = path.dirname(paths.hostConfigDir);
+    mkdirSync(path.join(home, "dotfiles", "inner"), { recursive: true });
+    symlinkSync(path.join("dotfiles", "inner"), path.join(home, "current"));
+    rmSync(path.join(paths.hostConfigDir, "settings.json"));
+    symlinkSync("../current/../projects/settings.json", path.join(paths.hostConfigDir, "settings.json"));
+    assert.match(sandboxConfigRefusal(path.join(home, "dotfiles", "projects"), paths) ?? "", /overlaps/);
+    assert.equal(sandboxConfigRefusal(path.join(home, "projects"), paths), null);
   });
 
   it("refuses a config dir it cannot list", { skip: process.platform === "win32" || process.getuid?.() === 0 }, () => {

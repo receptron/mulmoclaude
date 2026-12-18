@@ -1,7 +1,14 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { claudeCliConfigJson, claudeConfigDir, claudeConfigJson, claudeCredentialsPath, claudeSkillsDir } from "../../server/utils/claudeConfigPath.js";
+import {
+  claudeCliConfigJson,
+  claudeConfigDir,
+  claudeConfigJson,
+  claudeCredentialsPath,
+  claudeLoginFiles,
+  claudeSkillsDir,
+} from "../../server/utils/claudeConfigPath.js";
 
 // Each helper accepts an explicit `override` whose default is the
 // frozen `env.claudeConfigDir` / `env.claudeConfigJson` snapshot
@@ -96,6 +103,18 @@ describe("claudeConfigJson", () => {
 
 // Both of these derive from `claudeConfigDir`, so `definedPath()` normalization
 // has to reach them too — the blank cases below are what says so.
+describe("claudeLoginFiles", () => {
+  const defaultLogin = join(FAKE_HOME, ".claude", ".credentials.json");
+
+  it("keeps the default profile's login beside a custom profile's", () => {
+    assert.deepEqual(claudeLoginFiles(FAKE_HOME, ENV_DIR), [join(ENV_DIR, ".credentials.json"), defaultLogin]);
+  });
+
+  it("lists one file when the configured profile is the default one", () => {
+    ["", "   ", join(FAKE_HOME, ".claude")].forEach((dir) => assert.deepEqual(claudeLoginFiles(FAKE_HOME, dir), [defaultLogin], JSON.stringify(dir)));
+  });
+});
+
 describe("claudeCredentialsPath", () => {
   it("derives <claudeConfigDir>/.credentials.json from the default dir", () => {
     assert.equal(claudeCredentialsPath(FAKE_HOME, NO_OVERRIDE), join(FAKE_HOME, ".claude", ".credentials.json"));

@@ -149,7 +149,7 @@ export interface ExternalTreeOptions {
   /** Defaults to `realpathSync.native`. Injected by tests so the symlink rule
    *  is assertable without building a symlink farm. */
   resolveRealPath?: RealPathResolver | undefined;
-  /** Defaults to the real login file. Injected by tests. */
+  /** Defaults to the real login files. Injected by tests. */
   claudeLogin?: readonly string[] | undefined;
   /** Defaults to a real `stat`. A plugin root is a directory; anything else is not mounted. */
   isDirectory?: ((hostPath: string) => boolean) | undefined;
