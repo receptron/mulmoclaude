@@ -181,9 +181,9 @@ const ATTR_ITER_RE = /(\s)([A-Za-z][\w:-]*)(?:(\s*=\s*)("([^"]*)"|'([^']*)'|([^\
 /** Transform every URL-bearing attribute on a recognised tag.
  *
  *  `transform` is invoked once per matching attribute value. Return:
- *    - `string` to substitute the value (callee is responsible for
- *      not breaking out of the surrounding quotes — most callers
- *      route through `encodeURIComponent` or a fixed-prefix path)
+ *    - `string` to substitute the value (written back inside the
+ *      attribute's own quotes, with that quote escaped — see
+ *      `quoteAttrValue`)
  *    - `null` to leave the attribute untouched (e.g. external URL,
  *      `data:` URI, escape-the-workspace path)
  *
@@ -245,6 +245,17 @@ function replaceAttrIfResolvable(
   // always returns a string (per-candidate nulls handled inside),
   // and a no-op rewrite equal to the original is also left verbatim.
   if (replacement === null || replacement === value) return full;
-  const quote = doubleQuoted !== undefined ? '"' : singleQuoted !== undefined ? "'" : '"';
-  return `${leading}${name}${eqWithSpaces}${quote}${replacement}${quote}`;
+  const quote = singleQuoted !== undefined ? "'" : '"';
+  return `${leading}${name}${eqWithSpaces}${quoteAttrValue(replacement, quote)}`;
+}
+
+type AttrQuote = '"' | "'";
+
+const QUOTE_ENTITY: Readonly<Record<AttrQuote, string>> = { '"': "&quot;", "'": "&#39;" };
+
+/** `value` inside `quote`, with that quote character written as an entity so the value cannot
+ *  end the attribute early. Only the quote: the value was read without decoding entities, so
+ *  escaping `&` would turn an `&amp;` that already renders correctly into a literal one. */
+function quoteAttrValue(value: string, quote: AttrQuote): string {
+  return `${quote}${value.split(quote).join(QUOTE_ENTITY[quote])}${quote}`;
 }

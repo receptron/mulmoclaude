@@ -217,6 +217,40 @@ describe("transformResolvableUrlsInHtml — quoting variations", () => {
   });
 });
 
+// #3897: a replacement holding the attribute's own quote ended the attribute early.
+describe("transformResolvableUrlsInHtml — a quote inside the replacement", () => {
+  const withQuotes = (): string => `/x/O'B"C.png`;
+
+  it("writes ' as an entity inside a single-quoted attribute", () => {
+    assert.equal(transformResolvableUrlsInHtml("<img src='a'>", withQuotes), `<img src='/x/O&#39;B"C.png'>`);
+  });
+
+  it('writes " as an entity inside a double-quoted attribute', () => {
+    assert.equal(transformResolvableUrlsInHtml('<img src="a">', withQuotes), `<img src="/x/O'B&quot;C.png">`);
+  });
+
+  it('writes " as an entity when an unquoted value is given double quotes', () => {
+    assert.equal(transformResolvableUrlsInHtml("<img src=a>", withQuotes), `<img src="/x/O'B&quot;C.png">`);
+  });
+
+  it("escapes the quote in every rewritten srcset candidate", () => {
+    const out = transformResolvableUrlsInHtml("<img srcset='a 1x, b 2x'>", (url) => `/O'B/${url}`);
+    assert.equal(out, "<img srcset='/O&#39;B/a 1x, /O&#39;B/b 2x'>");
+  });
+
+  it("leaves & and an existing entity as they are", () => {
+    const out = transformResolvableUrlsInHtml('<img src="a&amp;b.png">', (url) => `/artifacts/images/${url}`);
+    assert.equal(out, '<img src="/artifacts/images/a&amp;b.png">');
+  });
+
+  it("changes nothing for a replacement without the attribute's quote", () => {
+    assert.equal(
+      transformResolvableUrlsInHtml("<img src='a'>", () => '/x/"ok".png'),
+      `<img src='/x/"ok".png'>`,
+    );
+  });
+});
+
 describe("transformResolvableUrlsInHtml — edge cases", () => {
   it("returns empty string for empty input", () => {
     assert.equal(transformResolvableUrlsInHtml("", tag), "");
