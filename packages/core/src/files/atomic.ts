@@ -35,8 +35,15 @@ export interface WriteAtomicOptions {
 // cost of the alternative is a lost update under concurrency (#2222).
 const DEFAULT_UNIQUE_TMP = true;
 
+// Swaps only the last name, keeping the path as spelled: `path.join` would fold a `..` after a linked folder.
+function stagingPathFor(filePath: string): string {
+  const leaf = path.basename(filePath);
+  const dir = filePath.endsWith(leaf) ? filePath.slice(0, filePath.length - leaf.length) : `${path.dirname(filePath)}${path.sep}`;
+  return `${dir}${stagingNameFor(leaf)}`;
+}
+
 function tmpPathFor(filePath: string, uniqueTmp: boolean | undefined): string {
-  return (uniqueTmp ?? DEFAULT_UNIQUE_TMP) ? path.join(path.dirname(filePath), stagingNameFor(path.basename(filePath))) : `${filePath}.tmp`;
+  return (uniqueTmp ?? DEFAULT_UNIQUE_TMP) ? stagingPathFor(filePath) : `${filePath}.tmp`;
 }
 
 // Forcing utf-8 on a Uint8Array would re-encode the bytes — wrong for PNGs and other binary blobs.

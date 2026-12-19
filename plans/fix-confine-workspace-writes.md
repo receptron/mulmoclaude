@@ -11,7 +11,7 @@ sync did not.
 
 - One rule in `@mulmoclaude/core/files` (`workspaceBoundary.ts`): a path named inside the workspace must lead inside it.
   The host configures the workspace root once, and the rule is enforced only while the agent runs in the Docker sandbox.
-  A host that configures nothing (MulmoTerminal) is refused nothing; the other changes below reach it too: registry
+  A host that configures nothing (MulmoTerminal) gets no workspace-boundary refusals (the collection layout checks still apply); the other changes below reach it too: registry
   import/export, collection delete and its lock, calendar push, feed refresh, model downloads, accounting appends, and
   folder copies that leave copied folders writable by their owner.
 - `writeFileAtomic` / `writeFileAtomicSync` apply it themselves, so every store that uses them is covered. They verify the
