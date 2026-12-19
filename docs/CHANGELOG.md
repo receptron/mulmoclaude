@@ -8,9 +8,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
-Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.16.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@9.0.0`, `@mulmoclaude/markdown-utils@4.0.1`, `@mulmoclaude/mulmoscript-plugin@8.1.0`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
+Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.16.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@9.0.0`, `@mulmoclaude/markdown-utils@4.0.2`, `@mulmoclaude/mulmoscript-plugin@8.1.0`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
 
-This release publishes `@mulmoclaude/markdown-utils@4.0.0` and `4.0.1`, `@mulmoclaude/markdown-plugin@9.0.0`, `@mulmoclaude/core@7.16.0` and `@mulmobridge/chat-service@2.2.0`.
+This release publishes `@mulmoclaude/markdown-utils@4.0.0`, `4.0.1` and `4.0.2`, `@mulmoclaude/markdown-plugin@9.0.0`, `@mulmoclaude/core@7.16.0` and `@mulmobridge/chat-service@2.2.0`.
 
 ### Changed
 
@@ -29,6 +29,10 @@ With the Docker sandbox on, the server refuses to write, append, copy or delete 
 #### A document opened by absolute path keeps its relative images (#3894, PR #3895)
 
 `@mulmoclaude/markdown-utils@4.0.1`: `rewriteMarkdownImageRefs` and `rewriteImgSrcAttrsInHtml` dropped the leading `/` of an absolute `basePath`, so `![](./images/a.png)` in `/Users/me/proj/docs/report.md` became a workspace-relative URL naming nothing. The `/` is now kept; workspace-relative bases and rooted refs (`/images/a.png`) behave as before. Patch: every consumer's `^4.0.0` range already reaches it. Declared ranges are swept to `^4.0.1`.
+
+#### A rewritten image URL holding a quote no longer cuts the attribute short (#3897, PR #3899)
+
+`@mulmoclaude/markdown-utils@4.0.2`: when `rewriteImgSrcAttrsInHtml` (and the PDF route's inliner, which shares the writer) put a rewritten URL back into `src`, `srcset` or `poster`, a quote in the path equal to the attribute's own quote ended the attribute early, so a document in `O'Brien/` with `<img src='a.png'>` lost its image. That quote is now written as an entity (`&#39;` / `&quot;`); `&` and the other quote are left as they were, so output is byte-identical whenever the path holds no such quote. Patch: every consumer's `^4.0.0` range already reaches it. Declared ranges are swept to `^4.0.2`.
 
 ## [2.23.0] - 2026-12-19
 

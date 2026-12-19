@@ -750,3 +750,14 @@ describe("rewriteImgSrcAttrsInHtml — extended tag coverage (Stage B)", () => {
     assert.equal(out, html);
   });
 });
+
+// #3897: the documents this reaches have a `'` in their directory, and raw HTML with a single-quoted src.
+describe("rewriteImgSrcAttrsInHtml — a quote in the resolved path", () => {
+  it("keeps a single-quoted src whole when the base holds a '", () => {
+    assert.equal(rewriteImgSrcAttrsInHtml("<img src='a.png'>", "O'Brien/docs"), "<img src='/api/files/raw?path=O&#39;Brien%2Fdocs%2Fa.png'>");
+  });
+
+  it('keeps a double-quoted static-mount src whole when the path holds a "', () => {
+    assert.equal(rewriteImgSrcAttrsInHtml('<img src="x.png">', 'artifacts/images/a"b'), '<img src="/artifacts/images/a&quot;b/x.png">');
+  });
+});
