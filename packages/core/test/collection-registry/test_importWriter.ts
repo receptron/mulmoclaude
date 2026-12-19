@@ -85,6 +85,9 @@ function makeBundle(overrides: Record<string, string> = {}): Map<string, string>
 // Path helpers come from the same `@mulmoclaude/core/skill-bridge` package
 // the writer uses (re-exported by importWriter), so tests never hardcode the
 // `data/skills` / `.claude/skills` segments themselves.
+const READ_ONLY_DIR = 0o500;
+const WRITABLE_DIR = 0o755;
+const IS_WINDOWS = process.platform === "win32";
 const sourceDir = (root: string, slug = "movies") => dataSkillDir(root, slug);
 const mirrorDir = (root: string, slug = "movies") => claudeSkillDir(root, slug);
 const seedFile = (root: string, slug = "movies") => path.join(root, "data", "collections", slug, "items", "a.json");
@@ -397,6 +400,42 @@ describe("writeImportedCollection", () => {
     assert.ok(existsSync(path.join(sourceDir(wsRoot), ".origin.json")));
     const third = await importBundle(makeBundle());
     assert.equal(third.ok && third.localSlug, "movies");
+  });
+
+  it("another installation that the active folder leads to is left whole by an update", async () => {
+    assert.equal((await importBundle(makeBundle())).ok, true);
+    const other = await writeImportedCollection({
+      registry: "another-registry",
+      entry,
+      bundle: makeBundle({ "SKILL.md": "---\nname: movies\ndescription: second\n---\n# Second" }),
+      workspaceRoot: wsRoot,
+      nowIso: "2026-06-27T00:00:00Z",
+    });
+    if (!other.ok) assert.fail(other.error);
+    const otherInstall = sourceDir(wsRoot, other.localSlug);
+    const before = readdirSync(otherInstall).sort();
+    rmSync(mirrorDir(wsRoot), { recursive: true, force: true });
+    symlinkSync(otherInstall, mirrorDir(wsRoot), "junction");
+    assert.equal((await importBundle(makeBundle())).ok, true);
+    assert.deepEqual(readdirSync(otherInstall).sort(), before);
+    assert.match(readFileSync(path.join(otherInstall, "SKILL.md"), "utf-8"), /Second/);
+  });
+
+  it("reports a fresh install whose active copy could not be written, and an import again activates it", { skip: IS_WINDOWS }, async () => {
+    const lockActiveOnceInstalled = (): Map<string, string> =>
+      new (class extends Map<string, string> {
+        // The active copy is written from the bundle's names, read once the installation is in place.
+        override keys(): MapIterator<string> {
+          if (existsSync(path.join(sourceDir(wsRoot), ".origin.json")) && existsSync(mirrorDir(wsRoot))) chmodSync(mirrorDir(wsRoot), READ_ONLY_DIR);
+          return super.keys();
+        }
+      })(makeBundle());
+    const result = await importBundle(lockActiveOnceInstalled());
+    chmodSync(mirrorDir(wsRoot), WRITABLE_DIR);
+    assert.equal(result.ok ? 0 : result.status, 500);
+    const again = await importBundle(makeBundle());
+    assert.equal(again.ok && again.localSlug, "movies");
+    assert.ok(existsSync(path.join(mirrorDir(wsRoot), "SKILL.md")));
   });
 
   it("gives the active folder back when the install fails", async () => {

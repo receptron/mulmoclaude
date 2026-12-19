@@ -122,7 +122,8 @@ function appendTarget(filePath: string): string {
   const named = path.join(entry.rootReal, entry.relative);
   if (lstatSync(named, { throwIfNoEntry: false })?.isSymbolicLink() !== true) return filePath;
   const real = realpathSyncOrNull(named);
-  if (real === null || !isInsideRoot(entry.rootReal, real)) throw new WorkspaceEscapeError(filePath);
+  // The workspace folder itself counts as inside, but is no file to append to.
+  if (real === null || real === entry.rootReal || !isInsideRoot(entry.rootReal, real)) throw new WorkspaceEscapeError(filePath);
   return real;
 }
 

@@ -22,6 +22,7 @@ import { isErrorWithCode } from "@mulmoclaude/common";
 import { configureWorkspaceBoundary, workspaceEntryPath, WorkspaceEscapeError, workspaceFolderPath } from "../../src/files/workspaceBoundary.js";
 import {
   appendFileAtPath,
+  assertAppendableAtPath,
   copyFileAtPath,
   copyFileAtPathSync,
   createFileAtPath,
@@ -161,6 +162,12 @@ describe("workspace boundary", () => {
     symlinkSync(inHost("later.log"), inWorkspace("dangling.log"));
     await assert.rejects(appendFileAtPath(inWorkspace("dangling.log"), "x"), WorkspaceEscapeError);
     assert.equal(existsSync(inHost("later.log")), false);
+  });
+
+  it("refuses an append through a link to the workspace folder itself, before anything is written", { skip: IS_WINDOWS }, async () => {
+    symlinkSync(workspace, inWorkspace("root.log"));
+    assert.throws(() => assertAppendableAtPath(inWorkspace("root.log")), WorkspaceEscapeError);
+    await assert.rejects(appendFileAtPath(inWorkspace("root.log"), "x"), WorkspaceEscapeError);
   });
 
   it("writes in place through a link while the boundary is off", { skip: IS_WINDOWS }, async () => {

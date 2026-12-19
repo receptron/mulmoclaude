@@ -5,6 +5,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { collectionChangeCount, countedCollectionChange, withCollectionChange } from "../../src/collection/server/changeLock.ts";
 
+const isCountFn = (value: unknown): value is typeof collectionChangeCount => typeof value === "function";
+const isChangeFn = (value: unknown): value is typeof withCollectionChange => typeof value === "function";
+
+const HOLD_MS = 50;
+
 describe("collection change lock", () => {
   const place = { root: "", workspace: "", alias: "" };
 
@@ -47,13 +52,21 @@ describe("collection change lock", () => {
     // A query string loads the module a second time, as a separate copy.
     const secondCopy = new URL("../../src/collection/server/changeLock.ts?second-copy", import.meta.url).href;
     const second: unknown = await import(secondCopy);
-    const otherCount = (): number => {
-      const value = second !== null && typeof second === "object" ? Reflect.get(second, "collectionChangeCount") : null;
-      const counted: unknown = typeof value === "function" ? Reflect.apply(value, undefined, [place.workspace]) : null;
-      return typeof counted === "number" ? counted : Number.NaN;
-    };
-    const before = otherCount();
+    const exported = (name: string): unknown => (second !== null && typeof second === "object" ? Reflect.get(second, name) : null);
+    const otherCount = exported("collectionChangeCount");
+    const otherChange = exported("withCollectionChange");
+    if (!isCountFn(otherCount) || !isChangeFn(otherChange)) throw new Error("the second copy lacks its exports");
+    assert.notEqual(otherCount, collectionChangeCount);
+    const before = otherCount(place.workspace);
     await countedCollectionChange(place.workspace, async () => undefined);
-    assert.equal(otherCount() - before, 2);
+    assert.equal(otherCount(place.workspace) - before, 2);
+    const order: string[] = [];
+    const first = withCollectionChange(place.workspace, async () => {
+      await new Promise((resolve) => setTimeout(resolve, HOLD_MS));
+      order.push("first");
+    });
+    const later = otherChange(place.workspace, async () => order.push("second"));
+    await Promise.all([first, later]);
+    assert.deepEqual(order, ["first", "second"]);
   });
 });

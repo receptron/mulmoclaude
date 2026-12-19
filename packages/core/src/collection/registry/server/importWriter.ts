@@ -48,6 +48,7 @@ const SKILL_FILE = "SKILL.md";
 const STATUS_NOT_FOUND = 404;
 const STATUS_CONFLICT = 409;
 const STATUS_UNPROCESSABLE = 422;
+const STATUS_SERVER_ERROR = 500;
 
 export interface ImportOrigin {
   registry: string;
@@ -199,11 +200,14 @@ async function resolveTarget(workspaceRoot: string, registry: string, entry: Reg
   return { conflict: `couldn't find an available slug for '${entry.slug}'` };
 }
 
-/** An active folder that is the installed one under another name is already up to date, and pruning it as a mirror would
- *  remove what only the installation holds (its origin, meta and views). */
-function mirrorsInstall(workspaceRoot: string, installedDir: string, localSlug: string): boolean {
-  const installed = realpathSyncOrNull(installedDir);
-  return importInstall(workspaceRoot).mirrors && (installed === null || installed !== realpathSyncOrNull(claudeSkillDir(workspaceRoot, localSlug)));
+/** An active folder that is an installation under another name, this one or another, is never written or pruned as a mirror:
+ *  that would replace or remove what only the installation holds (its origin, meta and views). */
+function mirrorsInstall(workspaceRoot: string, localSlug: string): boolean {
+  const install = importInstall(workspaceRoot);
+  if (!install.mirrors) return false;
+  const installs = realpathSyncOrNull(install.skillsDir);
+  const active = realpathSyncOrNull(claudeSkillDir(workspaceRoot, localSlug));
+  return installs === null || active === null || !isWithinRoot(installs, active);
 }
 
 type SchemaResolution = { schema: CollectionSchema } | { error: string };
@@ -351,6 +355,24 @@ async function mirrorToClaudeSkills(workspaceRoot: string, localSlug: string, bu
   }
 }
 
+// Replicate the new `data/skills/<slug>/` set into `.claude/skills/<slug>/` via the shared bridge package — same allowlist +
+// tmp+rename semantics the hook uses for agent-authored writes. Write-then-prune ordering means a failed update leaves the
+// previous mirror, possibly with files of both versions, until the next attempt; that is logged, as the hook does for agent
+// writes. False only for a fresh install whose mirror failed: it is not active at all, and importing again updates it.
+async function activateInstall(workspaceRoot: string, localSlug: string, bundle: Map<string, string>, updated: boolean): Promise<boolean> {
+  try {
+    // Skipped where the active folder is an installation itself; see mirrorsInstall.
+    if (mirrorsInstall(workspaceRoot, localSlug)) await mirrorToClaudeSkills(workspaceRoot, localSlug, bundle, updated);
+    return true;
+  } catch (err) {
+    log.warn("collections-registry", "mirror to .claude/skills/ failed (data/skills write succeeded; the mirror may be partly refreshed)", {
+      localSlug,
+      error: errorMessage(err),
+    });
+    return updated;
+  }
+}
+
 /** Takes the active folder of a fresh install before anything is installed, so that a skill created under the same name while
  *  the import runs is refused there instead of being overwritten by the mirror step. Rejects with `EEXIST` when it is taken. */
 async function reserveActiveDir(workspaceRoot: string, localSlug: string): Promise<void> {
@@ -448,23 +470,8 @@ async function installImport(params: ImportRequest): Promise<ImportResult> {
     return { ok: false, status: STATUS_CONFLICT, error: `'${localSlug}' was created while the import was running; nothing was changed, so import it again` };
   }
 
-  // Replicate the new `data/skills/<slug>/` set into `.claude/skills/<slug>/`
-  // via the shared bridge package — same allowlist + tmp+rename semantics the
-  // hook uses for agent-authored writes. Write-then-prune ordering inside
-  // mirrorToClaudeSkills means a transient failure here can't leave the mirror
-  // empty; the worst case is a mirror holding files of both versions, or only
-  // some files of a fresh install, until the next mirror attempt.
-  // Logged-not-thrown matches the hook's posture for agent writes.
-  try {
-    // Skipped where the install already IS the active skill dir — there is
-    // nothing to mirror to, and `mirrorSkillWrite` would read a staging file
-    // that never exists.
-    if (mirrorsInstall(workspaceRoot, target.targetDir, localSlug)) await mirrorToClaudeSkills(workspaceRoot, localSlug, bundle, target.updated);
-  } catch (err) {
-    log.warn("collections-registry", "mirror to .claude/skills/ failed (data/skills write succeeded; the mirror may be partly refreshed)", {
-      localSlug,
-      error: errorMessage(err),
-    });
+  if (!(await activateInstall(workspaceRoot, localSlug, bundle, target.updated))) {
+    return { ok: false, status: STATUS_SERVER_ERROR, error: `'${localSlug}' was installed but could not be activated; import it again` };
   }
 
   const seed = await materializeSeed(dataDir, bundle, hadRecords);

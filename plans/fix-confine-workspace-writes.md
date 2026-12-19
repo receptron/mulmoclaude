@@ -35,7 +35,7 @@ sync did not.
 - What records that work was done is checked before the work: feed state before a fetch or an agent run, calendar state before
   a push or a pull. A push also stops when the records cannot be reached, since a record it does not see is deleted in Google. A feed whose records are refused reports it and keeps its cursor.
 - A model download writes to a file of its own, and on failure removes it and ends the request; one abandoned by a dead
-  process is swept later.
+  process is swept later. A file whose folder was moved away while it downloaded stays where the folder went.
 - `openWorkspace()` binds the rule, learns whether Docker is there, and only then sets the workspace up. A folder linked out,
   or to nothing, costs its own setup step and an error line, not the start.
 - `@mulmobridge/chat-service` must not import core, so the host hands it the writer for its state files (`writeStateFile`).

@@ -478,6 +478,7 @@ describe("addEntries / listEntries", () => {
     const second: unknown = await import(secondCopy);
     const appendOther: unknown = second !== null && typeof second === "object" ? Reflect.get(second, "appendJournalBatch") : null;
     if (!isAppendBatch(appendOther)) throw new Error("the second copy has no appendJournalBatch");
+    assert.notEqual(appendOther, appendJournalBatch);
     const root = makeTmp();
     const bookId = (await createBook({ name: "Test" }, root)).book.id;
     const batchOf = (batch: number): JournalEntry[] =>
