@@ -6,7 +6,7 @@ import { isErrorWithCode } from "@mulmoclaude/common";
 import { tmpdir } from "node:os";
 
 import { writeImportedCollection, claudeSkillDir, dataSkillDir, hasNonDirAncestor } from "../../src/collection/registry/server/importWriter.ts";
-import { configureCollectionHost } from "../../src/collection/server/index.ts";
+import { collectionChangeCount, configureCollectionHost } from "../../src/collection/server/index.ts";
 import type { RegistryEntry } from "../../src/collection/registry/registryIndex.ts";
 
 // The import writer asks the host where a skill is INSTALLED in this root —
@@ -380,6 +380,12 @@ describe("writeImportedCollection", () => {
       const result = await importBundle(makeBundle());
       assert.equal(result.ok && result.localSlug, "movies-2");
     });
+  });
+
+  it("counts an import as a change, so a delete of what was loaded before it refuses", async () => {
+    const before = collectionChangeCount(wsRoot);
+    await importBundle(makeBundle());
+    assert.equal(collectionChangeCount(wsRoot) - before, 2);
   });
 
   it("gives the active folder back when the install fails", async () => {

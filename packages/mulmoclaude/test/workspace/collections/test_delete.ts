@@ -5,12 +5,12 @@ import "../../../server/workspace/collections/configure.js"; // configure @mulmo
 
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { configureWorkspaceBoundary } from "@mulmoclaude/core/files";
-import { deleteCollection, storeFor, withCollectionChange, type LoadedCollection } from "@mulmoclaude/core/collection/server";
+import { collectionChangeCount, deleteCollection, storeFor, withCollectionChange, type LoadedCollection } from "@mulmoclaude/core/collection/server";
 import type { CollectionSchema, CollectionSource } from "../../../server/workspace/collections/types.js";
 
 const LONGER_THAN_A_DELETE_MS = 300;
@@ -163,20 +163,15 @@ describe("deleteCollection", () => {
     assert.ok(existsSync(collection.dataDir));
   });
 
-  it("removes nothing when another installation at the same places took the name while the delete waited", async () => {
-    const collection = seedCollection("restaurants", "project");
-    const staging = path.join(workdir, "data", "skills", "restaurants");
-    const queued = await withCollectionChange(workdir, async () => {
-      const waiting = deleteCollection(collection, { workspaceRoot: workdir });
-      await new Promise((resolve) => setTimeout(resolve, LONGER_THAN_A_DELETE_MS));
-      // What an import does: the new installation is a new folder put in place of the old one.
-      renameSync(staging, path.join(workdir, "replaced"));
-      cpSync(path.join(workdir, "replaced"), staging, { recursive: true });
-      return { waiting };
-    });
-    assert.equal((await queued.waiting).kind, "changed");
-    assert.ok(existsSync(staging));
-    assert.ok(existsSync(collection.dataDir));
+  it("removes nothing when another delete or an import ran after the collection was loaded", async () => {
+    const kept = seedCollection("restaurants", "project");
+    const other = seedCollection("cafes", "project");
+    const changesSeen = collectionChangeCount(workdir);
+    assert.equal((await deleteCollection(other, { workspaceRoot: workdir })).kind, "ok");
+    assert.equal((await deleteCollection(kept, { workspaceRoot: workdir, changesSeen })).kind, "changed");
+    assert.ok(existsSync(kept.skillDir));
+    assert.ok(existsSync(kept.dataDir));
+    assert.equal((await deleteCollection(kept, { workspaceRoot: workdir, changesSeen: collectionChangeCount(workdir) })).kind, "ok");
   });
 
   it("removes set-aside copies that hold a read-only folder, before the collection", { skip: ignoresPermissions }, async () => {

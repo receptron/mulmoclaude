@@ -1,33 +1,40 @@
-import { mkdir, rm, stat } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
+import { isErrorWithCode } from "@mulmoclaude/common";
 import { workspaceEntryPath, workspaceFolderPath } from "@mulmoclaude/core/files";
 
 const isDirectory = async (dir: string): Promise<boolean> => (await stat(dir).catch(() => null))?.isDirectory() === true;
 
-const removeNew = async (dir: string): Promise<void> => rm(workspaceEntryPath(dir), { recursive: true, force: true });
+// Dot-prefixed, so skill discovery never lists a folder still being filled.
+const stagingBeside = (dir: string): string => path.join(path.dirname(dir), `.${path.basename(dir)}.new-${randomUUID()}`);
 
-async function makeNew(dir: string): Promise<boolean> {
+/** Moves the filled folder in; false when the name was taken meanwhile. A rename onto a non-empty folder fails, so a skill
+ *  saved there in the meantime is kept. */
+async function publish(staging: string, dir: string): Promise<boolean> {
+  if (await isDirectory(dir)) return false;
   try {
-    await mkdir(dir);
+    await rename(staging, workspaceEntryPath(dir));
     return true;
   } catch (err) {
-    if (await isDirectory(dir)) return false;
+    if (isErrorWithCode(err) && (err.code === "ENOTEMPTY" || err.code === "EEXIST" || err.code === "EPERM")) return false;
     throw err;
   }
 }
 
-/** Creates a skill folder and fills it; false when it is already there, which a concurrent request can cause. When filling
- *  fails the folder is removed: one left behind would read as an active skill and block the next attempt. */
+/** Creates a skill folder filled by `fill`; false when the name is already taken, which a concurrent request can cause. The
+ *  folder is filled beside its name and moved in whole, so a failed fill leaves nothing behind and removes nothing else. */
 export async function createSkillDir(skillDir: string, fill: (dir: string) => Promise<void>): Promise<boolean> {
   const parent = workspaceFolderPath(path.dirname(skillDir));
   const dir = path.join(parent, path.basename(skillDir));
   await mkdir(parent, { recursive: true });
-  if (!(await makeNew(dir))) return false;
+  if (await isDirectory(dir)) return false;
+  const staging = stagingBeside(dir);
+  await mkdir(workspaceEntryPath(staging));
   try {
-    await fill(dir);
-  } catch (err) {
-    await removeNew(dir).catch(() => undefined);
-    throw err;
+    await fill(staging);
+    return await publish(staging, dir);
+  } finally {
+    await rm(workspaceEntryPath(staging), { recursive: true, force: true }).catch(() => undefined);
   }
-  return true;
 }

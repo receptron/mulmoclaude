@@ -20,7 +20,7 @@
 import { cp, mkdir, rm, rmdir, stat } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { withCollectionChange } from "./changeLock";
+import { collectionChangeCount, countedCollectionChange, withCollectionChange } from "./changeLock";
 import { loadCollection } from "./discovery";
 import { copyTreeAtPath } from "../../files/copyTree.js";
 import { removeTree, restoreInterruptedSwap, setAsideBeside } from "../../files/replaceDir.js";
@@ -46,7 +46,7 @@ export type DeleteCollectionResult =
    *  machine's: other members' live views are served from the same documents.
    *  Refused outright rather than done partially. */
   | { kind: "unsupported-backend"; slug: string }
-  /** Another collection took the name, or this one moved, while the delete waited for an import or another delete. */
+  /** An import or another delete ran after the collection was loaded, so what has its name may be another collection. */
   | { kind: "changed"; slug: string };
 
 type DeleteRefusal = Exclude<DeleteCollectionResult, { kind: "ok" }>;
@@ -77,6 +77,9 @@ export interface DeleteCollectionOptions {
    *  a fixed stamp so the asserted path is deterministic; production
    *  leaves it unset and the current UTC date (YYYY-MM-DD) is used. */
   dateStamp?: string;
+  /** `collectionChangeCount` read before the collection was loaded. Default: read when this is called, which does not cover
+   *  a change between loading and calling. */
+  changesSeen?: number;
 }
 
 async function pathExists(target: string): Promise<boolean> {
@@ -315,28 +318,17 @@ const sameCollection = (wanted: LoadedCollection, found: LoadedCollection | null
   found.dataDir === wanted.dataDir &&
   found.storageFile === wanted.storageFile;
 
-/** The folder an import installs: an import puts a new one in its place, never writes into it, so a folder that is not the
- *  same one is another installation, whatever it holds. */
-async function installationOf(collection: LoadedCollection, workspaceRoot: string): Promise<string | null> {
-  try {
-    const info = await stat(workspaceEntryPath(stagingSkillDir(workspaceRoot, collection.slug) ?? collection.skillDir));
-    return `${info.dev}:${info.ino}:${info.birthtimeMs}`;
-  } catch {
-    return null;
-  }
-}
-
-/** The collection was loaded before the lock, so only the installation seen then is removed: what now has its name may be
- *  another one, at the same places. */
+/** The collection was loaded before the lock, so it is removed only when no install or removal has run since it was seen:
+ *  what now has its name may be another one, at the same places. This refuses some deletes that would have been safe. */
 async function archiveAndRemoveIfUnchanged(
   collection: LoadedCollection,
   targets: RemovalTargets,
   workspaceRoot: string,
-  installed: string | null,
+  changesSeen: number,
 ): Promise<boolean> {
+  if (collectionChangeCount(workspaceRoot) !== changesSeen) return false;
   if (!sameCollection(collection, await loadCollection(collection.slug, { workspaceRoot }))) return false;
-  if ((await installationOf(collection, workspaceRoot)) !== installed) return false;
-  await archiveAndRemove(collection, targets, workspaceRoot);
+  await countedCollectionChange(workspaceRoot, () => archiveAndRemove(collection, targets, workspaceRoot));
   return true;
 }
 
@@ -351,6 +343,7 @@ async function archiveAndRemove(collection: LoadedCollection, targets: RemovalTa
 export async function deleteCollection(collection: LoadedCollection, opts: DeleteCollectionOptions = {}): Promise<DeleteCollectionResult> {
   const { slug } = collection;
   const workspaceRoot = opts.workspaceRoot ?? getWorkspaceRoot();
+  const changesSeen = opts.changesSeen ?? collectionChangeCount(workspaceRoot);
   if (collection.source === "user") return { kind: "user-scope", slug };
   if (isPresetSlug(slug)) return { kind: "preset", slug };
   if (collection.schema.storage?.type === "firestore") {
@@ -368,8 +361,7 @@ export async function deleteCollection(collection: LoadedCollection, opts: Delet
   const archiveRel = path.join(archiveRelDir(), `${opts.dateStamp ?? todayStamp()}-${randomUUID()}`);
   const targets = removalTargetsOrNull(collection, workspaceRoot, archiveRel);
   if (targets === null) return { kind: "path-escape", slug };
-  const installed = await installationOf(collection, workspaceRoot);
-  if (!(await withCollectionChange(workspaceRoot, () => archiveAndRemoveIfUnchanged(collection, targets, workspaceRoot, installed)))) {
+  if (!(await withCollectionChange(workspaceRoot, () => archiveAndRemoveIfUnchanged(collection, targets, workspaceRoot, changesSeen)))) {
     log.warn("collections", "deleteCollection refused: the collection changed while the delete waited", { slug });
     return { kind: "changed", slug };
   }

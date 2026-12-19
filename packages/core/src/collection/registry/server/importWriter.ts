@@ -32,7 +32,7 @@ import { errorMessage } from "../../server/util.js";
 import { writeFileAtomic } from "../../../files/atomic.js";
 import { replaceDir, restoreInterruptedSwaps } from "../../../files/replaceDir.js";
 import { listOrEmpty } from "../../../files/missing.js";
-import { withCollectionChange } from "../../server/changeLock.js";
+import { countedCollectionChange, withCollectionChange } from "../../server/changeLock.js";
 import { createFileAtPath, writeFileAtPath } from "../../../files/workspaceWrite.js";
 import { workspaceEntryPath, workspaceFolderPath } from "../../../files/workspaceBoundary.js";
 import { isWithinRoot, realpathSyncOrNull } from "../../../files/containment.js";
@@ -314,10 +314,10 @@ async function listFilesRecursive(root: string, prefix = ""): Promise<string[]> 
 //
 // **Write-then-prune ordering** (Codex review on #1839): write the new
 // bundle's allowlisted files FIRST (each is a per-file tmp+rename, atomic),
-// THEN prune mirror files that aren't in the new bundle. A transient mirror
-// failure during the writes leaves the previous mirror's files in place —
-// agent discovery keeps working with the prior state instead of finding an
-// empty `.claude/skills/<slug>/`. The prune step is best-effort: a failure
+// THEN prune mirror files that aren't in the new bundle, only after every write
+// succeeded. A failure during the writes leaves the files not yet written as
+// they were, so the mirror can hold files of both versions, but it is never
+// emptied. The prune step is best-effort: a failure
 // there leaves harmless stale leftovers but doesn't break the new install.
 // Compare with the old `mirrorSkillDelete`-first ordering, which could
 // silently leave an empty mirror if a subsequent write threw.
@@ -384,7 +384,7 @@ interface ImportRequest {
 /** One at a time per workspace, from picking the slug to the seed, and never beside a delete: two that picked together would
  *  both take the same free one. */
 export function writeImportedCollection(params: ImportRequest): Promise<ImportResult> {
-  return withCollectionChange(params.workspaceRoot, () => installImport(params));
+  return withCollectionChange(params.workspaceRoot, () => countedCollectionChange(params.workspaceRoot, () => installImport(params)));
 }
 
 const restoreInterruptedInstalls = (skillsDir: string): Promise<void> =>
@@ -445,10 +445,9 @@ async function installImport(params: ImportRequest): Promise<ImportResult> {
   // via the shared bridge package — same allowlist + tmp+rename semantics the
   // hook uses for agent-authored writes. Write-then-prune ordering inside
   // mirrorToClaudeSkills means a transient failure here can't leave the mirror
-  // empty (Codex review on #1839); the worst case is a half-written mirror
-  // where the new install's SKILL.md/schema.json may not have updated, but the
-  // prior install remains accessible to the agent until the next mirror
-  // attempt. Logged-not-thrown matches the hook's posture for agent writes.
+  // empty; the worst case is a mirror holding files of both versions, or only
+  // some files of a fresh install, until the next mirror attempt.
+  // Logged-not-thrown matches the hook's posture for agent writes.
   try {
     // Skipped where the install already IS the active skill dir — there is
     // nothing to mirror to, and `mirrorSkillWrite` would read a staging file

@@ -9,7 +9,7 @@
 // `server/accounting/snapshotCache.ts`. The journal JSONL files are
 // the single source of truth.
 
-import { promises as fsPromises } from "node:fs";
+import { promises as fsPromises, realpathSync } from "node:fs";
 import path from "node:path";
 
 import { defaultWorkspaceRoot } from "./context.js";
@@ -79,7 +79,16 @@ const appending = new Map<string, Promise<unknown>>();
 
 /** One append at a time per journal file in this process: a large append is several writes, which another append could
  *  land between. */
-const appendInTurn = (file: string, text: string): Promise<void> => withKeyedLock(appending, path.resolve(file), () => appendFileAtPath(file, text));
+/** One key per journal, however its folder is spelled; called once the folder exists. */
+function journalKey(file: string): string {
+  try {
+    return path.join(realpathSync.native(path.dirname(file)), path.basename(file));
+  } catch {
+    return path.resolve(file);
+  }
+}
+
+const appendInTurn = (file: string, text: string): Promise<void> => withKeyedLock(appending, journalKey(file), () => appendFileAtPath(file, text));
 
 async function makeWorkspaceDir(dir: string): Promise<void> {
   await fsPromises.mkdir(workspaceFolderPath(dir), { recursive: true });

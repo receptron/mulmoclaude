@@ -1,0 +1,45 @@
+import { afterEach, beforeEach, describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { collectionChangeCount, countedCollectionChange, withCollectionChange } from "../../src/collection/server/changeLock.ts";
+
+describe("collection change lock", () => {
+  const place = { root: "", workspace: "", alias: "" };
+
+  beforeEach(() => {
+    place.root = mkdtempSync(path.join(tmpdir(), "change-lock-"));
+    place.workspace = path.join(place.root, "workspace");
+    place.alias = path.join(place.root, "alias");
+    mkdirSync(place.workspace);
+    symlinkSync(place.workspace, place.alias, "junction");
+  });
+  afterEach(() => rmSync(place.root, { recursive: true, force: true }));
+
+  it("counts a change when it starts and when it ends", async () => {
+    const before = collectionChangeCount(place.workspace);
+    const during = await countedCollectionChange(place.workspace, async () => collectionChangeCount(place.workspace));
+    assert.deepEqual([during - before, collectionChangeCount(place.workspace) - before], [1, 2]);
+  });
+
+  it("counts a change that fails", async () => {
+    const before = collectionChangeCount(place.workspace);
+    await assert.rejects(countedCollectionChange(place.workspace, () => Promise.reject(new Error("no room"))));
+    assert.equal(collectionChangeCount(place.workspace) - before, 2);
+  });
+
+  it("is one workspace under another name", async () => {
+    const before = collectionChangeCount(place.workspace);
+    await countedCollectionChange(place.alias, async () => undefined);
+    assert.equal(collectionChangeCount(place.workspace) - before, 2);
+    const order: string[] = [];
+    const releaseFirst = { run: (): void => undefined };
+    const first = withCollectionChange(place.workspace, () => new Promise<void>((resolve) => (releaseFirst.run = resolve)).then(() => order.push("first")));
+    const second = withCollectionChange(place.alias, async () => order.push("second"));
+    await new Promise((resolve) => setImmediate(resolve));
+    releaseFirst.run();
+    await Promise.all([first, second]);
+    assert.deepEqual(order, ["first", "second"]);
+  });
+});

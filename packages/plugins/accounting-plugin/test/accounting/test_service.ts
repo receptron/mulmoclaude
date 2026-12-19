@@ -1,6 +1,6 @@
 import { describe, it, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, promises as fsPromises } from "node:fs";
+import { mkdtempSync, rmSync, symlinkSync, promises as fsPromises } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -442,7 +442,7 @@ describe("addEntries / listEntries", () => {
     const book = await createBook({ name: "Test" }, root);
     const bookId = book.book.id;
     const memoOf = (batch: number, idx: number): string => `${batch}-${idx}-`.padEnd(LONG_MEMO_CHARS, String(batch));
-    const makeBatch = (batch: number) =>
+    const makeBatch = (batch: number, workspace: string) =>
       addEntries(
         {
           bookId,
@@ -455,9 +455,13 @@ describe("addEntries / listEntries", () => {
             ],
           })),
         },
-        root,
+        workspace,
       );
-    await Promise.all([0, 1, 2, 3].map(makeBatch));
+    // Half of them through another name of the same workspace.
+    const alias = `${root}-alias`;
+    symlinkSync(root, alias, "junction");
+    created.push(alias);
+    await Promise.all([0, 1, 2, 3].map((batch) => makeBatch(batch, batch % 2 === 0 ? root : alias)));
     await drainRebuilds(bookId, root);
     const journal = await readJournalMonth(bookId, "2026-04", root);
     assert.equal(journal.skipped, 0);
