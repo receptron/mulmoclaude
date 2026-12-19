@@ -1,6 +1,6 @@
 import { describe, it, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -69,9 +69,7 @@ describe("createModelDownloader.ensure — download orchestration", () => {
     assert.equal(existsSync(`${modelFilePath(dir, MODEL)}.partial`), false);
   });
 
-  it("publishes fractional progress while streaming a known content length", async () => {
-    // A chunk under the fs write high-water mark (16 KiB) keeps `write` from
-    // returning false, so progress lands without waiting on a `drain` event.
+  it("publishes fractional progress while streaming a known content length", { timeout: 10_000 }, async () => {
     const total = 40_000;
     const source = streamFromController();
     globalThis.fetch = async () => new Response(source.body, { headers: { "content-length": String(total) } });
@@ -80,8 +78,7 @@ describe("createModelDownloader.ensure — download orchestration", () => {
 
     const done = downloader.ensure(MODEL);
     source.push(10_000);
-    await flushMicrotasks();
-    await flushMicrotasks();
+    while (downloader.getStatus(MODEL).progress === 0) await flushMicrotasks();
 
     const mid = downloader.getStatus(MODEL);
     assert.equal(mid.state, "downloading");
@@ -109,11 +106,23 @@ describe("createModelDownloader.ensure — download orchestration", () => {
     await first;
   });
 
-  it("absorbs a partial-file open that fails after the stream already errored", async () => {
-    // The stream errors synchronously, so `streamToFile` destroys the write
-    // stream while `createWriteStream`'s open() is still in libuv's threadpool.
-    // Removing the dir makes that open land ENOENT — it must not escape as an
-    // uncaughtException (node:test would fail the whole file).
+  it("keeps two downloaders of one folder apart", { timeout: 10_000 }, async () => {
+    const sources = [streamFromController(), streamFromController()];
+    const bodies = sources.map(({ body }) => body);
+    globalThis.fetch = async () => new Response(bodies.shift());
+    const dir = makeModelsDir();
+    const downloaders = [createModelDownloader(dir), createModelDownloader(dir)];
+    const running = downloaders.map((downloader) => downloader.ensure(MODEL));
+    sources.forEach(({ push }) => push(64));
+    while (readdirSync(dir).length < downloaders.length) await flushMicrotasks();
+    sources.forEach(({ close }) => close());
+    await Promise.all(running);
+    downloaders.forEach((downloader) => assert.match(downloader.getStatus(MODEL).error ?? "", /smaller than expected/));
+    assert.deepEqual(readdirSync(dir), []);
+  });
+
+  it("reports a stream that errors at once, even when the folder is then removed", async () => {
+    // The folder disappears while the failed download is being cleaned up; neither failure may escape the status.
     globalThis.fetch = async () => {
       const errored = new ReadableStream<Uint8Array>({
         start(controller) {

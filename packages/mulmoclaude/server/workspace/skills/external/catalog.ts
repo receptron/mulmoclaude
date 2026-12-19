@@ -277,7 +277,8 @@ export async function starExternalCatalogEntry(repoIdRaw: string, skillFolderRaw
   if (!activeId) return { kind: "invalid-id" };
   const activeSlugDir = path.join(activeDir(workspaceRoot), activeId);
   if (await isDirectory(activeSlugDir)) return { kind: "already-active", activeId };
-  await createSkillDir(activeSlugDir, (dir) => copyDirTree(resolved.sourceDir, dir));
+  const created = await createSkillDir(activeSlugDir, (dir) => copyDirTree(resolved.sourceDir, dir));
+  if (!created) return { kind: "already-active", activeId };
   log.info("skills-external", "starred entry", { repoId: resolved.repoId, skillFolder: resolved.skillFolder, activeId });
   return { kind: "starred", activeId };
 }

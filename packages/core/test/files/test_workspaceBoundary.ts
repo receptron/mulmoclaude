@@ -108,7 +108,9 @@ describe("workspace boundary", () => {
     });
   });
 
-  it("the sync write puts no byte outside when its folder is swapped for a link before the staging file is checked", () => {
+  // Windows refuses to rename a folder while a file in it is open, so the swap cannot happen there.
+  const swapImpossible = process.platform === "win32";
+  it("the sync write puts no byte outside when its folder is swapped for a link before the staging file is checked", { skip: swapImpossible }, () => {
     mkdirSync(inWorkspace("dir"));
     const looks: number[] = [];
     const swapOnSecondLook = (): boolean => {

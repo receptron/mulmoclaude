@@ -22,7 +22,7 @@ import {
   appendJournalBatch,
   bookExists,
   ensureBookDir,
-  assertSnapshotsRemovable,
+  assertRecordable,
   invalidateAllSnapshots,
   invalidateSnapshotsFrom,
   isSafeBookId,
@@ -367,7 +367,7 @@ export async function upsertAccount(
   const account = parseUpsertAccount(input.account);
   const { next, previousType } = applyAccount(await readAccounts(bookId, workspaceRoot), account);
   const typeChanged = previousType !== null && previousType !== account.type;
-  if (typeChanged) assertSnapshotsRemovable(bookId, workspaceRoot);
+  if (typeChanged) assertRecordable(bookId, [], workspaceRoot);
   await writeAccounts(bookId, next, workspaceRoot);
   // Type changes affect aggregation across periods — drop every
   // snapshot to be safe. Pure name / note changes don't, but
@@ -434,7 +434,7 @@ export async function addEntries(
   const { failures, items } = parseBatchEntries(input.entries, accounts);
   if (failures.length > 0) throw new AccountingError(400, "invalid journal entries", failures);
   const built = buildBatchEntries(items);
-  assertSnapshotsRemovable(bookId, workspaceRoot);
+  assertRecordable(bookId, built, workspaceRoot);
   await appendJournalBatch(bookId, built, workspaceRoot);
   const earliestPeriod = earliestPeriodOf(built);
   // scheduleRebuild first (sync, sets pendingFromPeriod) so any
@@ -468,7 +468,7 @@ export async function voidEntry(
   }
   const voidDate = input.voidDate ?? localDateString();
   const { reverse, marker } = makeVoidEntries(target, input.reason, voidDate);
-  assertSnapshotsRemovable(bookId, workspaceRoot);
+  assertRecordable(bookId, [reverse, marker], workspaceRoot);
   await appendJournal(bookId, reverse, workspaceRoot);
   await appendJournal(bookId, marker, workspaceRoot);
   // Period whose snapshot is now stale = the older of the
@@ -548,24 +548,20 @@ export async function setOpeningBalances(
   if (!parsed.ok) {
     throw new AccountingError(400, "invalid opening balances", parsed.errors);
   }
-  assertSnapshotsRemovable(bookId, workspaceRoot);
   // Replace-mode: void any existing active opening so the new one
   // is unambiguous. The marker is dated today (when the void
   // happened), not the original opening date.
   const existing = findActiveOpening(all);
-  if (existing) {
-    const today = localDateString();
-    const { reverse, marker } = makeVoidEntries(existing, "replaced via setOpeningBalances", today);
-    await appendJournal(bookId, reverse, workspaceRoot);
-    await appendJournal(bookId, marker, workspaceRoot);
-  }
+  const voided = existing ? makeVoidEntries(existing, "replaced via setOpeningBalances", localDateString()) : null;
   const opening = makeEntry({
     date: input.asOfDate,
     lines: parsed.lines,
     memo: input.memo ?? "Opening balances",
     kind: "opening",
   });
-  await appendJournal(bookId, opening, workspaceRoot);
+  const recorded = voided ? [voided.reverse, voided.marker, opening] : [opening];
+  assertRecordable(bookId, recorded, workspaceRoot);
+  for (const entry of recorded) await appendJournal(bookId, entry, workspaceRoot);
   scheduleRebuild(bookId, "0000-00", workspaceRoot);
   await invalidateAllSnapshots(bookId, workspaceRoot);
   publishBookChange(bookId, { kind: ACCOUNTING_BOOK_EVENT_KINDS.opening }, workspaceRoot);

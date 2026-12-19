@@ -1,4 +1,4 @@
-// An import writes its seed records last. Where the seed may not go must be known before the collection is installed,
+// An import writes the active copy and its seed records last. Where they may not go must be known before the collection is installed,
 // or the import reports a failure over a collection it already replaced.
 import { after, describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -91,5 +91,14 @@ describe("an import whose seed may not be written", () => {
       assert.match(readFileSync(path.join(dataSkillDir(root, "movies"), "SKILL.md"), "utf-8"), /description: 1\.0\.0/);
       assert.equal(existsSync(path.join(place, "a.json")), false);
     });
+  });
+
+  it("installs nothing when the active copy may not be written", async () => {
+    const root = makeTempDir("import-refused-");
+    configureWorkspaceBoundary({ root, enforced: () => true });
+    mkdirSync(path.join(root, ".claude"));
+    symlinkSync(makeTempDir("import-elsewhere-"), path.join(root, ".claude", "skills"), "junction");
+    assert.notEqual(await refusal(install(root, "1.0.0")), "installed");
+    assert.equal(existsSync(dataSkillDir(root, "movies")), false);
   });
 });

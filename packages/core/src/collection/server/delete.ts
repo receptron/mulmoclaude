@@ -23,7 +23,7 @@ import path from "node:path";
 import { isWithinRoot } from "../../files/containment.js";
 import { log, getWorkspaceRoot, isPresetSlug, stagingSkillDir, archiveDir as archiveRelDir } from "./host";
 import { writeFileAtPath } from "../../files/workspaceWrite.js";
-import { workspaceEntryPath } from "../../files/workspaceBoundary.js";
+import { isWorkspaceEscapeError, workspaceEntryPath } from "../../files/workspaceBoundary.js";
 import { isContainedInRoot } from "./paths";
 import { checkpointSqliteDatabase } from "./sqliteStore";
 import { ingestStatePath } from "../../feeds/paths";
@@ -249,15 +249,25 @@ async function writeArchive(collection: LoadedCollection, archiveDir: string, wo
 /** Remove all three locations. `rm -rf`-style (force) so a missing dir
  *  is a no-op; the now-empty data parent (`data/<slug>/` after its
  *  `items/` is gone) is swept too, but only when empty. */
-async function removeLocations(collection: LoadedCollection, workspaceRoot: string): Promise<void> {
+async function removeLocations({ trees, emptyParent, files }: RemovalTargets): Promise<void> {
+  for (const tree of trees) await rm(tree, { recursive: true, force: true });
+  await rmdir(emptyParent).catch(() => undefined);
+  for (const file of files) await rm(file, { force: true });
+}
+
+interface RemovalTargets {
+  trees: string[];
+  emptyParent: string;
+  files: string[];
+}
+
+/** Every path the delete removes, resolved before the first is: throws when one leads outside the workspace. */
+function removalTargets(collection: LoadedCollection, workspaceRoot: string): RemovalTargets {
   // Only when the root HAS a staging tree. A host that returned the skill dir
   // here instead of null would have this `rm -rf` delete the committed skill
   // under the name "staging" — see the `skillsStagingDir` contract.
   const staging = stagingSkillDir(workspaceRoot, collection.slug);
-  if (staging !== null) await rm(workspaceEntryPath(staging), { recursive: true, force: true });
-  await rm(workspaceEntryPath(collection.skillDir), { recursive: true, force: true });
-  await rm(workspaceEntryPath(collection.dataDir), { recursive: true, force: true });
-  await rmdir(workspaceEntryPath(path.dirname(collection.dataDir))).catch(() => undefined);
+  const trees = [...(staging === null ? [] : [staging]), collection.skillDir, collection.dataDir];
   // The retrieval cursor lives in a SHARED dir (`data/ingest-state/<slug>.json`),
   // outside every per-collection location above, so nothing else would remove
   // it. Left behind, a collection recreated under the same slug inherits the old
@@ -265,14 +275,25 @@ async function removeLocations(collection: LoadedCollection, workspaceRoot: stri
   // `isDailyAtHourDue` instead of fetching immediately — it just sits empty
   // (#2550). Deliberately not archived: the archive restores user data, and
   // restoring a stale cursor would reintroduce exactly this bug.
-  await rm(workspaceEntryPath(ingestStatePath(collection.slug, workspaceRoot)), { force: true });
+  const ingestState = ingestStatePath(collection.slug, workspaceRoot);
   // The archived copy above is the backup; remove the live db (+ sqlite
   // sidecars) so a deleted collection doesn't leave orphaned data behind.
-  if (collection.storageFile !== undefined) {
-    await rm(workspaceEntryPath(collection.storageFile), { force: true });
-    await rm(workspaceEntryPath(`${collection.storageFile}-wal`), { force: true });
-    await rm(workspaceEntryPath(`${collection.storageFile}-journal`), { force: true });
-    await rm(workspaceEntryPath(`${collection.storageFile}-shm`), { force: true });
+  const { storageFile } = collection;
+  const database = storageFile === undefined ? [] : ["", "-wal", "-journal", "-shm"].map((suffix) => `${storageFile}${suffix}`);
+  return {
+    trees: trees.map(workspaceEntryPath),
+    emptyParent: workspaceEntryPath(path.dirname(collection.dataDir)),
+    files: [ingestState, ...database].map(workspaceEntryPath),
+  };
+}
+
+function removalTargetsOrNull(collection: LoadedCollection, workspaceRoot: string): RemovalTargets | null {
+  try {
+    return removalTargets(collection, workspaceRoot);
+  } catch (err) {
+    if (!isWorkspaceEscapeError(err)) throw err;
+    log.warn("collections", "deleteCollection refused: a target escapes the workspace", { slug: collection.slug, error: String(err) });
+    return null;
   }
 }
 
@@ -293,11 +314,13 @@ export async function deleteCollection(collection: LoadedCollection, opts: Delet
     log.warn("collections", "deleteCollection refused: a target escapes the workspace", { slug });
     return { kind: "path-escape", slug };
   }
+  const targets = removalTargetsOrNull(collection, workspaceRoot);
+  if (targets === null) return { kind: "path-escape", slug };
   const archiveRel = path.join(archiveRelDir(), `${opts.dateStamp ?? todayStamp()}-${randomUUID()}`);
   const archiveDir = workspaceEntryPath(path.join(workspaceRoot, archiveRel));
   await mkdir(archiveDir, { recursive: true });
   await writeArchive(collection, archiveDir, workspaceRoot);
-  await removeLocations(collection, workspaceRoot);
+  await removeLocations(targets);
   log.info("collections", "collection deleted + archived", { slug, archive: archiveRel });
   return { kind: "ok", slug, archivePath: archiveRel };
 }

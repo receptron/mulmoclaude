@@ -304,6 +304,11 @@ async function listFilesRecursive(root: string, prefix = ""): Promise<string[]> 
 // silently leave an empty mirror if a subsequent write threw.
 const removeMirrorFile = async (filePath: string): Promise<void> => rm(workspaceEntryPath(filePath), { force: true });
 
+function assertMirrorInside(workspaceRoot: string, localSlug: string, bundle: Map<string, string>): void {
+  const mirrorRoot = claudeSkillDir(workspaceRoot, localSlug);
+  bridgeAllowlistFiles(bundle).forEach((rel) => workspaceEntryPath(path.join(mirrorRoot, ...rel.split("/"))));
+}
+
 async function mirrorToClaudeSkills(workspaceRoot: string, localSlug: string, bundle: Map<string, string>): Promise<void> {
   const wanted = bridgeAllowlistFiles(bundle);
   // 1. Write the new set first (overwrites existing via tmp+rename).
@@ -343,8 +348,9 @@ export async function writeImportedCollection(params: {
   const validated = validateAndNormalize(bundle, localSlug, workspaceRoot);
   if ("error" in validated) return { ok: false, status: STATUS_UNPROCESSABLE, error: validated.error };
 
-  // The seed is written last; a place it cannot go must refuse the import before anything is installed.
+  // The seed and the active copy are written last; a place they cannot go must refuse the import before anything is installed.
   if (hasSeed(bundle)) workspaceFolderPath(dataDir);
+  if (importInstall(workspaceRoot).mirrors) assertMirrorInside(workspaceRoot, localSlug, bundle);
 
   // Build the replacement fully in a hidden sibling staging dir under
   // `data/skills/` (bundle + origin), so the prior install is untouched until

@@ -325,7 +325,8 @@ export async function starCatalogEntry(source: "preset", slug: string, opts: Cat
   const activeSlugDir = joinUnderRoot(activeDir(workspaceRoot), safeName);
   if (!(await isDirectory(catalogSlugDir))) return { kind: "not-found", source, slug: safeName };
   if (await isDirectory(activeSlugDir)) return { kind: "already-active", slug: safeName };
-  await createSkillDir(activeSlugDir, (dir) => copyDirTree(catalogSlugDir, dir));
+  const created = await createSkillDir(activeSlugDir, (dir) => copyDirTree(catalogSlugDir, dir));
+  if (!created) return { kind: "already-active", slug: safeName };
   log.info("skills", "starred catalog entry", { source, slug: safeName });
   return { kind: "starred", slug: safeName };
 }

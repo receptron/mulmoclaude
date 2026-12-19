@@ -1,9 +1,10 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { tmpdir } from "node:os";
 
+import { configureWorkspaceBoundary } from "../../src/files/workspaceBoundary.ts";
 import { writeCollectionExport, type ExportMeta } from "../../src/collection/registry/server/exportCollection.ts";
 
 const meta: ExportMeta = {
@@ -47,6 +48,21 @@ describe("writeCollectionExport", () => {
   });
   afterEach(() => {
     rmSync(wsRoot, { recursive: true, force: true });
+  });
+
+  it("keeps the previous export when a record cannot be read", async () => {
+    const request = { workspaceRoot: wsRoot, skillDir: skillDir(), dataDir: dataDir(), meta, includeSeed: true };
+    assert.ok((await writeCollectionExport(request)).ok);
+    const before = readdirSync(outDir(), { recursive: true });
+    mkdirSync(path.join(dataDir(), "broken.json"));
+    configureWorkspaceBoundary({ root: wsRoot, enforced: () => true });
+    try {
+      await assert.rejects(writeCollectionExport(request), /broken\.json/);
+    } finally {
+      configureWorkspaceBoundary(null);
+    }
+    assert.deepEqual(readdirSync(outDir(), { recursive: true }), before);
+    assert.deepEqual(readdirSync(path.dirname(outDir())), ["movies"]);
   });
 
   it("writes the bundle + meta.json + seed, skipping secrets and warning on PII", async () => {

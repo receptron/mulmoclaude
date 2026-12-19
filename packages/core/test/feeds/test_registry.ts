@@ -97,6 +97,23 @@ describe("listFeeds — discovery of agent-authored feed files", () => {
     assert.ok(existsSync(path.join(elsewhere, "kept", "schema.json")), "feed kept");
   });
 
+  it("removeFeed keeps the feed when its records folder leads outside the workspace", async () => {
+    const root = makeTempDir("feeds-discovery-");
+    const elsewhere = makeTempDir("feeds-elsewhere-");
+    writeFeedSchema(root, "kept", { title: "Kept" });
+    mkdirSync(path.join(elsewhere, "kept"));
+    mkdirSync(path.join(root, "data"));
+    symlinkSync(elsewhere, path.join(root, "data", "feeds"), "junction");
+    configureWorkspaceBoundary({ root, enforced: () => true });
+    try {
+      await assert.rejects(removeFeed(root, "kept"), { name: "WorkspaceEscapeError" });
+    } finally {
+      configureWorkspaceBoundary(null);
+    }
+    assert.ok(existsSync(path.join(root, "feeds", "kept", "schema.json")), "feed kept");
+    assert.ok(existsSync(path.join(elsewhere, "kept")), "records kept");
+  });
+
   it("removeFeed only touches data/feeds/<slug>, never another app's data", async () => {
     const root = makeTempDir("feeds-discovery-");
     // A feed that (maliciously) points dataPath at data/wiki — discovery

@@ -15,7 +15,7 @@ import path from "node:path";
 import { defaultWorkspaceRoot } from "./context.js";
 import { isJournalEntry } from "./journal.js";
 import { ACCOUNTING_DIRS as WORKSPACE_DIRS, resolveFiscalYearEnd } from "../shared";
-import { appendFileAtPath, writeJsonAtomic, isEnoent, workspaceEntryPath, workspaceFolderPath } from "@mulmoclaude/core/files";
+import { appendFileAtPath, assertAppendableAtPath, writeJsonAtomic, isEnoent, workspaceEntryPath, workspaceFolderPath } from "@mulmoclaude/core/files";
 import type { AccountingConfig, MonthSnapshot } from "./types.js";
 import type { Account, BookSummary, JournalEntry } from "../shared/types.js";
 
@@ -159,18 +159,10 @@ export function periodFromDate(date: string): string {
 
 /** Append one entry to the appropriate month's JSONL.
  *
- *  Uses POSIX append-only semantics (`fs.appendFile` → `O_APPEND`).
- *  Two concurrent callers landing in the same month file are
- *  serialised by the kernel — neither overwrites the other, which
- *  is the bug the previous read-modify-write implementation had.
- *
- *  Crash mid-write: an entry shorter than `PIPE_BUF` (≥ 512 bytes
- *  on every supported platform) writes atomically; a single
- *  serialised `JournalEntry` is comfortably under that. If the
- *  process is killed during the syscall the worst case is a torn
- *  trailing line, which `readJournalMonth` already tolerates by
- *  skipping unparseable lines and surfacing a `skipped` count to
- *  the caller. */
+ *  The file is opened with `O_APPEND`, so two concurrent callers landing in
+ *  the same month never overwrite each other. A process killed mid-write
+ *  leaves at worst a torn trailing line, which `readJournalMonth` skips and
+ *  counts in `skipped`. */
 export async function appendJournal(bookId: string, entry: JournalEntry, workspaceRoot?: string): Promise<void> {
   const period = periodFromDate(entry.date);
   const file = journalFileFor(bookId, period, workspaceRoot);
@@ -190,15 +182,10 @@ function groupEntriesByPeriod(entries: readonly JournalEntry[]): Map<string, Jou
 }
 
 /** Append a batch of entries: same-period entries are concatenated
- *  into one `appendFile` call so the whole same-period chunk hits
- *  the kernel as a single `O_APPEND` write — small chunks (under
- *  `PIPE_BUF`, ≥ 512 bytes on every supported platform) are
- *  guaranteed atomic by POSIX, and `O_APPEND` serialises with any
- *  concurrent appender (a parallel `appendJournal` / `addEntries`
- *  call can never overwrite our write or vice versa). Cross-period
- *  batches loop one append per period; each is independently
- *  concurrency-safe but their union is not transactional across
- *  files (out of scope for the append-only JSONL design). */
+ *  into one `O_APPEND` write, so a parallel `appendJournal` /
+ *  `addEntries` call never overwrites it or vice versa. Cross-period
+ *  batches do one append per period and are not transactional across
+ *  files: call `assertRecordable` first. */
 export async function appendJournalBatch(bookId: string, entries: readonly JournalEntry[], workspaceRoot?: string): Promise<void> {
   if (entries.length === 0) return;
   const byPeriod = groupEntriesByPeriod(entries);
@@ -276,10 +263,11 @@ export async function writeSnapshot(bookId: string, snapshot: MonthSnapshot, wor
   await writeJsonAtomic(file, snapshot, { uniqueTmp: true });
 }
 
-/** Throws when this book's snapshots may not be removed. Asked before a write to the journal or the accounts: once that is
- *  on disk, a refusal here would fail the request and a retry would record it twice. */
-export function assertSnapshotsRemovable(bookId: string, workspaceRoot?: string): void {
+/** Throws when any of `entries` could not be appended, or this book's snapshots could not be removed. Asked before the first
+ *  write: once part of a request is on disk, a refusal fails it and a retry would record that part twice. */
+export function assertRecordable(bookId: string, entries: readonly JournalEntry[], workspaceRoot?: string): void {
   workspaceFolderPath(snapshotsDir(bookId, workspaceRoot));
+  groupEntriesByPeriod(entries).forEach((_entries, period) => assertAppendableAtPath(journalFileFor(bookId, period, workspaceRoot)));
 }
 
 /** Drop snapshot files for all periods >= `fromPeriod`. The next

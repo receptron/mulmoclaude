@@ -133,6 +133,23 @@ describe("workspace boundary in the host's stores", () => {
     assert.deepEqual(snapshot(), []);
   });
 
+  it("names the custom folder that is a link out, and none when all are inside", () => {
+    const entry = (dir: string) => ({ path: dir, description: "", structure: "flat" as const });
+    linkAway(path.join("data", "aa"), {});
+    assert.equal(app.customDirs.refusedCustomDir([entry("data/bb"), entry("data/aa/x")])?.path, "data/aa/x");
+    assert.equal(app.customDirs.refusedCustomDir([entry("data/bb")]), null);
+  });
+
+  it("reports a skill that another request activated first as already active", async () => {
+    const workspaceRoot = app.workspace.workspacePath;
+    const preset = inWorkspace("data", "skills", "catalog", "preset", "mc-test");
+    mkdirSync(preset, { recursive: true });
+    writeFileSync(path.join(preset, "SKILL.md"), "---\ndescription: d\n---\n\nb\n");
+    const star = () => app.catalog.starCatalogEntry("preset", "mc-test", { workspaceRoot });
+    const kinds = (await Promise.all([star(), star()])).map((result) => result.kind);
+    assert.deepEqual(kinds.sort(), ["already-active", "starred"]);
+  });
+
   it("creates the custom folders after one that is a link out", () => {
     const entry = (dir: string) => ({ path: dir, description: "", structure: "flat" as const });
     app.customDirs.saveCustomDirs([entry("data/aa/x"), entry("data/bb")]);

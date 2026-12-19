@@ -126,6 +126,14 @@ function appendTarget(filePath: string): string {
   return real;
 }
 
+/** Throws when `appendFileAtPath` would refuse this path. For a caller about to change several places, asked before the first. */
+export function assertAppendableAtPath(filePath: string): void {
+  const entry = workspaceEntry(appendTarget(filePath));
+  if (entry === null) return;
+  const present = lstatSync(path.join(entry.rootReal, entry.relative), { throwIfNoEntry: false });
+  if (present !== undefined && !present.isFile()) throw new WorkspaceEscapeError(filePath);
+}
+
 /** `appendFile` for a path that may lie inside the workspace: there the folder is created, and a link out — in the folder
  *  or as the file itself — is refused. Any other path is a plain `appendFile`. */
 export async function appendFileAtPath(filePath: string, content: string | Uint8Array): Promise<void> {
@@ -142,7 +150,7 @@ export async function createFileAtPath(filePath: string, content: string | Uint8
 }
 
 /** `writeFile` for a path that may lie inside the workspace: there it is `writeFileAtomic`, anywhere else it stays a plain
- *  write in place. The folder must exist. */
+ *  write in place, where the folder must exist. */
 export async function writeFileAtPath(filePath: string, content: string | Uint8Array): Promise<void> {
   if (!(await writeInsideWorkspace(filePath, content))) await promises.writeFile(filePath, content);
 }

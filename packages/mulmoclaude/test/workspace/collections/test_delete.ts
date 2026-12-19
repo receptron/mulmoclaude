@@ -5,10 +5,11 @@ import "../../../server/workspace/collections/configure.js"; // configure @mulmo
 
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { configureWorkspaceBoundary } from "@mulmoclaude/core/files";
 import { deleteCollection, storeFor, type LoadedCollection } from "@mulmoclaude/core/collection/server";
 import type { CollectionSchema, CollectionSource } from "../../../server/workspace/collections/types.js";
 
@@ -72,6 +73,20 @@ describe("deleteCollection", () => {
     const restore = readFileSync(path.join(archiveDir, "RESTORE.md"), "utf-8");
     assert.match(restore, /restaurants/);
     assert.match(restore, /data\/restaurants\/items/);
+  });
+
+  it("removes nothing when the last thing it removes sits behind a link to nothing", async () => {
+    const collection = seedCollection("restaurants", "project");
+    symlinkSync(path.join(workdir, "..", "missing-ingest-state"), path.join(workdir, "data", "ingest-state"), "junction");
+    configureWorkspaceBoundary({ root: workdir, enforced: () => true });
+    try {
+      assert.equal((await deleteCollection(collection, { workspaceRoot: workdir })).kind, "path-escape");
+    } finally {
+      configureWorkspaceBoundary(null);
+    }
+    assert.equal(existsSync(path.join(collection.skillDir, "SKILL.md")), true);
+    assert.equal(existsSync(path.join(collection.dataDir, "acme.json")), true);
+    assert.equal(existsSync(path.join(workdir, "archive")), false);
   });
 
   it("refuses a user-scope collection (read-only) and leaves it intact", async () => {

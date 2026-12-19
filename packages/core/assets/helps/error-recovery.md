@@ -1049,7 +1049,7 @@ fault, and retrying, `chmod` or `sudo` will not help. Use the path that goes thr
 **Symptom**: a tool or a route fails with `refusing to change <path>: it leads outside the workspace`, or the server log
 says `setup step skipped: a folder leads outside the workspace`.
 
-**Cause**: a folder on that path is a link to a place outside the workspace. While the agent runs in the Docker sandbox,
+**Cause**: a folder on that path is a link to a place outside the workspace, or to nothing. While the agent runs in the Docker sandbox,
 the server does not write, append, copy or delete through such a link.
 
 **Fix**: do not retry, and do not remove the link yourself. Tell the user which folder it is (`ls -ld` each folder of the

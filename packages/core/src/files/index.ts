@@ -23,6 +23,7 @@ export {
 export { configureWorkspaceBoundary, isWorkspaceEscapeError, workspaceEntryPath, workspaceFolderPath, type WorkspaceBoundary } from "./workspaceBoundary.js";
 export {
   appendFileAtPath,
+  assertAppendableAtPath,
   copyFileAtPath,
   copyFileAtPathSync,
   createFileAtPath,

@@ -24,7 +24,7 @@ import { isRecord } from "../../utils/types.js";
 import { API_ROUTES } from "../../../src/config/apiRoutes.js";
 import { log } from "../../system/logger/index.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
-import { loadCustomDirs, saveCustomDirs, ensureCustomDirs, validateCustomDirs, type CustomDirEntry } from "../../workspace/custom-dirs.js";
+import { loadCustomDirs, saveCustomDirs, ensureCustomDirs, refusedCustomDir, validateCustomDirs, type CustomDirEntry } from "../../workspace/custom-dirs.js";
 import { loadReferenceDirs, saveReferenceDirs, validateReferenceDirs, type ReferenceDirEntry } from "../../workspace/reference-dirs.js";
 
 // ── Scheduler overrides (#493) ──────────────────────────────────
@@ -251,6 +251,12 @@ router.put(
     if ("error" in result) {
       log.warn("config", "PUT workspace-dirs: validation failed", { error: result.error });
       badRequest(res, result.error);
+      return;
+    }
+    const refused = refusedCustomDir(result.entries);
+    if (refused) {
+      log.warn("config", "PUT workspace-dirs: refused", { path: refused.path });
+      badRequest(res, `"${refused.path}" leads outside the workspace`);
       return;
     }
     saveCustomDirs(result.entries);

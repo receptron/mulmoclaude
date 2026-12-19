@@ -1,7 +1,7 @@
 // With the workspace boundary enforced, neither a download nor a transcription writes through a link.
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { lutimesSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { configureWorkspaceBoundary } from "../../src/files/workspaceBoundary.ts";
@@ -30,20 +30,27 @@ afterEach(() => {
 });
 
 describe("whisper model folder", () => {
-  it("leaves the target of a link at the partial file's name alone", async () => {
+  it("removes an abandoned partial file, and only the link when it is one", { skip: process.platform === "win32" }, async () => {
     const theirs = path.join(outside, "theirs.txt");
     writeFileSync(theirs, "precious");
     mkdirSync(modelsDir);
-    symlinkSync(theirs, `${modelFilePath(modelsDir, "base")}.partial`);
+    const abandoned = `${modelFilePath(modelsDir, "base")}.partial`;
+    const inProgress = `${modelFilePath(modelsDir, "base")}.other.partial`;
+    symlinkSync(theirs, abandoned);
+    lutimesSync(abandoned, new Date(0), new Date(0));
+    writeFileSync(inProgress, "still downloading");
     const downloader = createModelDownloader(modelsDir);
     await downloader.ensure("base");
-    assert.equal(readFileSync(theirs, "utf-8"), "precious");
     assert.match(downloader.getStatus("base").error ?? "", /smaller than expected/);
+    assert.equal(readFileSync(theirs, "utf-8"), "precious");
+    assert.deepEqual(readdirSync(modelsDir), [path.basename(inProgress)]);
   });
 
   it("downloads and transcribes nothing through a linked folder", async () => {
     symlinkSync(outside, modelsDir, "junction");
-    await createModelDownloader(modelsDir).ensure("base");
+    const downloader = createModelDownloader(modelsDir);
+    await downloader.ensure("base");
+    assert.match(downloader.getStatus("base").error ?? "", /outside the workspace/);
     const request = { base64: "AAAA", mimeType: "audio/webm", language: "en", model: "base" } as const;
     await assert.rejects(createWhisper({ modelsDir }).transcribe(request), { name: "WorkspaceEscapeError" });
     assert.deepEqual(readdirSync(outside), []);

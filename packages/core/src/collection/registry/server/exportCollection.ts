@@ -7,7 +7,7 @@
 // against temp dirs with no discovery/network; performExport (separate file) is the
 // thin glue that resolves the collection from the live workspace.
 
-import { cp, mkdir, readdir, rm, stat } from "node:fs/promises";
+import { cp, mkdir, readdir, rm, stat, rename } from "node:fs/promises";
 import path from "node:path";
 
 import { log } from "../../server/host.js";
@@ -74,7 +74,13 @@ async function copyBundle(skillDir: string, outDir: string): Promise<number> {
   return count;
 }
 
-async function exportSeed(dataDir: string, outDir: string): Promise<{ count: number; skipped: number; warnings: string[] }> {
+interface SeedExport {
+  count: number;
+  skipped: number;
+  warnings: string[];
+}
+
+async function exportSeed(dataDir: string, outDir: string): Promise<SeedExport> {
   let names: string[];
   try {
     // Dot-prefixed files are NOT records — the same rule every other reader of
@@ -128,6 +134,30 @@ async function findMissingRequired(skillDir: string): Promise<string | null> {
   return null;
 }
 
+async function fillExport(dir: string, skillDir: string, seedFrom: string | null, meta: ExportMeta): Promise<{ bundleCount: number; seed: SeedExport }> {
+  const bundleCount = await copyBundle(skillDir, dir);
+  const seed = seedFrom === null ? { count: 0, skipped: 0, warnings: [] } : await exportSeed(seedFrom, dir);
+  const metaOut = { ...meta, ...(seed.count > 0 ? { dataConsent: true } : {}) };
+  await writeFileAtPath(path.join(dir, "meta.json"), `${JSON.stringify(metaOut, null, 2)}\n`);
+  return { bundleCount, seed };
+}
+
+/** Fills a folder beside `dir` and swaps it in only once it is complete, so a failed export keeps the previous one. */
+async function replaceDirWith<T>(dir: string, fill: (staging: string) => Promise<T>): Promise<T> {
+  const staging = path.join(path.dirname(dir), `.exporting-${path.basename(dir)}`);
+  await rm(staging, { recursive: true, force: true });
+  await mkdir(staging, { recursive: true });
+  try {
+    const filled = await fill(staging);
+    await rm(dir, { recursive: true, force: true });
+    await rename(staging, dir);
+    return filled;
+  } catch (err) {
+    await rm(staging, { recursive: true, force: true }).catch(() => undefined);
+    throw err;
+  }
+}
+
 export async function writeCollectionExport(params: {
   workspaceRoot: string;
   skillDir: string;
@@ -154,13 +184,7 @@ export async function writeCollectionExport(params: {
   }
 
   const outDir = workspaceEntryPath(namedOutDir);
-  await rm(outDir, { recursive: true, force: true });
-  await mkdir(outDir, { recursive: true });
-
-  const bundleCount = await copyBundle(safeSkillDir, outDir);
-  const seed = includeSeed ? await exportSeed(safeDataDir, outDir) : { count: 0, skipped: 0, warnings: [] };
-  const metaOut = { ...meta, ...(seed.count > 0 ? { dataConsent: true } : {}) };
-  await writeFileAtPath(path.join(outDir, "meta.json"), `${JSON.stringify(metaOut, null, 2)}\n`);
+  const { bundleCount, seed } = await replaceDirWith(outDir, (dir) => fillExport(dir, safeSkillDir, includeSeed ? safeDataDir : null, meta));
   log.info("collections-registry", "exported collection", { slug: meta.slug, author: meta.author, seedCount: seed.count });
   const outRel = toPosixRelPath(path.relative(wsRoot, namedOutDir));
   return { ok: true, outputPath: outRel, fileCount: bundleCount + 1, seedCount: seed.count, seedSkipped: seed.skipped, warnings: seed.warnings };

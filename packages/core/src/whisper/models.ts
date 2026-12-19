@@ -1,8 +1,9 @@
 // Whisper GGML model registry + on-disk management. The host injects the models
 // directory (e.g. `{workspace}/models`); nothing here reads a host module.
 
-import { createWriteStream, mkdirSync, renameSync, rmSync, statSync, unlinkSync } from "node:fs";
-import { once } from "node:events";
+import { randomUUID } from "node:crypto";
+import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { open } from "node:fs/promises";
 import path from "node:path";
 import { workspaceFolderPath } from "../files/workspaceBoundary.js";
 import { errorMessage, NOOP_LOGGER, ONE_MINUTE_MS, type WhisperLogger } from "./internal.ts";
@@ -93,8 +94,8 @@ interface StreamToFileDeps {
   onProgress: () => void;
 }
 
-/** Drain the response stream into the `.partial` file, resetting the stall
- *  timer on every chunk and publishing progress once the total size is known. */
+/** Drain the response stream into a file of its own, resetting the stall timer on every chunk and publishing progress
+ *  once the total size is known. Created exclusively, so neither a link nor another download is written through. */
 async function streamToFile(
   body: ReadableStream<Uint8Array>,
   partialPath: string,
@@ -103,9 +104,7 @@ async function streamToFile(
   deps: StreamToFileDeps,
 ): Promise<void> {
   const reader = body.getReader();
-  // A fresh file, never one already under that name: a link left there would be written through.
-  rmSync(partialPath, { force: true });
-  const fileStream = createWriteStream(partialPath, { flags: "wx" });
+  const handle = await open(partialPath, "wx");
   let received = 0;
   try {
     for (;;) {
@@ -113,29 +112,37 @@ async function streamToFile(
       if (done) break;
       deps.onProgress();
       received += value.byteLength;
-      if (!fileStream.write(value)) await once(fileStream, "drain");
+      await handle.writeFile(value);
       if (total > 0) deps.downloadStatus.set(name, { state: "downloading", progress: received / total });
     }
-    fileStream.end();
-    await once(fileStream, "finish");
-  } catch (err) {
-    // `createWriteStream` opens lazily. Destroying it while that open is still
-    // in flight lets the open's own failure land later as an `error` event with
-    // no listener — an uncaughtException that kills the process. `err` already
-    // carries the real cause, so absorb the late one.
-    fileStream.on("error", () => {});
-    fileStream.destroy();
-    throw err;
+  } finally {
+    await handle.close();
   }
 }
 
-/** Fetch a model into a `.partial` file, reject a truncated transfer via the
+const PARTIAL_SUFFIX = ".partial";
+// Well past the stall timeout, after which a live download would have been aborted.
+const ABANDONED_PARTIAL_MS = 5 * ONE_MINUTE_MS;
+
+/** A process that died mid-download leaves its large file behind, and nothing else would remove it. */
+function removeAbandonedPartials(dest: string): void {
+  const dir = path.dirname(dest);
+  const isPartial = (name: string): boolean => name.startsWith(path.basename(dest)) && name.endsWith(PARTIAL_SUFFIX);
+  readdirSync(dir)
+    .filter(isPartial)
+    .map((name) => path.join(dir, name))
+    .filter((file) => Date.now() - (lstatSync(file, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > ABANDONED_PARTIAL_MS)
+    .forEach((file) => rmSync(file, { force: true }));
+}
+
+/** Fetch a model into a `.partial` file of its own, reject a truncated transfer via the
  *  size floor, then atomically rename it into place. */
 async function downloadModel(name: WhisperModelName, modelsDir: string, downloadStatus: Map<WhisperModelName, ModelStatus>): Promise<void> {
   const spec = WHISPER_MODELS[name];
   mkdirSync(workspaceFolderPath(modelsDir), { recursive: true });
   const dest = modelFilePath(workspaceFolderPath(modelsDir), name);
-  const partial = `${dest}.partial`;
+  removeAbandonedPartials(dest);
+  const partial = `${dest}.${randomUUID()}${PARTIAL_SUFFIX}`;
   const controller = new AbortController();
   let stallTimer: ReturnType<typeof setTimeout> | null = null;
   const resetStall = () => {
@@ -151,12 +158,12 @@ async function downloadModel(name: WhisperModelName, modelsDir: string, download
     resetStall();
     await streamToFile(response.body, partial, total, name, { downloadStatus, onProgress: resetStall });
     if (statSync(partial).size < spec.minBytes) {
-      unlinkSync(partial);
       throw new Error("downloaded file is smaller than expected — likely truncated");
     }
     renameSync(partial, dest);
   } finally {
     if (stallTimer) clearTimeout(stallTimer);
+    rmSync(partial, { force: true });
   }
 }
 

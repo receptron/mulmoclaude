@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { configureWorkspaceBoundary } from "../src/files/workspaceBoundary.ts";
-import { stateLockPath, withCalendarStateLock } from "../src/google/calendarStateLock.ts";
-import { mirrorSkillDelete } from "../src/skill-bridge/index.ts";
-import { watchDirectory } from "../src/collection/server/watchFs.ts";
+import { configureWorkspaceBoundary } from "../../src/files/workspaceBoundary.ts";
+import { stateLockPath, withCalendarStateLock } from "../../src/google/calendarStateLock.ts";
+import { mirrorSkillDelete } from "../../src/skill-bridge/index.ts";
+import { watchDirectory } from "../../src/collection/server/watchFs.ts";
 
 const LONG_AGO = new Date(0);
 let base = "";

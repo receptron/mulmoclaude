@@ -62,3 +62,33 @@ describe("a book whose snapshots folder leads outside the workspace", () => {
     });
   });
 });
+
+describe("a book where one month's journal may not be appended to", () => {
+  const setup = { root: "", bookId: "" };
+  const journal = (): string => path.join(bookRoot(setup.bookId, setup.root), "journal");
+
+  beforeEach(async () => {
+    await _resetRebuildQueueForTesting();
+    setup.root = makeRoot();
+    setup.bookId = (await createBook({ name: "Test" }, setup.root)).book.id;
+    await setOpeningBalances({ bookId: setup.bookId, asOfDate: "2026-01-01", lines: [] }, setup.root);
+    await awaitRebuildIdle(setup.bookId, setup.root);
+    symlinkSync(path.join(setup.root, "..", "acct-missing"), path.join(journal(), "2026-05.jsonl"), "junction");
+    configureWorkspaceBoundary({ root: setup.root, enforced: () => true });
+  });
+  afterEach(() => configureWorkspaceBoundary(null));
+
+  it("records none of a batch that also covers other months", async () => {
+    const recorded = filesUnder(journal());
+    const entries = ["2026-04-01", "2026-05-01"].map((date) => ({ date, lines: LINES }));
+    await assert.rejects(addEntries({ bookId: setup.bookId, entries }, setup.root), { name: "WorkspaceEscapeError" });
+    assert.deepEqual(filesUnder(journal()), recorded);
+  });
+
+  it("keeps the current opening balances when the new ones fall in that month", async () => {
+    const recorded = filesUnder(journal());
+    const request = { bookId: setup.bookId, asOfDate: "2026-05-01", lines: [] };
+    await assert.rejects(setOpeningBalances(request, setup.root), { name: "WorkspaceEscapeError" });
+    assert.deepEqual(filesUnder(journal()), recorded);
+  });
+});
