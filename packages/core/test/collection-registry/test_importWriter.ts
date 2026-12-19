@@ -462,6 +462,15 @@ describe("writeImportedCollection", () => {
     assert.ok(existsSync(path.join(mirrorDir(wsRoot), "SKILL.md")));
   });
 
+  it("reports an update whose active copy could not be written and is left unreadable", async () => {
+    assert.equal((await importBundle(makeBundle())).ok, true);
+    writeFileSync(path.join(mirrorDir(wsRoot), "schema.json"), "{ not json");
+    rmSync(path.join(mirrorDir(wsRoot), "SKILL.md"));
+    mkdirSync(path.join(mirrorDir(wsRoot), "SKILL.md"));
+    const result = await importBundle(makeBundle());
+    assert.equal(result.ok ? 0 : result.status, 500);
+  });
+
   it("gives the active folder back when the install fails", async () => {
     const fail = () => {
       throw new Error("no room");

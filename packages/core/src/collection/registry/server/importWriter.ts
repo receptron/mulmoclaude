@@ -24,7 +24,7 @@ import { lstat, mkdir, readFile, readdir, rm, rmdir, stat } from "node:fs/promis
 import type { Dirent } from "node:fs";
 import path from "node:path";
 
-import { acceptParsedSchema, CollectionSchemaZ, isSafeActionTemplatePath, safeRecordId } from "../../server/index.js";
+import { acceptParsedSchema, CollectionSchemaZ, isSafeActionTemplatePath, loadProjectCollection, safeRecordId } from "../../server/index.js";
 import type { CollectionSchema } from "../../index.js";
 import { claudeSkillDir, dataSkillDir, mirrorSkillWrite } from "../../../skill-bridge/index.js";
 
@@ -219,9 +219,6 @@ function activeFolderUse(workspaceRoot: string, localSlug: string, installedDir:
   return found.isDirectory() && !hasLinkWithin(active) ? "mirror" : "foreign";
 }
 
-const hasActiveSchema = (workspaceRoot: string, localSlug: string): boolean =>
-  lstatSync(path.join(claudeSkillDir(workspaceRoot, localSlug), SCHEMA_FILE), { throwIfNoEntry: false })?.isFile() === true;
-
 type SchemaResolution = { schema: CollectionSchema } | { error: string };
 
 function validateAndNormalize(bundle: Map<string, string>, localSlug: string, workspaceRoot: string): SchemaResolution {
@@ -370,7 +367,7 @@ async function mirrorToClaudeSkills(workspaceRoot: string, localSlug: string, bu
 // Replicate the new `data/skills/<slug>/` set into `.claude/skills/<slug>/` via the shared bridge package — same allowlist +
 // tmp+rename semantics the hook uses for agent-authored writes. Write-then-prune ordering means a failed update leaves the
 // previous mirror, possibly with files of both versions, until the next attempt; that is logged, as the hook does for agent
-// writes. False when no usable active copy is left: the skill is not active at all, and importing again tries once more.
+// writes. False when discovery would not find the skill there afterwards: importing again tries once more.
 async function activateInstall(
   workspaceRoot: string,
   localSlug: string,
@@ -388,7 +385,7 @@ async function activateInstall(
       localSlug,
       error: errorMessage(err),
     });
-    return updated && hasActiveSchema(workspaceRoot, localSlug);
+    return updated && (await loadProjectCollection(localSlug, workspaceRoot)) !== null;
   }
 }
 

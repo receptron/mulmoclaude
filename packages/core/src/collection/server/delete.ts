@@ -62,7 +62,7 @@ export function deleteCollectionRefusalMessage(result: DeleteRefusal): string {
     preset: `collection '${slug}' is a preset (mc-*) and re-seeds on restart; unstar it from the catalog instead`,
     "unsafe-data-path": `collection '${slug}' declares a dataPath outside its own data/${slug}/ subtree; refusing to delete`,
     "path-escape": `a directory for collection '${slug}' escapes the workspace`,
-    changed: `collection '${slug}' changed while the delete waited; nothing was removed, so open it again and retry`,
+    changed: `another collection change ran while deleting '${slug}' waited; nothing was removed, so retry`,
     "unsupported-backend": `collection '${slug}' is a shared collection — its records are documents of its app, which this delete can neither archive nor remove, and other members read the same documents. Removing its records first does NOT unlock it. To retire the whole app, a Firestore project administrator deletes it recursively (\`firebase firestore:delete "apps/<aid>" --recursive\`, children first); the app owner's client credentials cannot do it.`,
   };
   return messages[result.kind];
