@@ -254,8 +254,8 @@ type AttrQuote = '"' | "'";
 const QUOTE_ENTITY: Readonly<Record<AttrQuote, string>> = { '"': "&quot;", "'": "&#39;" };
 
 /** `value` inside `quote`, with that quote character written as an entity so the value cannot
- *  end the attribute early. Only the quote: an entity the replacement still carries was written
- *  by the author and already decodes as meant, and escaping `&` would turn it into literal text. */
+ *  end the attribute early. Only the quote: `&` is left as it was, so an entity in the
+ *  replacement is decoded exactly as before this escaping existed. */
 function quoteAttrValue(value: string, quote: AttrQuote): string {
   return `${quote}${value.split(quote).join(QUOTE_ENTITY[quote])}${quote}`;
 }

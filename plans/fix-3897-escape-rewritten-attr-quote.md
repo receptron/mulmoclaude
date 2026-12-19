@@ -6,7 +6,7 @@
 
 ## Change
 
-- `htmlSrcAttrs.ts`: `replaceAttrIfResolvable` writes the value through `quoteAttrValue`, which replaces the chosen quote character with its entity (`&#39;` / `&quot;`). Only the quote: an entity still present in the replacement (the static mount passes the author's text through) already decodes as meant, and escaping `&` would double-escape it.
+- `htmlSrcAttrs.ts`: `replaceAttrIfResolvable` writes the value through `quoteAttrValue`, which replaces the chosen quote character with its entity (`&#39;` / `&quot;`). Only the quote: `&` is left as it was, so entity handling in the replacement is unchanged from before this fix.
 - One place covers single URLs, `srcset` and the static mount, and both callers (the Markdown rewriter and the PDF route, whose `data:` URIs contain no quotes and are unchanged).
 - Correct the comment in `rewriteMarkdownImageRefs.ts` that claimed `'` becomes `%27`, and drop the stale "srcset is deferred" limitation it sat beside.
 
