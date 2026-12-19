@@ -16,8 +16,9 @@
 // migration helper stays for any old workspace that flips the plugin
 // back on then off again.
 
-import { copyFile, mkdir, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
+import { copyFileAtPath, writeFileAtPath, workspaceFolderPath } from "@mulmoclaude/core/files";
 import path from "node:path";
 import { WORKSPACE_PATHS } from "../paths.js";
 import { log } from "../../system/logger/index.js";
@@ -59,12 +60,12 @@ export async function migrateCookingRecipesFromPlugin(opts: CookingRecipesMigrat
   if (!existsSync(legacyDir)) {
     // No plugin storage to migrate from. Drop the sentinel so we
     // don't re-stat the source dir on every future boot.
-    await mkdir(cookingRecipes, { recursive: true });
-    await writeFile(sentinelPath, sentinelBody("no legacy source found"), "utf-8");
+    await mkdir(workspaceFolderPath(cookingRecipes), { recursive: true });
+    await writeFileAtPath(sentinelPath, sentinelBody("no legacy source found"));
     return { copied: 0, skipped: 0, copyFailures: 0, alreadyDone: false };
   }
 
-  await mkdir(cookingRecipes, { recursive: true });
+  await mkdir(workspaceFolderPath(cookingRecipes), { recursive: true });
   const entries = await readdir(legacyDir);
   let copied = 0;
   let skipped = 0;
@@ -85,7 +86,7 @@ export async function migrateCookingRecipesFromPlugin(opts: CookingRecipesMigrat
       continue;
     }
     try {
-      await copyFile(src, dst);
+      await copyFileAtPath(src, dst);
       copied += 1;
     } catch (err) {
       // Transient I/O failures (disk full, EBUSY, permissions) MUST NOT
@@ -102,7 +103,7 @@ export async function migrateCookingRecipesFromPlugin(opts: CookingRecipesMigrat
     return { copied, skipped, copyFailures, alreadyDone: false };
   }
 
-  await writeFile(sentinelPath, sentinelBody(`copied=${copied} skipped=${skipped}`), "utf-8");
+  await writeFileAtPath(sentinelPath, sentinelBody(`copied=${copied} skipped=${skipped}`));
   if (copied > 0) {
     log.info("cooking-recipes", "migration from recipe-book-plugin complete", { copied, skipped, legacyDir, cookingRecipes });
   }

@@ -1,6 +1,6 @@
 import { describe, it, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, promises as fsPromises } from "node:fs";
+import { mkdtempSync, rmSync, symlinkSync, promises as fsPromises } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -19,6 +19,14 @@ import {
   voidEntry,
 } from "../../src/server/service.js";
 import { _resetRebuildQueueForTesting, awaitRebuildIdle } from "../../src/server/snapshotCache.js";
+import { appendJournalBatch, readJournalMonth } from "../../src/server/io.js";
+import type { JournalEntry } from "../../src/shared/types.js";
+
+const isAppendBatch = (value: unknown): value is typeof appendJournalBatch => typeof value === "function";
+
+// Past the size one write carries, so an append of this batch takes several.
+const LARGE_BATCH_ENTRIES = 400;
+const LONG_MEMO_CHARS = 1400;
 
 const created: string[] = [];
 function makeTmp(): string {
@@ -429,6 +437,66 @@ describe("addEntries / listEntries", () => {
     await drainRebuilds(bookId, root);
     const list = await listEntries({ bookId }, root);
     assert.equal(list.entries.length, 15, "every entry from every concurrent batch must persist");
+  });
+
+  it("concurrent large same-period batches keep every entry whole", async () => {
+    // Large enough that one append is several writes, which another append could land between.
+    const root = makeTmp();
+    const book = await createBook({ name: "Test" }, root);
+    const bookId = book.book.id;
+    const memoOf = (batch: number, idx: number): string => `${batch}-${idx}-`.padEnd(LONG_MEMO_CHARS, String(batch));
+    const makeBatch = (batch: number, workspace: string) =>
+      addEntries(
+        {
+          bookId,
+          entries: Array.from({ length: LARGE_BATCH_ENTRIES }, (_, idx) => ({
+            date: "2026-04-10",
+            memo: memoOf(batch, idx),
+            lines: [
+              { accountCode: "1000", debit: 1 },
+              { accountCode: "4000", credit: 1 },
+            ],
+          })),
+        },
+        workspace,
+      );
+    // Half of them through another name of the same workspace.
+    const alias = `${root}-alias`;
+    symlinkSync(root, alias, "junction");
+    created.push(alias);
+    await Promise.all([0, 1, 2, 3].map((batch) => makeBatch(batch, batch % 2 === 0 ? root : alias)));
+    await drainRebuilds(bookId, root);
+    const journal = await readJournalMonth(bookId, "2026-04", root);
+    assert.equal(journal.skipped, 0);
+    const memos = new Set(journal.entries.map((entry) => entry.memo));
+    [0, 1, 2, 3].forEach((batch) => Array.from({ length: LARGE_BATCH_ENTRIES }, (_, idx) => assert.ok(memos.has(memoOf(batch, idx)))));
+  });
+
+  it("concurrent large batches through two copies of the journal module keep every entry whole", async () => {
+    // A query string loads the module a second time, as the ESM and CommonJS builds would.
+    const secondCopy = new URL("../../src/server/io.ts?second-copy", import.meta.url).href;
+    const second: unknown = await import(secondCopy);
+    const appendOther: unknown = second !== null && typeof second === "object" ? Reflect.get(second, "appendJournalBatch") : null;
+    if (!isAppendBatch(appendOther)) throw new Error("the second copy has no appendJournalBatch");
+    assert.notEqual(appendOther, appendJournalBatch);
+    const root = makeTmp();
+    const bookId = (await createBook({ name: "Test" }, root)).book.id;
+    const batchOf = (batch: number): JournalEntry[] =>
+      Array.from({ length: LARGE_BATCH_ENTRIES }, (_, idx) => ({
+        id: `${batch}-${idx}`,
+        date: "2026-04-10",
+        kind: "normal",
+        memo: `${batch}-${idx}-`.padEnd(LONG_MEMO_CHARS, String(batch)),
+        lines: [
+          { accountCode: "1000", debit: 1 },
+          { accountCode: "4000", credit: 1 },
+        ],
+        createdAt: "2026-04-10T00:00:00.000Z",
+      }));
+    await Promise.all([0, 1, 2, 3].map((batch) => (batch % 2 === 0 ? appendJournalBatch : appendOther)(bookId, batchOf(batch), root)));
+    const journal = await readJournalMonth(bookId, "2026-04", root);
+    assert.equal(journal.skipped, 0);
+    assert.equal(journal.entries.length, 4 * LARGE_BATCH_ENTRIES);
   });
 
   it("rejects the whole batch when any entry is invalid (no partial write)", async () => {

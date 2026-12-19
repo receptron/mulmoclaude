@@ -1,6 +1,7 @@
 import { mkdirSync, statSync } from "fs";
 import path from "path";
 import { WORKSPACE_DIRS, workspacePath } from "../../workspace/paths.js";
+import { workspaceFolderPath } from "@mulmoclaude/core/files";
 import { loadJsonFile, writeJsonAtomicSync } from "./json.js";
 import { log } from "../../system/logger/index.js";
 
@@ -23,7 +24,7 @@ export function readReferenceDirsJson(root?: string): unknown[] {
 
 export function writeReferenceDirsJson(entries: readonly unknown[], root?: string): void {
   const filePath = configPath(root ?? workspacePath);
-  mkdirSync(path.dirname(filePath), { recursive: true });
+  mkdirSync(workspaceFolderPath(path.dirname(filePath)), { recursive: true });
   writeJsonAtomicSync(filePath, entries);
 }
 

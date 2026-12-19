@@ -8,9 +8,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
-Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.15.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@9.0.0`, `@mulmoclaude/markdown-utils@4.0.2`, `@mulmoclaude/mulmoscript-plugin@8.1.0`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
+Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.16.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@9.0.0`, `@mulmoclaude/markdown-utils@4.0.2`, `@mulmoclaude/mulmoscript-plugin@8.1.0`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
 
-This release publishes `@mulmoclaude/markdown-utils@4.0.0`, `4.0.1` and `4.0.2`, `@mulmoclaude/markdown-plugin@9.0.0` and `@mulmoclaude/core@7.15.0`; the others are unchanged.
+This release publishes `@mulmoclaude/markdown-utils@4.0.0`, `4.0.1` and `4.0.2`, `@mulmoclaude/markdown-plugin@9.0.0`, `@mulmoclaude/core@7.16.0` and `@mulmobridge/chat-service@2.2.0`.
 
 ### Changed
 
@@ -18,7 +18,11 @@ This release publishes `@mulmoclaude/markdown-utils@4.0.0`, `4.0.1` and `4.0.2`,
 
 `@mulmoclaude/markdown-utils` and `@mulmoclaude/markdown-plugin` move to mermaid 13, and the appearance pin (`theme`, `layout`, `look`) is gone: diagrams now use mermaid 13's default style, including its stepped edge routing, which 13 no longer lets a host turn off, so the mermaid 12 look cannot be reproduced. Rendering is still `securityLevel: "strict"`.
 
-**Major for markdown-utils and the markdown plugin because the peer moved**: `mermaid` is now `^13.0.0`, so a host on mermaid 12 is out of range. A host upgrades mermaid together with both packages. `@mulmoclaude/core@7.15.0` changes no code; it moves its `@mulmoclaude/markdown-utils` range to `^4.0.0`, so a host on the new packages does not also install markdown-utils 3 through core. Every declared `@mulmoclaude/core` range is updated to `^7.15.0`.
+**Major for markdown-utils and the markdown plugin because the peer moved**: `mermaid` is now `^13.0.0`, so a host on mermaid 12 is out of range. A host upgrades mermaid together with both packages. `@mulmoclaude/core@7.15.0` changes no code; it moves its `@mulmoclaude/markdown-utils` range to `^4.0.0`, so a host on the new packages does not also install markdown-utils 3 through core.
+
+#### Saving and deleting stay inside the workspace while the sandbox is on
+
+With the Docker sandbox on, the server refuses to write, append, copy or delete through a workspace folder that is a link to a place outside the workspace. Folder links between places inside it keep working, and so does every link when the sandbox is off; a write or copy onto a file that is a link replaces the link, and an append follows it when it leads inside. A collection import refuses a skill whose active folder holds a link or is a link to anything but its own installation. `@mulmobridge/chat-service` takes an optional `writeStateFile`, so the host decides how chat state is written. Ships in `@mulmoclaude/core@7.16.0`; every declared range is updated to `^7.16.0`.
 
 ### Fixed
 

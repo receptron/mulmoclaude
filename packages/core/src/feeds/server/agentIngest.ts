@@ -13,7 +13,7 @@
 import { listItems, promptPathsFor, readSkillTemplate, buildCollectionActionSeedPrompt, type LoadedCollection } from "../../collection/server/index.js";
 import { publish as publishNotifier, clear as clearNotifier } from "../../notifier/index.js";
 import { log, requireFeedsHost, type AgentWorkerResult, type AgentWorkerRunner } from "./host.js";
-import { updateFeedState, type FeedState } from "./state.js";
+import { assertFeedStateWritable, updateFeedState, type FeedState } from "./state.js";
 import { AGENT_INGEST_KIND } from "../ingestTypes.js";
 import type { RefreshResult } from "./refreshResult.js";
 
@@ -60,6 +60,8 @@ export async function refreshViaAgent(workspaceRoot: string, collection: LoadedC
   // which was written for the author's pre-import layout, NOT the R3-
   // normalized location the host actually reads records from. Fixes #1891.
   const message = buildCollectionActionSeedPrompt(items, collection.schema, template, promptPathsFor(collection, workspaceRoot));
+
+  assertFeedStateWritable(workspaceRoot, collection);
 
   // The runner is injected, so guard its promise here to honour the
   // failure-isolated contract (a rejection must become an `errors` entry, not

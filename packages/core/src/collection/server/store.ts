@@ -46,7 +46,7 @@ import type { CollectionItem, CollectionStorageKind } from "../core/schema";
 import type { CollectionQuery } from "../core/queryZ";
 import { isReadOnlySchema, storageKindFor } from "../core/schema";
 import type { LoadedCollection } from "./discoveredCollection";
-import { deleteItem, listItems, readItem, writeItem, type DeleteItemResult, type IoOptions, type WriteItemResult } from "./io";
+import { deleteItem, listItems, readItem, storedItemIds, writeItem, type DeleteItemResult, type IoOptions, type WriteItemResult } from "./io";
 import { csvList, csvRead, csvRunQuery } from "./csvStore";
 import { sqliteStoreFor } from "./sqliteStore";
 import { firestoreStoreFor } from "./firestoreStore";
@@ -104,6 +104,9 @@ export interface CollectionStore {
   /** Every record, in the store's stable order. CSV store: capped at
    *  `MAX_CSV_ROWS` (see csvStore.ts). Prefer `page` in new code. */
   list: () => Promise<CollectionItem[]>;
+  /** The id of every stored record, including one `list` leaves out because it cannot be read. For a caller that takes
+   *  "not listed" for "deleted". Absent where `list` leaves nothing out. */
+  storedIds?: (() => Promise<string[]>) | undefined;
   /** One page of records — offset/limit/projection over the stable order. */
   page: (opts?: ListOptions) => Promise<ListPage>;
   /** One record by id, or null when missing/invalid. */
@@ -206,6 +209,7 @@ function fileStoreFor(collection: LoadedCollection, opts: IoOptions): Collection
   return {
     capabilities: { writable: true, nativeQuery: false, nativePaging: false },
     list: () => listItems(collection.dataDir, opts),
+    storedIds: () => storedItemIds(collection.dataDir),
     page: async (pageOpts = {}) => pageFromFullRead(sortByRecordId(await listItems(collection.dataDir, opts), key), pageOpts, key, false),
     read: (itemId: string) => readItem(collection.dataDir, itemId, opts),
     write: (itemId: string, item: CollectionItem, writeOpts: WriteOptions = {}) =>

@@ -7,12 +7,19 @@
 // against temp dirs with no discovery/network; performExport (separate file) is the
 // thin glue that resolves the collection from the live workspace.
 
-import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, stat } from "node:fs/promises";
 import path from "node:path";
+import { copyTreeAtPath } from "../../../files/copyTree.js";
+import { workspaceFolderPath } from "../../../files/workspaceBoundary.js";
+import { replaceDir } from "../../../files/replaceDir.js";
+import { listOrEmpty, meansMissing } from "../../../files/missing.js";
+import { withCollectionChange } from "../../server/changeLock.js";
 
 import { log } from "../../server/host.js";
+import { errorMessage } from "../../server/util.js";
 import { isWithinRoot } from "../../../files/containment.js";
 import { toPosixRelPath } from "../../../files/relPath.js";
+import { readTextAtPath, writeFileAtPath } from "../../../files/workspaceWrite.js";
 
 export const EXPORT_BASE = "data/registry-export";
 const BUNDLE_FILES = ["SKILL.md", "schema.json"] as const;
@@ -50,57 +57,64 @@ export type ExportResult =
 async function pathKind(target: string): Promise<"dir" | "file" | "absent"> {
   try {
     return (await stat(target)).isDirectory() ? "dir" : "file";
-  } catch {
+  } catch (err) {
+    if (!meansMissing(target, err)) throw err;
     return "absent";
   }
 }
 
-async function copyBundle(skillDir: string, outDir: string): Promise<number> {
+const isRequired = (file: string): boolean => BUNDLE_FILES.some((required) => required === file);
+
+/** Copies the bundle files; a required one that has gone since the check fails the export. */
+export async function copyBundle(skillDir: string, outDir: string): Promise<number> {
   let count = 0;
   for (const file of [...BUNDLE_FILES, ...OPTIONAL_FILES]) {
     const src = path.join(skillDir, file);
-    if ((await pathKind(src)) !== "file") continue;
-    await cp(src, path.join(outDir, file));
+    const present = (await pathKind(src)) === "file";
+    if (!present && isRequired(file)) throw new Error(`${file} is gone from ${skillDir}; the previous export is kept`);
+    if (!present) continue;
+    await copyTreeAtPath(src, path.join(outDir, file));
     count += 1;
   }
   for (const dir of BUNDLE_DIRS) {
     const src = path.join(skillDir, dir);
     if ((await pathKind(src)) !== "dir") continue;
-    await cp(src, path.join(outDir, dir), { recursive: true });
+    await copyTreeAtPath(src, path.join(outDir, dir));
     count += (await readdir(src)).filter((name) => !name.startsWith(".")).length;
   }
   return count;
 }
 
-async function exportSeed(dataDir: string, outDir: string): Promise<{ count: number; skipped: number; warnings: string[] }> {
-  let names: string[];
-  try {
-    // Dot-prefixed files are NOT records — the same rule every other reader of
-    // a data dir applies (`io.ts#listItems`, `ontology.ts`, the store watcher,
-    // `validate.ts`), and the bundle-dir count above. Sync state lives here too
-    // (`.calendar-sync.json`), and shipping it would put the user's calendar id
-    // in a published bundle and count it toward `dataConsent` (Codex review
-    // #2853).
-    names = (await readdir(dataDir)).filter((name) => name.endsWith(".json") && !name.startsWith("."));
-  } catch {
-    return { count: 0, skipped: 0, warnings: [] };
-  }
+interface SeedExport {
+  count: number;
+  skipped: number;
+  warnings: string[];
+}
+
+async function exportSeed(dataDir: string, outDir: string): Promise<SeedExport> {
+  // Dot-prefixed files are NOT records — the same rule every other reader of
+  // a data dir applies (`io.ts#listItems`, `ontology.ts`, the store watcher,
+  // `validate.ts`), and the bundle-dir count above. Sync state lives here too
+  // (`.calendar-sync.json`), and shipping it would put the user's calendar id
+  // in a published bundle and count it toward `dataConsent` (Codex review
+  // #2853).
+  const names = (await listOrEmpty(dataDir)).filter((name) => name.endsWith(".json") && !name.startsWith("."));
   if (names.length === 0) return { count: 0, skipped: 0, warnings: [] };
   const seedDir = path.join(outDir, "seed", "items");
-  await mkdir(seedDir, { recursive: true });
+  await mkdir(workspaceFolderPath(seedDir), { recursive: true });
   const warnings: string[] = [];
   let count = 0;
   let skipped = 0;
   for (const name of names) {
     const base = path.basename(name);
-    const text = await readFile(path.join(dataDir, base), "utf-8");
+    const text = await readTextAtPath(path.join(dataDir, base));
     if (hasSecret(text)) {
       warnings.push(`skipped ${base}: contains a possible credential`);
       skipped += 1;
       continue;
     }
     if (EMAIL_RE.test(text)) warnings.push(`${base}: contains a possible email/PII (kept — your responsibility)`);
-    await writeFile(path.join(seedDir, base), text, "utf-8");
+    await writeFileAtPath(path.join(seedDir, base), text);
     count += 1;
   }
   return { count, skipped, warnings };
@@ -126,23 +140,39 @@ async function findMissingRequired(skillDir: string): Promise<string | null> {
   return null;
 }
 
-export async function writeCollectionExport(params: {
+async function fillExport(dir: string, skillDir: string, seedFrom: string | null, meta: ExportMeta): Promise<{ bundleCount: number; seed: SeedExport }> {
+  const bundleCount = await copyBundle(skillDir, dir);
+  const seed = seedFrom === null ? { count: 0, skipped: 0, warnings: [] } : await exportSeed(seedFrom, dir);
+  const metaOut = { ...meta, ...(seed.count > 0 ? { dataConsent: true } : {}) };
+  await writeFileAtPath(path.join(dir, "meta.json"), `${JSON.stringify(metaOut, null, 2)}\n`);
+  return { bundleCount, seed };
+}
+
+interface ExportRequest {
   workspaceRoot: string;
   skillDir: string;
   dataDir: string;
   meta: ExportMeta;
   includeSeed: boolean;
-}): Promise<ExportResult> {
+}
+
+/** One at a time per workspace: two authors that differ in case are one folder on a case-insensitive disk. */
+export function writeCollectionExport(params: ExportRequest): Promise<ExportResult> {
+  return withCollectionChange(params.workspaceRoot, () => buildExport(params));
+}
+
+/** `writeCollectionExport` for a caller that already holds `withCollectionChange`. */
+export async function buildExport(params: ExportRequest): Promise<ExportResult> {
   const { workspaceRoot, skillDir, dataDir, meta, includeSeed } = params;
   if (!AUTHOR_RE.test(meta.author)) return { ok: false, status: STATUS_BAD_REQUEST, error: `author '${meta.author}' is not a valid GitHub login` };
   if (!SLUG_RE.test(meta.slug)) return { ok: false, status: STATUS_BAD_REQUEST, error: `slug '${meta.slug}' is invalid` };
 
   const wsRoot = path.resolve(workspaceRoot);
   const exportRoot = path.join(wsRoot, ...EXPORT_BASE.split("/"));
-  const outDir = resolveWithin(exportRoot, meta.author, meta.slug);
+  const namedOutDir = resolveWithin(exportRoot, meta.author, meta.slug);
   const safeSkillDir = resolveWithin(wsRoot, skillDir);
   const safeDataDir = resolveWithin(wsRoot, dataDir);
-  if (!outDir || !safeSkillDir || !safeDataDir) {
+  if (!namedOutDir || !safeSkillDir || !safeDataDir) {
     return { ok: false, status: STATUS_BAD_REQUEST, error: "resolved path escapes the workspace" };
   }
 
@@ -151,14 +181,10 @@ export async function writeCollectionExport(params: {
     return { ok: false, status: STATUS_BAD_REQUEST, error: `required bundle file missing: ${missing}` };
   }
 
-  await rm(outDir, { recursive: true, force: true });
-  await mkdir(outDir, { recursive: true });
-
-  const bundleCount = await copyBundle(safeSkillDir, outDir);
-  const seed = includeSeed ? await exportSeed(safeDataDir, outDir) : { count: 0, skipped: 0, warnings: [] };
-  const metaOut = { ...meta, ...(seed.count > 0 ? { dataConsent: true } : {}) };
-  await writeFile(path.join(outDir, "meta.json"), `${JSON.stringify(metaOut, null, 2)}\n`, "utf-8");
+  const { bundleCount, seed } = await replaceDir(namedOutDir, (dir) => fillExport(dir, safeSkillDir, includeSeed ? safeDataDir : null, meta), {
+    onLeftover: (err) => log.warn("collections-registry", "the replaced export could not be removed", { slug: meta.slug, error: errorMessage(err) }),
+  });
   log.info("collections-registry", "exported collection", { slug: meta.slug, author: meta.author, seedCount: seed.count });
-  const outRel = toPosixRelPath(path.relative(wsRoot, outDir));
+  const outRel = toPosixRelPath(path.relative(wsRoot, namedOutDir));
   return { ok: true, outputPath: outRel, fileCount: bundleCount + 1, seedCount: seed.count, seedSkipped: seed.skipped, warnings: seed.warnings };
 }

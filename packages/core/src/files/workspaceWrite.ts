@@ -1,0 +1,226 @@
+// File contents across the workspace boundary. For a path the boundary covers, a write, append, create or copy is proved
+// to land inside the workspace, and a copy's source to come from inside it; any other path gets the plain `node:fs` call.
+
+import {
+  chmodSync,
+  closeSync,
+  constants,
+  copyFileSync,
+  fchmodSync,
+  fstatSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  promises,
+  readFileSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import type { BigIntStats } from "node:fs";
+import path from "node:path";
+import { renameSyncWithWindowsRetry } from "./rename.js";
+import { stagingNameFor } from "./stagingName.js";
+import { isInsideRoot, realpathSyncOrNull } from "./containment.js";
+import { appendFileVerifiedInScope, createFileVerifiedInScope, writeFileVerifiedInScope, type VerifiedScope } from "./verified.js";
+import { readBytesWithinRoot, readBytesWithinRootSync, type FileBytes } from "./withinRoot.js";
+import { workspaceEntry, WorkspaceEscapeError, type WorkspaceEntry } from "./workspaceBoundary.js";
+
+const STAGING_FLAGS = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0);
+
+interface Destination {
+  scope: VerifiedScope;
+  dirReal: string;
+  leaf: string;
+}
+
+const parentOf = (entry: WorkspaceEntry): string => path.join(entry.rootReal, path.dirname(entry.relative));
+
+function destinationOf(filePath: string, entry: WorkspaceEntry | null): Destination {
+  if (entry === null || entry.parentReal === null) throw new WorkspaceEscapeError(filePath);
+  return { scope: { trustedReal: entry.rootReal, scopeWithinTrusted: "." }, dirReal: entry.parentReal, leaf: path.basename(entry.relative) };
+}
+
+/** Null when the boundary does not cover the path. Creates the folder, then looks again at where it leads. */
+async function destination(filePath: string): Promise<Destination | null> {
+  const entry = workspaceEntry(filePath);
+  if (entry === null) return null;
+  if (entry.parentReal !== null) return destinationOf(filePath, entry);
+  await promises.mkdir(parentOf(entry), { recursive: true });
+  return destinationOf(filePath, workspaceEntry(filePath));
+}
+
+function destinationSync(filePath: string): Destination | null {
+  const entry = workspaceEntry(filePath);
+  if (entry === null) return null;
+  if (entry.parentReal !== null) return destinationOf(filePath, entry);
+  mkdirSync(parentOf(entry), { recursive: true });
+  return destinationOf(filePath, workspaceEntry(filePath));
+}
+
+/** `mode` is cut by the umask, as `open` does; `exactMode` is not, as a copy does. */
+export interface Permissions {
+  mode?: number | undefined;
+  exactMode?: number | undefined;
+}
+
+/** False when the boundary does not cover the path, and nothing was written. */
+export async function writeInsideWorkspace(filePath: string, content: string | Uint8Array, permissions: Permissions = {}): Promise<boolean> {
+  const target = await destination(filePath);
+  if (target === null) return false;
+  await writeFileVerifiedInScope(target.scope, target.dirReal, target.leaf, content, permissions);
+  return true;
+}
+
+const sameFile = (left: BigIntStats, right: BigIntStats): boolean => left.dev === right.dev && left.ino === right.ino;
+
+/** Proves the staging file just opened sits in the workspace now, before any byte is written to it. */
+function assertStagingInside(filePath: string, stagingName: string, descriptor: number): void {
+  const { dirReal } = destinationOf(filePath, workspaceEntry(filePath));
+  const onDisk = lstatSync(path.join(dirReal, stagingName), { bigint: true, throwIfNoEntry: false });
+  if (onDisk === undefined || !sameFile(onDisk, fstatSync(descriptor, { bigint: true }))) throw new WorkspaceEscapeError(filePath);
+}
+
+function writeStagingSync(filePath: string, staging: string, content: string | Uint8Array, { mode, exactMode }: Permissions): void {
+  const descriptor = openSync(staging, STAGING_FLAGS, mode);
+  try {
+    assertStagingInside(filePath, path.basename(staging), descriptor);
+    if (exactMode !== undefined) fchmodSync(descriptor, exactMode);
+    writeFileSync(descriptor, content);
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
+function removeQuietlySync(absPath: string): void {
+  try {
+    unlinkSync(absPath);
+  } catch {
+    // best-effort cleanup
+  }
+}
+
+/** Sync twin of `writeInsideWorkspace`. */
+export function writeInsideWorkspaceSync(filePath: string, content: string | Uint8Array, permissions: Permissions = {}): boolean {
+  const target = destinationSync(filePath);
+  if (target === null) return false;
+  const staging = path.join(target.dirReal, stagingNameFor(target.leaf));
+  try {
+    writeStagingSync(filePath, staging, content, permissions);
+    renameSyncWithWindowsRetry(staging, path.join(target.dirReal, target.leaf));
+  } catch (err) {
+    removeQuietlySync(staging);
+    throw err;
+  }
+  return true;
+}
+
+/** The file an append reaches: a link in the file's own place is followed, as `appendFile` does, when it leads inside. */
+function appendTarget(filePath: string): string {
+  const entry = workspaceEntry(filePath);
+  if (entry === null) return filePath;
+  const named = path.join(entry.rootReal, entry.relative);
+  if (lstatSync(named, { throwIfNoEntry: false })?.isSymbolicLink() !== true) return filePath;
+  const real = realpathSyncOrNull(named);
+  // The workspace folder itself counts as inside, but is no file to append to.
+  if (real === null || real === entry.rootReal || !isInsideRoot(entry.rootReal, real)) throw new WorkspaceEscapeError(filePath);
+  return real;
+}
+
+/** Throws when `appendFileAtPath` would refuse this path. For a caller about to change several places, asked before the first. */
+export function assertAppendableAtPath(filePath: string): void {
+  const entry = workspaceEntry(appendTarget(filePath));
+  if (entry === null) return;
+  const present = lstatSync(path.join(entry.rootReal, entry.relative), { throwIfNoEntry: false });
+  if (present !== undefined && !present.isFile()) throw new WorkspaceEscapeError(filePath);
+}
+
+/** `appendFile` for a path that may lie inside the workspace: there the folder is created, and a link out — in the folder
+ *  or as the file itself — is refused. Any other path is a plain `appendFile`. */
+export async function appendFileAtPath(filePath: string, content: string | Uint8Array): Promise<void> {
+  const target = await destination(appendTarget(filePath));
+  if (target === null) await promises.appendFile(filePath, content);
+  else await appendFileVerifiedInScope(target.scope, target.dirReal, target.leaf, content);
+}
+
+/** Exclusive create (`EEXIST` when the name is taken, a link included) for a path that may lie inside the workspace. */
+export async function createFileAtPath(filePath: string, content: string | Uint8Array): Promise<void> {
+  const target = await destination(filePath);
+  if (target === null) await promises.writeFile(filePath, content, { flag: "wx" });
+  else await createFileVerifiedInScope(target.scope, target.dirReal, target.leaf, content);
+}
+
+/** `writeFile` for a path that may lie inside the workspace: there it is `writeFileAtomic`, anywhere else it stays a plain
+ *  write in place, where the folder must exist. */
+export async function writeFileAtPath(filePath: string, content: string | Uint8Array): Promise<void> {
+  if (!(await writeInsideWorkspace(filePath, content))) await promises.writeFile(filePath, content);
+}
+
+interface InsideFile {
+  rootReal: string;
+  /** Null when it is missing. */
+  real: string | null;
+}
+
+function insideFile(filePath: string): InsideFile | null {
+  const entry = workspaceEntry(filePath);
+  return entry === null ? null : { rootReal: entry.rootReal, real: realpathSyncOrNull(path.join(entry.rootReal, entry.relative)) };
+}
+
+function provenBytes(filePath: string, bytes: FileBytes | null): FileBytes {
+  if (bytes === null) throw new Error(`cannot read ${filePath}: missing, not a regular file, or outside the workspace`);
+  return bytes;
+}
+
+/** Null when the boundary does not cover the path; throws when it does and the file is missing or leads outside. */
+async function readInsideWorkspace(filePath: string): Promise<FileBytes | null> {
+  const file = insideFile(filePath);
+  if (file === null) return null;
+  return provenBytes(filePath, file.real === null ? null : await readBytesWithinRoot(file.rootReal, file.real));
+}
+
+function readInsideWorkspaceSync(filePath: string): FileBytes | null {
+  const file = insideFile(filePath);
+  if (file === null) return null;
+  return provenBytes(filePath, file.real === null ? null : readBytesWithinRootSync(file.rootReal, file.real));
+}
+
+const textOf = (bytes: FileBytes): string => Buffer.from(bytes.content).toString("utf-8");
+
+/** `readFile(filePath, "utf-8")` for text the host copies elsewhere in the workspace. */
+export async function readTextAtPath(filePath: string): Promise<string> {
+  const bytes = await readInsideWorkspace(filePath);
+  return bytes === null ? promises.readFile(filePath, "utf-8") : textOf(bytes);
+}
+
+/** Sync twin of `readTextAtPath`. */
+export function readTextAtPathSync(filePath: string): string {
+  const bytes = readInsideWorkspaceSync(filePath);
+  return bytes === null ? readFileSync(filePath, "utf-8") : textOf(bytes);
+}
+
+/** `copyFile` where either end may lie inside the workspace. A link at `dest` inside it is replaced, not followed. */
+export async function copyFileAtPath(src: string, dest: string): Promise<void> {
+  const inside = await readInsideWorkspace(src);
+  if (inside === null && workspaceEntry(dest) === null) {
+    await promises.copyFile(src, dest);
+    return;
+  }
+  const { content, mode } = inside ?? { content: await promises.readFile(src), mode: (await promises.stat(src)).mode };
+  if (await writeInsideWorkspace(dest, content, { exactMode: mode })) return;
+  await promises.writeFile(dest, content);
+  await promises.chmod(dest, mode);
+}
+
+/** Sync twin of `copyFileAtPath`. */
+export function copyFileAtPathSync(src: string, dest: string): void {
+  const inside = readInsideWorkspaceSync(src);
+  if (inside === null && workspaceEntry(dest) === null) {
+    copyFileSync(src, dest);
+    return;
+  }
+  const { content, mode } = inside ?? { content: readFileSync(src), mode: statSync(src).mode };
+  if (writeInsideWorkspaceSync(dest, content, { exactMode: mode })) return;
+  writeFileSync(dest, content);
+  chmodSync(dest, mode);
+}

@@ -125,7 +125,9 @@ import { mcpToolsRouter, mcpTools, isMcpToolEnabled, MCP_TOOL_PROMPT_FILE_SOURCE
 import { preflightUserServers, logPreflightResult } from "./agent/mcpPreflight.js";
 import { currentMcpConfigProblem, loadMcpConfig, loadSettings } from "./system/config.js";
 import { getVoiceInputStatus, stopWhisperSidecar, warmupVoiceInput } from "./system/whisper/index.js";
-import { initWorkspace, workspacePath } from "./workspace/workspace.js";
+import { workspacePath } from "./workspace/workspace.js";
+import { openWorkspace } from "./workspace/openWorkspace.js";
+import { writeFileAtomic } from "./utils/files/atomic.js";
 import { startMemoryMigrations } from "./workspace/memory/startup.js";
 import { migrateCookingRecipesFromPlugin } from "./workspace/cooking-recipes/migrate.js";
 import { env, isAblated, isGeminiAvailable } from "./system/env.js";
@@ -302,7 +304,7 @@ if (process.env.MULMOCLAUDE_FAKE_AGENT === "1") {
 
 // Stop before anything else when this workspace already has a server (#3079).
 //
-// Ahead of `initWorkspace()` so a refused launch writes NOTHING into a workspace
+// Ahead of `openWorkspace()` so a refused launch writes NOTHING into a workspace
 // the running instance owns — re-syncing its preset skills under it would fire
 // that instance's own file watchers for a start that never happened. Ahead of
 // `deleteServerPort()` for a harder reason: that call removes the very file this
@@ -322,7 +324,7 @@ async function refuseSecondInstance(): Promise<void> {
 }
 await refuseSecondInstance();
 
-initWorkspace();
+await openWorkspace();
 warnIfCspExtended();
 
 // Fire-and-forget memory migrations: legacy `memory.md` → atomic
@@ -771,6 +773,7 @@ const chatService = createChatService({
   getRole,
   defaultRoleId: DEFAULT_ROLE_ID,
   transportsDir: WORKSPACE_PATHS.transports,
+  writeStateFile: writeFileAtomic,
   logger: log,
   // Socket.io handshake (see #268 Phase A) needs to validate the
   // same bearer token the HTTP middleware enforces.

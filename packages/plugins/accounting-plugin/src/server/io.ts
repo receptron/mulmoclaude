@@ -15,7 +15,8 @@ import path from "node:path";
 import { defaultWorkspaceRoot } from "./context.js";
 import { isJournalEntry } from "./journal.js";
 import { ACCOUNTING_DIRS as WORKSPACE_DIRS, resolveFiscalYearEnd } from "../shared";
-import { writeJsonAtomic, isEnoent } from "@mulmoclaude/core/files";
+import { appendFileAtPath, assertAppendableAtPath, writeJsonAtomic, isEnoent, workspaceEntryPath, workspaceFolderPath } from "@mulmoclaude/core/files";
+import { withKeyedLock } from "@mulmoclaude/core/utils";
 import type { AccountingConfig, MonthSnapshot } from "./types.js";
 import type { Account, BookSummary, JournalEntry } from "../shared/types.js";
 
@@ -72,6 +73,27 @@ function snapshotsDir(bookId: string, workspaceRoot?: string): string {
 
 function snapshotFileFor(bookId: string, period: string, workspaceRoot?: string): string {
   return path.join(snapshotsDir(bookId, workspaceRoot), `${period}.json`);
+}
+
+// One queue for every journal append in the process, shared by every copy of this module (ESM and CommonJS): a large append
+// is several writes, which another append to the same file, under whatever name, could land between.
+const QUEUE_KEY = Symbol.for("@mulmoclaude/accounting-plugin/journal-appends");
+const JOURNAL_QUEUE = "journal";
+
+const isQueue = (value: unknown): value is Map<string, Promise<unknown>> => value instanceof Map;
+
+function appendQueue(): Map<string, Promise<unknown>> {
+  const found: unknown = Reflect.get(globalThis, QUEUE_KEY);
+  if (isQueue(found)) return found;
+  const created = new Map<string, Promise<unknown>>();
+  Reflect.set(globalThis, QUEUE_KEY, created);
+  return created;
+}
+
+const appendInTurn = (file: string, text: string): Promise<void> => withKeyedLock(appendQueue(), JOURNAL_QUEUE, () => appendFileAtPath(file, text));
+
+async function makeWorkspaceDir(dir: string): Promise<void> {
+  await fsPromises.mkdir(workspaceFolderPath(dir), { recursive: true });
 }
 
 async function fileExists(filePath: string): Promise<boolean> {
@@ -155,23 +177,16 @@ export function periodFromDate(date: string): string {
 
 /** Append one entry to the appropriate month's JSONL.
  *
- *  Uses POSIX append-only semantics (`fs.appendFile` → `O_APPEND`).
- *  Two concurrent callers landing in the same month file are
- *  serialised by the kernel — neither overwrites the other, which
- *  is the bug the previous read-modify-write implementation had.
- *
- *  Crash mid-write: an entry shorter than `PIPE_BUF` (≥ 512 bytes
- *  on every supported platform) writes atomically; a single
- *  serialised `JournalEntry` is comfortably under that. If the
- *  process is killed during the syscall the worst case is a torn
- *  trailing line, which `readJournalMonth` already tolerates by
- *  skipping unparseable lines and surfacing a `skipped` count to
- *  the caller. */
+ *  Journal appends are queued in this process and the file is opened with
+ *  `O_APPEND`, so two concurrent callers landing in the same month neither
+ *  overwrite nor split each other. A process killed mid-write
+ *  leaves at worst a torn trailing line, which `readJournalMonth` skips and
+ *  counts in `skipped`. */
 export async function appendJournal(bookId: string, entry: JournalEntry, workspaceRoot?: string): Promise<void> {
   const period = periodFromDate(entry.date);
   const file = journalFileFor(bookId, period, workspaceRoot);
-  await fsPromises.mkdir(path.dirname(file), { recursive: true });
-  await fsPromises.appendFile(file, `${JSON.stringify(entry)}\n`, { encoding: "utf-8" });
+  await makeWorkspaceDir(path.dirname(file));
+  await appendInTurn(file, `${JSON.stringify(entry)}\n`);
 }
 
 function groupEntriesByPeriod(entries: readonly JournalEntry[]): Map<string, JournalEntry[]> {
@@ -186,23 +201,19 @@ function groupEntriesByPeriod(entries: readonly JournalEntry[]): Map<string, Jou
 }
 
 /** Append a batch of entries: same-period entries are concatenated
- *  into one `appendFile` call so the whole same-period chunk hits
- *  the kernel as a single `O_APPEND` write — small chunks (under
- *  `PIPE_BUF`, ≥ 512 bytes on every supported platform) are
- *  guaranteed atomic by POSIX, and `O_APPEND` serialises with any
- *  concurrent appender (a parallel `appendJournal` / `addEntries`
- *  call can never overwrite our write or vice versa). Cross-period
- *  batches loop one append per period; each is independently
- *  concurrency-safe but their union is not transactional across
- *  files (out of scope for the append-only JSONL design). */
+ *  into one append, queued behind any other journal append, so a
+ *  parallel `appendJournal` / `addEntries` call neither overwrites nor
+ *  splits it. Cross-period
+ *  batches do one append per period and are not transactional across
+ *  files: call `assertRecordable` first. */
 export async function appendJournalBatch(bookId: string, entries: readonly JournalEntry[], workspaceRoot?: string): Promise<void> {
   if (entries.length === 0) return;
   const byPeriod = groupEntriesByPeriod(entries);
   for (const [period, items] of byPeriod) {
     const file = journalFileFor(bookId, period, workspaceRoot);
-    await fsPromises.mkdir(path.dirname(file), { recursive: true });
+    await makeWorkspaceDir(path.dirname(file));
     const chunk = items.map((entry) => `${JSON.stringify(entry)}\n`).join("");
-    await fsPromises.appendFile(file, chunk, { encoding: "utf-8" });
+    await appendInTurn(file, chunk);
   }
 }
 
@@ -263,13 +274,20 @@ export async function readSnapshot(bookId: string, period: string, workspaceRoot
 
 export async function writeSnapshot(bookId: string, snapshot: MonthSnapshot, workspaceRoot?: string): Promise<void> {
   const file = snapshotFileFor(bookId, snapshot.period, workspaceRoot);
-  await fsPromises.mkdir(path.dirname(file), { recursive: true });
+  await makeWorkspaceDir(path.dirname(file));
   // `uniqueTmp` guards against the lazy fallback in `getOrBuildSnapshot`
   // racing with the background rebuild — both can land in
   // `writeSnapshot` for the same period at once. Distinct tmp file
   // names mean each writer renames its own; the destination
   // overwrites idempotently (both derive from the same journal).
   await writeJsonAtomic(file, snapshot, { uniqueTmp: true });
+}
+
+/** Throws when any of `entries` could not be appended, or this book's snapshots could not be removed. Asked before the first
+ *  write: once part of a request is on disk, a refusal fails it and a retry would record that part twice. */
+export function assertRecordable(bookId: string, entries: readonly JournalEntry[], workspaceRoot?: string): void {
+  workspaceFolderPath(snapshotsDir(bookId, workspaceRoot));
+  groupEntriesByPeriod(entries).forEach((_entries, period) => assertAppendableAtPath(journalFileFor(bookId, period, workspaceRoot)));
 }
 
 /** Drop snapshot files for all periods >= `fromPeriod`. The next
@@ -290,7 +308,7 @@ export async function invalidateSnapshotsFrom(bookId: string, fromPeriod: string
     const [, period] = match;
     if (period === undefined) continue;
     if (period >= fromPeriod) {
-      await fsPromises.rm(path.join(snapshotsDir(bookId, workspaceRoot), name), { force: true });
+      await fsPromises.rm(workspaceEntryPath(path.join(snapshotsDir(bookId, workspaceRoot), name)), { force: true });
       removed.push(period);
     }
   }
@@ -311,13 +329,13 @@ export async function bookExists(bookId: string, workspaceRoot?: string): Promis
 }
 
 export async function ensureBookDir(bookId: string, workspaceRoot?: string): Promise<void> {
-  await fsPromises.mkdir(bookRoot(bookId, workspaceRoot), { recursive: true });
-  await fsPromises.mkdir(journalDir(bookId, workspaceRoot), { recursive: true });
-  await fsPromises.mkdir(snapshotsDir(bookId, workspaceRoot), { recursive: true });
+  await makeWorkspaceDir(bookRoot(bookId, workspaceRoot));
+  await makeWorkspaceDir(journalDir(bookId, workspaceRoot));
+  await makeWorkspaceDir(snapshotsDir(bookId, workspaceRoot));
 }
 
 /** Recursively delete a book's directory. Used by `deleteBook` after
  *  the config has been updated to drop the entry. */
 export async function removeBookDir(bookId: string, workspaceRoot?: string): Promise<void> {
-  await fsPromises.rm(bookRoot(bookId, workspaceRoot), { recursive: true, force: true });
+  await fsPromises.rm(workspaceEntryPath(bookRoot(bookId, workspaceRoot)), { recursive: true, force: true });
 }

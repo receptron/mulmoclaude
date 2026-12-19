@@ -17,11 +17,17 @@
 // skills (`~/.claude/skills/`) are read-only from MulmoClaude, and a
 // preset (`mc-*`) re-seeds on next boot so deleting it is futile.
 
-import { cp, mkdir, rm, rmdir, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, rm, rmdir, stat } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { collectionChangeCount, countedCollectionChange, withCollectionChange } from "./changeLock";
+import { loadCollection } from "./discovery";
+import { copyTreeAtPath } from "../../files/copyTree.js";
+import { removeTree, restoreInterruptedSwap, setAsideBeside } from "../../files/replaceDir.js";
 import { isWithinRoot } from "../../files/containment.js";
 import { log, getWorkspaceRoot, isPresetSlug, stagingSkillDir, archiveDir as archiveRelDir } from "./host";
+import { writeFileAtPath } from "../../files/workspaceWrite.js";
+import { isWorkspaceEscapeError, workspaceEntryPath } from "../../files/workspaceBoundary.js";
 import { isContainedInRoot } from "./paths";
 import { checkpointSqliteDatabase } from "./sqliteStore";
 import { ingestStatePath } from "../../feeds/paths";
@@ -39,7 +45,9 @@ export type DeleteCollectionResult =
    *  collection left to reach them through — and they are not only this
    *  machine's: other members' live views are served from the same documents.
    *  Refused outright rather than done partially. */
-  | { kind: "unsupported-backend"; slug: string };
+  | { kind: "unsupported-backend"; slug: string }
+  /** An import or another delete ran after the collection was loaded, so what has its name may be another collection. */
+  | { kind: "changed"; slug: string };
 
 type DeleteRefusal = Exclude<DeleteCollectionResult, { kind: "ok" }>;
 
@@ -54,6 +62,7 @@ export function deleteCollectionRefusalMessage(result: DeleteRefusal): string {
     preset: `collection '${slug}' is a preset (mc-*) and re-seeds on restart; unstar it from the catalog instead`,
     "unsafe-data-path": `collection '${slug}' declares a dataPath outside its own data/${slug}/ subtree; refusing to delete`,
     "path-escape": `a directory for collection '${slug}' escapes the workspace`,
+    changed: `another collection change ran while deleting '${slug}' waited; nothing was removed, so retry`,
     "unsupported-backend": `collection '${slug}' is a shared collection — its records are documents of its app, which this delete can neither archive nor remove, and other members read the same documents. Removing its records first does NOT unlock it. To retire the whole app, a Firestore project administrator deletes it recursively (\`firebase firestore:delete "apps/<aid>" --recursive\`, children first); the app owner's client credentials cannot do it.`,
   };
   return messages[result.kind];
@@ -68,6 +77,9 @@ export interface DeleteCollectionOptions {
    *  a fixed stamp so the asserted path is deterministic; production
    *  leaves it unset and the current UTC date (YYYY-MM-DD) is used. */
   dateStamp?: string;
+  /** `collectionChangeCount` read before the collection was loaded. Default: read when this is called, which does not cover
+   *  a change between loading and calling. */
+  changesSeen?: number;
 }
 
 async function pathExists(target: string): Promise<boolean> {
@@ -219,9 +231,10 @@ async function writeArchive(collection: LoadedCollection, archiveDir: string, wo
   // for a project collection that was created without the bridge.
   const staging = stagingSkillDir(workspaceRoot, collection.slug);
   const skillSrc = staging !== null && (await pathExists(staging)) ? staging : collection.skillDir;
-  await cp(skillSrc, path.join(archiveDir, "skill"), { recursive: true });
+  const inArchive = (name: string): string => workspaceEntryPath(path.join(archiveDir, name));
+  await copyTreeAtPath(skillSrc, path.join(archiveDir, "skill"));
   if (await pathExists(collection.dataDir)) {
-    await cp(collection.dataDir, path.join(archiveDir, "records"), { recursive: true });
+    await copyTreeAtPath(collection.dataDir, path.join(archiveDir, "records"));
   }
   // A `storage` collection's records live in its database file (the
   // dataDir is a phantom) — archive it under its own basename so RESTORE
@@ -233,29 +246,42 @@ async function writeArchive(collection: LoadedCollection, archiveDir: string, wo
   // dataSource file is user-owned.)
   if (collection.storageFile !== undefined && (await pathExists(collection.storageFile))) {
     const checkpointed = await checkpointSqliteDatabase(collection.storageFile);
-    await cp(collection.storageFile, path.join(archiveDir, path.basename(collection.storageFile)));
+    await cp(collection.storageFile, inArchive(path.basename(collection.storageFile)));
     if (!checkpointed) {
       for (const suffix of ["-wal", "-journal", "-shm"]) {
         const sidecar = `${collection.storageFile}${suffix}`;
-        if (await pathExists(sidecar)) await cp(sidecar, path.join(archiveDir, path.basename(sidecar)));
+        if (await pathExists(sidecar)) await cp(sidecar, inArchive(path.basename(sidecar)));
       }
     }
   }
-  await writeFile(path.join(archiveDir, "RESTORE.md"), buildRestoreDoc(collection, staging !== null), "utf-8");
+  await writeFileAtPath(path.join(archiveDir, "RESTORE.md"), buildRestoreDoc(collection, staging !== null));
 }
 
 /** Remove all three locations. `rm -rf`-style (force) so a missing dir
  *  is a no-op; the now-empty data parent (`data/<slug>/` after its
- *  `items/` is gone) is swept too, but only when empty. */
-async function removeLocations(collection: LoadedCollection, workspaceRoot: string): Promise<void> {
+ *  `items/` is gone) is swept too, but only when empty. Where each path leads
+ *  is asked again here: archiving a large collection takes long. */
+async function removeLocations({ trees, emptyParent, files }: RemovalTargets): Promise<void> {
+  for (const tree of trees) await removeTree(tree);
+  await rmdir(workspaceEntryPath(emptyParent)).catch(() => undefined);
+  for (const file of files) await rm(workspaceEntryPath(file), { force: true });
+}
+
+interface RemovalTargets {
+  archiveDir: string;
+  trees: string[];
+  emptyParent: string;
+  files: string[];
+}
+
+/** Every path the delete creates or removes, as named. Throws when one leads outside the workspace, before the first change. */
+function removalTargets(collection: LoadedCollection, workspaceRoot: string, archiveRel: string): RemovalTargets {
   // Only when the root HAS a staging tree. A host that returned the skill dir
   // here instead of null would have this `rm -rf` delete the committed skill
   // under the name "staging" — see the `skillsStagingDir` contract.
   const staging = stagingSkillDir(workspaceRoot, collection.slug);
-  if (staging !== null) await rm(staging, { recursive: true, force: true });
-  await rm(collection.skillDir, { recursive: true, force: true });
-  await rm(collection.dataDir, { recursive: true, force: true });
-  await rmdir(path.dirname(collection.dataDir)).catch(() => undefined);
+  // Set-aside copies first: one that could not be removed must not outlive the live collection, and come back as it.
+  const trees = [...setAsideBeside(staging ?? collection.skillDir), ...(staging === null ? [] : [staging]), collection.skillDir, collection.dataDir];
   // The retrieval cursor lives in a SHARED dir (`data/ingest-state/<slug>.json`),
   // outside every per-collection location above, so nothing else would remove
   // it. Left behind, a collection recreated under the same slug inherits the old
@@ -263,20 +289,61 @@ async function removeLocations(collection: LoadedCollection, workspaceRoot: stri
   // `isDailyAtHourDue` instead of fetching immediately — it just sits empty
   // (#2550). Deliberately not archived: the archive restores user data, and
   // restoring a stale cursor would reintroduce exactly this bug.
-  await rm(ingestStatePath(collection.slug, workspaceRoot), { force: true });
+  const ingestState = ingestStatePath(collection.slug, workspaceRoot);
   // The archived copy above is the backup; remove the live db (+ sqlite
   // sidecars) so a deleted collection doesn't leave orphaned data behind.
-  if (collection.storageFile !== undefined) {
-    await rm(collection.storageFile, { force: true });
-    await rm(`${collection.storageFile}-wal`, { force: true });
-    await rm(`${collection.storageFile}-journal`, { force: true });
-    await rm(`${collection.storageFile}-shm`, { force: true });
+  const { storageFile } = collection;
+  const database = storageFile === undefined ? [] : ["", "-wal", "-journal", "-shm"].map((suffix) => `${storageFile}${suffix}`);
+  const archiveDir = path.join(workspaceRoot, archiveRel);
+  const emptyParent = path.dirname(collection.dataDir);
+  const files = [ingestState, ...database];
+  [archiveDir, ...trees, emptyParent, ...files].forEach((target) => workspaceEntryPath(target));
+  return { archiveDir, trees, emptyParent, files };
+}
+
+function removalTargetsOrNull(collection: LoadedCollection, workspaceRoot: string, archiveRel: string): RemovalTargets | null {
+  try {
+    return removalTargets(collection, workspaceRoot, archiveRel);
+  } catch (err) {
+    if (!isWorkspaceEscapeError(err)) throw err;
+    log.warn("collections", "deleteCollection refused: a target escapes the workspace", { slug: collection.slug, error: String(err) });
+    return null;
   }
+}
+
+const sameCollection = (wanted: LoadedCollection, found: LoadedCollection | null): boolean =>
+  found !== null &&
+  found.source === wanted.source &&
+  found.skillDir === wanted.skillDir &&
+  found.dataDir === wanted.dataDir &&
+  found.storageFile === wanted.storageFile;
+
+/** The collection was loaded before the lock, so it is removed only when no install or removal has run since it was seen:
+ *  what now has its name may be another one, at the same places. This refuses some deletes that would have been safe. */
+async function archiveAndRemoveIfUnchanged(
+  collection: LoadedCollection,
+  targets: RemovalTargets,
+  workspaceRoot: string,
+  changesSeen: number,
+): Promise<boolean> {
+  if (collectionChangeCount(workspaceRoot) !== changesSeen) return false;
+  if (!sameCollection(collection, await loadCollection(collection.slug, { workspaceRoot }))) return false;
+  await countedCollectionChange(workspaceRoot, () => archiveAndRemove(collection, targets, workspaceRoot));
+  return true;
+}
+
+async function archiveAndRemove(collection: LoadedCollection, targets: RemovalTargets, workspaceRoot: string): Promise<void> {
+  // Put back first, so that the archive holds the canonical copy and not only the mirror of it.
+  await restoreInterruptedSwap(stagingSkillDir(workspaceRoot, collection.slug) ?? collection.skillDir);
+  await mkdir(workspaceEntryPath(targets.archiveDir), { recursive: true });
+  await writeArchive(collection, targets.archiveDir, workspaceRoot);
+  await removeLocations(targets);
 }
 
 export async function deleteCollection(collection: LoadedCollection, opts: DeleteCollectionOptions = {}): Promise<DeleteCollectionResult> {
   const { slug } = collection;
   const workspaceRoot = opts.workspaceRoot ?? getWorkspaceRoot();
+  const changesSeen = opts.changesSeen ?? collectionChangeCount(workspaceRoot);
   if (collection.source === "user") return { kind: "user-scope", slug };
   if (isPresetSlug(slug)) return { kind: "preset", slug };
   if (collection.schema.storage?.type === "firestore") {
@@ -292,10 +359,12 @@ export async function deleteCollection(collection: LoadedCollection, opts: Delet
     return { kind: "path-escape", slug };
   }
   const archiveRel = path.join(archiveRelDir(), `${opts.dateStamp ?? todayStamp()}-${randomUUID()}`);
-  const archiveDir = path.join(workspaceRoot, archiveRel);
-  await mkdir(archiveDir, { recursive: true });
-  await writeArchive(collection, archiveDir, workspaceRoot);
-  await removeLocations(collection, workspaceRoot);
+  const targets = removalTargetsOrNull(collection, workspaceRoot, archiveRel);
+  if (targets === null) return { kind: "path-escape", slug };
+  if (!(await withCollectionChange(workspaceRoot, () => archiveAndRemoveIfUnchanged(collection, targets, workspaceRoot, changesSeen)))) {
+    log.warn("collections", "deleteCollection refused: the collection changed while the delete waited", { slug });
+    return { kind: "changed", slug };
+  }
   log.info("collections", "collection deleted + archived", { slug, archive: archiveRel });
   return { kind: "ok", slug, archivePath: archiveRel };
 }

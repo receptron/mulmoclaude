@@ -3,7 +3,7 @@
 // tool_call_result event. Fire-and-forget semantics: all failures are
 // caught and log.warn'd with the `tool-trace` prefix.
 
-import { appendFile } from "node:fs/promises";
+import { appendFileAtPath } from "@mulmoclaude/core/files";
 import { log } from "../../system/logger/index.js";
 import { WEB_SEARCH_TOOL_NAME, classifyToolResult } from "./classify.js";
 import { writeSearchResult } from "./writeSearch.js";
@@ -47,7 +47,7 @@ export function createArgsCache(): ArgsCache {
   return new Map<string, CachedCall>();
 }
 
-const defaultAppendLine = (filePath: string, line: string) => appendFile(filePath, line, "utf-8");
+const defaultAppendLine = (filePath: string, line: string) => appendFileAtPath(filePath, line);
 
 export async function recordToolEvent(event: ToolTraceEvent, deps: RecordToolEventDeps): Promise<void> {
   try {

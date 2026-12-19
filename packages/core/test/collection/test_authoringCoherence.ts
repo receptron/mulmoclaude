@@ -9,7 +9,8 @@
 // guide `schemaDocs` serves names the directory `putSchema` actually wrote.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { configureWorkspaceBoundary } from "../../src/files/workspaceBoundary.ts";
 import path from "node:path";
 
 import { configureCollectionHost, makeManageCollectionTool, type ManageCollectionDeps } from "../../src/collection/server/index.ts";
@@ -148,4 +149,20 @@ test("getSchema flags a staging copy the mirror never received, and putSchema cl
 
   await run(root, undefined, { action: "putSchema", slug: "tasks", schema: renamed });
   assert.equal(JSON.parse(await run(root, undefined, { action: "getSchema", slug: "tasks" })).title, "Renamed", "applied: bare JSON again");
+});
+
+test("a refused active copy leaves the staged schema as it was", async () => {
+  stagingEnabled = true;
+  const root = realpathSync.native(makeRoot("ac-refused-"));
+  const active = path.join(root, ".claude", "skills");
+  const outside = realpathSync.native(makeTempDir("ac-outside-"));
+  renameSync(active, path.join(outside, "skills"));
+  symlinkSync(path.join(outside, "skills"), active, "junction");
+  configureWorkspaceBoundary({ root, enforced: () => true });
+  try {
+    await assert.rejects(run(root, undefined, { action: "putSchema", slug: "tasks", schema: renamed }), { name: "WorkspaceEscapeError" });
+  } finally {
+    configureWorkspaceBoundary(null);
+  }
+  assert.deepEqual(wroteInto(root), { staging: false, active: false });
 });

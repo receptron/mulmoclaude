@@ -1,0 +1,27 @@
+import { chmod, cp, lstat, mkdir, readdir } from "node:fs/promises";
+import path from "node:path";
+import { workspaceEntryPath, workspaceFolderPath } from "./workspaceBoundary.js";
+import { copyFileAtPath } from "./workspaceWrite.js";
+
+async function copyInto(src: string, dest: string): Promise<void> {
+  const info = await lstat(src);
+  if (info.isFile()) await copyFileAtPath(src, dest);
+  else if (info.isDirectory()) await copyFolderInto(src, dest, info.mode);
+  else await cp(src, workspaceEntryPath(dest)); // a link is copied as a link
+}
+
+const OWNER_ALL = 0o700;
+
+async function copyFolderInto(src: string, dest: string, mode: number): Promise<void> {
+  await mkdir(workspaceFolderPath(dest), { recursive: true });
+  for (const name of await readdir(src)) await copyInto(path.join(src, name), path.join(dest, name));
+  // Last, as a read-only folder could not be filled; the owner keeps write, or the copy could never be replaced or removed.
+  await chmod(workspaceFolderPath(dest), mode | OWNER_ALL);
+}
+
+/** `cp(src, dest, { recursive: true })`, except that folders stay writable by their owner. Where `dest` lies inside the
+ *  workspace, every file and folder is checked as it is written, since a large copy takes long. Reads each file whole, so not
+ *  for a database. */
+export async function copyTreeAtPath(src: string, dest: string): Promise<void> {
+  await copyInto(src, dest);
+}

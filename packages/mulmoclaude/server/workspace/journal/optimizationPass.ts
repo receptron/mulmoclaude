@@ -1,5 +1,5 @@
 import { workspacePath as defaultWorkspacePath } from "../workspace.js";
-import { writeTopicFile, readAllTopicFiles, archiveTopic } from "../../utils/files/journal-io.js";
+import { writeTopicFile, readAllTopicFiles, canMergeTopics, archiveTopic } from "../../utils/files/journal-io.js";
 import {
   type OptimizationTopicSnapshot,
   OPTIMIZATION_SYSTEM_PROMPT,
@@ -96,6 +96,13 @@ export async function runOptimizationPass(
     // Need at least 2 topics for a merge to be meaningful; archiving a sole topic would leave an empty journal.
     result.skipped = true;
     result.skippedReason = "fewer than 2 topics";
+    return { nextState: { ...state }, result };
+  }
+
+  if (!canMergeTopics(workspaceRoot)) {
+    log.warn("journal", "a summaries folder leads outside the workspace, skipping optimization");
+    result.skipped = true;
+    result.skippedReason = "summaries folder leads outside the workspace";
     return { nextState: { ...state }, result };
   }
 

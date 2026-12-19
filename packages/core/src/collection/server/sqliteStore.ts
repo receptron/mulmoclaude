@@ -207,6 +207,20 @@ async function sqliteList(absPath: string, workspaceRoot: string): Promise<Colle
   );
 }
 
+async function sqliteStoredIds(absPath: string, workspaceRoot: string): Promise<string[]> {
+  return withDb<string[]>(
+    absPath,
+    workspaceRoot,
+    "read",
+    () => [],
+    (database) =>
+      database
+        .prepare("SELECT id FROM records")
+        .all()
+        .map((row) => String(readColumn(row, "id"))),
+  );
+}
+
 async function sqlitePage(absPath: string, primaryKey: string, opts: ListOptions, workspaceRoot: string): Promise<ListPage> {
   const emptyPage: ListPage = { items: [], total: 0, truncated: false };
   return withDb(
@@ -342,6 +356,7 @@ export function sqliteStoreFor(collection: LoadedCollection, opts: IoOptions): C
   return {
     capabilities: { writable: true, nativeQuery: false, nativePaging: true },
     list: () => sqliteList(file, root()),
+    storedIds: () => sqliteStoredIds(file, root()),
     page: (pageOpts = {}) => sqlitePage(file, key, pageOpts, root()),
     read: (itemId: string) => sqliteRead(file, itemId, root()),
     write: (itemId: string, item: CollectionItem, writeOpts: WriteOptions = {}) =>

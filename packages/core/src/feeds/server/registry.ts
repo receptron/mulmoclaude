@@ -5,6 +5,8 @@
 // `collection/server/discovery.ts` (source === "feed").
 
 import { rm } from "node:fs/promises";
+import path from "node:path";
+import { isWorkspaceEscapeError, workspaceEntry, workspaceEntryPath } from "../../files/workspaceBoundary.js";
 import { discoverCollections, resolveDataDir, safeSlugName, type LoadedCollection } from "../../collection/server/index.js";
 import { log, requireFeedsHost } from "./host.js";
 import { feedDir } from "../paths.js";
@@ -14,6 +16,15 @@ import { feedDir } from "../paths.js";
 export async function listFeeds(workspaceRoot: string = requireFeedsHost().workspaceRoot): Promise<LoadedCollection[]> {
   const all = await discoverCollections({ workspaceRoot });
   return all.filter((collection) => collection.source === "feed");
+}
+
+/** The records folder to remove, or nothing when it leads elsewhere and no boundary is enforced. Under one it is always
+ *  listed, so a folder linked out refuses the whole delete instead of leaving the records behind. */
+function recordsTarget(workspaceRoot: string, safeSlug: string): string[] {
+  const named = path.join(workspaceRoot, "data", "feeds", safeSlug);
+  const resolved = resolveDataDir(`data/feeds/${safeSlug}`, workspaceRoot);
+  if (resolved !== null) return [resolved];
+  return workspaceEntry(named) === null ? [] : [named];
 }
 
 /** Delete a feed entirely: its records AND its `feeds/<slug>/` directory
@@ -28,13 +39,15 @@ export async function listFeeds(workspaceRoot: string = requireFeedsHost().works
 export async function removeFeed(workspaceRoot: string, slug: string): Promise<boolean> {
   const safe = safeSlugName(slug);
   if (safe === null) return false;
-  const recordsDir = resolveDataDir(`data/feeds/${safe}`, workspaceRoot);
+  // Both resolved before either is removed: a refusal throws with the feed and its records intact.
+  const targets = [...recordsTarget(workspaceRoot, safe), feedDir(safe, workspaceRoot)];
+  targets.forEach((target) => workspaceEntryPath(target));
   try {
-    if (recordsDir) await rm(recordsDir, { recursive: true, force: true });
-    await rm(feedDir(safe, workspaceRoot), { recursive: true, force: true });
+    for (const target of targets) await rm(workspaceEntryPath(target), { recursive: true, force: true }); // asked again: the one before can take long
     log.info("feeds", "feed + records removed", { slug: safe });
     return true;
   } catch (error) {
+    if (isWorkspaceEscapeError(error)) throw error;
     log.warn("feeds", "feed remove failed", { slug: safe, error: String(error) });
     return false;
   }

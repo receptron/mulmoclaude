@@ -2,7 +2,15 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { workspacePath as defaultWorkspacePath } from "../workspace.js";
 import { WORKSPACE_DIRS } from "../paths.js";
-import { writeDailySummary, readDailySummary, readTopicFile, writeTopicFile, appendOrCreateTopic, readAllTopicFiles } from "../../utils/files/journal-io.js";
+import {
+  writeDailySummary,
+  canWriteDay,
+  readDailySummary,
+  readTopicFile,
+  writeTopicFile,
+  appendOrCreateTopic,
+  readAllTopicFiles,
+} from "../../utils/files/journal-io.js";
 import { readSessionMeta as readSessionMetaIO, readSessionJsonl as readSessionJsonlIO } from "../../utils/files/session-io.js";
 import { statUnder } from "../../utils/files/workspace-io.js";
 import {
@@ -251,6 +259,10 @@ async function processOneDay(
   existingTopics: ExistingTopicSnapshot[],
   summarize: Summarize,
 ): Promise<DayOutcome> {
+  if (!canWriteDay(date, workspaceRoot)) {
+    log.warn("journal", "a summaries folder leads outside the workspace, skipping day", { date });
+    return { kind: "skipped", reason: "summaries folder leads outside the workspace" };
+  }
   const existingDaily = await readDailySummary(date, workspaceRoot);
   const input: DailyArchivistInput = {
     date,

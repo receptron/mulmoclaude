@@ -5,12 +5,18 @@ import "../../../server/workspace/collections/configure.js"; // configure @mulmo
 
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { deleteCollection, storeFor, type LoadedCollection } from "@mulmoclaude/core/collection/server";
+import { configureWorkspaceBoundary } from "@mulmoclaude/core/files";
+import { collectionChangeCount, deleteCollection, storeFor, withCollectionChange, type LoadedCollection } from "@mulmoclaude/core/collection/server";
 import type { CollectionSchema, CollectionSource } from "../../../server/workspace/collections/types.js";
+
+const LONGER_THAN_A_DELETE_MS = 300;
+const READ_ONLY = 0o555;
+// Windows has no such permission on a folder, and root is not held by it.
+const ignoresPermissions = process.platform === "win32" || process.getuid?.() === 0;
 
 let workdir: string;
 
@@ -72,6 +78,111 @@ describe("deleteCollection", () => {
     const restore = readFileSync(path.join(archiveDir, "RESTORE.md"), "utf-8");
     assert.match(restore, /restaurants/);
     assert.match(restore, /data\/restaurants\/items/);
+  });
+
+  [path.join("data", "ingest-state"), "archive"].forEach((dir) => {
+    it(`removes nothing when ${dir} is a link to nothing`, async () => {
+      const collection = seedCollection("restaurants", "project");
+      symlinkSync(path.join(workdir, "..", "missing-folder"), path.join(workdir, dir), "junction");
+      configureWorkspaceBoundary({ root: workdir, enforced: () => true });
+      try {
+        assert.equal((await deleteCollection(collection, { workspaceRoot: workdir })).kind, "path-escape");
+      } finally {
+        configureWorkspaceBoundary(null);
+      }
+      assert.equal(existsSync(path.join(collection.skillDir, "SKILL.md")), true);
+      assert.equal(existsSync(path.join(collection.dataDir, "acme.json")), true);
+      assert.equal(existsSync(path.join(workdir, "archive")), false);
+    });
+  });
+
+  it("asks again where a folder leads once the archive is made", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const outside = mkdtempSync(path.join(tmpdir(), "collections-delete-outside-"));
+    mkdirSync(path.join(outside, "items"));
+    configureWorkspaceBoundary({ root: workdir, enforced: () => true });
+    try {
+      const removal = deleteCollection(collection, { workspaceRoot: workdir }); // has checked every path by the time it returns
+      renameSync(path.join(workdir, "data", "restaurants"), path.join(workdir, "moved"));
+      symlinkSync(outside, path.join(workdir, "data", "restaurants"), "junction");
+      // Refused either where the records are looked up again, or where they are removed.
+      const outcome = await removal.then(
+        (result) => result.kind,
+        (err: unknown) => (err instanceof Error ? err.name : String(err)),
+      );
+      assert.ok(["changed", "WorkspaceEscapeError"].includes(outcome), outcome);
+      assert.ok(existsSync(path.join(outside, "items")));
+    } finally {
+      configureWorkspaceBoundary(null);
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("removes what an interrupted import left beside the skill, so that it does not come back", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const skills = path.join(workdir, "data", "skills");
+    [".mulmoclaude-previous-restaurants", ".mulmoclaude-replacing-restaurants", ".mulmoclaude-previous-other"].forEach((name) =>
+      mkdirSync(path.join(skills, name)),
+    );
+    await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.deepEqual(readdirSync(skills), [".mulmoclaude-previous-other"]);
+  });
+
+  it("archives the copy an interrupted import left aside, with what its mirror does not have", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const skills = path.join(workdir, "data", "skills");
+    mkdirSync(path.join(skills, "restaurants", "views"));
+    writeFileSync(path.join(skills, "restaurants", "views", "map.html"), "<p>only here</p>");
+    renameSync(path.join(skills, "restaurants"), path.join(skills, ".mulmoclaude-previous-restaurants"));
+    const result = await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.equal(result.kind, "ok");
+    if (result.kind !== "ok") return;
+    assert.ok(existsSync(path.join(workdir, result.archivePath, "skill", "views", "map.html")));
+    assert.deepEqual(readdirSync(skills), []);
+  });
+
+  it("waits for an import or another delete in the same workspace", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const deletingRef: { promise?: ReturnType<typeof deleteCollection> } = {};
+    const whileHeld = await withCollectionChange(workdir, async () => {
+      deletingRef.promise = deleteCollection(collection, { workspaceRoot: workdir });
+      const waited = new Promise((resolve) => setTimeout(() => resolve("waited"), LONGER_THAN_A_DELETE_MS));
+      return Promise.race([deletingRef.promise.then(() => "deleted"), waited]);
+    });
+    assert.equal(whileHeld, "waited");
+    assert.equal((await deletingRef.promise)?.kind, "ok");
+    assert.equal(existsSync(collection.skillDir), false);
+  });
+
+  it("removes nothing when another collection took the name while the delete waited", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const moved = { ...collection, dataDir: path.join(workdir, "data", "collections", "restaurants", "items") };
+    const result = await deleteCollection(moved, { workspaceRoot: workdir });
+    assert.equal(result.kind, "changed");
+    assert.ok(existsSync(collection.skillDir));
+    assert.ok(existsSync(collection.dataDir));
+  });
+
+  it("removes nothing when another delete or an import ran after the collection was loaded", async () => {
+    const kept = seedCollection("restaurants", "project");
+    const other = seedCollection("cafes", "project");
+    const changesSeen = collectionChangeCount(workdir);
+    assert.equal((await deleteCollection(other, { workspaceRoot: workdir })).kind, "ok");
+    assert.equal((await deleteCollection(kept, { workspaceRoot: workdir, changesSeen })).kind, "changed");
+    assert.ok(existsSync(kept.skillDir));
+    assert.ok(existsSync(kept.dataDir));
+    assert.equal((await deleteCollection(kept, { workspaceRoot: workdir, changesSeen: collectionChangeCount(workdir) })).kind, "ok");
+  });
+
+  it("removes set-aside copies that hold a read-only folder, before the collection", { skip: ignoresPermissions }, async () => {
+    const collection = seedCollection("restaurants", "project");
+    const aside = path.join(workdir, "data", "skills", ".mulmoclaude-previous-restaurants");
+    mkdirSync(path.join(aside, "views"), { recursive: true });
+    writeFileSync(path.join(aside, "views", "a.html"), "a");
+    chmodSync(path.join(aside, "views"), READ_ONLY);
+    // A collection that is present wins over its set-aside copy, so that copy is removed, not restored.
+    assert.equal((await deleteCollection(collection, { workspaceRoot: workdir })).kind, "ok");
+    assert.deepEqual(readdirSync(path.join(workdir, "data", "skills")), []);
   });
 
   it("refuses a user-scope collection (read-only) and leaves it intact", async () => {

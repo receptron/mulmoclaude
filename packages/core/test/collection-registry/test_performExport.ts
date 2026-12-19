@@ -1,0 +1,54 @@
+import { afterEach, beforeEach, describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { configureCollectionHost, withCollectionChange } from "../../src/collection/server/index.ts";
+import { performExport } from "../../src/collection/registry/server/performExport.ts";
+
+configureCollectionHost({
+  workspaceRoot: null,
+  log: { error: () => {}, warn: () => {}, info: () => {}, debug: () => {} },
+  paths: {
+    userSkillsDir: () => null,
+    projectSkillsDir: (root) => path.join(root, ".claude", "skills"),
+    feedsRoot: (root) => path.join(root, "data", "feeds"),
+    skillsStagingDir: () => null,
+    archiveDir: "data/archive",
+    collectionsRegistriesConfig: (root) => path.join(root, "config", "collections-registries.json"),
+  },
+  isPresetSlug: () => false,
+});
+
+const LONGER_THAN_AN_EXPORT_MS = 300;
+
+const schemaTitled = (title: string): string =>
+  JSON.stringify({ title, icon: "movie", primaryKey: "id", dataPath: "data/movies/items", fields: { id: { type: "string", label: "Id", primary: true } } });
+
+describe("performExport", () => {
+  const place = { root: "", skillDir: "" };
+
+  beforeEach(() => {
+    place.root = mkdtempSync(path.join(tmpdir(), "mc-perform-export-"));
+    place.skillDir = path.join(place.root, ".claude", "skills", "movies");
+    mkdirSync(place.skillDir, { recursive: true });
+    writeFileSync(path.join(place.skillDir, "SKILL.md"), "---\nname: movies\ndescription: x\n---\n# Movies");
+    writeFileSync(path.join(place.skillDir, "schema.json"), schemaTitled("First"));
+  });
+  afterEach(() => rmSync(place.root, { recursive: true, force: true }));
+
+  it("reads the collection only once it holds the collection lock, so meta and schema agree", async () => {
+    // Handed out in an object: returned as is, the export would be awaited inside the lock it waits for.
+    const queued = await withCollectionChange(place.root, async () => {
+      const waiting = performExport("movies", { author: "isamu", license: "MIT", includeSeed: false }, place.root);
+      // Long enough for an export that did not wait to have read the collection and finished.
+      await new Promise((resolve) => setTimeout(resolve, LONGER_THAN_AN_EXPORT_MS));
+      writeFileSync(path.join(place.skillDir, "schema.json"), schemaTitled("Second"));
+      return { waiting };
+    });
+    const exported = await queued.waiting;
+    assert.ok(exported.ok);
+    const outDir = path.join(place.root, "data", "registry-export", "isamu", "movies");
+    assert.match(readFileSync(path.join(outDir, "meta.json"), "utf-8"), /"title": "Second"/);
+  });
+});

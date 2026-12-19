@@ -288,6 +288,13 @@ export async function discoverCollections(opts: DiscoveryOptions = {}): Promise<
   return [...merged.values()].sort((left, right) => left.slug.localeCompare(right.slug));
 }
 
+/** The collection the project's active skills folder holds under `slug`, as discovery would load it; null when it would
+ *  not be found there, whatever a user or feed collection of the same slug holds. */
+export async function loadProjectCollection(slug: string, workspaceRoot: string): Promise<LoadedCollection | null> {
+  const safeName = safeSlugName(slug);
+  return safeName === null ? null : loadOneCollection(projectSkillsDir(workspaceRoot), safeName, "project", workspaceRoot);
+}
+
 /** Load one collection by slug. Returns null if the slug is invalid,
  *  no matching skill exists, or the schema is malformed. */
 export async function loadCollection(slug: string, opts: DiscoveryOptions = {}): Promise<LoadedCollection | null> {

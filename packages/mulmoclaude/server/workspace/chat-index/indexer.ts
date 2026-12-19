@@ -9,6 +9,7 @@
 // ~/mulmoclaude.
 
 import { readdir, readFile, rm, stat } from "node:fs/promises";
+import { workspaceEntryPath } from "@mulmoclaude/core/files";
 import path from "node:path";
 import { defaultSummarize, loadJsonlInput, type SummarizeFn } from "./summarizer.js";
 import { chatDirFor, indexEntryPathFor, manifestPathFor, sessionJsonlPathFor, sessionMetaPathFor } from "./paths.js";
@@ -120,6 +121,12 @@ export async function updateManifest(workspaceRoot: string, mutator: (m: ChatInd
   });
 }
 
+/** Throws when the index may not be changed. Asked before the session's own files go: a refusal after that would leave the
+ *  session deleted and still listed. */
+export function assertIndexChangeable(workspaceRoot: string): void {
+  workspaceEntryPath(manifestPathFor(workspaceRoot));
+}
+
 // Drop a session's entry from both the per-session index file and
 // the shared manifest. Used by the sessions hard-delete route so AI
 // title / summary / keywords don't outlive the underlying jsonl on
@@ -128,7 +135,7 @@ export async function updateManifest(workspaceRoot: string, mutator: (m: ChatInd
 export async function removeSessionFromIndex(workspaceRoot: string, sessionId: string): Promise<void> {
   const safeId = safeSessionIdOrNull(sessionId);
   if (safeId === null) return;
-  await rm(indexEntryPathFor(workspaceRoot, safeId), { force: true });
+  await rm(workspaceEntryPath(indexEntryPathFor(workspaceRoot, safeId)), { force: true });
   await updateManifest(workspaceRoot, (manifest) => ({
     ...manifest,
     entries: manifest.entries.filter((entry) => entry.id !== safeId),

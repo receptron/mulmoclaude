@@ -19,7 +19,10 @@
 // host module) so either host can call it. Each host wires this into its own hook /
 // PostToolUse path and triggers its own config refresh afterward.
 import path from "node:path";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync } from "node:fs";
+import { writeFileAtomicSync } from "../files/atomic.js";
+import { workspaceEntryPath } from "../files/workspaceBoundary.js";
+import { readTextAtPathSync } from "../files/workspaceWrite.js";
 import { isSafeActionTemplatePath } from "../collection/server/templatePath";
 
 const DATA_SKILLS_DIR = path.join("data", "skills");
@@ -101,19 +104,15 @@ export function slugFromRmCommand(command: string): string | null {
 export function mirrorSkillWrite(workspaceRoot: string, target: BridgeTarget): { src: string; dest: string } {
   const { slug, relSegments } = target;
   const src = path.join(dataSkillDir(workspaceRoot, slug), ...relSegments);
-  const content = readFileSync(src, "utf-8");
+  const content = readTextAtPathSync(src);
   const dest = path.join(claudeSkillDir(workspaceRoot, slug), ...relSegments);
-  const destDir = path.dirname(dest);
-  mkdirSync(destDir, { recursive: true }); // covers templates/ + the slug dir on first install
-  const tmp = path.join(destDir, `.${path.basename(dest)}.${process.pid}.tmp`);
-  writeFileSync(tmp, content, "utf-8");
-  renameSync(tmp, dest);
+  writeFileAtomicSync(dest, content);
   return { src, dest };
 }
 
 /** Remove the active skill dir (mirrors a staging `rm -rf`). Returns the dest. */
 export function mirrorSkillDelete(workspaceRoot: string, slug: string): { dest: string } {
   const dest = claudeSkillDir(workspaceRoot, slug);
-  rmSync(dest, { recursive: true, force: true });
+  rmSync(workspaceEntryPath(dest), { recursive: true, force: true });
   return { dest };
 }

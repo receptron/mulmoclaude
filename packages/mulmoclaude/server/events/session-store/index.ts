@@ -4,7 +4,7 @@
 // clients can subscribe to the same session channel and receive
 // identical events.
 
-import { appendFile } from "fs/promises";
+import { appendFileAtPath } from "@mulmoclaude/core/files";
 import type { IPubSub } from "../pub-sub/index.js";
 import { PUBSUB_CHANNELS, sessionChannel, type SessionsChannelPayload } from "../../../src/config/pubsubChannels.js";
 import { log } from "../../system/logger/index.js";
@@ -157,8 +157,8 @@ export function getOrCreateSession(
  *  `applyEventToSession` and `pushToolResult`. */
 export function enqueueJsonlAppend(session: ServerSession, line: string): Promise<void> {
   const tail = session.jsonlWriteQueue.then(
-    () => appendFile(session.resultsFilePath, line),
-    () => appendFile(session.resultsFilePath, line),
+    () => appendFileAtPath(session.resultsFilePath, line),
+    () => appendFileAtPath(session.resultsFilePath, line),
   );
   session.jsonlWriteQueue = tail.then(
     () => undefined,
@@ -410,7 +410,7 @@ export function buildToolCallLine(event: Record<string, unknown>): string {
 }
 
 export async function persistToolCallEvent(resultsFilePath: string, event: Record<string, unknown>): Promise<void> {
-  await appendFile(resultsFilePath, buildToolCallLine(event));
+  await appendFileAtPath(resultsFilePath, buildToolCallLine(event));
 }
 
 function applyEventToSession(session: ServerSession, type: string | undefined, event: Record<string, unknown>): GenerationDelta {

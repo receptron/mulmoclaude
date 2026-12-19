@@ -1,9 +1,11 @@
 // Whisper GGML model registry + on-disk management. The host injects the models
 // directory (e.g. `{workspace}/models`); nothing here reads a host module.
 
-import { createWriteStream, mkdirSync, renameSync, statSync, unlinkSync } from "node:fs";
-import { once } from "node:events";
+import { randomUUID } from "node:crypto";
+import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { open } from "node:fs/promises";
 import path from "node:path";
+import { workspaceEntryPath, workspaceFolderPath } from "../files/workspaceBoundary.js";
 import { errorMessage, NOOP_LOGGER, ONE_MINUTE_MS, type WhisperLogger } from "./internal.ts";
 
 export interface WhisperModelSpec {
@@ -92,8 +94,8 @@ interface StreamToFileDeps {
   onProgress: () => void;
 }
 
-/** Drain the response stream into the `.partial` file, resetting the stall
- *  timer on every chunk and publishing progress once the total size is known. */
+/** Drain the response stream into a file of its own, resetting the stall timer on every chunk and publishing progress
+ *  once the total size is known. Created exclusively, so neither a link nor another download is written through. */
 async function streamToFile(
   body: ReadableStream<Uint8Array>,
   partialPath: string,
@@ -102,7 +104,7 @@ async function streamToFile(
   deps: StreamToFileDeps,
 ): Promise<void> {
   const reader = body.getReader();
-  const fileStream = createWriteStream(partialPath);
+  const handle = await open(workspaceEntryPath(partialPath), "wx");
   let received = 0;
   try {
     for (;;) {
@@ -110,29 +112,58 @@ async function streamToFile(
       if (done) break;
       deps.onProgress();
       received += value.byteLength;
-      if (!fileStream.write(value)) await once(fileStream, "drain");
+      await handle.writeFile(value);
       if (total > 0) deps.downloadStatus.set(name, { state: "downloading", progress: received / total });
     }
-    fileStream.end();
-    await once(fileStream, "finish");
-  } catch (err) {
-    // `createWriteStream` opens lazily. Destroying it while that open is still
-    // in flight lets the open's own failure land later as an `error` event with
-    // no listener — an uncaughtException that kills the process. `err` already
-    // carries the real cause, so absorb the late one.
-    fileStream.on("error", () => {});
-    fileStream.destroy();
-    throw err;
+  } finally {
+    await handle.close();
   }
 }
 
-/** Fetch a model into a `.partial` file, reject a truncated transfer via the
+const PARTIAL_SUFFIX = ".partial";
+// Well past the stall timeout, after which a live download would have been aborted.
+const ABANDONED_PARTIAL_MS = 5 * ONE_MINUTE_MS;
+
+const UUID_PATTERN = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
+
+/** The names this downloader has given its partial files, and no other: the folder is the user's. */
+export function isPartialOf(modelFile: string, name: string): boolean {
+  const middle = name.startsWith(modelFile) && name.endsWith(PARTIAL_SUFFIX) ? name.slice(modelFile.length, -PARTIAL_SUFFIX.length) : null;
+  return middle === "" || (middle !== null && new RegExp(`^\\.${UUID_PATTERN}$`).test(middle));
+}
+
+function isAbandoned(file: string): boolean {
+  const info = lstatSync(file, { throwIfNoEntry: false });
+  return info !== undefined && !info.isDirectory() && Date.now() - info.mtimeMs > ABANDONED_PARTIAL_MS;
+}
+
+/** A process that died mid-download leaves its large file behind, and nothing else would remove it. */
+function removeAbandonedPartials(dest: string, logger: WhisperLogger): void {
+  const dir = path.dirname(dest);
+  try {
+    readdirSync(dir)
+      .filter((name) => isPartialOf(path.basename(dest), name))
+      .map((name) => path.join(dir, name))
+      .filter(isAbandoned)
+      .forEach((file) => rmSync(file, { force: true }));
+  } catch (err) {
+    logger.warn("model download: an abandoned partial file could not be removed", { error: errorMessage(err) });
+  }
+}
+
+/** Fetch a model into a `.partial` file of its own, reject a truncated transfer via the
  *  size floor, then atomically rename it into place. */
-async function downloadModel(name: WhisperModelName, modelsDir: string, downloadStatus: Map<WhisperModelName, ModelStatus>): Promise<void> {
+async function downloadModel(
+  name: WhisperModelName,
+  modelsDir: string,
+  downloadStatus: Map<WhisperModelName, ModelStatus>,
+  logger: WhisperLogger,
+): Promise<void> {
   const spec = WHISPER_MODELS[name];
-  mkdirSync(modelsDir, { recursive: true });
-  const dest = modelFilePath(modelsDir, name);
-  const partial = `${dest}.partial`;
+  mkdirSync(workspaceFolderPath(modelsDir), { recursive: true });
+  const dest = modelFilePath(workspaceFolderPath(modelsDir), name);
+  removeAbandonedPartials(dest, logger);
+  const partial = `${dest}.${randomUUID()}${PARTIAL_SUFFIX}`;
   const controller = new AbortController();
   let stallTimer: ReturnType<typeof setTimeout> | null = null;
   const resetStall = () => {
@@ -148,12 +179,13 @@ async function downloadModel(name: WhisperModelName, modelsDir: string, download
     resetStall();
     await streamToFile(response.body, partial, total, name, { downloadStatus, onProgress: resetStall });
     if (statSync(partial).size < spec.minBytes) {
-      unlinkSync(partial);
       throw new Error("downloaded file is smaller than expected — likely truncated");
     }
     renameSync(partial, dest);
   } finally {
     if (stallTimer) clearTimeout(stallTimer);
+    controller.abort(); // a failed write leaves the response running otherwise
+    rmSync(partial, { force: true });
   }
 }
 
@@ -177,7 +209,7 @@ export function createModelDownloader(modelsDir: string, logger: WhisperLogger =
     downloadStatus.set(name, { state: "downloading", progress: 0 });
     logger.info("model download: start", { model: name });
     try {
-      await downloadModel(name, modelsDir, downloadStatus);
+      await downloadModel(name, modelsDir, downloadStatus, logger);
       downloadStatus.set(name, { state: "ready" });
       logger.info("model download: ok", { model: name });
     } catch (err) {

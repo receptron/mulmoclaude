@@ -65,7 +65,8 @@ import { buildWorkspaceOntology } from "./ontology";
 import { isContainedInRoot, isUnderRealRoot, resolveDataDir } from "./paths";
 import { getWorkspaceRoot, stagingSkillDir } from "./host";
 import { writeFileAtomic } from "../../files/atomic.js";
-import { mirrorSkillWrite } from "../../skill-bridge/index.js";
+import { workspaceEntryPath } from "../../files/workspaceBoundary.js";
+import { claudeSkillDir, mirrorSkillWrite } from "../../skill-bridge/index.js";
 import { renderSchemaDocs, type AuthoringVariant } from "./schemaDocs";
 import { schemaReadReply } from "./schemaReadReply";
 // NOTE: only the browser-safe `slug` module — workspace-setup's assets.ts uses
@@ -913,6 +914,8 @@ async function writeAndMirrorSchema(slug: string, skillDir: string, schema: unkn
   if (stagingDir === null) {
     await writeFileAtomic(path.join(skillDir, SCHEMA_FILE), serialized);
   } else {
+    // Both, before either is written: a refused active copy would otherwise leave the two trees apart.
+    [stagingDir, claudeSkillDir(base, slug)].forEach((dir) => workspaceEntryPath(path.join(dir, SCHEMA_FILE)));
     await writeFileAtomic(path.join(stagingDir, SCHEMA_FILE), serialized);
     mirrorSkillWrite(base, { slug, relSegments: [SCHEMA_FILE] });
   }

@@ -32,7 +32,14 @@ import {
 } from "./calendarSyncStore.js";
 import { calendarSyncDueWindowMs, isCalendarSyncDue } from "./calendarSyncDue.js";
 import { markCalendarBackfilled, needsCalendarBackfill } from "./calendarBackfillState.js";
-import { clearCalendarShadow, loadCalendarShadow, saveCalendarShadow, toShadowEvent, type ShadowEvent } from "./calendarPushState.js";
+import {
+  assertCalendarStateWritable,
+  clearCalendarShadow,
+  loadCalendarShadow,
+  saveCalendarShadow,
+  toShadowEvent,
+  type ShadowEvent,
+} from "./calendarPushState.js";
 import { baselineRecord, locallyChangedFields, pushableMap } from "./pushPlan.js";
 import { loadGoogleTokens } from "./tokenStore.js";
 import { log } from "./host.js";
@@ -546,6 +553,8 @@ async function syncCalendarGroupNow(
   collections: readonly LoadedCollection[],
   workspaceRoot: string,
 ): Promise<CalendarCollectionSyncResult[]> {
+  assertCalendarStateWritable(workspaceRoot);
+
   // Push BEFORE the window is fetched, so a local edit is already in Google when
   // the pull reads it: the record then comes back holding Google's own canonical
   // value, and the baseline agrees with both. Pulling first would overwrite the

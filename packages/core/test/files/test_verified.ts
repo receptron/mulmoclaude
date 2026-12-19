@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rename
 import path from "node:path";
 import { tmpdir } from "node:os";
 import {
+  appendFileVerifiedInScope,
   createFileVerifiedInScope,
   openVerifiedWithinScope,
   resolveExistingWithinRoot,
@@ -188,5 +189,22 @@ describe("verified file access", () => {
     await writeFileVerifiedInScope(scope(), dir, "new.json", "written", { beforeRename: moveAndLinkBack });
     assert.equal(readFileSync(path.join(`${dir}-moved`, "new.json"), "utf8"), "written");
     assert.deepEqual(readdirSync(outside), ["in.json"]);
+  });
+
+  it("appends to the file the scope holds, creating it when missing", async () => {
+    await appendFileVerifiedInScope(scope(), dir, "log.jsonl", "1\n");
+    await appendFileVerifiedInScope(scope(), dir, "log.jsonl", "2\n");
+    assert.equal(readFileSync(path.join(dir, "log.jsonl"), "utf-8"), "1\n2\n");
+  });
+
+  it("appends nothing when the folder is swapped for a link before the open", async () => {
+    await assert.rejects(appendFileVerifiedInScope(scope(), dir, "in.json", "added", { beforeOpen: swapOut }), /left the scope/);
+    assert.equal(readFileSync(path.join(outside, "in.json"), "utf-8"), "secret");
+  });
+
+  it("appends nothing through a link in the file's own place", { skip: process.platform === "win32" }, async () => {
+    symlinkSync(path.join(outside, "in.json"), path.join(dir, "link.json"));
+    await assert.rejects(appendFileVerifiedInScope(scope(), dir, "link.json", "added"));
+    assert.equal(readFileSync(path.join(outside, "in.json"), "utf-8"), "secret");
   });
 });

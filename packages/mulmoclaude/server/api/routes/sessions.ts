@@ -16,7 +16,7 @@ import {
   updateSessionChatModel,
   deleteSessionFiles,
 } from "../../utils/files/session-io.js";
-import { readManifest, removeSessionFromIndex } from "../../workspace/chat-index/indexer.js";
+import { readManifest, assertIndexChangeable, removeSessionFromIndex } from "../../workspace/chat-index/indexer.js";
 import type { ChatIndexEntry } from "../../workspace/chat-index/types.js";
 import { markRead, getSession, evictSession, publishSessionsChanged } from "../../events/session-store/index.js";
 import { snapshotMayBeMidRun, type RunSample } from "./snapshotRunState.js";
@@ -520,6 +520,7 @@ router.delete(
       res.status(409).json({ error: "Session is running. Cancel the run before deleting." });
       return;
     }
+    assertIndexChangeable(workspacePath);
     await deleteSessionFiles(sessionId);
     await removeSessionFromIndex(workspacePath, sessionId);
     evictSession(sessionId);

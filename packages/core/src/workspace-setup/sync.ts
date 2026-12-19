@@ -21,12 +21,14 @@
 // paths + a logger sink, returns a summary) so tests can drive it
 // against tmpdirs without touching a real workspace.
 
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, type Dirent } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, type Dirent } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { PRESET_SLUG_PREFIX, isPresetSlug } from "./slug.js";
 import { errorMessage } from "../utils/errors.js";
 import { isInsideRoot } from "../files/containment.js";
+import { workspaceEntryPath, workspaceFolderPath } from "../files/workspaceBoundary.js";
+import { copyFileAtPathSync } from "../files/workspaceWrite.js";
 
 // Recursively mirror `srcDir` into `destDir`. Used by the preset
 // sync so a preset skill that ships sibling assets (e.g.
@@ -36,14 +38,14 @@ import { isInsideRoot } from "../files/containment.js";
 // sockets are skipped because the preset tree is launcher-managed
 // and shouldn't contain them.
 function copyDirTreeSync(srcDir: string, destDir: string): void {
-  mkdirSync(destDir, { recursive: true });
+  mkdirSync(workspaceFolderPath(destDir), { recursive: true });
   for (const entry of readdirSync(srcDir, { withFileTypes: true })) {
     const srcPath = path.join(srcDir, entry.name);
     const destPath = path.join(destDir, entry.name);
     if (entry.isDirectory()) {
       copyDirTreeSync(srcPath, destPath);
     } else if (entry.isFile()) {
-      copyFileSync(srcPath, destPath);
+      copyFileAtPathSync(srcPath, destPath);
     }
   }
 }
@@ -120,7 +122,7 @@ function ensureDestSlugDir(destSlugDir: string): boolean {
   try {
     info = statSync(destSlugDir);
   } catch {
-    mkdirSync(destSlugDir, { recursive: true });
+    mkdirSync(workspaceFolderPath(destSlugDir), { recursive: true });
     return true;
   }
   return info.isDirectory();
@@ -137,8 +139,8 @@ export interface SlugTreeFsOps {
 
 const REAL_FS_OPS: SlugTreeFsOps = {
   copyTree: copyDirTreeSync,
-  rename: renameSync,
-  remove: (target) => rmSync(target, { recursive: true, force: true }),
+  rename: (from, dest) => renameSync(workspaceEntryPath(from), workspaceEntryPath(dest)),
+  remove: (target) => rmSync(workspaceEntryPath(target), { recursive: true, force: true }),
   exists: existsSync,
 };
 
@@ -249,7 +251,7 @@ function removeRetiredPresets(destDir: string, keep: ReadonlySet<string>, opts: 
     } catch {
       continue;
     }
-    rmSync(stalePath, { recursive: true, force: true });
+    rmSync(workspaceEntryPath(stalePath), { recursive: true, force: true });
     result.removed.push(entry);
     opts.onInfo?.("removed retired preset skill", { slug: entry });
   }
@@ -393,7 +395,7 @@ function syncOneFile(srcPath: string, destPath: string, backupExt: string): File
   }
   if (!destExists) {
     try {
-      copyFileSync(srcPath, destPath);
+      copyFileAtPathSync(srcPath, destPath);
       return "updated";
     } catch {
       return "skipped";
@@ -401,8 +403,8 @@ function syncOneFile(srcPath: string, destPath: string, backupExt: string): File
   }
   if (filesEqual(srcPath, destPath)) return "unchanged";
   try {
-    renameSync(destPath, destPath + backupExt);
-    copyFileSync(srcPath, destPath);
+    renameSync(workspaceEntryPath(destPath), workspaceEntryPath(destPath + backupExt));
+    copyFileAtPathSync(srcPath, destPath);
     return "updated";
   } catch {
     return "skipped";
@@ -418,7 +420,7 @@ interface DirSyncStats {
 function syncDirTreeDiff(srcDir: string, destDir: string, backupExt: string): DirSyncStats {
   const stats: DirSyncStats = { updated: 0, unchanged: 0, skipped: 0 };
   try {
-    mkdirSync(destDir, { recursive: true });
+    mkdirSync(workspaceFolderPath(destDir), { recursive: true });
   } catch {
     stats.skipped++;
     return stats;
@@ -600,7 +602,7 @@ function removeRetiredActivePresets(opts: SyncActivePresetSkillsOptions, result:
   for (const slug of activeEntries) {
     if (!isRetiredActiveSlug(slug, opts.activeDir, sourceSlugs, symlinkTargets)) continue;
     try {
-      rmSync(path.join(opts.activeDir, slug), { recursive: true, force: true });
+      rmSync(workspaceEntryPath(path.join(opts.activeDir, slug)), { recursive: true, force: true });
       result.removed.push(slug);
       opts.onInfo?.("removed retired active preset skill", { slug });
     } catch (err) {
