@@ -8,9 +8,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
-Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.15.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@9.0.0`, `@mulmoclaude/markdown-utils@4.0.0`, `@mulmoclaude/mulmoscript-plugin@8.1.0`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
+Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.15.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@9.0.0`, `@mulmoclaude/markdown-utils@4.0.1`, `@mulmoclaude/mulmoscript-plugin@8.1.0`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
 
-This release publishes `@mulmoclaude/markdown-utils@4.0.0`, `@mulmoclaude/markdown-plugin@9.0.0` and `@mulmoclaude/core@7.15.0`; the others are unchanged.
+This release publishes `@mulmoclaude/markdown-utils@4.0.0` and `4.0.1`, `@mulmoclaude/markdown-plugin@9.0.0` and `@mulmoclaude/core@7.15.0`; the others are unchanged.
 
 ### Changed
 
@@ -19,6 +19,12 @@ This release publishes `@mulmoclaude/markdown-utils@4.0.0`, `@mulmoclaude/markdo
 `@mulmoclaude/markdown-utils` and `@mulmoclaude/markdown-plugin` move to mermaid 13, and the appearance pin (`theme`, `layout`, `look`) is gone: diagrams now use mermaid 13's default style, including its stepped edge routing, which 13 no longer lets a host turn off, so the mermaid 12 look cannot be reproduced. Rendering is still `securityLevel: "strict"`.
 
 **Major for markdown-utils and the markdown plugin because the peer moved**: `mermaid` is now `^13.0.0`, so a host on mermaid 12 is out of range. A host upgrades mermaid together with both packages. `@mulmoclaude/core@7.15.0` changes no code; it moves its `@mulmoclaude/markdown-utils` range to `^4.0.0`, so a host on the new packages does not also install markdown-utils 3 through core. Every declared `@mulmoclaude/core` range is updated to `^7.15.0`.
+
+### Fixed
+
+#### A document opened by absolute path keeps its relative images (#3894, PR #3895)
+
+`@mulmoclaude/markdown-utils@4.0.1`: `rewriteMarkdownImageRefs` and `rewriteImgSrcAttrsInHtml` dropped the leading `/` of an absolute `basePath`, so `![](./images/a.png)` in `/Users/me/proj/docs/report.md` became a workspace-relative URL naming nothing. The `/` is now kept; workspace-relative bases and rooted refs (`/images/a.png`) behave as before. Patch: every consumer's `^4.0.0` range already reaches it. Declared ranges are swept to `^4.0.1`.
 
 ## [2.23.0] - 2026-12-19
 
