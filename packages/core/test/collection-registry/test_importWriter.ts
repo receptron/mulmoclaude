@@ -301,6 +301,20 @@ describe("writeImportedCollection", () => {
     assert.ok(existsSync(path.join(mirrorDir(wsRoot), "SKILL.md")), "current bundle still installed (mirror)");
   });
 
+  it("gives two same-named collections imported together a place each", async () => {
+    const importFrom = (registry: string) =>
+      writeImportedCollection({ registry, entry, bundle: makeBundle(), workspaceRoot: wsRoot, nowIso: "2026-06-27T00:00:00Z" });
+    const results = await Promise.all([importFrom("first"), importFrom("second")]);
+    const registryAt = (slug: string): unknown => JSON.parse(readFileSync(path.join(sourceDir(wsRoot, slug), ".origin.json"), "utf-8")).registry;
+    assert.deepEqual(
+      results.map((result) => result.ok && [result.localSlug, result.seedWritten, registryAt(result.localSlug)]),
+      [
+        ["movies", 1, "first"],
+        ["movies-2", 1, "second"],
+      ],
+    );
+  });
+
   it("renames past a slug path that exists as a non-directory file", async () => {
     mkdirSync(path.dirname(sourceDir(wsRoot)), { recursive: true });
     writeFileSync(sourceDir(wsRoot), "i am a file, not a directory");

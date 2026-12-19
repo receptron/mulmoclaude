@@ -25,8 +25,8 @@ sync did not.
   feed, collection, custom-view and session deletion, collection import (the active copy and the seed included), saving the
   custom directories, and accounting entries, whose journal is append-only (`assertAppendableAtPath`). A journal day or topic
   merge whose folders are refused is skipped and tried again on the next pass.
-- An export and an import are built beside the previous folder and swapped in when complete; a failure keeps the previous one,
-  and calls for one folder run one after another (`replaceDir`).
+- An export and an import are built beside the previous folder and swapped in when complete (`replaceDir`). A failure
+  before the swap, or of it, keeps the previous one; after it the new one is in place. Each runs one at a time per workspace.
 - A model download writes to a file of its own, and on failure removes it and ends the request; one abandoned by a dead
   process is swept later.
 - `openWorkspace()` binds the rule, learns whether Docker is there, and only then sets the workspace up. A folder linked out,

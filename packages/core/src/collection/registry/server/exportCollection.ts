@@ -9,9 +9,12 @@
 
 import { cp, mkdir, readdir, stat } from "node:fs/promises";
 import path from "node:path";
+import { isErrorWithCode } from "@mulmoclaude/common";
 import { replaceDir } from "../../../files/replaceDir.js";
+import { withKeyedLock } from "../../../utils/keyedLock.js";
 
 import { log } from "../../server/host.js";
+import { errorMessage } from "../../server/util.js";
 import { isWithinRoot } from "../../../files/containment.js";
 import { toPosixRelPath } from "../../../files/relPath.js";
 import { workspaceEntryPath } from "../../../files/workspaceBoundary.js";
@@ -91,7 +94,9 @@ async function exportSeed(dataDir: string, outDir: string): Promise<SeedExport> 
     // in a published bundle and count it toward `dataConsent` (Codex review
     // #2853).
     names = (await readdir(dataDir)).filter((name) => name.endsWith(".json") && !name.startsWith("."));
-  } catch {
+  } catch (err) {
+    // Only a missing folder means "no records"; an unreadable one must not replace an export that has them.
+    if (!isErrorWithCode(err) || err.code !== "ENOENT") throw err;
     return { count: 0, skipped: 0, warnings: [] };
   }
   if (names.length === 0) return { count: 0, skipped: 0, warnings: [] };
@@ -143,13 +148,22 @@ async function fillExport(dir: string, skillDir: string, seedFrom: string | null
   return { bundleCount, seed };
 }
 
-export async function writeCollectionExport(params: {
+const exporting = new Map<string, Promise<unknown>>();
+
+interface ExportRequest {
   workspaceRoot: string;
   skillDir: string;
   dataDir: string;
   meta: ExportMeta;
   includeSeed: boolean;
-}): Promise<ExportResult> {
+}
+
+/** One at a time per workspace: two authors that differ in case are one folder on a case-insensitive disk. */
+export function writeCollectionExport(params: ExportRequest): Promise<ExportResult> {
+  return withKeyedLock(exporting, path.resolve(params.workspaceRoot), () => buildExport(params));
+}
+
+async function buildExport(params: ExportRequest): Promise<ExportResult> {
   const { workspaceRoot, skillDir, dataDir, meta, includeSeed } = params;
   if (!AUTHOR_RE.test(meta.author)) return { ok: false, status: STATUS_BAD_REQUEST, error: `author '${meta.author}' is not a valid GitHub login` };
   if (!SLUG_RE.test(meta.slug)) return { ok: false, status: STATUS_BAD_REQUEST, error: `slug '${meta.slug}' is invalid` };
@@ -169,7 +183,11 @@ export async function writeCollectionExport(params: {
   }
 
   const outDir = workspaceEntryPath(namedOutDir);
-  const { bundleCount, seed } = await replaceDir(outDir, (dir) => fillExport(dir, safeSkillDir, includeSeed ? safeDataDir : null, meta));
+  const { bundleCount, seed } = await replaceDir(
+    outDir,
+    (dir) => fillExport(dir, safeSkillDir, includeSeed ? safeDataDir : null, meta),
+    (err) => log.warn("collections-registry", "the replaced export could not be removed", { slug: meta.slug, error: errorMessage(err) }),
+  );
   log.info("collections-registry", "exported collection", { slug: meta.slug, author: meta.author, seedCount: seed.count });
   const outRel = toPosixRelPath(path.relative(wsRoot, namedOutDir));
   return { ok: true, outputPath: outRel, fileCount: bundleCount + 1, seedCount: seed.count, seedSkipped: seed.skipped, warnings: seed.warnings };

@@ -31,6 +31,7 @@ import { log, projectSkillsDir, skillsStagingDir } from "../../server/host.js";
 import { errorMessage } from "../../server/util.js";
 import { writeFileAtomic } from "../../../files/atomic.js";
 import { replaceDir } from "../../../files/replaceDir.js";
+import { withKeyedLock } from "../../../utils/keyedLock.js";
 import { writeFileAtPath } from "../../../files/workspaceWrite.js";
 import { workspaceEntryPath, workspaceFolderPath } from "../../../files/workspaceBoundary.js";
 import { isWithinRoot } from "../../../files/containment.js";
@@ -325,13 +326,22 @@ async function mirrorToClaudeSkills(workspaceRoot: string, localSlug: string, bu
   }
 }
 
-export async function writeImportedCollection(params: {
+const importing = new Map<string, Promise<unknown>>();
+
+interface ImportRequest {
   registry: string;
   entry: RegistryEntry;
   bundle: Map<string, string>;
   workspaceRoot: string;
   nowIso: string;
-}): Promise<ImportResult> {
+}
+
+/** One at a time per workspace, from picking the slug to the seed: two that picked together would both take the same free one. */
+export function writeImportedCollection(params: ImportRequest): Promise<ImportResult> {
+  return withKeyedLock(importing, path.resolve(params.workspaceRoot), () => installImport(params));
+}
+
+async function installImport(params: ImportRequest): Promise<ImportResult> {
   const { registry, entry, bundle, workspaceRoot, nowIso } = params;
   const target = await resolveTarget(workspaceRoot, registry, entry);
   if ("conflict" in target) return { ok: false, status: STATUS_CONFLICT, error: target.conflict };
@@ -355,10 +365,14 @@ export async function writeImportedCollection(params: {
 
   const origin: ImportOrigin = { registry, author: entry.author, slug: entry.slug, version: entry.version, contentSha: entry.contentSha, importedAt: nowIso };
   // The prior install is untouched until the new one is complete. Records live in dataPath, a separate dir.
-  await replaceDir(workspaceEntryPath(target.targetDir), async (staging) => {
-    await writeBundleFiles(staging, bundle, validated.schema);
-    await writeFileAtomic(path.join(staging, ORIGIN_FILE), `${JSON.stringify(origin, null, 2)}\n`);
-  });
+  await replaceDir(
+    workspaceEntryPath(target.targetDir),
+    async (staging) => {
+      await writeBundleFiles(staging, bundle, validated.schema);
+      await writeFileAtomic(path.join(staging, ORIGIN_FILE), `${JSON.stringify(origin, null, 2)}\n`);
+    },
+    (err) => log.warn("collections-registry", "the replaced install could not be removed", { localSlug, error: errorMessage(err) }),
+  );
 
   // Replicate the new `data/skills/<slug>/` set into `.claude/skills/<slug>/`
   // via the shared bridge package — same allowlist + tmp+rename semantics the

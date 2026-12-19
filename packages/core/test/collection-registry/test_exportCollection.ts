@@ -65,6 +65,27 @@ describe("writeCollectionExport", () => {
     assert.deepEqual(readdirSync(path.dirname(outDir())), ["movies"]);
   });
 
+  it("keeps the previous export when the records folder cannot be listed", async () => {
+    const request = { workspaceRoot: wsRoot, skillDir: skillDir(), dataDir: dataDir(), meta, includeSeed: true };
+    await writeCollectionExport(request);
+    const before = readdirSync(outDir(), { recursive: true });
+    rmSync(dataDir(), { recursive: true });
+    writeFileSync(dataDir(), "not a folder");
+    await assert.rejects(writeCollectionExport(request));
+    assert.deepEqual(readdirSync(outDir(), { recursive: true }), before);
+  });
+
+  it("completes exports started together, also for an author in another case", async () => {
+    const exportAs = (author: string) =>
+      writeCollectionExport({ workspaceRoot: wsRoot, skillDir: skillDir(), dataDir: dataDir(), meta: { ...meta, author }, includeSeed: true });
+    const results = await Promise.all(["isamu", "ISAMU", "isamu"].map(exportAs));
+    assert.deepEqual(
+      results.map((result) => result.ok),
+      [true, true, true],
+    );
+    assert.deepEqual(readdirSync(path.dirname(outDir())), ["movies"]);
+  });
+
   it("writes the bundle + meta.json + seed, skipping secrets and warning on PII", async () => {
     const result = await writeCollectionExport({ workspaceRoot: wsRoot, skillDir: skillDir(), dataDir: dataDir(), meta, includeSeed: true });
     assert.ok(result.ok);
