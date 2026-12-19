@@ -36,7 +36,7 @@
   },
   "dependencies": {
     "@marp-team/marp-core": "^4.4.0",
-    "@mulmoclaude/markdown-utils": "^4.0.1",
+    "@mulmoclaude/markdown-utils": "^4.0.2",
     "js-yaml": "^5.5.1",
     "marked": "^18.4.2",
     "mathjax-full": "^3.2.2",
