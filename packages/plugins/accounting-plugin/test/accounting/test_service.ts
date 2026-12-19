@@ -19,7 +19,10 @@ import {
   voidEntry,
 } from "../../src/server/service.js";
 import { _resetRebuildQueueForTesting, awaitRebuildIdle } from "../../src/server/snapshotCache.js";
-import { readJournalMonth } from "../../src/server/io.js";
+import { appendJournalBatch, readJournalMonth } from "../../src/server/io.js";
+import type { JournalEntry } from "../../src/shared/types.js";
+
+const isAppendBatch = (value: unknown): value is typeof appendJournalBatch => typeof value === "function";
 
 // Past the size one write carries, so an append of this batch takes several.
 const LARGE_BATCH_ENTRIES = 400;
@@ -469,35 +472,28 @@ describe("addEntries / listEntries", () => {
     [0, 1, 2, 3].forEach((batch) => Array.from({ length: LARGE_BATCH_ENTRIES }, (_, idx) => assert.ok(memos.has(memoOf(batch, idx)))));
   });
 
-  it("concurrent large batches into two journals that are one file keep every entry whole", async () => {
+  it("concurrent large batches through two copies of the journal module keep every entry whole", async () => {
+    // A query string loads the module a second time, as the ESM and CommonJS builds would.
+    const secondCopy = new URL("../../src/server/io.ts?second-copy", import.meta.url).href;
+    const second: unknown = await import(secondCopy);
+    const appendOther: unknown = second !== null && typeof second === "object" ? Reflect.get(second, "appendJournalBatch") : null;
+    if (!isAppendBatch(appendOther)) throw new Error("the second copy has no appendJournalBatch");
     const root = makeTmp();
-    const first = (await createBook({ name: "First" }, root)).book.id;
-    const second = (await createBook({ name: "Second" }, root)).book.id;
-    const journalOf = (bookId: string): string => path.join(root, "data/accounting/books", bookId, "journal", "2026-04.jsonl");
-    await fsPromises.mkdir(path.dirname(journalOf(first)), { recursive: true });
-    await fsPromises.mkdir(path.dirname(journalOf(second)), { recursive: true });
-    await fsPromises.writeFile(journalOf(first), "");
-    symlinkSync(journalOf(first), journalOf(second));
-    const memoOf = (batch: number, idx: number): string => `${batch}-${idx}-`.padEnd(LONG_MEMO_CHARS, String(batch));
-    const batchInto = (bookId: string, batch: number) =>
-      addEntries(
-        {
-          bookId,
-          entries: Array.from({ length: LARGE_BATCH_ENTRIES }, (_, idx) => ({
-            date: "2026-04-10",
-            memo: memoOf(batch, idx),
-            lines: [
-              { accountCode: "1000", debit: 1 },
-              { accountCode: "4000", credit: 1 },
-            ],
-          })),
-        },
-        root,
-      );
-    await Promise.all([0, 1, 2, 3].map((batch) => batchInto(batch % 2 === 0 ? first : second, batch)));
-    await drainRebuilds(first, root);
-    await drainRebuilds(second, root);
-    const journal = await readJournalMonth(first, "2026-04", root);
+    const bookId = (await createBook({ name: "Test" }, root)).book.id;
+    const batchOf = (batch: number): JournalEntry[] =>
+      Array.from({ length: LARGE_BATCH_ENTRIES }, (_, idx) => ({
+        id: `${batch}-${idx}`,
+        date: "2026-04-10",
+        kind: "normal",
+        memo: `${batch}-${idx}-`.padEnd(LONG_MEMO_CHARS, String(batch)),
+        lines: [
+          { accountCode: "1000", debit: 1 },
+          { accountCode: "4000", credit: 1 },
+        ],
+        createdAt: "2026-04-10T00:00:00.000Z",
+      }));
+    await Promise.all([0, 1, 2, 3].map((batch) => (batch % 2 === 0 ? appendJournalBatch : appendOther)(bookId, batchOf(batch), root)));
+    const journal = await readJournalMonth(bookId, "2026-04", root);
     assert.equal(journal.skipped, 0);
     assert.equal(journal.entries.length, 4 * LARGE_BATCH_ENTRIES);
   });

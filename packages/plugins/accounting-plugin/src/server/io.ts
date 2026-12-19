@@ -9,7 +9,7 @@
 // `server/accounting/snapshotCache.ts`. The journal JSONL files are
 // the single source of truth.
 
-import { promises as fsPromises, realpathSync } from "node:fs";
+import { promises as fsPromises } from "node:fs";
 import path from "node:path";
 
 import { defaultWorkspaceRoot } from "./context.js";
@@ -75,25 +75,22 @@ function snapshotFileFor(bookId: string, period: string, workspaceRoot?: string)
   return path.join(snapshotsDir(bookId, workspaceRoot), `${period}.json`);
 }
 
-const appending = new Map<string, Promise<unknown>>();
+// One queue for every journal append in the process, shared by every copy of this module (ESM and CommonJS): a large append
+// is several writes, which another append to the same file, under whatever name, could land between.
+const QUEUE_KEY = Symbol.for("@mulmoclaude/accounting-plugin/journal-appends");
+const JOURNAL_QUEUE = "journal";
 
-/** One append at a time per journal file in this process: a large append is several writes, which another append could
- *  land between. */
-const realOrNull = (target: string): string | null => {
-  try {
-    return realpathSync.native(target);
-  } catch {
-    return null;
-  }
-};
+const isQueue = (value: unknown): value is Map<string, Promise<unknown>> => value instanceof Map;
 
-/** One key per journal, however it or its folder is spelled; called once the folder exists. */
-function journalKey(file: string): string {
-  const folder = realOrNull(path.dirname(file));
-  return realOrNull(file) ?? (folder === null ? path.resolve(file) : path.join(folder, path.basename(file)));
+function appendQueue(): Map<string, Promise<unknown>> {
+  const found: unknown = Reflect.get(globalThis, QUEUE_KEY);
+  if (isQueue(found)) return found;
+  const created = new Map<string, Promise<unknown>>();
+  Reflect.set(globalThis, QUEUE_KEY, created);
+  return created;
 }
 
-const appendInTurn = (file: string, text: string): Promise<void> => withKeyedLock(appending, journalKey(file), () => appendFileAtPath(file, text));
+const appendInTurn = (file: string, text: string): Promise<void> => withKeyedLock(appendQueue(), JOURNAL_QUEUE, () => appendFileAtPath(file, text));
 
 async function makeWorkspaceDir(dir: string): Promise<void> {
   await fsPromises.mkdir(workspaceFolderPath(dir), { recursive: true });
@@ -180,7 +177,7 @@ export function periodFromDate(date: string): string {
 
 /** Append one entry to the appropriate month's JSONL.
  *
- *  Appends to one file are queued in this process and the file is opened with
+ *  Journal appends are queued in this process and the file is opened with
  *  `O_APPEND`, so two concurrent callers landing in the same month neither
  *  overwrite nor split each other. A process killed mid-write
  *  leaves at worst a torn trailing line, which `readJournalMonth` skips and
@@ -204,7 +201,7 @@ function groupEntriesByPeriod(entries: readonly JournalEntry[]): Map<string, Jou
 }
 
 /** Append a batch of entries: same-period entries are concatenated
- *  into one append, queued behind any other append to that file, so a
+ *  into one append, queued behind any other journal append, so a
  *  parallel `appendJournal` / `addEntries` call neither overwrites nor
  *  splits it. Cross-period
  *  batches do one append per period and are not transactional across

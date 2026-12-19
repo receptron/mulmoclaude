@@ -388,6 +388,17 @@ describe("writeImportedCollection", () => {
     assert.equal(collectionChangeCount(wsRoot) - before, 2);
   });
 
+  it("keeps what only the installation holds when the active folder is that installation under another name", async () => {
+    assert.equal((await importBundle(makeBundle())).ok, true);
+    rmSync(mirrorDir(wsRoot), { recursive: true, force: true });
+    symlinkSync(sourceDir(wsRoot), mirrorDir(wsRoot), "junction");
+    const again = await importBundle(makeBundle());
+    assert.equal(again.ok && again.updated, true);
+    assert.ok(existsSync(path.join(sourceDir(wsRoot), ".origin.json")));
+    const third = await importBundle(makeBundle());
+    assert.equal(third.ok && third.localSlug, "movies");
+  });
+
   it("gives the active folder back when the install fails", async () => {
     const fail = () => {
       throw new Error("no room");

@@ -199,6 +199,13 @@ async function resolveTarget(workspaceRoot: string, registry: string, entry: Reg
   return { conflict: `couldn't find an available slug for '${entry.slug}'` };
 }
 
+/** An active folder that is the installed one under another name is already up to date, and pruning it as a mirror would
+ *  remove what only the installation holds (its origin, meta and views). */
+function mirrorsInstall(workspaceRoot: string, installedDir: string, localSlug: string): boolean {
+  const installed = realpathSyncOrNull(installedDir);
+  return importInstall(workspaceRoot).mirrors && (installed === null || installed !== realpathSyncOrNull(claudeSkillDir(workspaceRoot, localSlug)));
+}
+
 type SchemaResolution = { schema: CollectionSchema } | { error: string };
 
 function validateAndNormalize(bundle: Map<string, string>, localSlug: string, workspaceRoot: string): SchemaResolution {
@@ -452,7 +459,7 @@ async function installImport(params: ImportRequest): Promise<ImportResult> {
     // Skipped where the install already IS the active skill dir — there is
     // nothing to mirror to, and `mirrorSkillWrite` would read a staging file
     // that never exists.
-    if (importInstall(workspaceRoot).mirrors) await mirrorToClaudeSkills(workspaceRoot, localSlug, bundle, target.updated);
+    if (mirrorsInstall(workspaceRoot, target.targetDir, localSlug)) await mirrorToClaudeSkills(workspaceRoot, localSlug, bundle, target.updated);
   } catch (err) {
     log.warn("collections-registry", "mirror to .claude/skills/ failed (data/skills write succeeded; the mirror may be partly refreshed)", {
       localSlug,
