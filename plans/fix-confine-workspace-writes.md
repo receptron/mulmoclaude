@@ -23,7 +23,7 @@ sync did not.
 - `workspaceEntryPath` gives `unlink` / `rm` / `rename` a path whose folders are already resolved and checked;
   `workspaceFolderPath` does it for `mkdir`, where the folder itself must lead inside too.
 - A caller that changes several places resolves all of them before the first change, and each again right before its own
-  (archiving or filling can take long), so a refusal leaves nothing half done:
+  (archiving or filling can take long), so a place refused at the start leaves nothing half done:
   feed, collection, custom-view and session deletion, collection import (the active copy and the seed included), saving the
   custom directories, and accounting entries, whose journal is append-only (`assertAppendableAtPath`). A journal day or topic
   merge whose folders are refused is skipped and tried again on the next pass.

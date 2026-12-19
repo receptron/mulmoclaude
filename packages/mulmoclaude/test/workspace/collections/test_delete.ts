@@ -118,6 +118,19 @@ describe("deleteCollection", () => {
     assert.deepEqual(readdirSync(skills), [".mulmoclaude-previous-other"]);
   });
 
+  it("archives the copy an interrupted import left aside, with what its mirror does not have", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const skills = path.join(workdir, "data", "skills");
+    mkdirSync(path.join(skills, "restaurants", "views"));
+    writeFileSync(path.join(skills, "restaurants", "views", "map.html"), "<p>only here</p>");
+    renameSync(path.join(skills, "restaurants"), path.join(skills, ".mulmoclaude-previous-restaurants"));
+    const result = await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.equal(result.kind, "ok");
+    if (result.kind !== "ok") return;
+    assert.ok(existsSync(path.join(workdir, result.archivePath, "skill", "views", "map.html")));
+    assert.deepEqual(readdirSync(skills), []);
+  });
+
   it("refuses a user-scope collection (read-only) and leaves it intact", async () => {
     const collection = seedCollection("restaurants", "user");
     const result = await deleteCollection(collection, { workspaceRoot: workdir });

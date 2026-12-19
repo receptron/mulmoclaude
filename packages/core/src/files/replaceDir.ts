@@ -45,14 +45,18 @@ export async function replaceDir<T>(dir: string, fill: (staging: string) => Prom
   return filled;
 }
 
+/** Puts back `dir` when an interrupted swap left it aside, and removes nothing. */
+export async function restoreInterruptedSwap(dir: string): Promise<void> {
+  if (!isPresent(dir)) await renameIfPresent(beside(dir, PREVIOUS), dir);
+}
+
 /** Puts back every folder of `parent` that an interrupted swap left aside, and removes nothing. For a caller that looks through
  *  `parent` to decide which folder to replace: one left aside is still there, under its own name. One that cannot be put back is reported and
  *  does not stop the others. */
 export async function restoreInterruptedSwaps(parent: string, onFailure: (name: string, err: unknown) => void): Promise<void> {
   const aside = (await listOrEmpty(parent)).filter((name) => name.startsWith(PREVIOUS));
   for (const name of aside) {
-    const dir = path.join(parent, name.slice(PREVIOUS.length));
-    if (!isPresent(dir)) await renameIfPresent(path.join(parent, name), dir).catch((err: unknown) => onFailure(name, err));
+    await restoreInterruptedSwap(path.join(parent, name.slice(PREVIOUS.length))).catch((err: unknown) => onFailure(name, err));
   }
 }
 

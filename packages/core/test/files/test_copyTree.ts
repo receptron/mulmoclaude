@@ -1,12 +1,13 @@
 import { beforeEach, afterEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { configureWorkspaceBoundary } from "../../src/files/workspaceBoundary.ts";
 import { copyTreeAtPath } from "../../src/files/copyTree.ts";
 import { makeTempDir } from "../helpers/tempDir.js";
 
 const EXECUTABLE = 0o755;
+const PRIVATE = 0o700;
 const PERMISSION_BITS = 0o777;
 
 describe("copyTreeAtPath", () => {
@@ -17,6 +18,8 @@ describe("copyTreeAtPath", () => {
     place.outside = realpathSync.native(makeTempDir("copy-tree-outside-"));
     place.src = path.join(place.root, "src");
     mkdirSync(path.join(place.src, "deep", "empty"), { recursive: true });
+    chmodSync(path.join(place.src, "deep", "empty"), PRIVATE);
+    chmodSync(path.join(place.src, "deep"), PRIVATE);
     writeFileSync(path.join(place.src, "run.sh"), "run", { mode: EXECUTABLE });
     writeFileSync(path.join(place.src, "deep", "a.txt"), "a");
     symlinkSync(path.join(place.src, "deep"), path.join(place.src, "link"), "junction");
@@ -30,7 +33,8 @@ describe("copyTreeAtPath", () => {
       await copyTreeAtPath(place.src, dest);
       assert.deepEqual(readdirSync(dest, { recursive: true }).sort(), readdirSync(place.src, { recursive: true }).sort());
       assert.equal(readFileSync(path.join(dest, "deep", "a.txt"), "utf-8"), "a");
-      assert.equal(statSync(path.join(dest, "run.sh")).mode & PERMISSION_BITS, statSync(path.join(place.src, "run.sh")).mode & PERMISSION_BITS);
+      const modeOf = (dir: string, name: string): number => statSync(path.join(dir, name)).mode & PERMISSION_BITS;
+      ["run.sh", "deep", path.join("deep", "empty")].forEach((name) => assert.equal(modeOf(dest, name), modeOf(place.src, name), name));
       assert.ok(lstatSync(path.join(dest, "link")).isSymbolicLink());
     });
   });

@@ -21,7 +21,7 @@ import { cp, mkdir, rm, rmdir, stat } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { copyTreeAtPath } from "../../files/copyTree.js";
-import { setAsideBeside } from "../../files/replaceDir.js";
+import { restoreInterruptedSwap, setAsideBeside } from "../../files/replaceDir.js";
 import { isWithinRoot } from "../../files/containment.js";
 import { log, getWorkspaceRoot, isPresetSlug, stagingSkillDir, archiveDir as archiveRelDir } from "./host";
 import { writeFileAtPath } from "../../files/workspaceWrite.js";
@@ -323,6 +323,8 @@ export async function deleteCollection(collection: LoadedCollection, opts: Delet
   const targets = removalTargetsOrNull(collection, workspaceRoot, archiveRel);
   if (targets === null) return { kind: "path-escape", slug };
   const { archiveDir } = targets;
+  // Put back first, so that the archive holds the canonical copy and not only the mirror of it.
+  await restoreInterruptedSwap(stagingSkillDir(workspaceRoot, slug) ?? collection.skillDir);
   await mkdir(workspaceEntryPath(archiveDir), { recursive: true });
   await writeArchive(collection, archiveDir, workspaceRoot);
   await removeLocations(targets);

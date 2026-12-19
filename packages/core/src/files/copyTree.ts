@@ -1,4 +1,4 @@
-import { cp, lstat, mkdir, readdir } from "node:fs/promises";
+import { chmod, cp, lstat, mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
 import { workspaceEntry, workspaceEntryPath, workspaceFolderPath } from "./workspaceBoundary.js";
 import { copyFileAtPath } from "./workspaceWrite.js";
@@ -6,13 +6,14 @@ import { copyFileAtPath } from "./workspaceWrite.js";
 async function copyInto(src: string, dest: string): Promise<void> {
   const info = await lstat(src);
   if (info.isFile()) await copyFileAtPath(src, dest);
-  else if (info.isDirectory()) await copyFolderInto(src, dest);
+  else if (info.isDirectory()) await copyFolderInto(src, dest, info.mode);
   else await cp(src, workspaceEntryPath(dest)); // a link is copied as a link
 }
 
-async function copyFolderInto(src: string, dest: string): Promise<void> {
+async function copyFolderInto(src: string, dest: string, mode: number): Promise<void> {
   await mkdir(workspaceFolderPath(dest), { recursive: true });
   for (const name of await readdir(src)) await copyInto(path.join(src, name), path.join(dest, name));
+  await chmod(workspaceFolderPath(dest), mode); // last: a read-only folder could not be filled
 }
 
 /** `cp(src, dest, { recursive: true })` where `dest` may lie inside the workspace: there every file and folder is checked as

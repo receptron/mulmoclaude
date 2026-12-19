@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { configureWorkspaceBoundary } from "../../src/files/workspaceBoundary.ts";
 import { stateLockPath, withCalendarStateLock } from "../../src/google/calendarStateLock.ts";
 import { mirrorSkillDelete } from "../../src/skill-bridge/index.ts";
@@ -110,34 +111,76 @@ describe("callers of the workspace boundary", () => {
     assert.deepEqual(asked, []);
   });
 
+  const unexpected = async (): Promise<never> => assert.fail("Google was asked to change something");
+  const pushDeps = {
+    findCollection: unexpected,
+    isLinked: unexpected,
+    accessToken: async () => "token",
+    calendarMeta: async () => ({ accessRole: "owner", timeZone: "UTC" }),
+    createEvent: unexpected,
+    updateEvent: unexpected,
+    // Google answers that the event is gone, so a record read as deleted drops its baseline entry.
+    fetchEvent: async () => null,
+    deleteEvent: unexpected,
+  };
+
+  /** A calendar that carries deletions, with one event pushed earlier. */
+  async function pushedBefore(): Promise<LoadedCollection> {
+    const pushed = { summary: "Lunch", start: "2026-01-01", end: "2026-01-02", colorId: "", description: "", location: "" };
+    await saveCalendarShadow(undefined, { abc123: pushed }, root);
+    const collection = calendarCollection();
+    collection.schema.googleCalendar = { map: {}, propagateDeletes: true };
+    mkdirSync(path.dirname(collection.dataDir), { recursive: true });
+    return collection;
+  }
+
+  const keptIds = async (): Promise<string[]> => Object.keys(await loadCalendarShadow(undefined, root));
+
+  function withDatabase(collection: LoadedCollection): string {
+    collection.schema.storage = { type: "sqlite", path: "data/events/items.db" };
+    collection.storageFile = path.join(root, "data", "events", "items.db");
+    return collection.storageFile;
+  }
+
   const unreachable: [string, () => string][] = [
     ["a link to nothing", () => path.join(outside, "missing")],
     ["a link out", () => outside],
   ];
   unreachable.forEach(([name, target]) => {
     it(`deletes nothing in Google when the records folder is ${name}`, async () => {
-      await saveCalendarShadow(
-        undefined,
-        { abc123: { summary: "Lunch", start: "2026-01-01", end: "2026-01-02", colorId: "", description: "", location: "" } },
-        root,
-      );
-      const collection = calendarCollection();
-      collection.schema.googleCalendar = { map: {}, propagateDeletes: true };
-      mkdirSync(path.dirname(collection.dataDir), { recursive: true });
+      const collection = await pushedBefore();
       symlinkSync(target(), collection.dataDir, "junction");
-      const unexpected = async (): Promise<never> => assert.fail("Google was asked to change something");
-      const deps = {
-        findCollection: unexpected,
-        isLinked: unexpected,
-        accessToken: async () => "token",
-        calendarMeta: async () => ({ accessRole: "owner", timeZone: "UTC" }),
-        createEvent: unexpected,
-        updateEvent: unexpected,
-        fetchEvent: unexpected,
-        deleteEvent: unexpected,
-      };
-      await assert.rejects(pushCollectionNow(collection, root, deps), /cannot be reached/);
-      assert.deepEqual(Object.keys(await loadCalendarShadow(undefined, root)), ["abc123"]);
+      await assert.rejects(pushCollectionNow(collection, root, pushDeps), /cannot be reached/);
+      assert.deepEqual(await keptIds(), ["abc123"]);
     });
+  });
+
+  it("deletes nothing in Google when the database is a folder", async () => {
+    const collection = await pushedBefore();
+    mkdirSync(withDatabase(collection));
+    await assert.rejects(pushCollectionNow(collection, root, pushDeps), /cannot be reached/);
+    assert.deepEqual(await keptIds(), ["abc123"]);
+  });
+
+  it("deletes nothing in Google for a record file that cannot be read", async () => {
+    const collection = await pushedBefore();
+    mkdirSync(collection.dataDir);
+    writeFileSync(path.join(collection.dataDir, "abc123.json"), "{bad");
+    await pushCollectionNow(collection, root, pushDeps);
+    assert.deepEqual(await keptIds(), ["abc123"]);
+  });
+
+  it("deletes nothing in Google for a database record that cannot be read", async () => {
+    const collection = await pushedBefore();
+    const database = new DatabaseSync(withDatabase(collection));
+    database.exec("CREATE TABLE records (id TEXT PRIMARY KEY, record TEXT NOT NULL); INSERT INTO records VALUES ('abc123', '{bad')");
+    database.close();
+    await pushCollectionNow(collection, root, pushDeps);
+    assert.deepEqual(await keptIds(), ["abc123"]);
+  });
+
+  it("forgets the event of a record that is gone", async () => {
+    await pushCollectionNow(await pushedBefore(), root, pushDeps);
+    assert.deepEqual(await keptIds(), []);
   });
 });

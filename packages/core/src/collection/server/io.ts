@@ -8,6 +8,7 @@ import path from "node:path";
 import { collectionChangePayload, getWorkspaceRoot, log, publishCollectionChange } from "./host";
 import { writeFileAtomic } from "../../files/atomic.js";
 import { leadsOutsideWorkspace, workspaceEntryPath, workspaceFolderPath } from "../../files/workspaceBoundary.js";
+import { listOrEmpty } from "../../files/missing.js";
 import { createFileAtPath } from "../../files/workspaceWrite.js";
 import { newItemId } from "../core/itemId";
 import { isContainedInRoot, itemFilePath, safeRecordId } from "./paths";
@@ -96,6 +97,11 @@ export async function listItems(dataDir: string, opts: IoOptions = {}): Promise<
     log.warn("collections", "skipping record (missing, symlink, or unreadable)", { path: filePaths[index] });
     return false;
   });
+}
+
+/** The id of every record file, including one `listItems` leaves out because it cannot be read. */
+export async function storedItemIds(dataDir: string): Promise<string[]> {
+  return (await listOrEmpty(dataDir)).filter(isRecordFileName).map((name) => path.basename(name, ".json"));
 }
 
 function isRecordFileName(name: string): boolean {
