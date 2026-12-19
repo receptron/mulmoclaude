@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { configureCollectionHost, withCollectionChange } from "../../src/collection/server/index.ts";
@@ -36,6 +36,23 @@ describe("performExport", () => {
     writeFileSync(path.join(place.skillDir, "schema.json"), schemaTitled("First"));
   });
   afterEach(() => rmSync(place.root, { recursive: true, force: true }));
+
+  it("refuses, keeping it, an export whose folder holds the collection's database", async () => {
+    const outDir = path.join(place.root, "data", "registry-export", "isamu", "movies");
+    const schema = {
+      title: "Db",
+      icon: "db",
+      primaryKey: "id",
+      storage: { type: "sqlite", path: "data/registry-export/isamu/movies/records.db" },
+      fields: { id: { type: "string", label: "Id", primary: true } },
+    };
+    writeFileSync(path.join(place.skillDir, "schema.json"), JSON.stringify(schema));
+    mkdirSync(outDir, { recursive: true });
+    writeFileSync(path.join(outDir, "records.db"), "");
+    const exported = await performExport("movies", { author: "isamu", license: "MIT", includeSeed: false }, place.root);
+    assert.equal(exported.ok ? 0 : exported.status, 409);
+    assert.ok(existsSync(path.join(outDir, "records.db")));
+  });
 
   it("reads the collection only once it holds the collection lock, so meta and schema agree", async () => {
     // Handed out in an object: returned as is, the export would be awaited inside the lock it waits for.

@@ -66,6 +66,34 @@ describe("callers of the workspace boundary", () => {
     assert.deepEqual(readdirSync(outside), ["state.json.lock"]);
   });
 
+  it("asks again where the calendar lock leads after waiting for it", async () => {
+    const folder = path.join(root, "data", "calendar");
+    mkdirSync(folder, { recursive: true });
+    const lockPath = stateLockPath(path.join(folder, "state.json"));
+    writeFileSync(lockPath, JSON.stringify({ holder: "another host" }));
+    let now = Date.now();
+    const clock = {
+      now: () => now,
+      sleep: async (wait_ms: number) => {
+        now += wait_ms;
+        rmSync(folder, { recursive: true, force: true });
+        symlinkSync(outside, folder, "junction");
+      },
+    };
+    let ran = false;
+    await assert.rejects(
+      withCalendarStateLock(
+        lockPath,
+        async () => {
+          ran = true;
+        },
+        clock,
+      ),
+      { name: "WorkspaceEscapeError" },
+    );
+    assert.deepEqual([ran, readdirSync(outside)], [false, []]);
+  });
+
   it("does not remove a mirrored skill in a linked folder", () => {
     linkOut(".claude", "skills");
     mkdirSync(path.join(outside, "theirs"));

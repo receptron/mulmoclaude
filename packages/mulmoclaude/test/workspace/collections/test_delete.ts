@@ -237,6 +237,36 @@ describe("deleteCollection", () => {
     assert.ok(existsSync(path.join(collection.skillDir, "SKILL.md")));
   });
 
+  it("refuses, removing nothing, when a copy left aside by an interrupted import is a link into what it removes", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const staging = path.join(workdir, "data", "skills", "restaurants");
+    rmSync(staging, { recursive: true, force: true });
+    symlinkSync(collection.skillDir, path.join(workdir, "data", "skills", ".mulmoclaude-previous-restaurants"), "junction");
+    const result = await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.equal(result.kind, "overlaps");
+    assert.ok(existsSync(path.join(collection.skillDir, "SKILL.md")));
+  });
+
+  it("refuses, removing nothing, when the database is a link into what it removes", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const database = path.join(collection.dataDir, "real.db");
+    writeFileSync(database, "rows");
+    const storageFile = path.join(workdir, "data", "restaurants.db");
+    symlinkSync(database, storageFile);
+    const result = await deleteCollection({ ...collection, storageFile }, { workspaceRoot: workdir });
+    assert.equal(result.kind, "overlaps");
+    assert.equal(readFileSync(database, "utf-8"), "rows");
+  });
+
+  it("refuses, removing nothing, when the records folder is a link to nothing", async () => {
+    const collection = seedCollection("restaurants", "project");
+    rmSync(collection.dataDir, { recursive: true, force: true });
+    symlinkSync(path.join(workdir, "nowhere"), collection.dataDir, "junction");
+    const result = await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.equal(result.kind, "overlaps");
+    assert.ok(existsSync(path.join(collection.skillDir, "SKILL.md")));
+  });
+
   it("refuses a user-scope collection (read-only) and leaves it intact", async () => {
     const collection = seedCollection("restaurants", "user");
     const result = await deleteCollection(collection, { workspaceRoot: workdir });

@@ -11,7 +11,7 @@ import { mkdir, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { copyTreeAtPath } from "../../../files/copyTree.js";
 import { liesWithin, workspaceFolderPath } from "../../../files/workspaceBoundary.js";
-import { replaceDir } from "../../../files/replaceDir.js";
+import { replaceDir, setAsideBeside } from "../../../files/replaceDir.js";
 import { listOrEmpty, meansMissing } from "../../../files/missing.js";
 import { withCollectionChange } from "../../server/changeLock.js";
 
@@ -155,6 +155,8 @@ interface ExportRequest {
   dataDir: string;
   meta: ExportMeta;
   includeSeed: boolean;
+  /** Other places of the collection the export must not replace: its installation, its database. */
+  keep?: string[];
 }
 
 /** One at a time per workspace: two authors that differ in case are one folder on a case-insensitive disk. */
@@ -164,7 +166,7 @@ export function writeCollectionExport(params: ExportRequest): Promise<ExportResu
 
 /** `writeCollectionExport` for a caller that already holds `withCollectionChange`. */
 export async function buildExport(params: ExportRequest): Promise<ExportResult> {
-  const { workspaceRoot, skillDir, dataDir, meta, includeSeed } = params;
+  const { workspaceRoot, skillDir, dataDir, meta, includeSeed, keep = [] } = params;
   if (!AUTHOR_RE.test(meta.author)) return { ok: false, status: STATUS_BAD_REQUEST, error: `author '${meta.author}' is not a valid GitHub login` };
   if (!SLUG_RE.test(meta.slug)) return { ok: false, status: STATUS_BAD_REQUEST, error: `slug '${meta.slug}' is invalid` };
 
@@ -178,7 +180,8 @@ export async function buildExport(params: ExportRequest): Promise<ExportResult> 
   }
 
   // The export folder is replaced whole: it must not hold what it is made from.
-  if (liesWithin(namedOutDir, safeSkillDir) || liesWithin(namedOutDir, safeDataDir)) {
+  const replaced = [namedOutDir, ...setAsideBeside(namedOutDir)];
+  if (replaced.some((tree) => [safeSkillDir, safeDataDir, ...keep].some((kept) => liesWithin(tree, kept)))) {
     return { ok: false, status: STATUS_CONFLICT, error: "the export folder holds the collection's own files; nothing was exported" };
   }
   const missing = await findMissingRequired(safeSkillDir);

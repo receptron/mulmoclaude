@@ -31,7 +31,7 @@ import { claudeSkillDir, dataSkillDir, mirrorSkillWrite } from "../../../skill-b
 import { log, projectSkillsDir, skillsStagingDir } from "../../server/host.js";
 import { errorMessage } from "../../server/util.js";
 import { writeFileAtomic } from "../../../files/atomic.js";
-import { replaceDir, restoreInterruptedSwaps } from "../../../files/replaceDir.js";
+import { replaceDir, restoreInterruptedSwaps, setAsideBeside } from "../../../files/replaceDir.js";
 import { listOrEmpty } from "../../../files/missing.js";
 import { countedCollectionChange, withCollectionChange } from "../../server/changeLock.js";
 import { createFileAtPath, writeFileAtPath } from "../../../files/workspaceWrite.js";
@@ -389,17 +389,24 @@ async function activateInstall(
 
 /** The folders the import replaces or prunes must not hold the active skills, the installed skills or the records:
  *  those are kept, and would go with them. */
-function replacesLiveFolder(workspaceRoot: string, replaced: string[], dataDir: string): boolean {
-  const live = [projectSkillsDir(workspaceRoot), importInstall(workspaceRoot).skillsDir, dataDir];
-  return replaced.some((tree) => live.some((kept) => liesWithin(tree, kept)));
+function replacesLiveFolder(workspaceRoot: string, replaced: string[], kept: string[]): boolean {
+  const live = [projectSkillsDir(workspaceRoot), importInstall(workspaceRoot).skillsDir, ...kept];
+  return replaced.flatMap((tree) => [tree, ...setAsideBeside(tree)]).some((tree) => live.some((keep) => liesWithin(tree, keep)));
+}
+
+/** The records an import must keep: where the bundle puts them, and where the collection it updates keeps them now. */
+async function recordPlaces(workspaceRoot: string, localSlug: string, dataDir: string, updated: boolean): Promise<string[]> {
+  const current = updated ? await loadProjectCollection(localSlug, workspaceRoot) : null;
+  if (current === null) return [dataDir];
+  return [dataDir, current.dataDir, ...(current.storageFile === undefined ? [] : [current.storageFile])];
 }
 
 /** Asked before anything is installed: where the active copy cannot go, or belongs to something else, nothing is changed. */
-function layoutRefusal(workspaceRoot: string, localSlug: string, bundle: Map<string, string>, installedDir: string, dataDir: string): ImportResult | null {
+function layoutRefusal(workspaceRoot: string, localSlug: string, bundle: Map<string, string>, installedDir: string, records: string[]): ImportResult | null {
   const { mirrors } = importInstall(workspaceRoot);
   const use = mirrors ? activeFolderUse(workspaceRoot, localSlug, installedDir) : "installed";
   const replaced = use === "mirror" ? [installedDir, claudeSkillDir(workspaceRoot, localSlug)] : [installedDir];
-  if (use === "foreign" || replacesLiveFolder(workspaceRoot, replaced, dataDir)) {
+  if (use === "foreign" || replacesLiveFolder(workspaceRoot, replaced, records)) {
     return {
       ok: false,
       status: STATUS_CONFLICT,
@@ -480,7 +487,8 @@ async function installImport(params: ImportRequest): Promise<ImportResult> {
   // The seed and the active copy are written last; a place they cannot go must refuse the import before anything is installed.
   if (hasSeed(bundle)) workspaceFolderPath(dataDir);
   const hadRecords = hasSeed(bundle) && (await listOrEmpty(dataDir)).length > 0;
-  const refused = layoutRefusal(workspaceRoot, localSlug, bundle, target.targetDir, dataDir);
+  const records = await recordPlaces(workspaceRoot, localSlug, dataDir, target.updated);
+  const refused = layoutRefusal(workspaceRoot, localSlug, bundle, target.targetDir, records);
   if (refused !== null) return refused;
 
   const origin: ImportOrigin = { registry, author: entry.author, slug: entry.slug, version: entry.version, contentSha: entry.contentSha, importedAt: nowIso };

@@ -497,6 +497,31 @@ describe("writeImportedCollection", () => {
     assert.ok(existsSync(path.join(inside, "edited.json")));
   });
 
+  it("refuses an import whose records lead into the folder it fills, and keeps them", async () => {
+    const records = path.dirname(seedFile(wsRoot));
+    const filling = path.join(path.dirname(sourceDir(wsRoot)), ".mulmoclaude-replacing-movies");
+    mkdirSync(filling, { recursive: true });
+    writeFileSync(path.join(filling, "edited.json"), "{}");
+    mkdirSync(path.dirname(records), { recursive: true });
+    symlinkSync(filling, records, "junction");
+    const result = await importBundle(makeBundle());
+    assert.equal(result.ok ? 0 : result.status, 409);
+    assert.ok(existsSync(path.join(filling, "edited.json")));
+  });
+
+  it("refuses an update whose collection now keeps its records inside the installation", async () => {
+    assert.equal((await importBundle(makeBundle())).ok, true);
+    const schemaPath = path.join(sourceDir(wsRoot), "schema.json");
+    const schema = JSON.parse(readFileSync(schemaPath, "utf-8"));
+    writeFileSync(schemaPath, JSON.stringify({ ...schema, dataPath: "data/skills/movies/items" }));
+    writeFileSync(path.join(mirrorDir(wsRoot), "schema.json"), JSON.stringify({ ...schema, dataPath: "data/skills/movies/items" }));
+    mkdirSync(path.join(sourceDir(wsRoot), "items"));
+    writeFileSync(path.join(sourceDir(wsRoot), "items", "edited.json"), "{}");
+    const result = await importBundle(makeBundle());
+    assert.equal(result.ok ? 0 : result.status, 409);
+    assert.ok(existsSync(path.join(sourceDir(wsRoot), "items", "edited.json")));
+  });
+
   it("refuses an update whose active folder holds the installed skills folder", async () => {
     assert.equal((await importBundle(makeBundle())).ok, true);
     const skillsDir = path.dirname(sourceDir(wsRoot));

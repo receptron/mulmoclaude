@@ -2,7 +2,7 @@
 // directory (e.g. `{workspace}/models`); nothing here reads a host module.
 
 import { randomUUID } from "node:crypto";
-import { lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, statSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { realpathSyncOrNull } from "../files/containment.js";
 import { open } from "node:fs/promises";
 import path from "node:path";
@@ -163,7 +163,8 @@ async function downloadModel(
 ): Promise<void> {
   const spec = WHISPER_MODELS[name];
   mkdirSync(workspaceFolderPath(modelsDir), { recursive: true });
-  const folderReal = realpathSync(workspaceFolderPath(modelsDir));
+  const folderReal = realpathSyncOrNull(workspaceFolderPath(modelsDir));
+  if (folderReal === null) throw new Error("the models folder could not be resolved");
   const dest = modelFilePath(folderReal, name);
   removeAbandonedPartials(dest, logger);
   const partial = `${dest}.${randomUUID()}${PARTIAL_SUFFIX}`;

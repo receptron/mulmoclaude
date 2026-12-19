@@ -11,6 +11,7 @@ import { isRecord } from "../guards.js";
 import { parseSkillDescription } from "./skillDescription.js";
 import { buildExport, type ExportMeta, type ExportResult } from "./exportCollection.js";
 import { withCollectionChange } from "../../server/changeLock.js";
+import { stagingSkillDir } from "../../server/host.js";
 
 const STATUS_NOT_FOUND = 404;
 const STATUS_UNPROCESSABLE = 422;
@@ -54,5 +55,7 @@ async function exportNamed(slug: string, opts: ExportOptions, workspaceRoot: str
     tags: [],
     license: opts.license,
   };
-  return buildExport({ workspaceRoot, skillDir: collection.skillDir, dataDir: collection.dataDir, meta, includeSeed: opts.includeSeed });
+  const installed = stagingSkillDir(workspaceRoot, slug);
+  const keep = [...(installed === null ? [] : [installed]), ...(collection.storageFile === undefined ? [] : [collection.storageFile])];
+  return buildExport({ workspaceRoot, skillDir: collection.skillDir, dataDir: collection.dataDir, meta, includeSeed: opts.includeSeed, keep });
 }

@@ -17,7 +17,7 @@
 // skills (`~/.claude/skills/`) are read-only from MulmoClaude, and a
 // preset (`mc-*`) re-seeds on next boot so deleting it is futile.
 
-import { existsSync, lstatSync } from "node:fs";
+import { lstatSync } from "node:fs";
 import { cp, mkdir, rm, rmdir, stat } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -312,10 +312,13 @@ function removesWhatMustSurvive({ archiveDir, trees }: RemovalTargets, workspace
   return trees.some((tree) => kept.some((live) => liesWithin(tree, live)));
 }
 
-/** What the archive copies, as `writeArchive` picks it. */
+/** Every place the archive may copy from: either skill copy, the copy an interrupted swap left aside (put back before the
+ *  archive is made), the records and the database files. */
 function archiveSources(collection: LoadedCollection, workspaceRoot: string): string[] {
-  const staging = stagingSkillDir(workspaceRoot, collection.slug);
-  return [staging !== null && existsSync(staging) ? staging : collection.skillDir, collection.dataDir];
+  const skill = stagingSkillDir(workspaceRoot, collection.slug) ?? collection.skillDir;
+  const { storageFile } = collection;
+  const database = storageFile === undefined ? [] : ["", "-wal", "-journal", "-shm"].map((suffix) => `${storageFile}${suffix}`);
+  return [skill, ...setAsideBeside(skill), collection.skillDir, collection.dataDir, ...database];
 }
 
 /** The archive copies links as links: one that leads into what the delete removes would leave it pointing at nothing. */

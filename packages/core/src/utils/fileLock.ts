@@ -46,6 +46,10 @@ export interface FileLockOptions {
   label: string;
   warn: (message: string, data: Record<string, unknown>) => void;
   clock: LockClock;
+  /** Asked again at every creation and removal, since the lock waits between tries; what it throws is not "lock unavailable". */
+  resolve?: (lockPath: string) => string;
+  /** True for an error `resolve` throws, which then propagates instead of failing open. */
+  isFatal?: (error: unknown) => boolean;
 }
 
 export const liveLockClock: LockClock = {
@@ -80,9 +84,10 @@ async function readLock(lockPath: string): Promise<LockFile | null> {
 }
 
 /** Take the lock, or answer false because someone else holds a live one. */
-async function tryAcquire(lockPath: string, holder: string): Promise<boolean> {
+async function tryAcquire(lockPath: string, holder: string, options: FileLockOptions): Promise<boolean> {
+  const resolved = options.resolve?.(lockPath) ?? lockPath;
   try {
-    const handle = await open(lockPath, "wx", LOCK_MODE);
+    const handle = await open(resolved, "wx", LOCK_MODE);
     try {
       await handle.writeFile(JSON.stringify({ holder }));
     } finally {
@@ -138,21 +143,25 @@ async function stealIfStale(lockPath: string, options: FileLockOptions): Promise
   // or it would cost every later mutation the full wait before giving up.
   if (held === null) {
     options.warn(`reclaiming an unreadable ${options.label} lock`, { lockPath, age_ms });
-    await unlink(lockPath).catch(() => undefined);
+    await unlink(options.resolve?.(lockPath) ?? lockPath).catch(() => undefined);
     return;
   }
   const stillHeld = await readLock(lockPath);
   if (stillHeld?.holder !== held.holder) return;
   options.warn(`reclaiming a ${options.label} lock whose holder went quiet`, { lockPath, age_ms });
-  await unlink(lockPath).catch(() => undefined);
+  await unlink(options.resolve?.(lockPath) ?? lockPath).catch(() => undefined);
 }
 
-async function release(lockPath: string, holder: string): Promise<void> {
+async function release(lockPath: string, holder: string, options: FileLockOptions): Promise<void> {
   const held = await readLock(lockPath);
   // Only ever remove OUR lock: after a steal the file may belong to whoever
   // took it next, and unlinking that would hand the same lock to two holders.
   if (held?.holder !== holder) return;
-  await unlink(lockPath).catch(() => undefined);
+  try {
+    await unlink(options.resolve?.(lockPath) ?? lockPath);
+  } catch (error) {
+    options.warn(`could not remove the ${options.label} lock`, { lockPath, error: String(error) });
+  }
 }
 
 /** Run `mutate` with no other process mutating the same file.
@@ -177,7 +186,7 @@ export async function withFileLock<T>(lockPath: string, mutate: () => Promise<T>
     if (!holding) options.warn(`proceeding without the ${options.label} lock — another host is holding it`, { lockPath });
     return await mutate();
   } finally {
-    if (holding) await release(lockPath, holder);
+    if (holding) await release(lockPath, holder, options);
   }
 }
 
@@ -185,9 +194,10 @@ export async function withFileLock<T>(lockPath: string, mutate: () => Promise<T>
 async function acquireBefore(lockPath: string, holder: string, deadline: number, options: FileLockOptions): Promise<boolean> {
   for (;;) {
     try {
-      if (await tryAcquire(lockPath, holder)) return true;
+      if (await tryAcquire(lockPath, holder, options)) return true;
       await stealIfStale(lockPath, options);
     } catch (error) {
+      if (options.isFatal?.(error) === true) throw error;
       options.warn(`could not take the ${options.label} lock — mutating without it`, { lockPath, error: String(error) });
       return false;
     }
