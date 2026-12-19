@@ -1,6 +1,6 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, readdirSync, renameSync, mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, renameSync, mkdirSync, writeFileSync, existsSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import path from "node:path";
 import { isErrorWithCode } from "@mulmoclaude/common";
 import { tmpdir } from "node:os";
@@ -356,6 +356,17 @@ describe("writeImportedCollection", () => {
     const result = await importBundle(bundleActing(author));
     assert.equal(result.ok && result.localSlug, "movies");
     assert.deepEqual(refused, ["EEXIST"]);
+  });
+
+  it("imports when the active skills folder is the staging one under another name", async () => {
+    mkdirSync(path.join(wsRoot, "data", "skills"), { recursive: true });
+    mkdirSync(path.join(wsRoot, ".claude"), { recursive: true });
+    symlinkSync(path.join(wsRoot, "data", "skills"), path.join(wsRoot, ".claude", "skills"), "junction");
+    const fresh = await importBundle(makeBundle());
+    assert.equal(fresh.ok && fresh.localSlug, "movies");
+    const again = await importBundle(makeBundle());
+    assert.equal(again.ok && again.updated, true);
+    assert.ok(existsSync(path.join(sourceDir(wsRoot), "SKILL.md")));
   });
 
   it("gives the active folder back when the install fails", async () => {

@@ -10,8 +10,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { configureWorkspaceBoundary } from "@mulmoclaude/core/files";
-import { deleteCollection, storeFor, type LoadedCollection } from "@mulmoclaude/core/collection/server";
+import { deleteCollection, storeFor, withCollectionChange, type LoadedCollection } from "@mulmoclaude/core/collection/server";
 import type { CollectionSchema, CollectionSource } from "../../../server/workspace/collections/types.js";
+
+const LONGER_THAN_A_DELETE_MS = 300;
 
 let workdir: string;
 
@@ -129,6 +131,19 @@ describe("deleteCollection", () => {
     if (result.kind !== "ok") return;
     assert.ok(existsSync(path.join(workdir, result.archivePath, "skill", "views", "map.html")));
     assert.deepEqual(readdirSync(skills), []);
+  });
+
+  it("waits for an import or another delete in the same workspace", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const deletingRef: { promise?: ReturnType<typeof deleteCollection> } = {};
+    const whileHeld = await withCollectionChange(workdir, async () => {
+      deletingRef.promise = deleteCollection(collection, { workspaceRoot: workdir });
+      const waited = new Promise((resolve) => setTimeout(() => resolve("waited"), LONGER_THAN_A_DELETE_MS));
+      return Promise.race([deletingRef.promise.then(() => "deleted"), waited]);
+    });
+    assert.equal(whileHeld, "waited");
+    assert.equal((await deletingRef.promise)?.kind, "ok");
+    assert.equal(existsSync(collection.skillDir), false);
   });
 
   it("refuses a user-scope collection (read-only) and leaves it intact", async () => {

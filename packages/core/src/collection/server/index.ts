@@ -119,5 +119,6 @@ export * from "./civilDate";
 export * from "./spawn";
 export * from "./weekdayOfMonth";
 export * from "./delete";
+export { withCollectionChange } from "./changeLock";
 export * from "./views";
 export * from "./manageTool";

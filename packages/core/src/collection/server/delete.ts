@@ -20,6 +20,7 @@
 import { cp, mkdir, rm, rmdir, stat } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { withCollectionChange } from "./changeLock";
 import { copyTreeAtPath } from "../../files/copyTree.js";
 import { restoreInterruptedSwap, setAsideBeside } from "../../files/replaceDir.js";
 import { isWithinRoot } from "../../files/containment.js";
@@ -302,6 +303,14 @@ function removalTargetsOrNull(collection: LoadedCollection, workspaceRoot: strin
   }
 }
 
+async function archiveAndRemove(collection: LoadedCollection, targets: RemovalTargets, workspaceRoot: string): Promise<void> {
+  // Put back first, so that the archive holds the canonical copy and not only the mirror of it.
+  await restoreInterruptedSwap(stagingSkillDir(workspaceRoot, collection.slug) ?? collection.skillDir);
+  await mkdir(workspaceEntryPath(targets.archiveDir), { recursive: true });
+  await writeArchive(collection, targets.archiveDir, workspaceRoot);
+  await removeLocations(targets);
+}
+
 export async function deleteCollection(collection: LoadedCollection, opts: DeleteCollectionOptions = {}): Promise<DeleteCollectionResult> {
   const { slug } = collection;
   const workspaceRoot = opts.workspaceRoot ?? getWorkspaceRoot();
@@ -322,12 +331,7 @@ export async function deleteCollection(collection: LoadedCollection, opts: Delet
   const archiveRel = path.join(archiveRelDir(), `${opts.dateStamp ?? todayStamp()}-${randomUUID()}`);
   const targets = removalTargetsOrNull(collection, workspaceRoot, archiveRel);
   if (targets === null) return { kind: "path-escape", slug };
-  const { archiveDir } = targets;
-  // Put back first, so that the archive holds the canonical copy and not only the mirror of it.
-  await restoreInterruptedSwap(stagingSkillDir(workspaceRoot, slug) ?? collection.skillDir);
-  await mkdir(workspaceEntryPath(archiveDir), { recursive: true });
-  await writeArchive(collection, archiveDir, workspaceRoot);
-  await removeLocations(targets);
+  await withCollectionChange(workspaceRoot, () => archiveAndRemove(collection, targets, workspaceRoot));
   log.info("collections", "collection deleted + archived", { slug, archive: archiveRel });
   return { kind: "ok", slug, archivePath: archiveRel };
 }

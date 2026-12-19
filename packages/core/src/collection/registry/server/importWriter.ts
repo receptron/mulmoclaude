@@ -32,10 +32,10 @@ import { errorMessage } from "../../server/util.js";
 import { writeFileAtomic } from "../../../files/atomic.js";
 import { replaceDir, restoreInterruptedSwaps } from "../../../files/replaceDir.js";
 import { listOrEmpty } from "../../../files/missing.js";
-import { withKeyedLock } from "../../../utils/keyedLock.js";
+import { withCollectionChange } from "../../server/changeLock.js";
 import { createFileAtPath, writeFileAtPath } from "../../../files/workspaceWrite.js";
 import { workspaceEntryPath, workspaceFolderPath } from "../../../files/workspaceBoundary.js";
-import { isWithinRoot } from "../../../files/containment.js";
+import { isWithinRoot, realpathSyncOrNull } from "../../../files/containment.js";
 import { isRecord } from "../guards.js";
 import { fetchAllRegistries } from "./client.js";
 import { fetchBundle, fetchManifest, normalizedDataPath } from "./importCollection.js";
@@ -166,7 +166,10 @@ async function findMatchingInstall(skillsDir: string, registry: string, entry: R
  *  the provenance, and delete would leave the install behind. */
 function importInstall(workspaceRoot: string): { skillsDir: string; mirrors: boolean } {
   const staging = skillsStagingDir(workspaceRoot);
-  return staging === null ? { skillsDir: projectSkillsDir(workspaceRoot), mirrors: false } : { skillsDir: staging, mirrors: true };
+  const active = projectSkillsDir(workspaceRoot);
+  // A staging tree that is the active one under another name has nothing to mirror to.
+  const sameTree = staging !== null && realpathSyncOrNull(staging) !== null && realpathSyncOrNull(staging) === realpathSyncOrNull(active);
+  return staging === null || sameTree ? { skillsDir: staging ?? active, mirrors: false } : { skillsDir: staging, mirrors: true };
 }
 
 const installDir = (workspaceRoot: string, slug: string): string => path.join(importInstall(workspaceRoot).skillsDir, slug);
@@ -362,8 +365,6 @@ async function withReservedActiveDir(workspaceRoot: string, localSlug: string, i
   }
 }
 
-const importing = new Map<string, Promise<unknown>>();
-
 interface ImportRequest {
   registry: string;
   entry: RegistryEntry;
@@ -372,9 +373,10 @@ interface ImportRequest {
   nowIso: string;
 }
 
-/** One at a time per workspace, from picking the slug to the seed: two that picked together would both take the same free one. */
+/** One at a time per workspace, from picking the slug to the seed, and never beside a delete: two that picked together would
+ *  both take the same free one. */
 export function writeImportedCollection(params: ImportRequest): Promise<ImportResult> {
-  return withKeyedLock(importing, path.resolve(params.workspaceRoot), () => installImport(params));
+  return withCollectionChange(params.workspaceRoot, () => installImport(params));
 }
 
 const restoreInterruptedInstalls = (skillsDir: string): Promise<void> =>

@@ -50,7 +50,7 @@ export const toShadowEvent = (event: CalendarEventSummary): ShadowEvent => ({
 });
 
 /** Throws when the calendar state folder leads outside the workspace. Asked before a push or a pull: an event sent, or a record
- *  overwritten, without its baseline saved reads as a local edit on the next run. Every calendar state file is in this folder. */
+ *  overwritten, without its baseline saved reads as a local edit on the next run. The shared calendar state is in this folder. */
 export function assertCalendarStateWritable(workspaceRoot?: string): void {
   workspaceEntryPath(calendarPushStatePath(workspaceRoot));
 }

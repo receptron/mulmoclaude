@@ -6,7 +6,8 @@ import { listOrEmpty } from "./missing.js";
 import { workspaceEntryPath } from "./workspaceBoundary.js";
 
 export interface ReplaceDirOptions {
-  /** The folder was chosen because nothing was there: whatever has appeared since is kept, and the call rejects with `EEXIST`. */
+  /** The folder was chosen because nothing was there: whatever has appeared since is kept, and the call rejects with `EEXIST`.
+   *  An empty folder is the exception: it is taken. */
   mustBeNew?: boolean;
   /** The new folder is in place, but the old one could not be removed. It is tried again next time. */
   onLeftover: (err: unknown) => void;
