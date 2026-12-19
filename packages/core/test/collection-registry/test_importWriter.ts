@@ -369,6 +369,19 @@ describe("writeImportedCollection", () => {
     assert.ok(existsSync(path.join(sourceDir(wsRoot), "SKILL.md")));
   });
 
+  [
+    ["staging", sourceDir],
+    ["active", mirrorDir],
+  ].forEach(([where, dirOf]) => {
+    it(`takes another name when a link that leads nowhere holds the ${where} one`, async () => {
+      const held = typeof dirOf === "function" ? dirOf(wsRoot) : "";
+      mkdirSync(path.dirname(held), { recursive: true });
+      symlinkSync(path.join(wsRoot, "nowhere"), held, "junction");
+      const result = await importBundle(makeBundle());
+      assert.equal(result.ok && result.localSlug, "movies-2");
+    });
+  });
+
   it("gives the active folder back when the install fails", async () => {
     const fail = () => {
       throw new Error("no room");

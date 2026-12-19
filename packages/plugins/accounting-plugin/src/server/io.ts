@@ -16,6 +16,7 @@ import { defaultWorkspaceRoot } from "./context.js";
 import { isJournalEntry } from "./journal.js";
 import { ACCOUNTING_DIRS as WORKSPACE_DIRS, resolveFiscalYearEnd } from "../shared";
 import { appendFileAtPath, assertAppendableAtPath, writeJsonAtomic, isEnoent, workspaceEntryPath, workspaceFolderPath } from "@mulmoclaude/core/files";
+import { withKeyedLock } from "@mulmoclaude/core/utils";
 import type { AccountingConfig, MonthSnapshot } from "./types.js";
 import type { Account, BookSummary, JournalEntry } from "../shared/types.js";
 
@@ -73,6 +74,12 @@ function snapshotsDir(bookId: string, workspaceRoot?: string): string {
 function snapshotFileFor(bookId: string, period: string, workspaceRoot?: string): string {
   return path.join(snapshotsDir(bookId, workspaceRoot), `${period}.json`);
 }
+
+const appending = new Map<string, Promise<unknown>>();
+
+/** One append at a time per journal file in this process: a large append is several writes, which another append could
+ *  land between. */
+const appendInTurn = (file: string, text: string): Promise<void> => withKeyedLock(appending, path.resolve(file), () => appendFileAtPath(file, text));
 
 async function makeWorkspaceDir(dir: string): Promise<void> {
   await fsPromises.mkdir(workspaceFolderPath(dir), { recursive: true });
@@ -159,15 +166,16 @@ export function periodFromDate(date: string): string {
 
 /** Append one entry to the appropriate month's JSONL.
  *
- *  The file is opened with `O_APPEND`, so two concurrent callers landing in
- *  the same month never overwrite each other. A process killed mid-write
+ *  Appends to one file are queued in this process and the file is opened with
+ *  `O_APPEND`, so two concurrent callers landing in the same month neither
+ *  overwrite nor split each other. A process killed mid-write
  *  leaves at worst a torn trailing line, which `readJournalMonth` skips and
  *  counts in `skipped`. */
 export async function appendJournal(bookId: string, entry: JournalEntry, workspaceRoot?: string): Promise<void> {
   const period = periodFromDate(entry.date);
   const file = journalFileFor(bookId, period, workspaceRoot);
   await makeWorkspaceDir(path.dirname(file));
-  await appendFileAtPath(file, `${JSON.stringify(entry)}\n`);
+  await appendInTurn(file, `${JSON.stringify(entry)}\n`);
 }
 
 function groupEntriesByPeriod(entries: readonly JournalEntry[]): Map<string, JournalEntry[]> {
@@ -182,8 +190,9 @@ function groupEntriesByPeriod(entries: readonly JournalEntry[]): Map<string, Jou
 }
 
 /** Append a batch of entries: same-period entries are concatenated
- *  into one `O_APPEND` write, so a parallel `appendJournal` /
- *  `addEntries` call never overwrites it or vice versa. Cross-period
+ *  into one append, queued behind any other append to that file, so a
+ *  parallel `appendJournal` / `addEntries` call neither overwrites nor
+ *  splits it. Cross-period
  *  batches do one append per period and are not transactional across
  *  files: call `assertRecordable` first. */
 export async function appendJournalBatch(bookId: string, entries: readonly JournalEntry[], workspaceRoot?: string): Promise<void> {
@@ -193,7 +202,7 @@ export async function appendJournalBatch(bookId: string, entries: readonly Journ
     const file = journalFileFor(bookId, period, workspaceRoot);
     await makeWorkspaceDir(path.dirname(file));
     const chunk = items.map((entry) => `${JSON.stringify(entry)}\n`).join("");
-    await appendFileAtPath(file, chunk);
+    await appendInTurn(file, chunk);
   }
 }
 

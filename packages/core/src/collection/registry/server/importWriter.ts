@@ -19,7 +19,7 @@
 // workspaceRoot/clock so it is unit-testable against a temp workspace with
 // no network; `performImport` is the thin glue that fetches and calls it.
 
-import { mkdir, readFile, readdir, rm, rmdir, stat } from "node:fs/promises";
+import { lstat, mkdir, readFile, readdir, rm, rmdir, stat } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import path from "node:path";
 
@@ -61,6 +61,12 @@ export interface ImportOrigin {
 export type ImportResult =
   { ok: true; localSlug: string; updated: boolean; seedWritten: number; seedSkipped: boolean } | { ok: false; status: number; error: string };
 
+const entryExists = (target: string): Promise<boolean> =>
+  lstat(target).then(
+    () => true,
+    () => false,
+  );
+
 async function statType(target: string): Promise<"dir" | "other" | "absent"> {
   try {
     return (await stat(target)).isDirectory() ? "dir" : "other";
@@ -70,6 +76,8 @@ async function statType(target: string): Promise<"dir" | "other" | "absent"> {
     // reports the whole path as missing), so ENOENT can't be trusted as "absent"
     // until we've confirmed no existing ancestor is a non-directory file.
     if (!(isRecord(err) && err.code === "ENOENT")) return "other";
+    // A link that leads nowhere still holds the name: nothing can be created there.
+    if (await entryExists(target)) return "other";
     return (await hasNonDirAncestor(target)) ? "other" : "absent";
   }
 }
@@ -447,7 +455,7 @@ async function installImport(params: ImportRequest): Promise<ImportResult> {
     // that never exists.
     if (importInstall(workspaceRoot).mirrors) await mirrorToClaudeSkills(workspaceRoot, localSlug, bundle, target.updated);
   } catch (err) {
-    log.warn("collections-registry", "mirror to .claude/skills/ failed (data/skills write succeeded; prior mirror left intact)", {
+    log.warn("collections-registry", "mirror to .claude/skills/ failed (data/skills write succeeded; the mirror may be partly refreshed)", {
       localSlug,
       error: errorMessage(err),
     });

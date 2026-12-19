@@ -22,6 +22,8 @@ function makeModelsDir(): string {
   return dir;
 }
 
+const partialsIn = (dir: string): string[] => readdirSync(dir).filter((name) => isPartialOf(path.basename(modelFilePath(dir, MODEL)), name));
+
 const flushMicrotasks = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
 function streamFromController(): { body: ReadableStream<Uint8Array>; push: (bytes: number) => void; close: () => void } {
@@ -53,7 +55,7 @@ describe("createModelDownloader.ensure — download orchestration", () => {
     const status = downloader.getStatus(MODEL);
     assert.equal(status.state, "error");
     assert.match(status.error ?? "", /smaller than expected/);
-    assert.equal(existsSync(`${modelFilePath(dir, MODEL)}.partial`), false);
+    assert.deepEqual(partialsIn(dir), []);
     assert.equal(existsSync(modelFilePath(dir, MODEL)), false);
   });
 
@@ -67,7 +69,7 @@ describe("createModelDownloader.ensure — download orchestration", () => {
     const status = downloader.getStatus(MODEL);
     assert.equal(status.state, "error");
     assert.match(status.error ?? "", /HTTP 503/);
-    assert.equal(existsSync(`${modelFilePath(dir, MODEL)}.partial`), false);
+    assert.deepEqual(partialsIn(dir), []);
   });
 
   it("publishes fractional progress while streaming a known content length", { timeout: 10_000 }, async () => {
@@ -219,5 +221,6 @@ describe("createModelDownloader.ensure — download orchestration", () => {
     const status = downloader.getStatus(MODEL);
     assert.equal(status.state, "error");
     assert.equal(existsSync(modelFilePath(dir, MODEL)), false);
+    assert.deepEqual(partialsIn(dir), []);
   });
 });

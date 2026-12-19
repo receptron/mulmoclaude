@@ -19,6 +19,11 @@ import {
   voidEntry,
 } from "../../src/server/service.js";
 import { _resetRebuildQueueForTesting, awaitRebuildIdle } from "../../src/server/snapshotCache.js";
+import { readJournalMonth } from "../../src/server/io.js";
+
+// Past the size one write carries, so an append of this batch takes several.
+const LARGE_BATCH_ENTRIES = 400;
+const LONG_MEMO_CHARS = 1400;
 
 const created: string[] = [];
 function makeTmp(): string {
@@ -429,6 +434,35 @@ describe("addEntries / listEntries", () => {
     await drainRebuilds(bookId, root);
     const list = await listEntries({ bookId }, root);
     assert.equal(list.entries.length, 15, "every entry from every concurrent batch must persist");
+  });
+
+  it("concurrent large same-period batches keep every entry whole", async () => {
+    // Large enough that one append is several writes, which another append could land between.
+    const root = makeTmp();
+    const book = await createBook({ name: "Test" }, root);
+    const bookId = book.book.id;
+    const memoOf = (batch: number, idx: number): string => `${batch}-${idx}-`.padEnd(LONG_MEMO_CHARS, String(batch));
+    const makeBatch = (batch: number) =>
+      addEntries(
+        {
+          bookId,
+          entries: Array.from({ length: LARGE_BATCH_ENTRIES }, (_, idx) => ({
+            date: "2026-04-10",
+            memo: memoOf(batch, idx),
+            lines: [
+              { accountCode: "1000", debit: 1 },
+              { accountCode: "4000", credit: 1 },
+            ],
+          })),
+        },
+        root,
+      );
+    await Promise.all([0, 1, 2, 3].map(makeBatch));
+    await drainRebuilds(bookId, root);
+    const journal = await readJournalMonth(bookId, "2026-04", root);
+    assert.equal(journal.skipped, 0);
+    const memos = new Set(journal.entries.map((entry) => entry.memo));
+    [0, 1, 2, 3].forEach((batch) => Array.from({ length: LARGE_BATCH_ENTRIES }, (_, idx) => assert.ok(memos.has(memoOf(batch, idx)))));
   });
 
   it("rejects the whole batch when any entry is invalid (no partial write)", async () => {
