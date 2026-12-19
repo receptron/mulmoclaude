@@ -8,7 +8,6 @@ import { makeTempDir } from "../helpers/tempDir.js";
 
 const EXECUTABLE = 0o755;
 const PERMISSION_BITS = 0o777;
-const MANY = 400;
 
 describe("copyTreeAtPath", () => {
   const place = { root: "", src: "", outside: "" };
@@ -36,21 +35,14 @@ describe("copyTreeAtPath", () => {
     });
   });
 
-  it("stops when the folder it is filling comes to lead outside", { skip: process.platform === "win32" }, async () => {
-    Array.from({ length: MANY }, (_unused, index) => writeFileSync(path.join(place.src, "deep", `${index}.json`), "{}"));
+  it("writes nothing outside when the folder above comes to lead there after the copy has started", async () => {
+    const above = path.join(place.root, "above");
+    mkdirSync(above);
     configureWorkspaceBoundary({ root: place.root, enforced: () => true });
-    const dest = path.join(place.root, "dest");
-    const copying = copyTreeAtPath(path.join(place.src, "deep"), dest);
-    const swapOnceFilling = (): void => {
-      if (lstatSync(dest, { throwIfNoEntry: false }) === undefined || readdirSync(dest).length === 0) {
-        setImmediate(swapOnceFilling);
-        return;
-      }
-      renameSync(dest, path.join(place.root, "moved"));
-      symlinkSync(place.outside, dest, "junction");
-    };
-    setImmediate(swapOnceFilling);
-    await assert.rejects(copying);
+    const copying = copyTreeAtPath(place.src, path.join(above, "dest"));
+    renameSync(above, path.join(place.root, "moved"));
+    symlinkSync(place.outside, above, "junction");
+    await assert.rejects(copying, { name: "WorkspaceEscapeError" });
     assert.deepEqual(readdirSync(place.outside), []);
   });
 });

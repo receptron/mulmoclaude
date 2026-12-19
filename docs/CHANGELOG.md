@@ -8,9 +8,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
-Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.16.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@9.0.0`, `@mulmoclaude/markdown-utils@4.0.0`, `@mulmoclaude/mulmoscript-plugin@8.1.0`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
+Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.16.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@9.0.0`, `@mulmoclaude/markdown-utils@4.0.1`, `@mulmoclaude/mulmoscript-plugin@8.1.0`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
 
-This release publishes `@mulmoclaude/markdown-utils@4.0.0`, `@mulmoclaude/markdown-plugin@9.0.0`, `@mulmoclaude/core@7.16.0` and `@mulmobridge/chat-service@2.2.0`.
+This release publishes `@mulmoclaude/markdown-utils@4.0.0` and `4.0.1`, `@mulmoclaude/markdown-plugin@9.0.0`, `@mulmoclaude/core@7.16.0` and `@mulmobridge/chat-service@2.2.0`.
 
 ### Changed
 
@@ -23,6 +23,12 @@ This release publishes `@mulmoclaude/markdown-utils@4.0.0`, `@mulmoclaude/markdo
 #### Saving and deleting stay inside the workspace while the sandbox is on
 
 With the Docker sandbox on, the server refuses to write, append, copy or delete through a workspace folder that is a link to a place outside the workspace. Links between places inside it keep working, and so does every link when the sandbox is off. `@mulmobridge/chat-service` takes an optional `writeStateFile`, so the host decides how chat state is written. Ships in `@mulmoclaude/core@7.16.0`; every declared range is updated to `^7.16.0`.
+
+### Fixed
+
+#### A document opened by absolute path keeps its relative images (#3894, PR #3895)
+
+`@mulmoclaude/markdown-utils@4.0.1`: `rewriteMarkdownImageRefs` and `rewriteImgSrcAttrsInHtml` dropped the leading `/` of an absolute `basePath`, so `![](./images/a.png)` in `/Users/me/proj/docs/report.md` became a workspace-relative URL naming nothing. The `/` is now kept; workspace-relative bases and rooted refs (`/images/a.png`) behave as before. Patch: every consumer's `^4.0.0` range already reaches it. Declared ranges are swept to `^4.0.1`.
 
 ## [2.23.0] - 2026-12-19
 

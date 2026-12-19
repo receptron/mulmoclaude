@@ -377,11 +377,14 @@ export function writeImportedCollection(params: ImportRequest): Promise<ImportRe
   return withKeyedLock(importing, path.resolve(params.workspaceRoot), () => installImport(params));
 }
 
-async function installImport(params: ImportRequest): Promise<ImportResult> {
-  const { registry, entry, bundle, workspaceRoot, nowIso } = params;
-  await restoreInterruptedSwaps(importInstall(workspaceRoot).skillsDir, (name, err) =>
+const restoreInterruptedInstalls = (skillsDir: string): Promise<void> =>
+  restoreInterruptedSwaps(skillsDir, (name, err) =>
     log.warn("collections-registry", "an interrupted install could not be put back", { name, error: errorMessage(err) }),
   );
+
+async function installImport(params: ImportRequest): Promise<ImportResult> {
+  const { registry, entry, bundle, workspaceRoot, nowIso } = params;
+  await restoreInterruptedInstalls(importInstall(workspaceRoot).skillsDir);
   const target = await resolveTarget(workspaceRoot, registry, entry);
   if ("conflict" in target) return { ok: false, status: STATUS_CONFLICT, error: target.conflict };
 

@@ -85,6 +85,31 @@ describe("rewriteMarkdownImageRefs — with basePath", () => {
     assert.equal(out, "![a](/api/files/raw?path=images%2Ffoo.png)");
   });
 
+  it("keeps the leading `/` of an absolute basePath", () => {
+    const out = rewriteMarkdownImageRefs("![a](./images/a.png)", "/Users/me/proj/docs");
+    assert.equal(out, "![a](/api/files/raw?path=%2FUsers%2Fme%2Fproj%2Fdocs%2Fimages%2Fa.png)");
+  });
+
+  it("keeps the leading `/` of an absolute basePath after `..`", () => {
+    const out = rewriteMarkdownImageRefs("![a](../assets/a.png)", "/Users/me/proj/docs");
+    assert.equal(out, "![a](/api/files/raw?path=%2FUsers%2Fme%2Fproj%2Fassets%2Fa.png)");
+  });
+
+  it("keeps the leading `/` of an absolute basePath in a raw <img>", () => {
+    const out = rewriteImgSrcAttrsInHtml('<img src="images/a.png">', "/Users/me/proj/docs");
+    assert.equal(out, '<img src="/api/files/raw?path=%2FUsers%2Fme%2Fproj%2Fdocs%2Fimages%2Fa.png">');
+  });
+
+  it("still treats a rooted ref as workspace-root under an absolute basePath", () => {
+    const out = rewriteMarkdownImageRefs("![a](/images/foo.png)", "/Users/me/proj/docs");
+    assert.equal(out, "![a](/api/files/raw?path=images%2Ffoo.png)");
+  });
+
+  it("passes through refs that climb above `/` from an absolute basePath", () => {
+    const src = "![a](../../a.png)";
+    assert.equal(rewriteMarkdownImageRefs(src, "/docs"), src);
+  });
+
   it("passes through refs that escape the workspace root", () => {
     // `../../../foo.png` from `wiki/pages` (depth 2) escapes.
     const src = "![a](../../../foo.png)";
