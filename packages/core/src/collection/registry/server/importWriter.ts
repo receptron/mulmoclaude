@@ -19,7 +19,7 @@
 // workspaceRoot/clock so it is unit-testable against a temp workspace with
 // no network; `performImport` is the thin glue that fetches and calls it.
 
-import { lstatSync, readdirSync } from "node:fs";
+import { lstatSync } from "node:fs";
 import { lstat, mkdir, readFile, readdir, rm, rmdir, stat } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import path from "node:path";
@@ -35,7 +35,7 @@ import { replaceDir, restoreInterruptedSwaps } from "../../../files/replaceDir.j
 import { listOrEmpty } from "../../../files/missing.js";
 import { countedCollectionChange, withCollectionChange } from "../../server/changeLock.js";
 import { createFileAtPath, writeFileAtPath } from "../../../files/workspaceWrite.js";
-import { liesWithin, workspaceEntryPath, workspaceFolderPath } from "../../../files/workspaceBoundary.js";
+import { holdsLink, liesWithin, workspaceEntryPath, workspaceFolderPath } from "../../../files/workspaceBoundary.js";
 import { isWithinRoot, realpathSyncOrNull } from "../../../files/containment.js";
 import { isRecord } from "../guards.js";
 import { fetchAllRegistries } from "./client.js";
@@ -203,8 +203,6 @@ async function resolveTarget(workspaceRoot: string, registry: string, entry: Reg
 
 type ActiveFolderUse = "mirror" | "installed" | "foreign";
 
-const hasLinkWithin = (dir: string): boolean => readdirSync(dir, { recursive: true, withFileTypes: true }).some((entry) => entry.isSymbolicLink());
-
 /** What the import may do with a skill's active folder. Permitted: absent or a folder with no link anywhere in it (written as
  *  the mirror), or a link to this skill's own installation (already up to date). Everything else may belong to another skill
  *  and is refused — deliberately, even a link inside the folder that leads somewhere harmless. */
@@ -218,19 +216,14 @@ function activeFolderUse(workspaceRoot: string, localSlug: string, installedDir:
     const real = realpathSyncOrNull(active);
     return !installedIsLink && real !== null && real === realpathSyncOrNull(installedDir) ? "installed" : "foreign";
   }
-  return found.isDirectory() && !hasLinkWithin(active) ? "mirror" : "foreign";
+  return found.isDirectory() && !holdsLink(active) ? "mirror" : "foreign";
 }
 
 type SchemaResolution = { schema: CollectionSchema } | { error: string };
 
 function validateAndNormalize(bundle: Map<string, string>, localSlug: string, workspaceRoot: string): SchemaResolution {
-  // SKILL.md is required: `mirrorToClaudeSkills` calls
-  // `mirrorSkillWrite({slug, relSegments: [SKILL_FILE]})` unconditionally
-  // after the data-side swap, which throws if SKILL.md is missing. Caught
-  // outside, that throw is logged but the data-side write still succeeds and
-  // the function returns `ok: true` for an unusable import. Reject up front
-  // so a missing SKILL.md surfaces as a clean 422 instead (CodeRabbit review
-  // on #1839).
+  // SKILL.md is required: the mirror step writes it after the install, and a missing one would fail the activation
+  // (a 500) only after the install was done. Reject it up front as a 422.
   if (bundle.get(SKILL_FILE) === undefined) return { error: "bundle is missing SKILL.md" };
   const schemaText = bundle.get(SCHEMA_FILE);
   if (schemaText === undefined) return { error: "bundle is missing schema.json" };
@@ -394,14 +387,26 @@ async function activateInstall(
   }
 }
 
+/** The folders the import replaces or prunes must not hold the active skills, the installed skills or the records:
+ *  those are kept, and would go with them. */
+function replacesLiveFolder(workspaceRoot: string, replaced: string[], dataDir: string): boolean {
+  const live = [projectSkillsDir(workspaceRoot), importInstall(workspaceRoot).skillsDir, dataDir];
+  return replaced.some((tree) => live.some((kept) => liesWithin(tree, kept)));
+}
+
 /** Asked before anything is installed: where the active copy cannot go, or belongs to something else, nothing is changed. */
-function activeFolderRefusal(workspaceRoot: string, localSlug: string, bundle: Map<string, string>, installedDir: string): ImportResult | null {
-  if (!importInstall(workspaceRoot).mirrors) return null;
-  // Replacing the installation must not take the folder of every active skill with it.
-  if (activeFolderUse(workspaceRoot, localSlug, installedDir) === "foreign" || liesWithin(installedDir, projectSkillsDir(workspaceRoot))) {
-    return { ok: false, status: STATUS_CONFLICT, error: `the active folder of '${localSlug}' holds a link or belongs to another skill; nothing was changed` };
+function layoutRefusal(workspaceRoot: string, localSlug: string, bundle: Map<string, string>, installedDir: string, dataDir: string): ImportResult | null {
+  const { mirrors } = importInstall(workspaceRoot);
+  const use = mirrors ? activeFolderUse(workspaceRoot, localSlug, installedDir) : "installed";
+  const replaced = use === "mirror" ? [installedDir, claudeSkillDir(workspaceRoot, localSlug)] : [installedDir];
+  if (use === "foreign" || replacesLiveFolder(workspaceRoot, replaced, dataDir)) {
+    return {
+      ok: false,
+      status: STATUS_CONFLICT,
+      error: `the folders of '${localSlug}' hold a link, belong to another skill or hold other skills or records; nothing was changed`,
+    };
   }
-  assertMirrorInside(workspaceRoot, localSlug, bundle);
+  if (mirrors) assertMirrorInside(workspaceRoot, localSlug, bundle);
   return null;
 }
 
@@ -475,7 +480,7 @@ async function installImport(params: ImportRequest): Promise<ImportResult> {
   // The seed and the active copy are written last; a place they cannot go must refuse the import before anything is installed.
   if (hasSeed(bundle)) workspaceFolderPath(dataDir);
   const hadRecords = hasSeed(bundle) && (await listOrEmpty(dataDir)).length > 0;
-  const refused = activeFolderRefusal(workspaceRoot, localSlug, bundle, target.targetDir);
+  const refused = layoutRefusal(workspaceRoot, localSlug, bundle, target.targetDir, dataDir);
   if (refused !== null) return refused;
 
   const origin: ImportOrigin = { registry, author: entry.author, slug: entry.slug, version: entry.version, contentSha: entry.contentSha, importedAt: nowIso };

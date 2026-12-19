@@ -17,6 +17,7 @@
 // skills (`~/.claude/skills/`) are read-only from MulmoClaude, and a
 // preset (`mc-*`) re-seeds on next boot so deleting it is futile.
 
+import { existsSync, lstatSync } from "node:fs";
 import { cp, mkdir, rm, rmdir, stat } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -25,9 +26,9 @@ import { loadCollection } from "./discovery";
 import { copyTreeAtPath } from "../../files/copyTree.js";
 import { removeTree, restoreInterruptedSwap, setAsideBeside } from "../../files/replaceDir.js";
 import { isWithinRoot } from "../../files/containment.js";
-import { log, getWorkspaceRoot, isPresetSlug, projectSkillsDir, stagingSkillDir, archiveDir as archiveRelDir } from "./host";
+import { log, getWorkspaceRoot, isPresetSlug, projectSkillsDir, skillsStagingDir, stagingSkillDir, archiveDir as archiveRelDir } from "./host";
 import { writeFileAtPath } from "../../files/workspaceWrite.js";
-import { isWorkspaceEscapeError, liesWithin, workspaceEntryPath } from "../../files/workspaceBoundary.js";
+import { holdsLink, isWorkspaceEscapeError, liesWithin, workspaceEntryPath } from "../../files/workspaceBoundary.js";
 import { isContainedInRoot } from "./paths";
 import { checkpointSqliteDatabase } from "./sqliteStore";
 import { ingestStatePath } from "../../feeds/paths";
@@ -64,7 +65,7 @@ export function deleteCollectionRefusalMessage(result: DeleteRefusal): string {
     "unsafe-data-path": `collection '${slug}' declares a dataPath outside its own data/${slug}/ subtree; refusing to delete`,
     "path-escape": `a directory for collection '${slug}' escapes the workspace`,
     changed: `another collection change ran while deleting '${slug}' waited; nothing was removed, so retry`,
-    overlaps: `a folder of collection '${slug}' holds the archive or the active skills folder, which the delete would remove with it; nothing was removed`,
+    overlaps: `a folder of collection '${slug}' holds the archive or other skills, which the delete would remove with it, or holds a link the archive could not keep; nothing was removed`,
     "unsupported-backend": `collection '${slug}' is a shared collection — its records are documents of its app, which this delete can neither archive nor remove, and other members read the same documents. Removing its records first does NOT unlock it. To retire the whole app, a Firestore project administrator deletes it recursively (\`firebase firestore:delete "apps/<aid>" --recursive\`, children first); the app owner's client credentials cannot do it.`,
   };
   return messages[result.kind];
@@ -305,8 +306,24 @@ function removalTargets(collection: LoadedCollection, workspaceRoot: string, arc
 
 /** The archive is the restorable copy and the active skills folder holds every other skill: neither may sit inside a tree the
  *  delete removes. */
-const removesWhatMustSurvive = ({ archiveDir, trees }: RemovalTargets, workspaceRoot: string): boolean =>
-  trees.some((tree) => [archiveDir, projectSkillsDir(workspaceRoot)].some((kept) => liesWithin(tree, kept)));
+function removesWhatMustSurvive({ archiveDir, trees }: RemovalTargets, workspaceRoot: string): boolean {
+  const staging = skillsStagingDir(workspaceRoot);
+  const kept = [archiveDir, projectSkillsDir(workspaceRoot), ...(staging === null ? [] : [staging])];
+  return trees.some((tree) => kept.some((live) => liesWithin(tree, live)));
+}
+
+/** What the archive copies, as `writeArchive` picks it. */
+function archiveSources(collection: LoadedCollection, workspaceRoot: string): string[] {
+  const staging = stagingSkillDir(workspaceRoot, collection.slug);
+  return [staging !== null && existsSync(staging) ? staging : collection.skillDir, collection.dataDir];
+}
+
+/** The archive copies links as links: one that leads into what the delete removes would leave it pointing at nothing. */
+function archiveWouldDangle(collection: LoadedCollection, { trees }: RemovalTargets, workspaceRoot: string): boolean {
+  const isLink = (dir: string): boolean => lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink() === true;
+  const leadsIntoRemoved = (src: string): boolean => isLink(src) && trees.some((tree) => tree !== src && liesWithin(tree, src));
+  return archiveSources(collection, workspaceRoot).some((src) => holdsLink(src) || leadsIntoRemoved(src));
+}
 
 function removalTargetsOrNull(collection: LoadedCollection, workspaceRoot: string, archiveRel: string): RemovalTargets | null {
   try {
@@ -368,7 +385,7 @@ export async function deleteCollection(collection: LoadedCollection, opts: Delet
   const archiveRel = path.join(archiveRelDir(), `${opts.dateStamp ?? todayStamp()}-${randomUUID()}`);
   const targets = removalTargetsOrNull(collection, workspaceRoot, archiveRel);
   if (targets === null) return { kind: "path-escape", slug };
-  if (removesWhatMustSurvive(targets, workspaceRoot)) return { kind: "overlaps", slug };
+  if (removesWhatMustSurvive(targets, workspaceRoot) || archiveWouldDangle(collection, targets, workspaceRoot)) return { kind: "overlaps", slug };
   if (!(await withCollectionChange(workspaceRoot, () => archiveAndRemoveIfUnchanged(collection, targets, workspaceRoot, changesSeen)))) {
     log.warn("collections", "deleteCollection refused: the collection changed while the delete waited", { slug });
     return { kind: "changed", slug };

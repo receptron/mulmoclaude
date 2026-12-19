@@ -46,6 +46,8 @@ sync did not.
 - `unlink`, `rm`, `rename` and `mkdir` are check-then-use. Node has no `openat`.
 - `@mulmoclaude/accounting-plugin` uses the new core exports, so it needs its own release after core and before the launcher.
 - MulmoScript generation, its outputs, downloads and references: a separate change.
+- Runtime-plugin installation, extraction and its ledger lock under `plugins/`: the sandbox mounts `plugins/` read-only (only `plugins/src` is writable, and none of these use it), so it cannot plant a link there. Only the final package and ledger writes go through the atomic helpers.
+- Collection rules that predate this change and are not about the workspace rule: a template folder renamed only in letter case, a database-backed schema after import, and large session-log appends made at once.
 - Reading a skill through a linked folder still works; only changing it is refused.
 
 ## Rules no test fails without

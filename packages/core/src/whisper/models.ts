@@ -2,7 +2,8 @@
 // directory (e.g. `{workspace}/models`); nothing here reads a host module.
 
 import { randomUUID } from "node:crypto";
-import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, statSync } from "node:fs";
+import { realpathSyncOrNull } from "../files/containment.js";
 import { open } from "node:fs/promises";
 import path from "node:path";
 import { workspaceEntryPath, workspaceFolderPath } from "../files/workspaceBoundary.js";
@@ -73,7 +74,8 @@ export interface ModelStatus {
 export function pickModelStatus(live: ModelStatus | undefined, isReady: boolean): ModelStatus {
   if (live?.state === "downloading") return live;
   if (isReady) return { state: "ready" };
-  return live ?? { state: "idle" };
+  // A file that was ready and is gone (or in a folder no longer the configured one) is not ready any more.
+  return live === undefined || live.state === "ready" ? { state: "idle" } : live;
 }
 
 /** Parse a `Content-Length` header to a byte count; unknown / malformed → 0. */
@@ -161,7 +163,8 @@ async function downloadModel(
 ): Promise<void> {
   const spec = WHISPER_MODELS[name];
   mkdirSync(workspaceFolderPath(modelsDir), { recursive: true });
-  const dest = modelFilePath(workspaceFolderPath(modelsDir), name);
+  const folderReal = realpathSync(workspaceFolderPath(modelsDir));
+  const dest = modelFilePath(folderReal, name);
   removeAbandonedPartials(dest, logger);
   const partial = `${dest}.${randomUUID()}${PARTIAL_SUFFIX}`;
   const controller = new AbortController();
@@ -178,6 +181,7 @@ async function downloadModel(
     const total = parseContentLength(response.headers.get("content-length"));
     resetStall();
     await streamToFile(response.body, partial, total, name, { downloadStatus, onProgress: resetStall });
+    assertSameFolder(modelsDir, folderReal);
     if (statSync(partial).size < spec.minBytes) {
       throw new Error("downloaded file is smaller than expected — likely truncated");
     }
@@ -187,6 +191,11 @@ async function downloadModel(
     controller.abort(); // a failed write leaves the response running otherwise
     rmSync(partial, { force: true });
   }
+}
+
+/** The download is published only where the configured folder still leads. */
+function assertSameFolder(modelsDir: string, folderReal: string): void {
+  if (realpathSyncOrNull(workspaceFolderPath(modelsDir)) !== folderReal) throw new Error("the models folder changed during the download");
 }
 
 export function createModelDownloader(modelsDir: string, logger: WhisperLogger = NOOP_LOGGER): ModelDownloader {

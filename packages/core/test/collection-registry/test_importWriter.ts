@@ -483,6 +483,31 @@ describe("writeImportedCollection", () => {
     assert.equal(readFileSync(path.join(activeInside, "movies", "other.txt"), "utf-8"), "kept");
   });
 
+  it("refuses an update whose installation holds the records, and keeps them", async () => {
+    assert.equal((await importBundle(makeBundle())).ok, true);
+    const records = path.dirname(seedFile(wsRoot));
+    const inside = path.join(sourceDir(wsRoot), "records");
+    mkdirSync(path.dirname(records), { recursive: true });
+    mkdirSync(inside);
+    writeFileSync(path.join(inside, "edited.json"), "{}");
+    rmSync(records, { recursive: true, force: true });
+    symlinkSync(inside, records, "junction");
+    const result = await importBundle(makeBundle());
+    assert.equal(result.ok ? 0 : result.status, 409);
+    assert.ok(existsSync(path.join(inside, "edited.json")));
+  });
+
+  it("refuses an update whose active folder holds the installed skills folder", async () => {
+    assert.equal((await importBundle(makeBundle())).ok, true);
+    const skillsDir = path.dirname(sourceDir(wsRoot));
+    const moved = path.join(mirrorDir(wsRoot), "installed");
+    renameSync(skillsDir, moved);
+    symlinkSync(moved, skillsDir, "junction");
+    const result = await importBundle(makeBundle());
+    assert.equal(result.ok ? 0 : result.status, 409);
+    assert.ok(existsSync(path.join(moved, "movies", ".origin.json")));
+  });
+
   it("refuses an update whose installation and active folder are links to one folder", async () => {
     assert.equal((await importBundle(makeBundle())).ok, true);
     const shared = path.join(wsRoot, "shared-movies");

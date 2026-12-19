@@ -2,7 +2,7 @@
 // any folder of the workspace with a link, and the host follows links the sandbox cannot. A host that runs a
 // sandbox configures the boundary once; with none configured every path is left as it is.
 
-import { lstatSync } from "node:fs";
+import { lstatSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { isInsideRoot, isWithinRoot, realpathSyncOrNull } from "./containment.js";
 
@@ -82,6 +82,12 @@ export function liesWithin(tree: string, inner: string): boolean {
   const treeReal = realpathSyncOrNull(tree);
   const innerReal = closestExistingReal(path.resolve(inner));
   return treeReal !== null && innerReal !== null && isWithinRoot(treeReal, innerReal);
+}
+
+/** True when the folder holds a link anywhere beneath it; false when there is no folder. */
+export function holdsLink(dir: string): boolean {
+  if (lstatSync(dir, { throwIfNoEntry: false }) === undefined) return false;
+  return readdirSync(dir, { recursive: true, withFileTypes: true }).some((entry) => entry.isSymbolicLink());
 }
 
 /** Null when the path is not the boundary's business: none enforced, a path outside the workspace, or the workspace

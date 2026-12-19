@@ -164,6 +164,20 @@ describe("writeCollectionExport", () => {
     assert.equal(writtenMeta.dataConsent, undefined);
   });
 
+  it("refuses, changing nothing, an export whose folder holds the collection's own records", async () => {
+    mkdirSync(path.join(outDir(), "items"), { recursive: true });
+    writeFileSync(path.join(outDir(), "items", "kept.json"), "{}");
+    const result = await writeCollectionExport({
+      workspaceRoot: wsRoot,
+      skillDir: skillDir(),
+      dataDir: path.join(outDir(), "items"),
+      meta,
+      includeSeed: false,
+    });
+    assert.equal(result.ok ? 0 : result.status, 409);
+    assert.ok(existsSync(path.join(outDir(), "items", "kept.json")));
+  });
+
   it("rejects an invalid author", async () => {
     const result = await writeCollectionExport({
       workspaceRoot: wsRoot,

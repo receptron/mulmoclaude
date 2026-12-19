@@ -23,6 +23,10 @@ describe("parseContentLength", () => {
 });
 
 describe("pickModelStatus", () => {
+  it("reports idle, not ready, once a file it downloaded is no longer there", () => {
+    assert.deepEqual(pickModelStatus({ state: "ready" }, false), { state: "idle" });
+  });
+
   it("prefers an in-flight download even when the file is ready", () => {
     const live: ModelStatus = { state: "downloading", progress: 0.5 };
     assert.deepEqual(pickModelStatus(live, true), live);

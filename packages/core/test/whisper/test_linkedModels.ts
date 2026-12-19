@@ -46,6 +46,23 @@ describe("whisper model folder", () => {
     assert.deepEqual(readdirSync(modelsDir), [path.basename(inProgress)]);
   });
 
+  it("reports an error, not ready, when the models folder is pointed elsewhere during the download", async () => {
+    const first = path.join(path.dirname(modelsDir), "first");
+    const second = path.join(path.dirname(modelsDir), "second");
+    mkdirSync(first);
+    mkdirSync(second);
+    symlinkSync(first, modelsDir, "junction");
+    globalThis.fetch = async () => {
+      rmSync(modelsDir, { recursive: true, force: true });
+      symlinkSync(second, modelsDir, "junction");
+      return new Response(new Uint8Array(1024));
+    };
+    const downloader = createModelDownloader(modelsDir);
+    await downloader.ensure("base");
+    assert.match(downloader.getStatus("base").error ?? "", /models folder changed/);
+    assert.deepEqual([readdirSync(first), readdirSync(second)], [[], []]);
+  });
+
   it("downloads and transcribes nothing through a linked folder", async () => {
     symlinkSync(outside, modelsDir, "junction");
     const downloader = createModelDownloader(modelsDir);

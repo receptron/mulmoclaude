@@ -10,7 +10,7 @@
 import { mkdir, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { copyTreeAtPath } from "../../../files/copyTree.js";
-import { workspaceFolderPath } from "../../../files/workspaceBoundary.js";
+import { liesWithin, workspaceFolderPath } from "../../../files/workspaceBoundary.js";
 import { replaceDir } from "../../../files/replaceDir.js";
 import { listOrEmpty, meansMissing } from "../../../files/missing.js";
 import { withCollectionChange } from "../../server/changeLock.js";
@@ -28,6 +28,7 @@ const BUNDLE_DIRS = ["views", "templates"] as const;
 const AUTHOR_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const STATUS_BAD_REQUEST = 400;
+const STATUS_CONFLICT = 409;
 // Block obvious credentials from being published in seed data; PII is only warned.
 const SECRET_PATTERNS = [
   /AKIA[0-9A-Z]{16}/,
@@ -176,6 +177,10 @@ export async function buildExport(params: ExportRequest): Promise<ExportResult> 
     return { ok: false, status: STATUS_BAD_REQUEST, error: "resolved path escapes the workspace" };
   }
 
+  // The export folder is replaced whole: it must not hold what it is made from.
+  if (liesWithin(namedOutDir, safeSkillDir) || liesWithin(namedOutDir, safeDataDir)) {
+    return { ok: false, status: STATUS_CONFLICT, error: "the export folder holds the collection's own files; nothing was exported" };
+  }
   const missing = await findMissingRequired(safeSkillDir);
   if (missing) {
     return { ok: false, status: STATUS_BAD_REQUEST, error: `required bundle file missing: ${missing}` };
