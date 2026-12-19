@@ -48,6 +48,7 @@ sync did not.
 - `@mulmoclaude/accounting-plugin` uses the new core exports, so it needs its own release after core and before the launcher.
 - MulmoScript generation, its outputs, downloads and references: a separate change.
 - Runtime-plugin installation, extraction and its ledger lock under `plugins/`: the sandbox mounts `plugins/` read-only (only `plugins/src` is writable, and none of these use it), so it cannot plant a link there. Only the final package and ledger writes go through the atomic helpers.
+- Collection ownership beyond the check added here, all losing the same data on `main` (compared fixture by fixture): a collection hidden by a same-named user or feed collection; installations set aside by an interrupted swap, for delete and export; an unreadable schema; a removed file inside another collection's records folder (ingest state, a database); another collection's schema changed while a delete waits; `writeCollectionExport` called without `keep`; a database named `RESTORE.md`; a project collection named `catalog`.
 - Collection rules that predate this change and are not about the workspace rule: a template folder renamed only in letter case, a database-backed schema after import, and large session-log appends made at once.
 - Reading a skill through a linked folder still works; only changing it is refused.
 

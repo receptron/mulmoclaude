@@ -195,6 +195,29 @@ export async function writeFileVerifiedInScope(
   await renameIntoPlace(stagingDir, staging, leaf, hooks);
 }
 
+/** Opens `leaf` in `dirReal` with `flags`, proves the opened file sits inside the scope, then writes through that handle. */
+async function writeThroughVerifiedHandle(
+  scope: VerifiedScope,
+  dirReal: string,
+  leaf: string,
+  flags: number,
+  hooks: VerifiedFileHooks,
+  write: (handle: FileHandle) => Promise<void>,
+): Promise<void> {
+  assertSingleName(leaf);
+  const bound = await bindScope(scope);
+  if (bound === null) throw new Error(`refusing to write: the trusted root ${scope.trustedReal} is gone`);
+  await hooks.beforeOpen?.();
+  const handle = await promises.open(path.join(dirReal, leaf), flags);
+  try {
+    await hooks.afterOpen?.();
+    if ((await verifiedCreatedFileDir(bound, dirReal, leaf, handle)) === null) throw new Error(`refusing to write: ${dirReal} left the scope during the write`);
+    await write(handle);
+  } finally {
+    await handle.close();
+  }
+}
+
 /** Exclusive create of `leaf` in `dirReal` (an already-confined directory of the scope): throws EEXIST when `leaf`
  *  exists, as `writeFile(…, { flag: "wx" })` does. The new file is verified to sit inside the scope before any byte is
  *  written, and the bytes go through its handle. A parent swapped for a link before the create leaves an empty file
@@ -206,18 +229,7 @@ export async function createFileVerifiedInScope(
   content: string | Uint8Array,
   hooks: VerifiedFileHooks = {},
 ): Promise<void> {
-  assertSingleName(leaf);
-  const bound = await bindScope(scope);
-  if (bound === null) throw new Error(`refusing to write: the trusted root ${scope.trustedReal} is gone`);
-  await hooks.beforeOpen?.();
-  const handle = await promises.open(path.join(dirReal, leaf), CREATE_FLAGS);
-  try {
-    await hooks.afterOpen?.();
-    if ((await verifiedCreatedFileDir(bound, dirReal, leaf, handle)) === null) throw new Error(`refusing to write: ${dirReal} left the scope during the write`);
-    await handle.writeFile(content);
-  } finally {
-    await handle.close();
-  }
+  await writeThroughVerifiedHandle(scope, dirReal, leaf, CREATE_FLAGS, hooks, (handle) => handle.writeFile(content));
 }
 
 /** Appends to `leaf` in `dirReal` (an already-confined directory of the scope), creating it when missing. A link under that
@@ -229,16 +241,5 @@ export async function appendFileVerifiedInScope(
   content: string | Uint8Array,
   hooks: VerifiedFileHooks = {},
 ): Promise<void> {
-  assertSingleName(leaf);
-  const bound = await bindScope(scope);
-  if (bound === null) throw new Error(`refusing to write: the trusted root ${scope.trustedReal} is gone`);
-  await hooks.beforeOpen?.();
-  const handle = await promises.open(path.join(dirReal, leaf), APPEND_FLAGS);
-  try {
-    await hooks.afterOpen?.();
-    if ((await verifiedCreatedFileDir(bound, dirReal, leaf, handle)) === null) throw new Error(`refusing to write: ${dirReal} left the scope during the write`);
-    await handle.appendFile(content);
-  } finally {
-    await handle.close();
-  }
+  await writeThroughVerifiedHandle(scope, dirReal, leaf, APPEND_FLAGS, hooks, (handle) => handle.appendFile(content));
 }
