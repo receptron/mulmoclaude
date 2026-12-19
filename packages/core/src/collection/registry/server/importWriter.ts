@@ -496,7 +496,8 @@ async function installImport(params: ImportRequest): Promise<ImportResult> {
   // The seed and the active copy are written last; a place they cannot go must refuse the import before anything is installed.
   if (hasSeed(bundle)) workspaceFolderPath(dataDir);
   const hadRecords = hasSeed(bundle) && (await listOrEmpty(dataDir)).length > 0;
-  const refused = layoutRefusal(workspaceRoot, localSlug, bundle, target.targetDir, [dataDir, ...placesToKeep(all, localSlug)]);
+  // Asked again: putting back an interrupted install can bring back a schema that declares other places.
+  const refused = layoutRefusal(workspaceRoot, localSlug, bundle, target.targetDir, [dataDir, ...placesToKeep(await livePlaces(workspaceRoot), localSlug)]);
   if (refused !== null) return refused;
 
   const origin: ImportOrigin = { registry, author: entry.author, slug: entry.slug, version: entry.version, contentSha: entry.contentSha, importedAt: nowIso };

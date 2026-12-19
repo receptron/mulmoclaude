@@ -2,6 +2,8 @@
 import { discoverCollections, loadStagedCollection } from "./discovery";
 import type { LoadedCollection } from "./discoveredCollection";
 import { liesWithin } from "../../files/workspaceBoundary.js";
+import { listOrEmpty } from "../../files/missing.js";
+import { skillsStagingDir } from "./host";
 
 export interface CollectionPlaces {
   slug: string;
@@ -24,23 +26,27 @@ function placesOf(found: LoadedCollection[], slug: string): CollectionPlaces {
   };
 }
 
-/** Every collection's places, as its active schema and, for a project collection, its installed schema declare them. */
-export async function livePlaces(workspaceRoot: string): Promise<CollectionPlaces[]> {
-  const discovered = await discoverCollections({ workspaceRoot });
-  return Promise.all(
-    discovered.map(async (active) => {
-      const staged = active.source === "project" ? await loadStagedCollection(active.slug, workspaceRoot) : null;
-      return placesOf(staged === null ? [active] : [active, staged], active.slug);
-    }),
-  );
+/** The slugs of the installed-skills folder, with or without an active copy; set-aside copies are not installations. */
+async function installedSlugs(workspaceRoot: string): Promise<string[]> {
+  const staging = skillsStagingDir(workspaceRoot);
+  return staging === null ? [] : (await listOrEmpty(staging)).filter((name) => !name.startsWith("."));
 }
 
-/** The places of the collection `slug` itself, as both of its schemas declare them; empty when it has none. */
-export async function ownPlaces(slug: string, workspaceRoot: string): Promise<CollectionPlaces> {
-  const active = (await livePlaces(workspaceRoot)).find((places) => places.slug === slug);
-  if (active !== undefined) return active;
-  const staged = await loadStagedCollection(slug, workspaceRoot);
-  return placesOf(staged === null ? [] : [staged], slug);
+/** Every collection's places, as its active schema and its installed schema declare them, an installation with no active copy
+ *  included. */
+export async function livePlaces(workspaceRoot: string): Promise<CollectionPlaces[]> {
+  const active = new Map((await discoverCollections({ workspaceRoot })).map((collection) => [collection.slug, collection]));
+  const slugs = [...new Set([...active.keys(), ...(await installedSlugs(workspaceRoot))])];
+  return Promise.all(
+    slugs.map(async (slug) => {
+      const found = active.get(slug);
+      const staged = found === undefined || found.source === "project" ? await loadStagedCollection(slug, workspaceRoot) : null;
+      return placesOf(
+        [found, staged].filter((collection): collection is LoadedCollection => collection !== undefined && collection !== null),
+        slug,
+      );
+    }),
+  );
 }
 
 /** Every place except the skill copies of `slug`, which its own import or delete replaces. */

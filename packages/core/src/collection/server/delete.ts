@@ -307,7 +307,7 @@ function removalTargets(collection: LoadedCollection, workspaceRoot: string, arc
 
 /** The archive is the restorable copy and the active skills folder holds every other skill: neither may sit inside a tree the
  *  delete removes. */
-async function removesWhatMustSurvive(collection: LoadedCollection, { archiveDir, trees }: RemovalTargets, workspaceRoot: string): Promise<boolean> {
+async function removesWhatMustSurvive(collection: LoadedCollection, { archiveDir, trees, files }: RemovalTargets, workspaceRoot: string): Promise<boolean> {
   const staging = skillsStagingDir(workspaceRoot);
   const all = await livePlaces(workspaceRoot);
   // Its own records go, archived first; every other collection's places, and its own data-source file, stay.
@@ -315,7 +315,7 @@ async function removesWhatMustSurvive(collection: LoadedCollection, { archiveDir
   const kept = [archiveDir, projectSkillsDir(workspaceRoot), ...(staging === null ? [] : [staging]), ...others];
   // Putting back a copy left aside moves what it holds, before the archive is made.
   const own = all.find((places) => places.slug === collection.slug)?.records ?? [collection.dataDir];
-  return holdsAny(trees, kept) || holdsAny(setAsideBeside(stagingSkillDir(workspaceRoot, collection.slug) ?? collection.skillDir), own);
+  return holdsAny([...trees, ...files], kept) || holdsAny(setAsideBeside(stagingSkillDir(workspaceRoot, collection.slug) ?? collection.skillDir), own);
 }
 
 /** Every place the archive may copy from: either skill copy, the copy an interrupted swap left aside (put back before the

@@ -552,6 +552,29 @@ describe("writeImportedCollection", () => {
     assert.ok(existsSync(path.join(sourceDir(wsRoot), "items", "a.json")));
   });
 
+  it("refuses an update of an installation with no active copy whose schema keeps records inside it", async () => {
+    assert.equal((await importBundle(makeBundle())).ok, true);
+    rmSync(mirrorDir(wsRoot), { recursive: true, force: true });
+    editSchema([sourceDir(wsRoot)], (schema) => ({ ...schema, dataPath: "data/skills/movies/items" }));
+    mkdirSync(path.join(sourceDir(wsRoot), "items"));
+    writeFileSync(path.join(sourceDir(wsRoot), "items", "a.json"), "{}");
+    const result = await importBundle(makeBundle());
+    assert.equal(result.ok ? 0 : result.status, 409);
+    assert.ok(existsSync(path.join(sourceDir(wsRoot), "items", "a.json")));
+  });
+
+  it("refuses an update whose installation, put back after an interrupted swap, keeps records inside it", async () => {
+    assert.equal((await importBundle(makeBundle())).ok, true);
+    editSchema([sourceDir(wsRoot)], (schema) => ({ ...schema, dataPath: "data/skills/movies/items" }));
+    mkdirSync(path.join(sourceDir(wsRoot), "items"));
+    writeFileSync(path.join(sourceDir(wsRoot), "items", "a.json"), "{}");
+    const aside = path.join(path.dirname(sourceDir(wsRoot)), ".mulmoclaude-previous-movies");
+    renameSync(sourceDir(wsRoot), aside);
+    const result = await importBundle(makeBundle());
+    assert.equal(result.ok ? 0 : result.status, 409);
+    assert.ok(existsSync(path.join(sourceDir(wsRoot), "items", "a.json")));
+  });
+
   it("refuses an update whose data-source file sits inside the installation", async () => {
     assert.equal((await importBundle(makeBundle())).ok, true);
     editSchema([sourceDir(wsRoot), mirrorDir(wsRoot)], ({ dataPath: __dropped, ...schema }) => ({

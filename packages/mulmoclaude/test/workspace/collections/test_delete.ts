@@ -261,6 +261,20 @@ describe("deleteCollection", () => {
     assert.ok(existsSync(path.join(records, "b.json")));
   });
 
+  it("refuses, removing nothing, when another collection keeps its records in the same database", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const books = path.join(workdir, ".claude", "skills", "books");
+    mkdirSync(books, { recursive: true });
+    const { dataPath: __dropped, ...bookSchema } = schemaFor("books");
+    writeFileSync(path.join(books, "schema.json"), JSON.stringify({ ...bookSchema, storage: { type: "sqlite", path: "data/shared.db" } }));
+    writeFileSync(path.join(books, "SKILL.md"), "# books");
+    const storageFile = path.join(workdir, "data", "shared.db");
+    writeFileSync(storageFile, "rows");
+    const result = await deleteCollection({ ...collection, storageFile }, { workspaceRoot: workdir });
+    assert.equal(result.kind, "overlaps");
+    assert.equal(readFileSync(storageFile, "utf-8"), "rows");
+  });
+
   it("refuses, removing nothing, when the database is a link into what it removes", { skip: process.platform === "win32" }, async () => {
     const collection = seedCollection("restaurants", "project");
     const database = path.join(collection.dataDir, "real.db");
