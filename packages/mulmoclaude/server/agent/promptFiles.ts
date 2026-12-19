@@ -7,6 +7,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { readPromptSplit, renderToolPrompt, syncPromptFiles, type PromptFilesSource } from "@mulmoclaude/core/prompt-files";
+import { isWorkspaceEscapeError, workspaceFolderPath } from "@mulmoclaude/core/files";
 import { WORKSPACE_DIRS, workspacePath } from "../workspace/paths.js";
 import { log } from "../system/logger/index.js";
 
@@ -23,11 +24,23 @@ export function agentPromptFilesDir(packageName: string | undefined): string | n
   return agentDirByPackage.get(packageName) ?? null;
 }
 
+/** Null, with every plugin keeping its full prompt, when the folder leads outside the workspace. */
+function promptFilesRootOrNull(dir: string): string | null {
+  try {
+    return workspaceFolderPath(dir);
+  } catch (err) {
+    if (!isWorkspaceEscapeError(err)) throw err;
+    log.warn(LOG_PREFIX, "plugin prompt files not written — full prompts kept", { error: String(err) });
+    return null;
+  }
+}
+
 /** Write every split-declaring package's files and remember where the agent
  *  finds them. A package that fails is logged and keeps its full prompt. */
 export function syncHostPromptFiles(sources: readonly PromptFilesSource[], root = workspacePath): void {
   const relativeRoot = path.posix.join(WORKSPACE_DIRS.helps, PROMPT_FILES_SUBDIR);
-  const { written, problems } = syncPromptFiles(path.join(root, ...relativeRoot.split("/")), sources);
+  const filesRoot = promptFilesRootOrNull(path.join(root, ...relativeRoot.split("/")));
+  const { written, problems } = filesRoot === null ? { written: new Map<string, string>(), problems: [] } : syncPromptFiles(filesRoot, sources);
   problems.forEach(({ packageName, problem }) => log.warn(LOG_PREFIX, "plugin prompt files skipped — full prompt kept", { packageName, problem }));
   agentDirByPackage = new Map([...written].map(([packageName, subdir]) => [packageName, path.posix.join(relativeRoot, subdir)]));
   syncedRoot = root;

@@ -182,13 +182,13 @@ describe("workspace boundary", () => {
     const previousUmask = process.umask(0o077);
     try {
       chmodSync(inWorkspace("source.txt"), 0o755);
-      await writeFileAtomic(inWorkspace("a"), "x", { mode: 0o644 });
-      writeFileAtomicSync(inWorkspace("b"), "x", { mode: 0o644 });
+      await writeFileAtomic(inWorkspace("a"), "x", { mode: 0o400 });
+      writeFileAtomicSync(inWorkspace("b"), "x", { mode: 0o400 });
       await copyFileAtPath(inWorkspace("source.txt"), inWorkspace("c"));
       copyFileAtPathSync(inWorkspace("source.txt"), inWorkspace("d"));
       await copyFileAtPath(inWorkspace("source.txt"), inHost("e"));
       copyFileAtPathSync(inWorkspace("source.txt"), inHost("f"));
-      assert.deepEqual([inWorkspace("a"), inWorkspace("b")].map(permissions), [0o600, 0o600]);
+      assert.deepEqual([inWorkspace("a"), inWorkspace("b")].map(permissions), [0o400, 0o400]);
       assert.deepEqual([inWorkspace("c"), inWorkspace("d"), inHost("e"), inHost("f")].map(permissions), [0o755, 0o755, 0o755, 0o755]);
     } finally {
       process.umask(previousUmask);

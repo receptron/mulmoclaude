@@ -87,7 +87,8 @@ function makeBundle(overrides: Record<string, string> = {}): Map<string, string>
 // `data/skills` / `.claude/skills` segments themselves.
 const READ_ONLY_DIR = 0o500;
 const WRITABLE_DIR = 0o755;
-const IS_WINDOWS = process.platform === "win32";
+// Read-only folders stop neither Windows nor a root user.
+const CANNOT_LOCK_FOLDERS = process.platform === "win32" || process.getuid?.() === 0;
 const sourceDir = (root: string, slug = "movies") => dataSkillDir(root, slug);
 const mirrorDir = (root: string, slug = "movies") => claudeSkillDir(root, slug);
 const seedFile = (root: string, slug = "movies") => path.join(root, "data", "collections", slug, "items", "a.json");
@@ -402,7 +403,7 @@ describe("writeImportedCollection", () => {
     assert.equal(third.ok && third.localSlug, "movies");
   });
 
-  it("another installation that the active folder leads to is left whole by an update", async () => {
+  it("refuses an update whose active folder leads to another installation, and changes nothing", async () => {
     assert.equal((await importBundle(makeBundle())).ok, true);
     const other = await writeImportedCollection({
       registry: "another-registry",
@@ -416,12 +417,33 @@ describe("writeImportedCollection", () => {
     const before = readdirSync(otherInstall).sort();
     rmSync(mirrorDir(wsRoot), { recursive: true, force: true });
     symlinkSync(otherInstall, mirrorDir(wsRoot), "junction");
-    assert.equal((await importBundle(makeBundle())).ok, true);
+    const result = await importBundle(makeBundle());
+    assert.equal(result.ok ? 0 : result.status, 409);
     assert.deepEqual(readdirSync(otherInstall).sort(), before);
     assert.match(readFileSync(path.join(otherInstall, "SKILL.md"), "utf-8"), /Second/);
   });
 
-  it("reports a fresh install whose active copy could not be written, and an import again activates it", { skip: IS_WINDOWS }, async () => {
+  it("refuses an update when a folder inside the active copy is a link, and changes nothing it leads to", async () => {
+    assert.equal((await importBundle(makeBundle())).ok, true);
+    mkdirSync(path.join(wsRoot, "shared-views"));
+    writeFileSync(path.join(wsRoot, "shared-views", "cinema.html"), "theirs");
+    rmSync(path.join(mirrorDir(wsRoot), "views"), { recursive: true, force: true });
+    symlinkSync(path.join(wsRoot, "shared-views"), path.join(mirrorDir(wsRoot), "views"), "junction");
+    const result = await importBundle(makeBundle());
+    assert.equal(result.ok ? 0 : result.status, 409);
+    assert.equal(readFileSync(path.join(wsRoot, "shared-views", "cinema.html"), "utf-8"), "theirs");
+  });
+
+  it("activates a skill whose active skills folder is kept inside the installations folder", async () => {
+    mkdirSync(path.join(sourceDir(wsRoot, "active")), { recursive: true });
+    rmSync(path.dirname(mirrorDir(wsRoot)), { recursive: true, force: true });
+    mkdirSync(path.dirname(path.dirname(mirrorDir(wsRoot))), { recursive: true });
+    symlinkSync(sourceDir(wsRoot, "active"), path.dirname(mirrorDir(wsRoot)), "junction");
+    assert.equal((await importBundle(makeBundle())).ok, true);
+    assert.ok(existsSync(path.join(sourceDir(wsRoot, "active"), "movies", "schema.json")));
+  });
+
+  it("reports a fresh install whose active copy could not be written until it can be, then activates it", { skip: CANNOT_LOCK_FOLDERS }, async () => {
     const lockActiveOnceInstalled = (): Map<string, string> =>
       new (class extends Map<string, string> {
         // The active copy is written from the bundle's names, read once the installation is in place.
@@ -431,8 +453,10 @@ describe("writeImportedCollection", () => {
         }
       })(makeBundle());
     const result = await importBundle(lockActiveOnceInstalled());
-    chmodSync(mirrorDir(wsRoot), WRITABLE_DIR);
     assert.equal(result.ok ? 0 : result.status, 500);
+    const stillLocked = await importBundle(lockActiveOnceInstalled());
+    chmodSync(mirrorDir(wsRoot), WRITABLE_DIR);
+    assert.equal(stillLocked.ok ? 0 : stillLocked.status, 500);
     const again = await importBundle(makeBundle());
     assert.equal(again.ok && again.localSlug, "movies");
     assert.ok(existsSync(path.join(mirrorDir(wsRoot), "SKILL.md")));

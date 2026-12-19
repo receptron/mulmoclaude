@@ -47,3 +47,10 @@ sync did not.
 - `@mulmoclaude/accounting-plugin` uses the new core exports, so it needs its own release after core and before the launcher.
 - MulmoScript generation, its outputs, downloads and references: a separate change.
 - Reading a skill through a linked folder still works; only changing it is refused.
+
+## Rules no test fails without
+
+- The order in which a delete removes set-aside copies.
+- A rename refused with `EPERM` on POSIX when no folder is at the name.
+- The calendar pull preflight; the same refusal is tested through a push.
+- The agent's removal of its run files, and the reference folder list's parent folder.

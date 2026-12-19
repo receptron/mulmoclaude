@@ -22,7 +22,7 @@ This release publishes `@mulmoclaude/markdown-utils@4.0.0`, `4.0.1` and `4.0.2`,
 
 #### Saving and deleting stay inside the workspace while the sandbox is on
 
-With the Docker sandbox on, the server refuses to write, append, copy or delete through a workspace folder that is a link to a place outside the workspace. Folder links between places inside it keep working, and so does every link when the sandbox is off; a write or copy onto a file that is a link replaces the link, and an append follows it when it leads inside. `@mulmobridge/chat-service` takes an optional `writeStateFile`, so the host decides how chat state is written. Ships in `@mulmoclaude/core@7.16.0`; every declared range is updated to `^7.16.0`.
+With the Docker sandbox on, the server refuses to write, append, copy or delete through a workspace folder that is a link to a place outside the workspace. Folder links between places inside it keep working, and so does every link when the sandbox is off; a write or copy onto a file that is a link replaces the link, and an append follows it when it leads inside. A collection import refuses a skill whose active folder holds a link or is a link to anything but its own installation. `@mulmobridge/chat-service` takes an optional `writeStateFile`, so the host decides how chat state is written. Ships in `@mulmoclaude/core@7.16.0`; every declared range is updated to `^7.16.0`.
 
 ### Fixed
 

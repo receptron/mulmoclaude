@@ -19,6 +19,7 @@
 // workspaceRoot/clock so it is unit-testable against a temp workspace with
 // no network; `performImport` is the thin glue that fetches and calls it.
 
+import { lstatSync, readdirSync } from "node:fs";
 import { lstat, mkdir, readFile, readdir, rm, rmdir, stat } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import path from "node:path";
@@ -200,15 +201,26 @@ async function resolveTarget(workspaceRoot: string, registry: string, entry: Reg
   return { conflict: `couldn't find an available slug for '${entry.slug}'` };
 }
 
-/** An active folder that is an installation under another name, this one or another, is never written or pruned as a mirror:
- *  that would replace or remove what only the installation holds (its origin, meta and views). */
-function mirrorsInstall(workspaceRoot: string, localSlug: string): boolean {
-  const install = importInstall(workspaceRoot);
-  if (!install.mirrors) return false;
-  const installs = realpathSyncOrNull(install.skillsDir);
-  const active = realpathSyncOrNull(claudeSkillDir(workspaceRoot, localSlug));
-  return installs === null || active === null || !isWithinRoot(installs, active);
+type ActiveFolderUse = "mirror" | "installed" | "foreign";
+
+const hasLinkWithin = (dir: string): boolean => readdirSync(dir, { recursive: true, withFileTypes: true }).some((entry) => entry.isSymbolicLink());
+
+/** What the import may do with a skill's active folder. Permitted: absent or a folder with no link anywhere in it (written as
+ *  the mirror), or a link to this skill's own installation (already up to date). Everything else may belong to another skill
+ *  and is refused — deliberately, even a link inside the folder that leads somewhere harmless. */
+function activeFolderUse(workspaceRoot: string, localSlug: string, installedDir: string): ActiveFolderUse {
+  const active = claudeSkillDir(workspaceRoot, localSlug);
+  const found = lstatSync(active, { throwIfNoEntry: false });
+  if (found === undefined) return "mirror";
+  if (found.isSymbolicLink()) {
+    const real = realpathSyncOrNull(active);
+    return real !== null && real === realpathSyncOrNull(installedDir) ? "installed" : "foreign";
+  }
+  return found.isDirectory() && !hasLinkWithin(active) ? "mirror" : "foreign";
 }
+
+const hasActiveSchema = (workspaceRoot: string, localSlug: string): boolean =>
+  lstatSync(path.join(claudeSkillDir(workspaceRoot, localSlug), SCHEMA_FILE), { throwIfNoEntry: false })?.isFile() === true;
 
 type SchemaResolution = { schema: CollectionSchema } | { error: string };
 
@@ -358,19 +370,34 @@ async function mirrorToClaudeSkills(workspaceRoot: string, localSlug: string, bu
 // Replicate the new `data/skills/<slug>/` set into `.claude/skills/<slug>/` via the shared bridge package — same allowlist +
 // tmp+rename semantics the hook uses for agent-authored writes. Write-then-prune ordering means a failed update leaves the
 // previous mirror, possibly with files of both versions, until the next attempt; that is logged, as the hook does for agent
-// writes. False only for a fresh install whose mirror failed: it is not active at all, and importing again updates it.
-async function activateInstall(workspaceRoot: string, localSlug: string, bundle: Map<string, string>, updated: boolean): Promise<boolean> {
+// writes. False when no usable active copy is left: the skill is not active at all, and importing again tries once more.
+async function activateInstall(
+  workspaceRoot: string,
+  localSlug: string,
+  bundle: Map<string, string>,
+  installedDir: string,
+  updated: boolean,
+): Promise<boolean> {
   try {
-    // Skipped where the active folder is an installation itself; see mirrorsInstall.
-    if (mirrorsInstall(workspaceRoot, localSlug)) await mirrorToClaudeSkills(workspaceRoot, localSlug, bundle, updated);
+    const use = importInstall(workspaceRoot).mirrors ? activeFolderUse(workspaceRoot, localSlug, installedDir) : "installed";
+    if (use === "foreign") throw new Error("the active folder changed while the import ran");
+    if (use === "mirror") await mirrorToClaudeSkills(workspaceRoot, localSlug, bundle, updated);
     return true;
   } catch (err) {
     log.warn("collections-registry", "mirror to .claude/skills/ failed (data/skills write succeeded; the mirror may be partly refreshed)", {
       localSlug,
       error: errorMessage(err),
     });
-    return updated;
+    return updated && hasActiveSchema(workspaceRoot, localSlug);
   }
+}
+
+/** Asked before anything is installed: where the active copy cannot go, or belongs to something else, nothing is changed. */
+function activeFolderRefusal(workspaceRoot: string, localSlug: string, bundle: Map<string, string>, installedDir: string): ImportResult | null {
+  if (!importInstall(workspaceRoot).mirrors) return null;
+  assertMirrorInside(workspaceRoot, localSlug, bundle);
+  if (activeFolderUse(workspaceRoot, localSlug, installedDir) !== "foreign") return null;
+  return { ok: false, status: STATUS_CONFLICT, error: `the active folder of '${localSlug}' holds a link or belongs to another skill; nothing was changed` };
 }
 
 /** Takes the active folder of a fresh install before anything is installed, so that a skill created under the same name while
@@ -443,7 +470,8 @@ async function installImport(params: ImportRequest): Promise<ImportResult> {
   // The seed and the active copy are written last; a place they cannot go must refuse the import before anything is installed.
   if (hasSeed(bundle)) workspaceFolderPath(dataDir);
   const hadRecords = hasSeed(bundle) && (await listOrEmpty(dataDir)).length > 0;
-  if (importInstall(workspaceRoot).mirrors) assertMirrorInside(workspaceRoot, localSlug, bundle);
+  const refused = activeFolderRefusal(workspaceRoot, localSlug, bundle, target.targetDir);
+  if (refused !== null) return refused;
 
   const origin: ImportOrigin = { registry, author: entry.author, slug: entry.slug, version: entry.version, contentSha: entry.contentSha, importedAt: nowIso };
   // The prior install is untouched until the new one is complete. Records live in dataPath, a separate dir.
@@ -470,7 +498,7 @@ async function installImport(params: ImportRequest): Promise<ImportResult> {
     return { ok: false, status: STATUS_CONFLICT, error: `'${localSlug}' was created while the import was running; nothing was changed, so import it again` };
   }
 
-  if (!(await activateInstall(workspaceRoot, localSlug, bundle, target.updated))) {
+  if (!(await activateInstall(workspaceRoot, localSlug, bundle, target.targetDir, target.updated))) {
     return { ok: false, status: STATUS_SERVER_ERROR, error: `'${localSlug}' was installed but could not be activated; import it again` };
   }
 

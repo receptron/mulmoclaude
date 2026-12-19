@@ -1,7 +1,7 @@
 import { mkdir, unlink } from "fs/promises";
 import { writeJsonAtomic } from "../utils/files/json.js";
 import { dirname } from "path";
-import { workspaceFolderPath } from "@mulmoclaude/core/files";
+import { workspaceEntryPath, workspaceFolderPath } from "@mulmoclaude/core/files";
 import { isDockerAvailable } from "../system/docker.js";
 import { isClaudeUserSettingsEnabled, loadMcpConfig, loadSettings } from "../system/config.js";
 import type { Role } from "../../src/config/roles.js";
@@ -56,6 +56,11 @@ export interface RunAgentInput {
   userTimezone?: string | undefined;
 }
 
+// Asked again at removal: the session folder these sit in may have been replaced by a link while the agent ran.
+const removeRunFile = async (filePath: string): Promise<void> => {
+  await unlink(workspaceEntryPath(filePath));
+};
+
 export async function* runAgent(input: RunAgentInput): AsyncGenerator<AgentEvent> {
   const { role, workspacePath } = input;
   const activePlugins = getActivePlugins(role);
@@ -79,8 +84,8 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AgentEvent
       yield* prepared.backend.runAgent(prepared.agentInput);
     } finally {
       if (prepared.hasMcp) {
-        unlink(prepared.hostMcpPath).catch(() => {});
-        unlink(prepared.hostStartMarkerPath).catch(() => {});
+        removeRunFile(prepared.hostMcpPath).catch(() => {});
+        removeRunFile(prepared.hostStartMarkerPath).catch(() => {});
       }
     }
   } finally {

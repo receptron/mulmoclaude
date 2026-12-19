@@ -33,6 +33,7 @@ const load = async () => ({
   dailyPass: await import("../../server/workspace/journal/dailyPass.js"),
   optimizationPass: await import("../../server/workspace/journal/optimizationPass.js"),
   journalState: await import("../../server/workspace/journal/state.js"),
+  promptFiles: await import("../../server/agent/promptFiles.js"),
 });
 let app: Awaited<ReturnType<typeof load>>;
 
@@ -82,6 +83,14 @@ describe("workspace boundary in the host's stores", () => {
   afterEach(() => {
     rmSync(app.workspace.workspacePath, { recursive: true, force: true });
     rmSync(elsewhere, { recursive: true, force: true });
+  });
+
+  it("writes no plugin prompt files into a help folder linked elsewhere", () => {
+    const definition = { name: "presentThing", prompt: "full", promptCompact: "compact", promptFiles: { "guide.md": "# guide" } };
+    linkAway("config/helps", { "mine.md": "mine" });
+    const before_ = snapshot();
+    app.promptFiles.syncHostPromptFiles([{ packageName: "@example/split", definition }], app.workspace.workspacePath);
+    assert.deepEqual(snapshot(), before_);
   });
 
   it("saves, updates and deletes a skill in an ordinary workspace", async () => {
