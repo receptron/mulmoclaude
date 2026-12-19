@@ -28,6 +28,8 @@ export interface VerifiedFileHooks {
 export interface VerifiedWriteOptions extends VerifiedFileHooks {
   /** Permissions of the created file, as `open`'s `mode`. */
   mode?: number | undefined;
+  /** Permissions the file ends up with whatever the umask, as a copy gives them. */
+  exactMode?: number | undefined;
 }
 
 /** Only a missing path reads as null; EACCES, ELOOP, ENOTDIR … propagate. */
@@ -140,6 +142,7 @@ async function writeStaging(bound: BoundScope, dirReal: string, staging: string,
     await hooks.afterOpen?.();
     const stagingDir = await verifiedCreatedFileDir(bound, dirReal, staging, handle);
     if (stagingDir === null) throw new Error(`refusing to write: ${dirReal} left the scope during the write`);
+    if (hooks.exactMode !== undefined) await handle.chmod(hooks.exactMode);
     await handle.writeFile(content);
     return stagingDir;
   } finally {

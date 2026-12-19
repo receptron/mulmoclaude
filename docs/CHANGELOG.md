@@ -14,7 +14,7 @@ Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`,
 
 #### Saving and deleting stay inside the workspace while the sandbox is on
 
-With the Docker sandbox on, the server refuses to write, append, copy or delete through a workspace folder that is a link to a place outside the workspace. Links between places inside it keep working, and so does every link when the sandbox is off.
+With the Docker sandbox on, the server refuses to write, append, copy or delete through a workspace folder that is a link to a place outside the workspace. Links between places inside it keep working, and so does every link when the sandbox is off. `@mulmobridge/chat-service` takes an optional `writeStateFile`, so the host decides how chat state is written.
 
 ## [2.23.0] - 2026-12-19
 

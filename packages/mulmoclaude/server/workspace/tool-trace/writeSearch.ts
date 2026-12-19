@@ -7,7 +7,7 @@
 // a thin wrapper.
 
 import fsp from "node:fs/promises";
-import { workspaceEntryPath } from "@mulmoclaude/core/files";
+import { workspaceFolderPath } from "@mulmoclaude/core/files";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { slugify } from "../../utils/slug.js";
@@ -87,7 +87,7 @@ export interface WriteSearchDeps {
 
 const defaultDeps: WriteSearchDeps = {
   mkdir: async (dir) => {
-    await fsp.mkdir(workspaceEntryPath(dir), { recursive: true });
+    await fsp.mkdir(workspaceFolderPath(dir), { recursive: true });
   },
   // Atomic write so a crash mid-flight can't leave a half-written
   // search markdown that the jsonl `contentRef` then points at

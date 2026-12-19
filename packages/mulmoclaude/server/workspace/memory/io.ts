@@ -10,7 +10,7 @@
 // `memory.md` is intentionally NOT touched here; migration handles it.
 
 import { mkdir } from "node:fs/promises";
-import { workspaceEntryPath } from "@mulmoclaude/core/files";
+import { workspaceFolderPath } from "@mulmoclaude/core/files";
 import path from "node:path";
 
 import { parseFrontmatter, serializeWithFrontmatter } from "@mulmoclaude/markdown-utils/markdown/frontmatter";
@@ -58,7 +58,7 @@ export async function writeMemoryEntry(workspaceRoot: string, entry: MemoryEntry
     throw new Error(`refusing to write memory entry with unsafe slug: ${JSON.stringify(entry.slug)}`);
   }
   const dir = memoryDirOf(workspaceRoot);
-  await mkdir(workspaceEntryPath(dir), { recursive: true });
+  await mkdir(workspaceFolderPath(dir), { recursive: true });
   const filename = `${entry.slug}.md`;
   const absPath = path.join(dir, filename);
   const content = serializeWithFrontmatter({ name: entry.name, description: entry.description, type: entry.type }, entry.body);
@@ -94,7 +94,7 @@ export function isSafeMemorySlug(slug: string): boolean {
 // is in effect).
 export async function regenerateIndex(workspaceRoot: string): Promise<void> {
   const dir = memoryDirOf(workspaceRoot);
-  await mkdir(workspaceEntryPath(dir), { recursive: true });
+  await mkdir(workspaceFolderPath(dir), { recursive: true });
   const all = await loadAllMemoryEntries(workspaceRoot);
   const sorted = [...all].sort(compareEntries);
   const lines: string[] = ["# Memory", ""];

@@ -15,7 +15,7 @@
 // skill on the next listing.
 
 import { mkdir, readdir, readFile, stat } from "node:fs/promises";
-import { copyFileAtPathSync, workspaceEntryPath } from "@mulmoclaude/core/files";
+import { copyFileAtPath, workspaceFolderPath } from "@mulmoclaude/core/files";
 import path from "node:path";
 import { workspacePath } from "../workspace.js";
 // WORKSPACE_DIRS — relative segments (e.g. "data/skills/catalog/preset").
@@ -29,6 +29,7 @@ import { WORKSPACE_DIRS } from "../paths.js";
 // separators, leading dots) is forbidden. The pattern is shared with the
 // collections engine — one definition, no copies to keep in sync.
 import { SAFE_SLUG_PATTERN } from "@mulmoclaude/core/collection";
+import { createSkillDir } from "./newSkillDir.js";
 import { parseSkillFrontmatter } from "./parser.js";
 import { log } from "../../system/logger/index.js";
 import {
@@ -290,7 +291,7 @@ export type StarResult =
   | { kind: "invalid-slug"; slug: string };
 
 async function copyDirTree(srcDir: string, destDir: string): Promise<void> {
-  await mkdir(workspaceEntryPath(destDir), { recursive: true });
+  await mkdir(workspaceFolderPath(destDir), { recursive: true });
   const entries = await readdir(srcDir, { withFileTypes: true });
   for (const entry of entries) {
     const srcPath = path.join(srcDir, entry.name);
@@ -298,7 +299,7 @@ async function copyDirTree(srcDir: string, destDir: string): Promise<void> {
     if (entry.isDirectory()) {
       await copyDirTree(srcPath, destPath);
     } else if (entry.isFile()) {
-      copyFileAtPathSync(srcPath, destPath);
+      await copyFileAtPath(srcPath, destPath);
     }
     // Symlinks / sockets / FIFOs are intentionally skipped — the
     // catalog is launcher-managed and shouldn't contain them.
@@ -324,7 +325,7 @@ export async function starCatalogEntry(source: "preset", slug: string, opts: Cat
   const activeSlugDir = joinUnderRoot(activeDir(workspaceRoot), safeName);
   if (!(await isDirectory(catalogSlugDir))) return { kind: "not-found", source, slug: safeName };
   if (await isDirectory(activeSlugDir)) return { kind: "already-active", slug: safeName };
-  await copyDirTree(catalogSlugDir, activeSlugDir);
+  await createSkillDir(activeSlugDir, (dir) => copyDirTree(catalogSlugDir, dir));
   log.info("skills", "starred catalog entry", { source, slug: safeName });
   return { kind: "starred", slug: safeName };
 }

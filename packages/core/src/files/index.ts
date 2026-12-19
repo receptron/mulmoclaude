@@ -20,8 +20,16 @@ export {
   type VerifiedFileHooks,
 } from "./verified.js";
 // What the host changes inside the workspace must stay inside it while the agent is sandboxed.
-export { configureWorkspaceBoundary, isWorkspaceEscapeError, workspaceEntryPath, type WorkspaceBoundary } from "./workspaceBoundary.js";
-export { appendFileAtPath, copyFileAtPathSync, createFileAtPath, readTextAtPathSync } from "./workspaceWrite.js";
+export { configureWorkspaceBoundary, isWorkspaceEscapeError, workspaceEntryPath, workspaceFolderPath, type WorkspaceBoundary } from "./workspaceBoundary.js";
+export {
+  appendFileAtPath,
+  copyFileAtPath,
+  copyFileAtPathSync,
+  createFileAtPath,
+  readTextAtPath,
+  readTextAtPathSync,
+  writeFileAtPath,
+} from "./workspaceWrite.js";
 // The sync containment and whole-file read, for callers that cannot await.
 export { isInsideRoot, isWithinRoot, realpathSyncOrNull } from "./containment.js";
 export { readTextWithinRoot, readTextWithinRootSync } from "./withinRoot.js";

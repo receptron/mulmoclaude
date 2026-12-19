@@ -15,7 +15,7 @@
 // produces the same warning regardless of caller.
 
 import { mkdir } from "node:fs/promises";
-import { workspaceEntryPath } from "@mulmoclaude/core/files";
+import { workspaceFolderPath } from "@mulmoclaude/core/files";
 import path from "node:path";
 
 import { parseFrontmatter, serializeWithFrontmatter } from "@mulmoclaude/markdown-utils/markdown/frontmatter";
@@ -70,7 +70,7 @@ export async function writeTopicFile(workspaceRoot: string, file: TopicMemoryFil
     throw new Error(`refusing to write topic file with unsafe topic slug: ${JSON.stringify(file.topic)}`);
   }
   const dir = path.join(topicMemoryRoot(workspaceRoot), file.type);
-  await mkdir(workspaceEntryPath(dir), { recursive: true });
+  await mkdir(workspaceFolderPath(dir), { recursive: true });
   const absPath = path.join(dir, `${file.topic}.md`);
   const content = serializeWithFrontmatter({ type: file.type, topic: file.topic }, file.body);
   await writeFileAtomic(absPath, content, { uniqueTmp: true });
@@ -82,7 +82,7 @@ export async function writeTopicFile(workspaceRoot: string, file: TopicMemoryFil
 // Each file renders as `- <type>/<topic>.md — <H2 csv>` (or just
 // the path when there are no H2 sections yet).
 export async function regenerateTopicIndex(workspaceRoot: string): Promise<void> {
-  await mkdir(workspaceEntryPath(topicMemoryRoot(workspaceRoot)), { recursive: true });
+  await mkdir(workspaceFolderPath(topicMemoryRoot(workspaceRoot)), { recursive: true });
   const files = await loadAllTopicFiles(workspaceRoot);
   const sorted = [...files].sort(compareFiles);
   const lines: string[] = ["# Memory Index", ""];

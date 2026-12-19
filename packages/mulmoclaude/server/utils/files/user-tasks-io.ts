@@ -1,6 +1,6 @@
 import path from "path";
 import { mkdir } from "fs/promises";
-import { workspaceEntryPath } from "@mulmoclaude/core/files";
+import { workspaceFolderPath } from "@mulmoclaude/core/files";
 import { WORKSPACE_FILES, workspacePath } from "../../workspace/paths.js";
 import { resolvePath } from "./workspace-io.js";
 import { loadJsonFile, writeJsonAtomic } from "./json.js";
@@ -14,6 +14,6 @@ export function loadUserTasks<T>(workspaceRoot?: string): T[] {
 
 export async function saveUserTasks<T>(tasks: T[], workspaceRoot?: string): Promise<void> {
   const filePath = resolvePath(root(workspaceRoot), WORKSPACE_FILES.schedulerUserTasks);
-  await mkdir(workspaceEntryPath(path.dirname(filePath)), { recursive: true });
+  await mkdir(workspaceFolderPath(path.dirname(filePath)), { recursive: true });
   await writeJsonAtomic(filePath, tasks);
 }

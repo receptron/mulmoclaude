@@ -26,7 +26,7 @@
     "@gui-chat-plugin/shapescript": "^8.4.1",
     "@gui-chat-plugin/spreadsheet": "^6.0.0",
     "@marp-team/marp-core": "^4.4.0",
-    "@mulmobridge/chat-service": "^2.1.1",
+    "@mulmobridge/chat-service": "^2.2.0",
     "@mulmobridge/client": "^1.5.1",
     "@mulmobridge/protocol": "^1.1.0",
     "@mulmobridge/web-push": "^1.1.0",

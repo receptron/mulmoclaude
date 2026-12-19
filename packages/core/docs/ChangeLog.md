@@ -4,9 +4,9 @@ Newest first. Each entry corresponds to a tagged release. Written in English.
 
 ## @mulmoclaude/core@7.15.0 — unreleased
 
-**A host can keep its workspace writes inside the workspace.** `configureWorkspaceBoundary({ root, enforced })`, new in `./files`, makes `writeFileAtomic` and `writeFileAtomicSync` refuse a path named inside the workspace whose folder leads outside it. Core's own appends, copies, moves and deletes in the workspace follow the same rule. With no boundary configured, or while `enforced()` is false, nothing changes.
+**A host can keep its workspace writes inside the workspace.** `configureWorkspaceBoundary({ root, enforced })`, new in `./files`, makes `writeFileAtomic` and `writeFileAtomicSync` refuse a path named inside the workspace whose folder leads outside it. Core's own appends, copies, moves and deletes in the workspace follow the same rule, the voice-input model folder and the calendar state lock included. While it is enforced the staging file always gets a unique name, whatever `uniqueTmp` says. With no boundary configured, or while `enforced()` is false, existing calls behave as before, except that a model download now starts from a fresh `.partial` file.
 
-**New exports** from `./files`: `configureWorkspaceBoundary`, `workspaceEntryPath`, `isWorkspaceEscapeError`, `appendFileAtPath`, `createFileAtPath`, `copyFileAtPathSync`, `readTextAtPathSync` and `appendFileVerifiedInScope`. `writeFileVerifiedInScope` takes an optional `mode`.
+**New exports** from `./files`: `configureWorkspaceBoundary`, `workspaceEntryPath`, `workspaceFolderPath`, `isWorkspaceEscapeError`, `appendFileAtPath`, `createFileAtPath`, `writeFileAtPath`, `copyFileAtPath`, `copyFileAtPathSync`, `readTextAtPath`, `readTextAtPathSync` and `appendFileVerifiedInScope`. `writeFileVerifiedInScope` takes an optional `mode`.
 
 Every workspace consumer's core range moves to `^7.15.0` with this release.
 

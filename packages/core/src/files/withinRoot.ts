@@ -6,6 +6,8 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } fr
 import { open } from "node:fs/promises";
 import { isInsideRoot, realpathSyncOrNull } from "./containment.js";
 
+const PERMISSION_BITS = 0o777;
+
 // A FIFO must not block the server, and a link is refused at open where the OS can; both flags are undefined on
 // Windows, where the check after the open is what refuses a link out.
 const READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
@@ -23,10 +25,17 @@ function isOpenedFileInside(rootReal: string, absPath: string, opened: BigIntSta
 /** Text of a regular file inside `rootReal` (a realpath), or null when it is missing, leads outside, is a FIFO or
  *  other non-file, or is unreadable. */
 export async function readTextWithinRoot(rootReal: string, absPath: string): Promise<string | null> {
+  const bytes = await readBytesWithinRoot(rootReal, absPath);
+  return bytes === null ? null : Buffer.from(bytes.content).toString("utf-8");
+}
+
+/** The same read as bytes, with the file's permission bits. */
+export async function readBytesWithinRoot(rootReal: string, absPath: string): Promise<FileBytes | null> {
   try {
     const handle = await open(absPath, READ_FLAGS);
     try {
-      return isOpenedFileInside(rootReal, absPath, await handle.stat({ bigint: true })) ? await handle.readFile("utf-8") : null;
+      const opened = await handle.stat({ bigint: true });
+      return isOpenedFileInside(rootReal, absPath, opened) ? { content: await handle.readFile(), mode: Number(opened.mode) & PERMISSION_BITS } : null;
     } finally {
       await handle.close();
     }
@@ -40,15 +49,13 @@ export interface FileBytes {
   mode: number;
 }
 
-const PERMISSION_BITS = 0o777;
-
 /** Sync twin of `readTextWithinRoot`. */
 export function readTextWithinRootSync(rootReal: string, absPath: string): string | null {
   const bytes = readBytesWithinRootSync(rootReal, absPath);
   return bytes === null ? null : Buffer.from(bytes.content).toString("utf-8");
 }
 
-/** The same read as bytes, with the file's permission bits. */
+/** Sync twin of `readBytesWithinRoot`. */
 export function readBytesWithinRootSync(rootReal: string, absPath: string): FileBytes | null {
   try {
     const descriptor = openSync(absPath, READ_FLAGS);

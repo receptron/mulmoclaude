@@ -1,9 +1,10 @@
 // Whisper GGML model registry + on-disk management. The host injects the models
 // directory (e.g. `{workspace}/models`); nothing here reads a host module.
 
-import { createWriteStream, mkdirSync, renameSync, statSync, unlinkSync } from "node:fs";
+import { createWriteStream, mkdirSync, renameSync, rmSync, statSync, unlinkSync } from "node:fs";
 import { once } from "node:events";
 import path from "node:path";
+import { workspaceFolderPath } from "../files/workspaceBoundary.js";
 import { errorMessage, NOOP_LOGGER, ONE_MINUTE_MS, type WhisperLogger } from "./internal.ts";
 
 export interface WhisperModelSpec {
@@ -102,7 +103,9 @@ async function streamToFile(
   deps: StreamToFileDeps,
 ): Promise<void> {
   const reader = body.getReader();
-  const fileStream = createWriteStream(partialPath);
+  // A fresh file, never one already under that name: a link left there would be written through.
+  rmSync(partialPath, { force: true });
+  const fileStream = createWriteStream(partialPath, { flags: "wx" });
   let received = 0;
   try {
     for (;;) {
@@ -130,8 +133,8 @@ async function streamToFile(
  *  size floor, then atomically rename it into place. */
 async function downloadModel(name: WhisperModelName, modelsDir: string, downloadStatus: Map<WhisperModelName, ModelStatus>): Promise<void> {
   const spec = WHISPER_MODELS[name];
-  mkdirSync(modelsDir, { recursive: true });
-  const dest = modelFilePath(modelsDir, name);
+  mkdirSync(workspaceFolderPath(modelsDir), { recursive: true });
+  const dest = modelFilePath(workspaceFolderPath(modelsDir), name);
   const partial = `${dest}.partial`;
   const controller = new AbortController();
   let stallTimer: ReturnType<typeof setTimeout> | null = null;

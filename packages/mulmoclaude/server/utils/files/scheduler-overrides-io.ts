@@ -1,5 +1,5 @@
 import { mkdirSync } from "fs";
-import { workspaceEntryPath } from "@mulmoclaude/core/files";
+import { workspaceFolderPath } from "@mulmoclaude/core/files";
 import path from "path";
 import { workspacePath } from "../../workspace/paths.js";
 import { WORKSPACE_FILES } from "../../../src/config/workspacePaths.js";
@@ -57,6 +57,6 @@ export function loadSchedulerOverrides(root?: string): ScheduleOverrides {
 
 export function saveSchedulerOverrides(overrides: ScheduleOverrides, root?: string): void {
   const filePath = overridesPath(root);
-  mkdirSync(workspaceEntryPath(path.dirname(filePath)), { recursive: true });
+  mkdirSync(workspaceFolderPath(path.dirname(filePath)), { recursive: true });
   writeJsonAtomicSync(filePath, overrides);
 }

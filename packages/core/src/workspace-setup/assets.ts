@@ -6,7 +6,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mkdirSync, readdirSync } from "node:fs";
-import { workspaceEntryPath } from "../files/workspaceBoundary.js";
+import { workspaceFolderPath } from "../files/workspaceBoundary.js";
 import { copyFileAtPathSync } from "../files/workspaceWrite.js";
 
 // The asset dir is shipped separately (package.json `files`), NOT bundled, so
@@ -28,7 +28,7 @@ export function presetSkillsAssetDir(): string {
 /** Copy every bundled help doc into `destDir` (created if missing). Idempotent —
  *  overwrites on each call so the help docs always track the package's version. */
 export function seedHelps(opts: { destDir: string }): void {
-  mkdirSync(workspaceEntryPath(opts.destDir), { recursive: true });
+  mkdirSync(workspaceFolderPath(opts.destDir), { recursive: true });
   const src = helpsAssetDir();
   for (const file of readdirSync(src)) {
     copyFileAtPathSync(path.join(src, file), path.join(opts.destDir, file));

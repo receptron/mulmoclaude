@@ -45,7 +45,7 @@ function writeOptionsFor(content: string | Uint8Array, mode: number | undefined)
 }
 
 export async function writeFileAtomic(filePath: string, content: string | Uint8Array, opts: WriteAtomicOptions = {}): Promise<void> {
-  if (await writeInsideWorkspace(filePath, content, opts.mode)) return;
+  if (await writeInsideWorkspace(filePath, content, { mode: opts.mode })) return;
   const tmp = tmpPathFor(filePath, opts.uniqueTmp);
   await promises.mkdir(path.dirname(filePath), { recursive: true });
   try {
@@ -58,7 +58,7 @@ export async function writeFileAtomic(filePath: string, content: string | Uint8A
 }
 
 export function writeFileAtomicSync(filePath: string, content: string | Uint8Array, opts: WriteAtomicOptions = {}): void {
-  if (writeInsideWorkspaceSync(filePath, content, opts.mode)) return;
+  if (writeInsideWorkspaceSync(filePath, content, { mode: opts.mode })) return;
   const tmp = tmpPathFor(filePath, opts.uniqueTmp);
   mkdirSync(path.dirname(filePath), { recursive: true });
   try {

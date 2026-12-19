@@ -5,7 +5,7 @@
 // Claude sees these in the system prompt and routes saves accordingly.
 
 import { existsSync, mkdirSync, readFileSync } from "fs";
-import { workspaceEntryPath } from "@mulmoclaude/core/files";
+import { workspaceFolderPath } from "@mulmoclaude/core/files";
 import path from "path";
 import { workspacePath, WORKSPACE_DIRS } from "./paths.js";
 import { log } from "../system/logger/index.js";
@@ -141,7 +141,7 @@ export function loadCustomDirs(root?: string): CustomDirEntry[] {
 export function saveCustomDirs(entries: readonly CustomDirEntry[], root?: string): void {
   const base = root ?? workspacePath;
   const filePath = path.join(base, CONFIG_FILE);
-  mkdirSync(workspaceEntryPath(path.dirname(filePath)), { recursive: true });
+  mkdirSync(workspaceFolderPath(path.dirname(filePath)), { recursive: true });
   writeJsonAtomicSync(filePath, entries);
   invalidateCache();
 }
@@ -180,7 +180,7 @@ export function ensureCustomDirs(entries: readonly CustomDirEntry[], root?: stri
   const base = root ?? workspacePath;
   for (const entry of entries) {
     const dirPath = path.join(base, entry.path);
-    mkdirSync(workspaceEntryPath(dirPath), { recursive: true });
+    mkdirSync(workspaceFolderPath(dirPath), { recursive: true });
   }
 }
 

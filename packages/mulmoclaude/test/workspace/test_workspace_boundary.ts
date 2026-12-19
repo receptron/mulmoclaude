@@ -20,7 +20,12 @@ const load = async () => ({
   markdown: await import("../../server/utils/files/markdown-store.js"),
   sessions: await import("../../server/utils/files/session-io.js"),
   roles: await import("../../server/utils/files/roles-io.js"),
+  catalog: await import("../../server/workspace/skills/catalog.js"),
   overrides: await import("../../server/utils/files/scheduler-overrides-io.js"),
+  opening: await import("../../server/workspace/openWorkspace.js"),
+  customDirs: await import("../../server/workspace/custom-dirs.js"),
+  external: await import("../../server/workspace/skills/external/install.js"),
+  events: await import("../../server/events/session-store/index.js"),
 });
 let app: Awaited<ReturnType<typeof load>>;
 
@@ -112,5 +117,65 @@ describe("workspace boundary in the host's stores", () => {
     app.workspace.initWorkspace();
     assert.deepEqual(snapshot(), before_);
     assert.equal(existsSync(inWorkspace(".git")), true);
+  });
+
+  it("still starts when a folder it creates is a link to nothing", () => {
+    mkdirSync(inWorkspace("conversations"), { recursive: true });
+    symlinkSync(path.join(elsewhere, "later"), inWorkspace("conversations", "chat"), "junction");
+    app.workspace.initWorkspace();
+    assert.deepEqual(snapshot(), []);
+    assert.equal(existsSync(inWorkspace(".git")), true);
+  });
+
+  it("creates no repository at the target of a .git link to nothing", () => {
+    symlinkSync(path.join(elsewhere, "newgit"), inWorkspace(".git"), "junction");
+    app.workspace.initWorkspace();
+    assert.deepEqual(snapshot(), []);
+  });
+
+  it("creates the custom folders after one that is a link out", () => {
+    const entry = (dir: string) => ({ path: dir, description: "", structure: "flat" as const });
+    app.customDirs.saveCustomDirs([entry("data/aa/x"), entry("data/bb")]);
+    linkAway(path.join("data", "aa"), {});
+    app.workspace.initWorkspace();
+    assert.deepEqual(snapshot(), []);
+    assert.equal(existsSync(inWorkspace("data", "bb")), true);
+  });
+
+  it("binds the boundary and learns about the sandbox before it sets the workspace up", async () => {
+    configureWorkspaceBoundary(null);
+    linkAway("config", {});
+    const setUpWhenAsked: boolean[] = [];
+    await app.opening.openWorkspace(async () => {
+      setUpWhenAsked.push(existsSync(inWorkspace(".git")));
+    });
+    assert.deepEqual(setUpWhenAsked, [false]);
+    assert.equal(existsSync(inWorkspace(".git")), true);
+    assert.deepEqual(snapshot(), []);
+  });
+
+  it("does not remove an installed skill repository through a linked folder", async () => {
+    linkAway(path.join("data", "skills", "catalog", "external"), { "acme-repo/SKILL.md": "theirs" });
+    const deps = { workspaceRoot: app.workspace.workspacePath, cacheRoot: path.join(home, "cache") };
+    await leavesElsewhereAlone(() => app.external.uninstallExternalRepo("acme-repo", deps));
+  });
+
+  it("does not append a tool call through a linked chat folder", async () => {
+    linkAway(path.join("conversations", "chat"), { "abc.jsonl": "theirs\n" });
+    await leavesElsewhereAlone(() => app.events.persistToolCallEvent(inWorkspace("conversations", "chat", "abc.jsonl"), {}));
+  });
+
+  it("leaves no active skill behind when its copy is refused, and the next attempt works", async () => {
+    const workspaceRoot = app.workspace.workspacePath;
+    const preset = inWorkspace("data", "skills", "catalog", "preset", "mc-test");
+    const skillText = "---\ndescription: d\n---\n\nb\n";
+    linkAway(path.join("data", "skills", "catalog", "preset", "mc-test"), { "SKILL.md": skillText });
+    await assert.rejects(app.catalog.starCatalogEntry("preset", "mc-test", { workspaceRoot }));
+    assert.equal(existsSync(inWorkspace(".claude", "skills", "mc-test")), false);
+    rmSync(preset, { recursive: true, force: true });
+    mkdirSync(preset, { recursive: true });
+    writeFileSync(path.join(preset, "SKILL.md"), skillText);
+    assert.equal((await app.catalog.starCatalogEntry("preset", "mc-test", { workspaceRoot })).kind, "starred");
+    assert.equal(readFileSync(inWorkspace(".claude", "skills", "mc-test", "SKILL.md"), "utf-8"), skillText);
   });
 });

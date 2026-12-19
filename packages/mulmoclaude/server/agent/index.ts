@@ -1,7 +1,7 @@
 import { mkdir, unlink } from "fs/promises";
 import { writeJsonAtomic } from "../utils/files/json.js";
 import { dirname } from "path";
-import { workspaceEntryPath } from "@mulmoclaude/core/files";
+import { workspaceFolderPath } from "@mulmoclaude/core/files";
 import { isDockerAvailable } from "../system/docker.js";
 import { isClaudeUserSettingsEnabled, loadMcpConfig, loadSettings } from "../system/config.js";
 import type { Role } from "../../src/config/roles.js";
@@ -211,7 +211,7 @@ async function writeMcpConfig(
     useDocker,
   });
   if (useDocker) {
-    await mkdir(workspaceEntryPath(dirname(mcpPaths.hostPath)), { recursive: true });
+    await mkdir(workspaceFolderPath(dirname(mcpPaths.hostPath)), { recursive: true });
   }
 
   // Surfaced in the --debug spawn log so developers can verify Settings UI changes reach Claude Code.

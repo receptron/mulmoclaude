@@ -30,7 +30,8 @@ import { claudeSkillDir, dataSkillDir, mirrorSkillWrite } from "../../../skill-b
 import { log, projectSkillsDir, skillsStagingDir } from "../../server/host.js";
 import { errorMessage } from "../../server/util.js";
 import { writeFileAtomic } from "../../../files/atomic.js";
-import { workspaceEntryPath } from "../../../files/workspaceBoundary.js";
+import { writeFileAtPath } from "../../../files/workspaceWrite.js";
+import { workspaceEntryPath, workspaceFolderPath } from "../../../files/workspaceBoundary.js";
 import { isWithinRoot } from "../../../files/containment.js";
 import { isRecord } from "../guards.js";
 import { fetchAllRegistries } from "./client.js";
@@ -230,15 +231,18 @@ async function writeBundleFiles(targetDir: string, bundle: Map<string, string>, 
     if (rel.startsWith(SEED_PREFIX)) continue; // seed goes to dataPath, not the skill dir
     const dest = path.join(targetDir, ...rel.split("/"));
     if (!isWithinRoot(targetDir, dest)) continue; // belt-and-suspenders (paths pre-validated)
-    await writeFileAtomic(dest, rel === SCHEMA_FILE ? `${JSON.stringify(schema, null, 2)}\n` : content);
+    await mkdir(workspaceFolderPath(path.dirname(dest)), { recursive: true });
+    await writeFileAtPath(dest, rel === SCHEMA_FILE ? `${JSON.stringify(schema, null, 2)}\n` : content);
   }
 }
+
+const hasSeed = (bundle: Map<string, string>): boolean => [...bundle.keys()].some((rel) => rel.startsWith(SEED_PREFIX));
 
 async function materializeSeed(dataDir: string, bundle: Map<string, string>): Promise<{ written: number; skipped: boolean }> {
   const seedEntries = [...bundle].filter(([rel]) => rel.startsWith(SEED_PREFIX));
   if (seedEntries.length === 0) return { written: 0, skipped: false };
   if (!(await isEmptyOrAbsentDir(dataDir))) return { written: 0, skipped: true };
-  await mkdir(workspaceEntryPath(dataDir), { recursive: true });
+  await mkdir(workspaceFolderPath(dataDir), { recursive: true });
   let written = 0;
   for (const [rel, content] of seedEntries) {
     const fileName = rel.slice(SEED_PREFIX.length);
@@ -246,7 +250,7 @@ async function materializeSeed(dataDir: string, bundle: Map<string, string>): Pr
       log.warn("collections-registry", "skipped unsafe seed record", { rel });
       continue;
     }
-    await writeFileAtomic(path.join(dataDir, fileName), content);
+    await writeFileAtPath(path.join(dataDir, fileName), content);
     written += 1;
   }
   return { written, skipped: false };
@@ -338,6 +342,9 @@ export async function writeImportedCollection(params: {
 
   const validated = validateAndNormalize(bundle, localSlug, workspaceRoot);
   if ("error" in validated) return { ok: false, status: STATUS_UNPROCESSABLE, error: validated.error };
+
+  // The seed is written last; a place it cannot go must refuse the import before anything is installed.
+  if (hasSeed(bundle)) workspaceFolderPath(dataDir);
 
   // Build the replacement fully in a hidden sibling staging dir under
   // `data/skills/` (bundle + origin), so the prior install is untouched until

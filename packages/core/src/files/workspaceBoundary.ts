@@ -85,7 +85,15 @@ export function workspaceEntry(filePath: string): WorkspaceEntry | null {
   return { rootReal, parentReal: realpathSyncOrNull(parent), relative };
 }
 
-/** The path to hand to `unlink` / `rm` / `rename` / `mkdir` for an entry named inside the workspace: the same entry with
+/** `workspaceEntryPath` for a folder about to be created or filled: the folder itself must lead inside as well, so one that is
+ *  a link out, or a link to nothing, is refused. */
+export function workspaceFolderPath(dir: string): string {
+  const probe = path.join(dir, "entry");
+  const covered = workspaceEntryPath(probe);
+  return covered === probe ? dir : path.dirname(covered);
+}
+
+/** The path to hand to `unlink` / `rm` / `rename` for an entry named inside the workspace: the same entry with
  *  the links in its folder already followed and checked. Any other path comes back unchanged. Check-then-use: a folder
  *  swapped for a link after this returns is followed only if it is one of the real folders just named. */
 export function workspaceEntryPath(filePath: string): string {

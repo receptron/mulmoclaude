@@ -15,7 +15,7 @@ import path from "node:path";
 import { defaultWorkspaceRoot } from "./context.js";
 import { isJournalEntry } from "./journal.js";
 import { ACCOUNTING_DIRS as WORKSPACE_DIRS, resolveFiscalYearEnd } from "../shared";
-import { appendFileAtPath, writeJsonAtomic, isEnoent, workspaceEntryPath } from "@mulmoclaude/core/files";
+import { appendFileAtPath, writeJsonAtomic, isEnoent, workspaceEntryPath, workspaceFolderPath } from "@mulmoclaude/core/files";
 import type { AccountingConfig, MonthSnapshot } from "./types.js";
 import type { Account, BookSummary, JournalEntry } from "../shared/types.js";
 
@@ -75,7 +75,7 @@ function snapshotFileFor(bookId: string, period: string, workspaceRoot?: string)
 }
 
 async function makeWorkspaceDir(dir: string): Promise<void> {
-  await fsPromises.mkdir(workspaceEntryPath(dir), { recursive: true });
+  await fsPromises.mkdir(workspaceFolderPath(dir), { recursive: true });
 }
 
 async function fileExists(filePath: string): Promise<boolean> {
@@ -274,6 +274,12 @@ export async function writeSnapshot(bookId: string, snapshot: MonthSnapshot, wor
   // names mean each writer renames its own; the destination
   // overwrites idempotently (both derive from the same journal).
   await writeJsonAtomic(file, snapshot, { uniqueTmp: true });
+}
+
+/** Throws when this book's snapshots may not be removed. Asked before a write to the journal or the accounts: once that is
+ *  on disk, a refusal here would fail the request and a retry would record it twice. */
+export function assertSnapshotsRemovable(bookId: string, workspaceRoot?: string): void {
+  workspaceFolderPath(snapshotsDir(bookId, workspaceRoot));
 }
 
 /** Drop snapshot files for all periods >= `fromPeriod`. The next

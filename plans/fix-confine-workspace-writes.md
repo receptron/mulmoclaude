@@ -14,11 +14,18 @@ sync did not.
   A host that configures nothing (MulmoTerminal) sees no change.
 - `writeFileAtomic` / `writeFileAtomicSync` apply it themselves, so every store that uses them is covered. They verify the
   staging file is inside before writing any byte, through the helpers `confined-file-ops.ts` uses.
-- `appendFileAtPath`, `createFileAtPath`, `copyFileAtPathSync` and `readTextAtPathSync` do the same for the other shapes.
+- `appendFileAtPath`, `createFileAtPath`, `writeFileAtPath`, `copyFileAtPath` and `readTextAtPath` (the last two with a sync
+  twin) do the same for the other shapes. With the rule off each is the plain `node:fs` call it replaced.
+- A link in the file's own place: a write or copy replaces the link, an append follows it when it leads inside and is
+  refused otherwise.
 - A staging name leaves out a file name too long to carry the suffix, so a long record id still exports and imports.
-- `workspaceEntryPath` gives `unlink` / `rm` / `rename` / `mkdir` a path whose folders are already resolved and checked.
-- The Docker check runs before `initWorkspace()`, so the rule is right from the first write. A linked folder costs its own
-  setup step and an error line, not the start.
+- `workspaceEntryPath` gives `unlink` / `rm` / `rename` a path whose folders are already resolved and checked;
+  `workspaceFolderPath` does it for `mkdir`, where the folder itself must lead inside too.
+- A caller that changes several places checks all of them before the first change: feed deletion, collection import, and
+  accounting entries, whose journal is append-only.
+- `openWorkspace()` binds the rule, learns whether Docker is there, and only then sets the workspace up. A folder linked out,
+  or to nothing, costs its own setup step and an error line, not the start.
+- `@mulmobridge/chat-service` must not import core, so the host hands it the writer for its state files (`writeStateFile`).
 
 ## Not covered
 

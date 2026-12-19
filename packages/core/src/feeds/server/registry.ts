@@ -30,9 +30,10 @@ export async function removeFeed(workspaceRoot: string, slug: string): Promise<b
   const safe = safeSlugName(slug);
   if (safe === null) return false;
   const recordsDir = resolveDataDir(`data/feeds/${safe}`, workspaceRoot);
+  // Both resolved before either is removed: a refusal throws with the feed and its records intact.
+  const targets = [...(recordsDir ? [recordsDir] : []), feedDir(safe, workspaceRoot)].map(workspaceEntryPath);
   try {
-    if (recordsDir) await rm(workspaceEntryPath(recordsDir), { recursive: true, force: true });
-    await rm(workspaceEntryPath(feedDir(safe, workspaceRoot)), { recursive: true, force: true });
+    for (const target of targets) await rm(target, { recursive: true, force: true });
     log.info("feeds", "feed + records removed", { slug: safe });
     return true;
   } catch (error) {

@@ -17,7 +17,7 @@
 // upstream repo is removed.
 
 import { lstat, mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
-import { copyFileAtPathSync, workspaceEntryPath } from "@mulmoclaude/core/files";
+import { copyFileAtPath, workspaceEntryPath, workspaceFolderPath } from "@mulmoclaude/core/files";
 import path from "node:path";
 
 import { workspacePath } from "../../workspace.js";
@@ -185,7 +185,7 @@ async function copyIntoCatalog(skill: DiscoveredSkill, repoDir: string): Promise
  *  `/etc/passwd` (or a dir symlink) into the catalog / active layer.
  *  `node:fs cp` with `recursive` would dereference such links. */
 async function copyTreeNoSymlinks(srcDir: string, destDir: string, skip: readonly string[]): Promise<void> {
-  await mkdir(workspaceEntryPath(destDir), { recursive: true });
+  await mkdir(workspaceFolderPath(destDir), { recursive: true });
   const entries = await readdir(srcDir, { withFileTypes: true });
   for (const entry of entries) {
     if (skip.includes(entry.name)) continue;
@@ -194,7 +194,7 @@ async function copyTreeNoSymlinks(srcDir: string, destDir: string, skip: readonl
     if (entry.isDirectory()) {
       await copyTreeNoSymlinks(src, dst, skip);
     } else if (entry.isFile()) {
-      copyFileAtPathSync(src, dst);
+      await copyFileAtPath(src, dst);
     }
     // Symlinks / sockets / FIFOs intentionally skipped.
   }
@@ -293,7 +293,7 @@ export async function installExternalRepo(opts: InstallRepoOptions, deps: Extern
   // starts clean (removed skills don't linger). Cache dir is kept
   // because we still need the checked-out tree to copy from.
   await rm(workspaceEntryPath(repoDir), { recursive: true, force: true });
-  await mkdir(workspaceEntryPath(repoDir), { recursive: true });
+  await mkdir(workspaceFolderPath(repoDir), { recursive: true });
 
   for (const skill of skills) {
     await copyIntoCatalog(skill, repoDir);

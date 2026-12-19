@@ -14,7 +14,7 @@
 // chain goes.
 
 import { mkdir, readdir, rm } from "node:fs/promises";
-import { workspaceEntryPath } from "@mulmoclaude/core/files";
+import { workspaceEntryPath, workspaceFolderPath } from "@mulmoclaude/core/files";
 import path from "node:path";
 
 import { writeFileAtomic } from "../../utils/files/atomic.js";
@@ -242,12 +242,12 @@ async function resetStaging(stagingPath: string): Promise<void> {
   // Stale staging from a prior run is wiped — the user's review
   // signal is the diff, so we always emit a fresh tree.
   await rm(workspaceEntryPath(stagingPath), { recursive: true, force: true });
-  await mkdir(workspaceEntryPath(stagingPath), { recursive: true });
+  await mkdir(workspaceFolderPath(stagingPath), { recursive: true });
 }
 
 async function writeTopicFileToStaging(stagingPath: string, type: MemoryType, topic: ClusterTopic, writtenSlug: string): Promise<void> {
   const dir = path.join(stagingPath, type);
-  await mkdir(workspaceEntryPath(dir), { recursive: true });
+  await mkdir(workspaceFolderPath(dir), { recursive: true });
   const absPath = path.join(dir, `${writtenSlug}.md`);
   const body = renderTopicBody(topic, writtenSlug);
   const content = `---\ntype: ${type}\ntopic: ${writtenSlug}\n---\n\n${body}`;

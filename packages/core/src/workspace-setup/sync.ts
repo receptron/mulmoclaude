@@ -27,7 +27,7 @@ import path from "node:path";
 import { PRESET_SLUG_PREFIX, isPresetSlug } from "./slug.js";
 import { errorMessage } from "../utils/errors.js";
 import { isInsideRoot } from "../files/containment.js";
-import { workspaceEntryPath } from "../files/workspaceBoundary.js";
+import { workspaceEntryPath, workspaceFolderPath } from "../files/workspaceBoundary.js";
 import { copyFileAtPathSync } from "../files/workspaceWrite.js";
 
 // Recursively mirror `srcDir` into `destDir`. Used by the preset
@@ -38,7 +38,7 @@ import { copyFileAtPathSync } from "../files/workspaceWrite.js";
 // sockets are skipped because the preset tree is launcher-managed
 // and shouldn't contain them.
 function copyDirTreeSync(srcDir: string, destDir: string): void {
-  mkdirSync(workspaceEntryPath(destDir), { recursive: true });
+  mkdirSync(workspaceFolderPath(destDir), { recursive: true });
   for (const entry of readdirSync(srcDir, { withFileTypes: true })) {
     const srcPath = path.join(srcDir, entry.name);
     const destPath = path.join(destDir, entry.name);
@@ -122,7 +122,7 @@ function ensureDestSlugDir(destSlugDir: string): boolean {
   try {
     info = statSync(destSlugDir);
   } catch {
-    mkdirSync(workspaceEntryPath(destSlugDir), { recursive: true });
+    mkdirSync(workspaceFolderPath(destSlugDir), { recursive: true });
     return true;
   }
   return info.isDirectory();
@@ -420,7 +420,7 @@ interface DirSyncStats {
 function syncDirTreeDiff(srcDir: string, destDir: string, backupExt: string): DirSyncStats {
   const stats: DirSyncStats = { updated: 0, unchanged: 0, skipped: 0 };
   try {
-    mkdirSync(workspaceEntryPath(destDir), { recursive: true });
+    mkdirSync(workspaceFolderPath(destDir), { recursive: true });
   } catch {
     stats.skipped++;
     return stats;

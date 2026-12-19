@@ -7,7 +7,7 @@ import { lstat, mkdir, readdir, readFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import { collectionChangePayload, getWorkspaceRoot, log, publishCollectionChange } from "./host";
 import { writeFileAtomic } from "../../files/atomic.js";
-import { workspaceEntryPath } from "../../files/workspaceBoundary.js";
+import { workspaceEntryPath, workspaceFolderPath } from "../../files/workspaceBoundary.js";
 import { createFileAtPath } from "../../files/workspaceWrite.js";
 import { newItemId } from "../core/itemId";
 import { isContainedInRoot, itemFilePath, safeRecordId } from "./paths";
@@ -184,7 +184,7 @@ export async function writeItem(dataDir: string, itemId: string, item: Collectio
   // a symlink racing in between the two — belt + suspenders, cheap
   // and the only honest defense against TOCTOU on directory creation.
   if (escapesWorkspace(dataDir, workspaceRoot, safeId, "writeItem (pre-mkdir)")) return { kind: "path-escape", itemId: safeId };
-  await mkdir(workspaceEntryPath(dataDir), { recursive: true });
+  await mkdir(workspaceFolderPath(dataDir), { recursive: true });
   if (escapesWorkspace(dataDir, workspaceRoot, safeId, "writeItem (post-mkdir)")) return { kind: "path-escape", itemId: safeId };
   const filePath = itemFilePath(dataDir, safeId);
   const payload = `${JSON.stringify(item, null, 2)}\n`;

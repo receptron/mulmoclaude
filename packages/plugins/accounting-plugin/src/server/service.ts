@@ -22,6 +22,7 @@ import {
   appendJournalBatch,
   bookExists,
   ensureBookDir,
+  assertSnapshotsRemovable,
   invalidateAllSnapshots,
   invalidateSnapshotsFrom,
   isSafeBookId,
@@ -365,11 +366,13 @@ export async function upsertAccount(
   const bookId = resolveBookId(config, input.bookId);
   const account = parseUpsertAccount(input.account);
   const { next, previousType } = applyAccount(await readAccounts(bookId, workspaceRoot), account);
+  const typeChanged = previousType !== null && previousType !== account.type;
+  if (typeChanged) assertSnapshotsRemovable(bookId, workspaceRoot);
   await writeAccounts(bookId, next, workspaceRoot);
   // Type changes affect aggregation across periods — drop every
   // snapshot to be safe. Pure name / note changes don't, but
   // distinguishing isn't worth the complexity.
-  if (previousType !== null && previousType !== account.type) {
+  if (typeChanged) {
     scheduleRebuild(bookId, "0000-00", workspaceRoot);
     await invalidateAllSnapshots(bookId, workspaceRoot);
   }
@@ -431,10 +434,7 @@ export async function addEntries(
   const { failures, items } = parseBatchEntries(input.entries, accounts);
   if (failures.length > 0) throw new AccountingError(400, "invalid journal entries", failures);
   const built = buildBatchEntries(items);
-  // Two-phase batched write: stage every affected month's full new
-  // content, then commit all renames at the end. Same-period
-  // batches are fully atomic; multi-period failure window is
-  // narrowed to the rename phase only.
+  assertSnapshotsRemovable(bookId, workspaceRoot);
   await appendJournalBatch(bookId, built, workspaceRoot);
   const earliestPeriod = earliestPeriodOf(built);
   // scheduleRebuild first (sync, sets pendingFromPeriod) so any
@@ -468,6 +468,7 @@ export async function voidEntry(
   }
   const voidDate = input.voidDate ?? localDateString();
   const { reverse, marker } = makeVoidEntries(target, input.reason, voidDate);
+  assertSnapshotsRemovable(bookId, workspaceRoot);
   await appendJournal(bookId, reverse, workspaceRoot);
   await appendJournal(bookId, marker, workspaceRoot);
   // Period whose snapshot is now stale = the older of the
@@ -547,6 +548,7 @@ export async function setOpeningBalances(
   if (!parsed.ok) {
     throw new AccountingError(400, "invalid opening balances", parsed.errors);
   }
+  assertSnapshotsRemovable(bookId, workspaceRoot);
   // Replace-mode: void any existing active opening so the new one
   // is unambiguous. The marker is dated today (when the void
   // happened), not the original opening date.

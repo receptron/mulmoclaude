@@ -3,7 +3,7 @@
 
 import { Stats, mkdirSync, promises, readFileSync, readdirSync, statSync } from "fs";
 import path from "path";
-import { workspaceEntryPath } from "@mulmoclaude/core/files";
+import { workspaceFolderPath } from "@mulmoclaude/core/files";
 import { workspacePath } from "../../workspace/paths.js";
 import { writeFileAtomic, writeFileAtomicSync } from "./atomic.js";
 import { log } from "../../system/logger/index.js";
@@ -127,7 +127,7 @@ export async function statUnder(root: string, relPath: string): Promise<Stats | 
 }
 
 export async function ensureDirUnder(root: string, relPath: string): Promise<void> {
-  await promises.mkdir(workspaceEntryPath(path.join(root, relPath)), { recursive: true });
+  await promises.mkdir(workspaceFolderPath(path.join(root, relPath)), { recursive: true });
 }
 
 export function existsInWorkspace(relPath: string): boolean {
@@ -144,5 +144,5 @@ export function existsInWorkspace(relPath: string): boolean {
 }
 
 export function ensureWorkspaceDir(relPath: string): void {
-  mkdirSync(workspaceEntryPath(resolveWorkspacePath(relPath)), { recursive: true });
+  mkdirSync(workspaceFolderPath(resolveWorkspacePath(relPath)), { recursive: true });
 }

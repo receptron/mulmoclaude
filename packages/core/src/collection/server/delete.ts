@@ -22,7 +22,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { isWithinRoot } from "../../files/containment.js";
 import { log, getWorkspaceRoot, isPresetSlug, stagingSkillDir, archiveDir as archiveRelDir } from "./host";
-import { writeFileAtomic } from "../../files/atomic.js";
+import { writeFileAtPath } from "../../files/workspaceWrite.js";
 import { workspaceEntryPath } from "../../files/workspaceBoundary.js";
 import { isContainedInRoot } from "./paths";
 import { checkpointSqliteDatabase } from "./sqliteStore";
@@ -243,7 +243,7 @@ async function writeArchive(collection: LoadedCollection, archiveDir: string, wo
       }
     }
   }
-  await writeFileAtomic(path.join(archiveDir, "RESTORE.md"), buildRestoreDoc(collection, staging !== null));
+  await writeFileAtPath(path.join(archiveDir, "RESTORE.md"), buildRestoreDoc(collection, staging !== null));
 }
 
 /** Remove all three locations. `rm -rf`-style (force) so a missing dir

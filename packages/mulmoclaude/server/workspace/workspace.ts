@@ -1,7 +1,7 @@
 import { execSync } from "child_process";
 import { existsSync, mkdirSync } from "fs";
 import path from "path";
-import { isWorkspaceEscapeError, workspaceEntryPath } from "@mulmoclaude/core/files";
+import { isWorkspaceEscapeError, workspaceFolderPath } from "@mulmoclaude/core/files";
 import { errorMessage } from "../utils/errors.js";
 import { log } from "../system/logger/index.js";
 import { EAGER_WORKSPACE_DIRS, WORKSPACE_PATHS, workspacePath } from "./paths.js";
@@ -35,7 +35,7 @@ function skipIfOutside(target: string, step: () => void): void {
 
 const makeDir = (dir: string): void =>
   skipIfOutside(dir, () => {
-    mkdirSync(workspaceEntryPath(dir), { recursive: true });
+    mkdirSync(workspaceFolderPath(dir), { recursive: true });
   });
 
 export function initWorkspace(): string {
@@ -103,7 +103,7 @@ export function initWorkspace(): string {
   // User-defined custom directories (#239)
   const customDirs = loadCustomDirs();
   if (customDirs.length > 0) {
-    skipIfOutside("custom directories", () => ensureCustomDirs(customDirs));
+    customDirs.forEach((entry) => skipIfOutside(entry.path, () => ensureCustomDirs([entry])));
     log.info("workspace", "custom directories loaded", {
       count: customDirs.length,
     });
@@ -112,8 +112,11 @@ export function initWorkspace(): string {
   // Git init if not already a repo
   const gitDir = path.join(workspacePath, ".git");
   if (!existsSync(gitDir)) {
-    execSync("git init", { cwd: workspacePath });
-    log.info("workspace", "initialized git repository", { workspacePath });
+    skipIfOutside(gitDir, () => {
+      workspaceFolderPath(gitDir); // git follows a link to nothing and would create the repository at its target
+      execSync("git init", { cwd: workspacePath });
+      log.info("workspace", "initialized git repository", { workspacePath });
+    });
   }
 
   log.info("workspace", "ready", { workspacePath });

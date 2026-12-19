@@ -11,11 +11,10 @@ import { cp, mkdir, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 
 import { log } from "../../server/host.js";
-import { writeFileAtomic } from "../../../files/atomic.js";
 import { isWithinRoot } from "../../../files/containment.js";
 import { toPosixRelPath } from "../../../files/relPath.js";
 import { workspaceEntryPath } from "../../../files/workspaceBoundary.js";
-import { readTextAtPathSync } from "../../../files/workspaceWrite.js";
+import { readTextAtPath, writeFileAtPath } from "../../../files/workspaceWrite.js";
 
 export const EXPORT_BASE = "data/registry-export";
 const BUNDLE_FILES = ["SKILL.md", "schema.json"] as const;
@@ -96,14 +95,14 @@ async function exportSeed(dataDir: string, outDir: string): Promise<{ count: num
   let skipped = 0;
   for (const name of names) {
     const base = path.basename(name);
-    const text = readTextAtPathSync(path.join(dataDir, base));
+    const text = await readTextAtPath(path.join(dataDir, base));
     if (hasSecret(text)) {
       warnings.push(`skipped ${base}: contains a possible credential`);
       skipped += 1;
       continue;
     }
     if (EMAIL_RE.test(text)) warnings.push(`${base}: contains a possible email/PII (kept — your responsibility)`);
-    await writeFileAtomic(path.join(seedDir, base), text);
+    await writeFileAtPath(path.join(seedDir, base), text);
     count += 1;
   }
   return { count, skipped, warnings };
@@ -161,7 +160,7 @@ export async function writeCollectionExport(params: {
   const bundleCount = await copyBundle(safeSkillDir, outDir);
   const seed = includeSeed ? await exportSeed(safeDataDir, outDir) : { count: 0, skipped: 0, warnings: [] };
   const metaOut = { ...meta, ...(seed.count > 0 ? { dataConsent: true } : {}) };
-  await writeFileAtomic(path.join(outDir, "meta.json"), `${JSON.stringify(metaOut, null, 2)}\n`);
+  await writeFileAtPath(path.join(outDir, "meta.json"), `${JSON.stringify(metaOut, null, 2)}\n`);
   log.info("collections-registry", "exported collection", { slug: meta.slug, author: meta.author, seedCount: seed.count });
   const outRel = toPosixRelPath(path.relative(wsRoot, namedOutDir));
   return { ok: true, outputPath: outRel, fileCount: bundleCount + 1, seedCount: seed.count, seedSkipped: seed.skipped, warnings: seed.warnings };

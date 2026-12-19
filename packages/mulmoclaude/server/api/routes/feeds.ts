@@ -32,7 +32,7 @@ interface DeleteFeedResponse {
   removed: boolean;
 }
 
-// Remove a feed's registry entry (its records under dataPath are kept).
+// Remove a feed: its registry entry and its records.
 router.delete(API_ROUTES.feeds.detail, async (req: Request<{ slug: string }>, res: ApiResponse<DeleteFeedResponse>) => {
   try {
     const removed = await removeFeed(workspacePath, req.params.slug);

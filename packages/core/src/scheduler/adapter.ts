@@ -33,7 +33,7 @@ import {
 import type { ITaskManager, TaskDefinition, SchedulerLogger } from "./task-manager.js";
 import { latestWindowAtOrBefore, toLibrarySchedule, unfireableScheduleReason, windowToIso } from "./schedule-window.js";
 import { errorMessage } from "../utils/errors.js";
-import { workspaceEntryPath } from "../files/workspaceBoundary.js";
+import { workspaceFolderPath } from "../files/workspaceBoundary.js";
 import { appendFileAtPath } from "../files/workspaceWrite.js";
 import { fileLockPath, liveLockClock, withFileLock } from "../utils/fileLock.js";
 import { isErrorWithCode } from "@mulmoclaude/common";
@@ -113,7 +113,7 @@ const logDeps: LogDeps = {
   appendFile: (filePath: string, content: string) => appendFileAtPath(filePath, content),
   readFile: (filePath: string) => readFile(filePath, "utf-8"),
   exists: existsSync,
-  ensureDir: (directoryPath: string) => mkdir(workspaceEntryPath(directoryPath), { recursive: true }).then(() => {}),
+  ensureDir: (directoryPath: string) => mkdir(workspaceFolderPath(directoryPath), { recursive: true }).then(() => {}),
 };
 
 // ── System task registry ──────────────────────────────────────────
@@ -145,7 +145,7 @@ export async function initScheduler(taskManager: ITaskManager, tasks: SystemTask
   const bootedAt = new Date().toISOString();
   // No logs mkdir here: appending a log entry creates the directory, and a broken logs path must
   // cost only the run logs, not the state load and every system task.
-  await mkdir(workspaceEntryPath(path.dirname(stateFilePath())), { recursive: true });
+  await mkdir(workspaceFolderPath(path.dirname(stateFilePath())), { recursive: true });
   // Queued behind any update still being saved: a host re-runs init to reload, and a load that
   // overtook a save would plan catch-up without that run and run its window again.
   await enqueueStateWork(async () => {

@@ -6,10 +6,10 @@
 // package: the transports directory path and logger arrive via the
 // factory, never through a direct `../workspace-paths.js` import.
 
-import { mkdir, readFile } from "fs/promises";
+import { readFile } from "fs/promises";
 import path from "path";
 import { writeFileAtomic } from "./atomic-write.js";
-import type { Logger } from "./types.js";
+import type { Logger, WriteStateFileFn } from "./types.js";
 
 // ── Types ────────────────────────────────────────────────────
 
@@ -64,8 +64,8 @@ export function isSafeSessionId(sessionId: string): boolean {
 
 // ── Factory ──────────────────────────────────────────────────
 
-export function createChatStateStore(opts: { transportsDir: string; logger: Logger }): ChatStateStore {
-  const { transportsDir, logger } = opts;
+export function createChatStateStore(opts: { transportsDir: string; logger: Logger; writeStateFile?: WriteStateFileFn | undefined }): ChatStateStore {
+  const { transportsDir, logger, writeStateFile = writeFileAtomic } = opts;
 
   const transportDir = (transportId: string) => path.join(transportsDir, transportId, "chats");
 
@@ -88,8 +88,7 @@ export function createChatStateStore(opts: { transportsDir: string; logger: Logg
     if (!isSafeId(transportId) || !isSafeId(state.externalChatId)) {
       throw new Error("Invalid transport or chat ID");
     }
-    await mkdir(transportDir(transportId), { recursive: true });
-    await writeFileAtomic(statePath(transportId, state.externalChatId), JSON.stringify(state, null, 2));
+    await writeStateFile(statePath(transportId, state.externalChatId), JSON.stringify(state, null, 2));
   };
 
   const resetChatState = async (transportId: string, externalChatId: string, roleId: string): Promise<TransportChatState> => {

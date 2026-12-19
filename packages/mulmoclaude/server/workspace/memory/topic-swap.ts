@@ -16,7 +16,7 @@
 // migration on a richer workspace) don't clobber prior backups.
 
 import { mkdir, rename, stat } from "node:fs/promises";
-import { workspaceEntryPath } from "@mulmoclaude/core/files";
+import { workspaceEntryPath, workspaceFolderPath } from "@mulmoclaude/core/files";
 import path from "node:path";
 
 import { log } from "../../system/logger/index.js";
@@ -102,7 +102,7 @@ async function tryRollback(backupPath: string, memoryPath: string): Promise<bool
 // (staying at the sibling location if the move failed).
 async function parkBackupInsideMemory(backupPath: string, memoryPath: string): Promise<string> {
   const inside = path.join(memoryPath, ".atomic-backup");
-  await mkdir(workspaceEntryPath(inside), { recursive: true });
+  await mkdir(workspaceFolderPath(inside), { recursive: true });
   const finalLocation = path.join(inside, path.basename(backupPath));
   try {
     await rename(workspaceEntryPath(backupPath), workspaceEntryPath(finalLocation));

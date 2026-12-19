@@ -79,6 +79,7 @@ export function createChatService(deps: ChatServiceDeps): ChatService {
   const logger = deps.logger;
   const store = createChatStateStore({
     transportsDir: deps.transportsDir,
+    writeStateFile: deps.writeStateFile,
     logger,
   });
   const handleCommand = createCommandHandler({

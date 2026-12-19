@@ -20,6 +20,7 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 
 import { log } from "./host";
+import { workspaceFolderPath } from "../../files/workspaceBoundary.js";
 
 /** An atomic file replace (editor save, `mv` over the target) surfaces as
  *  2-3 events. Collapse them so one user action reports one change. */
@@ -60,7 +61,7 @@ export async function watchDirectory(
   onHit: (filename: string | null) => void,
 ): Promise<FsWatchHandle | null> {
   try {
-    await mkdir(dir, { recursive: true });
+    await mkdir(workspaceFolderPath(dir), { recursive: true });
     const watcher: FSWatcher = watch(watchablePath(dir), { persistent: false }, (_eventType, rawFilename) => {
       // Defensive stringify: the callback's `string` typing is a lie on some
       // platforms, and a Buffer reaching `accept` would throw in here — which

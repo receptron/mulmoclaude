@@ -17,8 +17,16 @@ import {
 import path from "node:path";
 import { tmpdir } from "node:os";
 import { writeFileAtomic, writeFileAtomicSync } from "../../src/files/atomic.js";
-import { configureWorkspaceBoundary, workspaceEntryPath, WorkspaceEscapeError } from "../../src/files/workspaceBoundary.js";
-import { appendFileAtPath, copyFileAtPathSync, createFileAtPath, readTextAtPathSync } from "../../src/files/workspaceWrite.js";
+import { configureWorkspaceBoundary, workspaceEntryPath, WorkspaceEscapeError, workspaceFolderPath } from "../../src/files/workspaceBoundary.js";
+import {
+  appendFileAtPath,
+  copyFileAtPath,
+  copyFileAtPathSync,
+  createFileAtPath,
+  readTextAtPath,
+  readTextAtPathSync,
+  writeFileAtPath,
+} from "../../src/files/workspaceWrite.js";
 
 // `junction` needs no privilege on Windows and is ignored elsewhere.
 const linkDir = (target: string, linkPath: string): void => symlinkSync(target, linkPath, "junction");
@@ -34,6 +42,8 @@ const WRITERS: readonly [string, (filePath: string) => Promise<void>][] = [
   ["writeFileAtomicSync", async (filePath) => writeFileAtomicSync(filePath, "new")],
   ["appendFileAtPath", async (filePath) => appendFileAtPath(filePath, "new")],
   ["createFileAtPath", async (filePath) => createFileAtPath(filePath, "new")],
+  ["copyFileAtPath", async (filePath) => copyFileAtPath(inWorkspace("source.txt"), filePath)],
+  ["writeFileAtPath", async (filePath) => writeFileAtPath(filePath, "new")],
   ["copyFileAtPathSync", async (filePath) => copyFileAtPathSync(inWorkspace("source.txt"), filePath)],
 ];
 
@@ -123,25 +133,67 @@ describe("workspace boundary", () => {
     await assert.rejects(createFileAtPath(inWorkspace("log.jsonl"), "x"), { code: "EEXIST" });
   });
 
-  it("keeps the permissions a write asks for and a copy carries", { skip: IS_WINDOWS }, async () => {
-    const permissions = (filePath: string): number => statSync(filePath).mode & 0o777;
-    await writeFileAtomic(inWorkspace("a"), "x", { mode: 0o600 });
-    writeFileAtomicSync(inWorkspace("b"), "x", { mode: 0o600 });
-    chmodSync(inWorkspace("source.txt"), 0o700);
-    copyFileAtPathSync(inWorkspace("source.txt"), inWorkspace("c"));
-    assert.deepEqual([permissions(inWorkspace("a")), permissions(inWorkspace("b")), permissions(inWorkspace("c"))], [0o600, 0o600, 0o700]);
+  it("appends through a link to a file inside, as appendFile does", { skip: IS_WINDOWS }, async () => {
+    writeFileSync(inWorkspace("real.log"), "1\n");
+    symlinkSync(inWorkspace("real.log"), inWorkspace("alias.log"));
+    await appendFileAtPath(inWorkspace("alias.log"), "2\n");
+    assert.equal(readFileSync(inWorkspace("real.log"), "utf-8"), "1\n2\n");
+    symlinkSync(inHost("later.log"), inWorkspace("dangling.log"));
+    await assert.rejects(appendFileAtPath(inWorkspace("dangling.log"), "x"), WorkspaceEscapeError);
+    assert.equal(existsSync(inHost("later.log")), false);
   });
 
-  it("copies and reads nothing that a link inside brings in from outside", { skip: IS_WINDOWS }, () => {
+  it("writes in place through a link while the boundary is off", { skip: IS_WINDOWS }, async () => {
+    configureWorkspaceBoundary(null);
+    symlinkSync(inHost("private.json"), inWorkspace("leaf.json"));
+    await writeFileAtPath(inWorkspace("leaf.json"), "new");
+    assert.equal(readFileSync(inHost("private.json"), "utf-8"), "new");
+  });
+
+  it("keeps the permissions a write asks for, and a copy carries them whatever the umask", { skip: IS_WINDOWS }, async () => {
+    const permissions = (filePath: string): number => statSync(filePath).mode & 0o777;
+    const previousUmask = process.umask(0o077);
+    try {
+      chmodSync(inWorkspace("source.txt"), 0o755);
+      await writeFileAtomic(inWorkspace("a"), "x", { mode: 0o644 });
+      writeFileAtomicSync(inWorkspace("b"), "x", { mode: 0o644 });
+      await copyFileAtPath(inWorkspace("source.txt"), inWorkspace("c"));
+      copyFileAtPathSync(inWorkspace("source.txt"), inWorkspace("d"));
+      await copyFileAtPath(inWorkspace("source.txt"), inHost("e"));
+      copyFileAtPathSync(inWorkspace("source.txt"), inHost("f"));
+      assert.deepEqual([inWorkspace("a"), inWorkspace("b")].map(permissions), [0o600, 0o600]);
+      assert.deepEqual([inWorkspace("c"), inWorkspace("d"), inHost("e"), inHost("f")].map(permissions), [0o755, 0o755, 0o755, 0o755]);
+    } finally {
+      process.umask(previousUmask);
+    }
+  });
+
+  it("copies and reads nothing that a link inside brings in from outside", { skip: IS_WINDOWS }, async () => {
     symlinkSync(inHost("private.json"), inWorkspace("leak.json"));
     linkDir(host, inWorkspace("out"));
-    const sources = [inWorkspace("leak.json"), inWorkspace("out", "private.json")];
-    sources.forEach((source) => {
+    for (const source of [inWorkspace("leak.json"), inWorkspace("out", "private.json")]) {
       assert.throws(() => copyFileAtPathSync(source, inWorkspace("copied.json")));
       assert.throws(() => readTextAtPathSync(source));
-    });
+      await assert.rejects(copyFileAtPath(source, inWorkspace("copied.json")));
+      await assert.rejects(readTextAtPath(source));
+    }
     assert.equal(existsSync(inWorkspace("copied.json")), false);
     assert.equal(readTextAtPathSync(inWorkspace("source.txt")), "new");
+    assert.equal(await readTextAtPath(inWorkspace("source.txt")), "new");
+  });
+
+  it("workspaceFolderPath refuses a folder that is itself a link out or a link to nothing", () => {
+    linkDir(host, inWorkspace("out"));
+    linkDir(inHost("later"), inWorkspace("dangling"));
+    mkdirSync(inWorkspace("real"));
+    linkDir(inWorkspace("real"), inWorkspace("alias"));
+    ["out", "dangling"].forEach((name) => assert.throws(() => workspaceFolderPath(inWorkspace(name)), WorkspaceEscapeError));
+    assert.equal(workspaceFolderPath(inWorkspace("alias")), inWorkspace("real"));
+    assert.equal(workspaceFolderPath(inWorkspace("a", "b")), inWorkspace("a", "b"));
+    assert.equal(workspaceFolderPath(workspace), workspace);
+    assert.equal(workspaceFolderPath(host), host);
+    configureWorkspaceBoundary(null);
+    ["out", "dangling"].forEach((name) => assert.equal(workspaceFolderPath(inWorkspace(name)), inWorkspace(name)));
   });
 
   it("workspaceEntryPath names the entry itself, so a link is removed and its target is not", () => {
