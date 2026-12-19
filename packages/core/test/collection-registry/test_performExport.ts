@@ -54,6 +54,26 @@ describe("performExport", () => {
     assert.ok(existsSync(path.join(outDir, "records.db")));
   });
 
+  it("refuses, keeping them, an export whose folder holds another collection's records", async () => {
+    const outDir = path.join(place.root, "data", "registry-export", "isamu", "movies");
+    const books = path.join(place.root, ".claude", "skills", "books");
+    mkdirSync(books, { recursive: true });
+    const schema = {
+      title: "Books",
+      icon: "book",
+      primaryKey: "id",
+      dataPath: "data/registry-export/isamu/movies/items",
+      fields: { id: { type: "string", label: "Id", primary: true } },
+    };
+    writeFileSync(path.join(books, "schema.json"), JSON.stringify(schema));
+    writeFileSync(path.join(books, "SKILL.md"), "---\nname: books\ndescription: x\n---\n# Books");
+    mkdirSync(path.join(outDir, "items"), { recursive: true });
+    writeFileSync(path.join(outDir, "items", "b.json"), "{}");
+    const exported = await performExport("movies", { author: "isamu", license: "MIT", includeSeed: false }, place.root);
+    assert.equal(exported.ok ? 0 : exported.status, 409);
+    assert.ok(existsSync(path.join(outDir, "items", "b.json")));
+  });
+
   it("reads the collection only once it holds the collection lock, so meta and schema agree", async () => {
     // Handed out in an object: returned as is, the export would be awaited inside the lock it waits for.
     const queued = await withCollectionChange(place.root, async () => {

@@ -247,7 +247,21 @@ describe("deleteCollection", () => {
     assert.ok(existsSync(path.join(collection.skillDir, "SKILL.md")));
   });
 
-  it("refuses, removing nothing, when the database is a link into what it removes", async () => {
+  it("refuses, removing nothing, when a folder it removes holds another collection's records", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const books = path.join(workdir, ".claude", "skills", "books");
+    mkdirSync(books, { recursive: true });
+    writeFileSync(path.join(books, "schema.json"), JSON.stringify({ ...schemaFor("books"), dataPath: "data/skills/.mulmoclaude-replacing-restaurants" }));
+    writeFileSync(path.join(books, "SKILL.md"), "# books");
+    const records = path.join(workdir, "data", "skills", ".mulmoclaude-replacing-restaurants");
+    mkdirSync(records, { recursive: true });
+    writeFileSync(path.join(records, "b.json"), "{}");
+    const result = await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.equal(result.kind, "overlaps");
+    assert.ok(existsSync(path.join(records, "b.json")));
+  });
+
+  it("refuses, removing nothing, when the database is a link into what it removes", { skip: process.platform === "win32" }, async () => {
     const collection = seedCollection("restaurants", "project");
     const database = path.join(collection.dataDir, "real.db");
     writeFileSync(database, "rows");

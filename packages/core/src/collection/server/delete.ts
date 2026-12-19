@@ -29,6 +29,7 @@ import { isWithinRoot } from "../../files/containment.js";
 import { log, getWorkspaceRoot, isPresetSlug, projectSkillsDir, skillsStagingDir, stagingSkillDir, archiveDir as archiveRelDir } from "./host";
 import { writeFileAtPath } from "../../files/workspaceWrite.js";
 import { holdsLink, isWorkspaceEscapeError, liesWithin, workspaceEntryPath } from "../../files/workspaceBoundary.js";
+import { holdsAny, livePlaces } from "./livePlaces";
 import { isContainedInRoot } from "./paths";
 import { checkpointSqliteDatabase } from "./sqliteStore";
 import { ingestStatePath } from "../../feeds/paths";
@@ -306,10 +307,15 @@ function removalTargets(collection: LoadedCollection, workspaceRoot: string, arc
 
 /** The archive is the restorable copy and the active skills folder holds every other skill: neither may sit inside a tree the
  *  delete removes. */
-function removesWhatMustSurvive({ archiveDir, trees }: RemovalTargets, workspaceRoot: string): boolean {
+async function removesWhatMustSurvive(collection: LoadedCollection, { archiveDir, trees }: RemovalTargets, workspaceRoot: string): Promise<boolean> {
   const staging = skillsStagingDir(workspaceRoot);
-  const kept = [archiveDir, projectSkillsDir(workspaceRoot), ...(staging === null ? [] : [staging])];
-  return trees.some((tree) => kept.some((live) => liesWithin(tree, live)));
+  const all = await livePlaces(workspaceRoot);
+  // Its own records go, archived first; every other collection's places, and its own data-source file, stay.
+  const others = all.flatMap((places) => (places.slug === collection.slug ? places.userOwned : [...places.skills, ...places.records, ...places.userOwned]));
+  const kept = [archiveDir, projectSkillsDir(workspaceRoot), ...(staging === null ? [] : [staging]), ...others];
+  // Putting back a copy left aside moves what it holds, before the archive is made.
+  const own = all.find((places) => places.slug === collection.slug)?.records ?? [collection.dataDir];
+  return holdsAny(trees, kept) || holdsAny(setAsideBeside(stagingSkillDir(workspaceRoot, collection.slug) ?? collection.skillDir), own);
 }
 
 /** Every place the archive may copy from: either skill copy, the copy an interrupted swap left aside (put back before the
@@ -388,7 +394,8 @@ export async function deleteCollection(collection: LoadedCollection, opts: Delet
   const archiveRel = path.join(archiveRelDir(), `${opts.dateStamp ?? todayStamp()}-${randomUUID()}`);
   const targets = removalTargetsOrNull(collection, workspaceRoot, archiveRel);
   if (targets === null) return { kind: "path-escape", slug };
-  if (removesWhatMustSurvive(targets, workspaceRoot) || archiveWouldDangle(collection, targets, workspaceRoot)) return { kind: "overlaps", slug };
+  if ((await removesWhatMustSurvive(collection, targets, workspaceRoot)) || archiveWouldDangle(collection, targets, workspaceRoot))
+    return { kind: "overlaps", slug };
   if (!(await withCollectionChange(workspaceRoot, () => archiveAndRemoveIfUnchanged(collection, targets, workspaceRoot, changesSeen)))) {
     log.warn("collections", "deleteCollection refused: the collection changed while the delete waited", { slug });
     return { kind: "changed", slug };

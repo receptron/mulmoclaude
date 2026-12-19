@@ -14,7 +14,7 @@
 
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { log, getWorkspaceRoot, userSkillsDir, projectSkillsDir, feedsRoot, hostSupportsSharedCollections } from "./host";
+import { log, getWorkspaceRoot, userSkillsDir, projectSkillsDir, feedsRoot, hostSupportsSharedCollections, skillsStagingDir } from "./host";
 import { CollectionSchemaZ } from "../core/schemaZ";
 import { SCHEMA_FILE, resolveDataDir, safeSlugName } from "./paths";
 import { appManifestReason, loadAppManifest } from "./appManifest";
@@ -293,6 +293,13 @@ export async function discoverCollections(opts: DiscoveryOptions = {}): Promise<
 export async function loadProjectCollection(slug: string, workspaceRoot: string): Promise<LoadedCollection | null> {
   const safeName = safeSlugName(slug);
   return safeName === null ? null : loadOneCollection(projectSkillsDir(workspaceRoot), safeName, "project", workspaceRoot);
+}
+
+/** The collection the project's installed-skills folder holds under `slug`; null when there is no such folder or it would not load. */
+export async function loadStagedCollection(slug: string, workspaceRoot: string): Promise<LoadedCollection | null> {
+  const safeName = safeSlugName(slug);
+  const staging = skillsStagingDir(workspaceRoot);
+  return safeName === null || staging === null ? null : loadOneCollection(staging, safeName, "project", workspaceRoot);
 }
 
 /** Load one collection by slug. Returns null if the slug is invalid,

@@ -522,6 +522,68 @@ describe("writeImportedCollection", () => {
     assert.ok(existsSync(path.join(sourceDir(wsRoot), "items", "edited.json")));
   });
 
+  /** Rewrites the schema of `movies` in the given copies with `change`. */
+  const editSchema = (dirs: string[], change: (schema: Record<string, unknown>) => Record<string, unknown>): void => {
+    for (const dir of dirs) {
+      const schemaPath = path.join(dir, "schema.json");
+      writeFileSync(schemaPath, JSON.stringify(change(JSON.parse(readFileSync(schemaPath, "utf-8")))));
+    }
+  };
+
+  it("refuses to put back an interrupted install that holds a collection's records", async () => {
+    assert.equal((await importBundle(makeBundle())).ok, true);
+    const aside = path.join(path.dirname(sourceDir(wsRoot)), ".mulmoclaude-previous-movies");
+    renameSync(sourceDir(wsRoot), aside);
+    editSchema([mirrorDir(wsRoot)], (schema) => ({ ...schema, dataPath: "data/skills/.mulmoclaude-previous-movies/items" }));
+    mkdirSync(path.join(aside, "items"));
+    writeFileSync(path.join(aside, "items", "a.json"), "{}");
+    const result = await importBundle(makeBundle());
+    assert.equal(result.ok ? 0 : result.status, 409);
+    assert.ok(existsSync(path.join(aside, "items", "a.json")));
+  });
+
+  it("refuses an update whose installed schema alone keeps its records inside the installation", async () => {
+    assert.equal((await importBundle(makeBundle())).ok, true);
+    editSchema([sourceDir(wsRoot)], (schema) => ({ ...schema, dataPath: "data/skills/movies/items" }));
+    mkdirSync(path.join(sourceDir(wsRoot), "items"));
+    writeFileSync(path.join(sourceDir(wsRoot), "items", "a.json"), "{}");
+    const result = await importBundle(makeBundle());
+    assert.equal(result.ok ? 0 : result.status, 409);
+    assert.ok(existsSync(path.join(sourceDir(wsRoot), "items", "a.json")));
+  });
+
+  it("refuses an update whose data-source file sits inside the installation", async () => {
+    assert.equal((await importBundle(makeBundle())).ok, true);
+    editSchema([sourceDir(wsRoot), mirrorDir(wsRoot)], ({ dataPath: __dropped, ...schema }) => ({
+      ...schema,
+      dataSource: { type: "csv", path: "data/skills/movies/source.csv" },
+    }));
+    writeFileSync(path.join(sourceDir(wsRoot), "source.csv"), "id\na\n");
+    const result = await importBundle(makeBundle());
+    assert.equal(result.ok ? 0 : result.status, 409);
+    assert.ok(existsSync(path.join(sourceDir(wsRoot), "source.csv")));
+  });
+
+  it("refuses an import that would replace a folder holding another collection's records", async () => {
+    const books = path.join(path.dirname(mirrorDir(wsRoot)), "books");
+    mkdirSync(books, { recursive: true });
+    const schema = {
+      title: "Books",
+      icon: "book",
+      primaryKey: "id",
+      dataPath: "data/skills/.mulmoclaude-replacing-movies",
+      fields: { id: { type: "string", label: "Id", primary: true } },
+    };
+    writeFileSync(path.join(books, "schema.json"), JSON.stringify(schema));
+    writeFileSync(path.join(books, "SKILL.md"), "---\nname: books\ndescription: x\n---\n# Books");
+    const records = path.join(path.dirname(sourceDir(wsRoot)), ".mulmoclaude-replacing-movies");
+    mkdirSync(records, { recursive: true });
+    writeFileSync(path.join(records, "b.json"), "{}");
+    const result = await importBundle(makeBundle());
+    assert.equal(result.ok ? 0 : result.status, 409);
+    assert.ok(existsSync(path.join(records, "b.json")));
+  });
+
   it("refuses an update whose active folder holds the installed skills folder", async () => {
     assert.equal((await importBundle(makeBundle())).ok, true);
     const skillsDir = path.dirname(sourceDir(wsRoot));

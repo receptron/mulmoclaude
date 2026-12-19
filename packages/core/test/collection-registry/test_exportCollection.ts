@@ -79,13 +79,14 @@ describe("writeCollectionExport", () => {
     assert.deepEqual(readdirSync(outDir(), { recursive: true }), before);
   });
 
-  it("keeps the previous export when an optional folder of the bundle leads nowhere", async () => {
+  it("refuses, keeping the previous export, when a folder of the bundle is a link", async () => {
     const request = { workspaceRoot: wsRoot, skillDir: skillDir(), dataDir: dataDir(), meta, includeSeed: true };
     await writeCollectionExport(request);
     const before = readdirSync(outDir(), { recursive: true });
     rmSync(path.join(skillDir(), "views"), { recursive: true });
     symlinkSync(path.join(wsRoot, "nowhere"), path.join(skillDir(), "views"), "junction");
-    await assert.rejects(writeCollectionExport(request));
+    const result = await writeCollectionExport(request);
+    assert.equal(result.ok ? 0 : result.status, 409);
     assert.deepEqual(readdirSync(outDir(), { recursive: true }), before);
   });
 

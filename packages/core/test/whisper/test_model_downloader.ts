@@ -93,33 +93,38 @@ describe("createModelDownloader.ensure — download orchestration", () => {
 
   const BEFORE_FIRST_BYTE = "before the first byte";
   [BEFORE_FIRST_BYTE, "while the body arrives"].forEach((moment) => {
-    it(`writes nothing outside when the folder comes to lead there ${moment}`, async () => {
-      const root = realpathSync.native(makeModelsDir());
-      const outside = makeModelsDir();
-      const dir = path.join(root, "models");
-      const swap = (): void => {
-        renameSync(dir, path.join(root, "moved"));
-        symlinkSync(outside, dir, "junction");
-      };
-      const pull = (controller: ReadableStreamDefaultController<Uint8Array>): void => {
-        if (moment !== BEFORE_FIRST_BYTE) swap();
-        controller.enqueue(new Uint8Array(WHISPER_MODELS[MODEL].minBytes));
-        controller.close();
-      };
-      globalThis.fetch = async () => {
-        if (moment === BEFORE_FIRST_BYTE) swap();
-        return new Response(new ReadableStream<Uint8Array>({ pull }, { highWaterMark: 0 }));
-      };
-      configureWorkspaceBoundary({ root, enforced: () => true });
-      const downloader = createModelDownloader(dir);
-      try {
-        await downloader.ensure(MODEL);
-      } finally {
-        configureWorkspaceBoundary(null);
-      }
-      assert.equal(downloader.getStatus(MODEL).state, "error");
-      assert.deepEqual(readdirSync(outside), []);
-    });
+    // Windows does not rename a folder holding an open file.
+    it(
+      `writes nothing outside when the folder comes to lead there ${moment}`,
+      { skip: process.platform === "win32" && moment !== BEFORE_FIRST_BYTE },
+      async () => {
+        const root = realpathSync.native(makeModelsDir());
+        const outside = makeModelsDir();
+        const dir = path.join(root, "models");
+        const swap = (): void => {
+          renameSync(dir, path.join(root, "moved"));
+          symlinkSync(outside, dir, "junction");
+        };
+        const pull = (controller: ReadableStreamDefaultController<Uint8Array>): void => {
+          if (moment !== BEFORE_FIRST_BYTE) swap();
+          controller.enqueue(new Uint8Array(WHISPER_MODELS[MODEL].minBytes));
+          controller.close();
+        };
+        globalThis.fetch = async () => {
+          if (moment === BEFORE_FIRST_BYTE) swap();
+          return new Response(new ReadableStream<Uint8Array>({ pull }, { highWaterMark: 0 }));
+        };
+        configureWorkspaceBoundary({ root, enforced: () => true });
+        const downloader = createModelDownloader(dir);
+        try {
+          await downloader.ensure(MODEL);
+        } finally {
+          configureWorkspaceBoundary(null);
+        }
+        assert.match(downloader.getStatus(MODEL).error ?? "", /outside the workspace|models folder changed/);
+        assert.deepEqual(readdirSync(outside), []);
+      },
+    );
   });
 
   it("does not start a second download while one is already in flight", async () => {

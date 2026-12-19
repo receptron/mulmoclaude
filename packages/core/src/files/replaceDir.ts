@@ -78,6 +78,12 @@ export async function restoreInterruptedSwap(dir: string): Promise<void> {
 /** Puts back every folder of `parent` that an interrupted swap left aside, and removes nothing. For a caller that looks through
  *  `parent` to decide which folder to replace: one left aside is still there, under its own name. One that cannot be put back is reported and
  *  does not stop the others. */
+/** The folders interrupted swaps left in `parent`. */
+export async function setAsidesIn(parent: string): Promise<string[]> {
+  const names = (await listOrEmpty(parent)).filter((name) => name.startsWith(PREVIOUS) || name.startsWith(REPLACING));
+  return names.map((name) => path.join(parent, name));
+}
+
 export async function restoreInterruptedSwaps(parent: string, onFailure: (name: string, err: unknown) => void): Promise<void> {
   const aside = (await listOrEmpty(parent)).filter((name) => name.startsWith(PREVIOUS));
   for (const name of aside) {

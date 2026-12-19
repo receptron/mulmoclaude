@@ -10,7 +10,7 @@
 import { mkdir, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { copyTreeAtPath } from "../../../files/copyTree.js";
-import { liesWithin, workspaceFolderPath } from "../../../files/workspaceBoundary.js";
+import { holdsLink, liesWithin, workspaceFolderPath } from "../../../files/workspaceBoundary.js";
 import { replaceDir, setAsideBeside } from "../../../files/replaceDir.js";
 import { listOrEmpty, meansMissing } from "../../../files/missing.js";
 import { withCollectionChange } from "../../server/changeLock.js";
@@ -184,6 +184,8 @@ export async function buildExport(params: ExportRequest): Promise<ExportResult> 
   if (replaced.some((tree) => [safeSkillDir, safeDataDir, ...keep].some((kept) => liesWithin(tree, kept)))) {
     return { ok: false, status: STATUS_CONFLICT, error: "the export folder holds the collection's own files; nothing was exported" };
   }
+  // A link is copied as a link, and could lead into the export it is replaced by.
+  if (holdsLink(safeSkillDir)) return { ok: false, status: STATUS_CONFLICT, error: "the skill folder holds a link; nothing was exported" };
   const missing = await findMissingRequired(safeSkillDir);
   if (missing) {
     return { ok: false, status: STATUS_BAD_REQUEST, error: `required bundle file missing: ${missing}` };

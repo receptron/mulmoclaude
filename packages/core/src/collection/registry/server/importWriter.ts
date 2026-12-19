@@ -31,11 +31,12 @@ import { claudeSkillDir, dataSkillDir, mirrorSkillWrite } from "../../../skill-b
 import { log, projectSkillsDir, skillsStagingDir } from "../../server/host.js";
 import { errorMessage } from "../../server/util.js";
 import { writeFileAtomic } from "../../../files/atomic.js";
-import { replaceDir, restoreInterruptedSwaps, setAsideBeside } from "../../../files/replaceDir.js";
+import { replaceDir, restoreInterruptedSwaps, setAsideBeside, setAsidesIn } from "../../../files/replaceDir.js";
+import { holdsAny, livePlaces, placesToKeep, type CollectionPlaces } from "../../server/livePlaces.js";
 import { listOrEmpty } from "../../../files/missing.js";
 import { countedCollectionChange, withCollectionChange } from "../../server/changeLock.js";
 import { createFileAtPath, writeFileAtPath } from "../../../files/workspaceWrite.js";
-import { holdsLink, liesWithin, workspaceEntryPath, workspaceFolderPath } from "../../../files/workspaceBoundary.js";
+import { holdsLink, workspaceEntryPath, workspaceFolderPath } from "../../../files/workspaceBoundary.js";
 import { isWithinRoot, realpathSyncOrNull } from "../../../files/containment.js";
 import { isRecord } from "../guards.js";
 import { fetchAllRegistries } from "./client.js";
@@ -391,14 +392,18 @@ async function activateInstall(
  *  those are kept, and would go with them. */
 function replacesLiveFolder(workspaceRoot: string, replaced: string[], kept: string[]): boolean {
   const live = [projectSkillsDir(workspaceRoot), importInstall(workspaceRoot).skillsDir, ...kept];
-  return replaced.flatMap((tree) => [tree, ...setAsideBeside(tree)]).some((tree) => live.some((keep) => liesWithin(tree, keep)));
+  return holdsAny(
+    replaced.flatMap((tree) => [tree, ...setAsideBeside(tree)]),
+    live,
+  );
 }
 
-/** The records an import must keep: where the bundle puts them, and where the collection it updates keeps them now. */
-async function recordPlaces(workspaceRoot: string, localSlug: string, dataDir: string, updated: boolean): Promise<string[]> {
-  const current = updated ? await loadProjectCollection(localSlug, workspaceRoot) : null;
-  if (current === null) return [dataDir];
-  return [dataDir, current.dataDir, ...(current.storageFile === undefined ? [] : [current.storageFile])];
+/** Putting back an interrupted install moves what it holds: refused while it holds any collection's records. */
+async function recoveryMovesRecords(skillsDir: string, all: CollectionPlaces[]): Promise<boolean> {
+  return holdsAny(
+    await setAsidesIn(skillsDir),
+    all.flatMap((places) => [...places.records, ...places.userOwned]),
+  );
 }
 
 /** Asked before anything is installed: where the active copy cannot go, or belongs to something else, nothing is changed. */
@@ -467,6 +472,10 @@ const restoreInterruptedInstalls = (skillsDir: string): Promise<void> =>
 
 async function installImport(params: ImportRequest): Promise<ImportResult> {
   const { registry, entry, bundle, workspaceRoot, nowIso } = params;
+  const all = await livePlaces(workspaceRoot);
+  if (await recoveryMovesRecords(importInstall(workspaceRoot).skillsDir, all)) {
+    return { ok: false, status: STATUS_CONFLICT, error: "an interrupted install holds a collection's records; nothing was changed" };
+  }
   await restoreInterruptedInstalls(importInstall(workspaceRoot).skillsDir);
   const target = await resolveTarget(workspaceRoot, registry, entry);
   if ("conflict" in target) return { ok: false, status: STATUS_CONFLICT, error: target.conflict };
@@ -487,8 +496,7 @@ async function installImport(params: ImportRequest): Promise<ImportResult> {
   // The seed and the active copy are written last; a place they cannot go must refuse the import before anything is installed.
   if (hasSeed(bundle)) workspaceFolderPath(dataDir);
   const hadRecords = hasSeed(bundle) && (await listOrEmpty(dataDir)).length > 0;
-  const records = await recordPlaces(workspaceRoot, localSlug, dataDir, target.updated);
-  const refused = layoutRefusal(workspaceRoot, localSlug, bundle, target.targetDir, records);
+  const refused = layoutRefusal(workspaceRoot, localSlug, bundle, target.targetDir, [dataDir, ...placesToKeep(all, localSlug)]);
   if (refused !== null) return refused;
 
   const origin: ImportOrigin = { registry, author: entry.author, slug: entry.slug, version: entry.version, contentSha: entry.contentSha, importedAt: nowIso };
