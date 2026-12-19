@@ -131,14 +131,13 @@ function rewriteImageToken(token: { href?: string; raw: string; text?: string; t
 // it up automatically (#1011 Stage B).
 //
 // Output URLs come from `resolveImageSrc`, which either returns a
-// mount-rooted path (`/artifacts/images/<file>`) or runs the input
-// through `encodeURIComponent`. `"` becomes `%22`, `'` becomes `%27`,
-// `<` / `>` are encoded — the rewritten attribute can't break out of
-// its own quotes or close the tag.
+// mount-rooted path (`/artifacts/images/<file>`, not encoded) or runs
+// the input through `encodeURIComponent` (which leaves `'` as it is).
+// Either may contain a quote character, so the rewriter writes the
+// attribute's own quote back as an entity (`quoteAttrValue`) and the
+// value cannot end the attribute early.
 //
 // Limitations:
-//   - `srcset` (comma-separated descriptor list) is deferred —
-//     tracked under #1011 Stage B follow-up.
 //   - SVG `<image href>` and CSS `url()` are deferred per plan
 //     §修正提案 P3-A.
 //   - A regex can't perfectly distinguish a real tag from one
