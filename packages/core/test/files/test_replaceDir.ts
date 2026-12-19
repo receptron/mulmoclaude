@@ -4,10 +4,12 @@ import { chmodSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSy
 import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { configureWorkspaceBoundary } from "../../src/files/workspaceBoundary.ts";
-import { replaceDir, restoreInterruptedSwaps } from "../../src/files/replaceDir.ts";
+import { replaceDir, restoreInterruptedSwap, restoreInterruptedSwaps, setAsideBeside } from "../../src/files/replaceDir.ts";
 import { makeTempDir } from "../helpers/tempDir.js";
 
 // Windows has no such permission on a folder, and root is not held by it.
+const READ_ONLY = 0o555;
+const LONGEST_NAME = 240;
 const ignoresPermissions = process.platform === "win32" || process.getuid?.() === 0;
 
 describe("replaceDir", () => {
@@ -47,16 +49,24 @@ describe("replaceDir", () => {
     });
   });
 
-  it("succeeds when only the replaced folder cannot be removed", { skip: ignoresPermissions }, async () => {
+  it("removes a replaced folder that holds a read-only one, and replaces again", { skip: ignoresPermissions }, async () => {
     await replaceDir(place.dir, write("one"), unexpected);
-    chmodSync(place.dir, 0o555);
-    const leftovers: unknown[] = [];
-    assert.equal(await replaceDir(place.dir, write("two"), { onLeftover: (err) => leftovers.push(err) }), "two");
-    assert.equal(leftovers.length, 1);
-    assert.equal(readFileSync(path.join(place.dir, "a.txt"), "utf-8"), "two");
-    chmodSync(path.join(place.parent, ".mulmoclaude-replacing-out"), 0o755);
+    mkdirSync(path.join(place.dir, "views"));
+    writeFileSync(path.join(place.dir, "views", "a.html"), "a");
+    chmodSync(path.join(place.dir, "views"), READ_ONLY);
+    await replaceDir(place.dir, write("two"), unexpected);
     await replaceDir(place.dir, write("three"), unexpected);
     assertOnly("three");
+  });
+
+  it("leaves out a set-aside name too long to exist, and restores nothing for it", async () => {
+    const long = path.join(place.parent, "x".repeat(LONGEST_NAME));
+    assert.deepEqual(setAsideBeside(long), []);
+    await restoreInterruptedSwap(long);
+    assert.deepEqual(
+      setAsideBeside(place.dir).map((name) => path.basename(name)),
+      [".mulmoclaude-replacing-out", ".mulmoclaude-previous-out"],
+    );
   });
 
   it("clears what a dead process left beside the folder", async () => {

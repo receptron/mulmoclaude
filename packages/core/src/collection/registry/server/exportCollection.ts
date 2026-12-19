@@ -13,7 +13,7 @@ import { copyTreeAtPath } from "../../../files/copyTree.js";
 import { workspaceFolderPath } from "../../../files/workspaceBoundary.js";
 import { replaceDir } from "../../../files/replaceDir.js";
 import { listOrEmpty, meansMissing } from "../../../files/missing.js";
-import { withKeyedLock } from "../../../utils/keyedLock.js";
+import { withCollectionChange } from "../../server/changeLock.js";
 
 import { log } from "../../server/host.js";
 import { errorMessage } from "../../server/util.js";
@@ -63,11 +63,16 @@ async function pathKind(target: string): Promise<"dir" | "file" | "absent"> {
   }
 }
 
-async function copyBundle(skillDir: string, outDir: string): Promise<number> {
+const isRequired = (file: string): boolean => BUNDLE_FILES.some((required) => required === file);
+
+/** Copies the bundle files; a required one that has gone since the check fails the export. */
+export async function copyBundle(skillDir: string, outDir: string): Promise<number> {
   let count = 0;
   for (const file of [...BUNDLE_FILES, ...OPTIONAL_FILES]) {
     const src = path.join(skillDir, file);
-    if ((await pathKind(src)) !== "file") continue;
+    const present = (await pathKind(src)) === "file";
+    if (!present && isRequired(file)) throw new Error(`${file} is gone from ${skillDir}; the previous export is kept`);
+    if (!present) continue;
     await copyTreeAtPath(src, path.join(outDir, file));
     count += 1;
   }
@@ -143,8 +148,6 @@ async function fillExport(dir: string, skillDir: string, seedFrom: string | null
   return { bundleCount, seed };
 }
 
-const exporting = new Map<string, Promise<unknown>>();
-
 interface ExportRequest {
   workspaceRoot: string;
   skillDir: string;
@@ -155,7 +158,7 @@ interface ExportRequest {
 
 /** One at a time per workspace: two authors that differ in case are one folder on a case-insensitive disk. */
 export function writeCollectionExport(params: ExportRequest): Promise<ExportResult> {
-  return withKeyedLock(exporting, path.resolve(params.workspaceRoot), () => buildExport(params));
+  return withCollectionChange(params.workspaceRoot, () => buildExport(params));
 }
 
 async function buildExport(params: ExportRequest): Promise<ExportResult> {

@@ -1,4 +1,4 @@
-import { mkdir, rename, rm } from "node:fs/promises";
+import { chmod, lstat, mkdir, readdir, rename, rm } from "node:fs/promises";
 import { lstatSync } from "node:fs";
 import path from "node:path";
 import { isErrorWithCode } from "@mulmoclaude/common";
@@ -16,15 +16,38 @@ export interface ReplaceDirOptions {
 const REPLACING = ".mulmoclaude-replacing-";
 const PREVIOUS = ".mulmoclaude-previous-";
 
+const OWNER_ALL = 0o700;
+// A file-name component, in bytes, on the file systems a workspace lives on.
+const NAME_MAX_BYTES = 255;
+
+/** Lets the owner remove what is inside: a folder copied read-only would otherwise stay, and block every later swap. */
+async function makeRemovable(target: string): Promise<void> {
+  const info = await lstat(target);
+  if (!info.isDirectory()) return;
+  await chmod(target, info.mode | OWNER_ALL);
+  for (const name of await readdir(target)) await makeRemovable(path.join(target, name));
+}
+
 // Filling can take long, so where each path leads is asked again at every step.
-const removeTree = async (target: string): Promise<void> => rm(workspaceEntryPath(target), { recursive: true, force: true });
+async function removeTree(target: string): Promise<void> {
+  try {
+    await rm(workspaceEntryPath(target), { recursive: true, force: true });
+  } catch (err) {
+    if (!isErrorWithCode(err) || (err.code !== "EACCES" && err.code !== "EPERM")) throw err;
+    await makeRemovable(workspaceEntryPath(target));
+    await rm(workspaceEntryPath(target), { recursive: true, force: true });
+  }
+}
 const move = async (from: string, dest: string): Promise<void> => rename(workspaceEntryPath(from), workspaceEntryPath(dest));
 const isPresent = (target: string): boolean => lstatSync(target, { throwIfNoEntry: false }) !== undefined;
 
 const beside = (dir: string, prefix: string): string => path.join(path.dirname(dir), `${prefix}${path.basename(dir)}`);
 
-/** What an interrupted swap can leave beside `dir`. Deleting `dir` for good has to delete these too, or it comes back. */
-export const setAsideBeside = (dir: string): string[] => [beside(dir, REPLACING), beside(dir, PREVIOUS)];
+const fits = (name: string): boolean => Buffer.byteLength(path.basename(name)) <= NAME_MAX_BYTES;
+
+/** What an interrupted swap can leave beside `dir`. Deleting `dir` for good has to delete these too, or it comes back. A name
+ *  too long to exist is left out. */
+export const setAsideBeside = (dir: string): string[] => [beside(dir, REPLACING), beside(dir, PREVIOUS)].filter(fits);
 
 /** Fills a folder beside `dir` and swaps it in once it is complete; a rejection means the new one did not go in.
  *
@@ -48,7 +71,8 @@ export async function replaceDir<T>(dir: string, fill: (staging: string) => Prom
 
 /** Puts back `dir` when an interrupted swap left it aside, and removes nothing. */
 export async function restoreInterruptedSwap(dir: string): Promise<void> {
-  if (!isPresent(dir)) await renameIfPresent(beside(dir, PREVIOUS), dir);
+  const previous = beside(dir, PREVIOUS);
+  if (fits(previous) && !isPresent(dir)) await renameIfPresent(previous, dir);
 }
 
 /** Puts back every folder of `parent` that an interrupted swap left aside, and removes nothing. For a caller that looks through

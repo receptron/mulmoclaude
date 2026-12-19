@@ -5,7 +5,7 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 
 import { configureWorkspaceBoundary } from "../../src/files/workspaceBoundary.ts";
-import { writeCollectionExport, type ExportMeta } from "../../src/collection/registry/server/exportCollection.ts";
+import { copyBundle, writeCollectionExport, type ExportMeta } from "../../src/collection/registry/server/exportCollection.ts";
 
 const meta: ExportMeta = {
   author: "isamu",
@@ -186,6 +186,24 @@ describe("writeCollectionExport", () => {
     } finally {
       rmSync(outsideDir, { recursive: true, force: true });
     }
+  });
+
+  ["SKILL.md", "schema.json"].forEach((required) => {
+    it(`fails the bundle copy when ${required} is gone by then`, async () => {
+      const source = path.join(wsRoot, "source");
+      mkdirSync(source, { recursive: true });
+      ["SKILL.md", "schema.json", "screenshot.png"].filter((name) => name !== required).forEach((name) => writeFileSync(path.join(source, name), "x"));
+      mkdirSync(path.join(wsRoot, "staged"));
+      await assert.rejects(copyBundle(source, path.join(wsRoot, "staged")), new RegExp(required.replace(".", "\\.")));
+    });
+  });
+
+  it("copies a bundle without its optional files", async () => {
+    const source = path.join(wsRoot, "source");
+    mkdirSync(source, { recursive: true });
+    ["SKILL.md", "schema.json"].forEach((name) => writeFileSync(path.join(source, name), "x"));
+    mkdirSync(path.join(wsRoot, "staged"));
+    assert.equal(await copyBundle(source, path.join(wsRoot, "staged")), 2);
   });
 
   it("hard-fails when a required bundle file (schema.json) is missing", async () => {

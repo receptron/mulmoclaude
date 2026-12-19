@@ -102,7 +102,12 @@ describe("deleteCollection", () => {
       const removal = deleteCollection(collection, { workspaceRoot: workdir }); // has checked every path by the time it returns
       renameSync(path.join(workdir, "data", "restaurants"), path.join(workdir, "moved"));
       symlinkSync(outside, path.join(workdir, "data", "restaurants"), "junction");
-      await assert.rejects(removal, { name: "WorkspaceEscapeError" });
+      // Refused either where the records are looked up again, or where they are removed.
+      const outcome = await removal.then(
+        (result) => result.kind,
+        (err: unknown) => (err instanceof Error ? err.name : String(err)),
+      );
+      assert.ok(["changed", "WorkspaceEscapeError"].includes(outcome), outcome);
       assert.ok(existsSync(path.join(outside, "items")));
     } finally {
       configureWorkspaceBoundary(null);
@@ -144,6 +149,15 @@ describe("deleteCollection", () => {
     assert.equal(whileHeld, "waited");
     assert.equal((await deletingRef.promise)?.kind, "ok");
     assert.equal(existsSync(collection.skillDir), false);
+  });
+
+  it("removes nothing when another collection took the name while the delete waited", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const moved = { ...collection, dataDir: path.join(workdir, "data", "collections", "restaurants", "items") };
+    const result = await deleteCollection(moved, { workspaceRoot: workdir });
+    assert.equal(result.kind, "changed");
+    assert.ok(existsSync(collection.skillDir));
+    assert.ok(existsSync(collection.dataDir));
   });
 
   it("refuses a user-scope collection (read-only) and leaves it intact", async () => {

@@ -21,6 +21,7 @@ import { cp, mkdir, rm, rmdir, stat } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { withCollectionChange } from "./changeLock";
+import { loadCollection } from "./discovery";
 import { copyTreeAtPath } from "../../files/copyTree.js";
 import { restoreInterruptedSwap, setAsideBeside } from "../../files/replaceDir.js";
 import { isWithinRoot } from "../../files/containment.js";
@@ -44,7 +45,9 @@ export type DeleteCollectionResult =
    *  collection left to reach them through — and they are not only this
    *  machine's: other members' live views are served from the same documents.
    *  Refused outright rather than done partially. */
-  | { kind: "unsupported-backend"; slug: string };
+  | { kind: "unsupported-backend"; slug: string }
+  /** Another collection took the name, or this one moved, while the delete waited for an import or another delete. */
+  | { kind: "changed"; slug: string };
 
 type DeleteRefusal = Exclude<DeleteCollectionResult, { kind: "ok" }>;
 
@@ -59,6 +62,7 @@ export function deleteCollectionRefusalMessage(result: DeleteRefusal): string {
     preset: `collection '${slug}' is a preset (mc-*) and re-seeds on restart; unstar it from the catalog instead`,
     "unsafe-data-path": `collection '${slug}' declares a dataPath outside its own data/${slug}/ subtree; refusing to delete`,
     "path-escape": `a directory for collection '${slug}' escapes the workspace`,
+    changed: `collection '${slug}' changed while the delete waited; nothing was removed, so open it again and retry`,
     "unsupported-backend": `collection '${slug}' is a shared collection — its records are documents of its app, which this delete can neither archive nor remove, and other members read the same documents. Removing its records first does NOT unlock it. To retire the whole app, a Firestore project administrator deletes it recursively (\`firebase firestore:delete "apps/<aid>" --recursive\`, children first); the app owner's client credentials cannot do it.`,
   };
   return messages[result.kind];
@@ -303,6 +307,20 @@ function removalTargetsOrNull(collection: LoadedCollection, workspaceRoot: strin
   }
 }
 
+const sameCollection = (wanted: LoadedCollection, found: LoadedCollection | null): boolean =>
+  found !== null &&
+  found.source === wanted.source &&
+  found.skillDir === wanted.skillDir &&
+  found.dataDir === wanted.dataDir &&
+  found.storageFile === wanted.storageFile;
+
+/** The collection was loaded before the lock: what now has its name may be another one, whose records are elsewhere. */
+async function archiveAndRemoveIfUnchanged(collection: LoadedCollection, targets: RemovalTargets, workspaceRoot: string): Promise<boolean> {
+  if (!sameCollection(collection, await loadCollection(collection.slug, { workspaceRoot }))) return false;
+  await archiveAndRemove(collection, targets, workspaceRoot);
+  return true;
+}
+
 async function archiveAndRemove(collection: LoadedCollection, targets: RemovalTargets, workspaceRoot: string): Promise<void> {
   // Put back first, so that the archive holds the canonical copy and not only the mirror of it.
   await restoreInterruptedSwap(stagingSkillDir(workspaceRoot, collection.slug) ?? collection.skillDir);
@@ -331,7 +349,10 @@ export async function deleteCollection(collection: LoadedCollection, opts: Delet
   const archiveRel = path.join(archiveRelDir(), `${opts.dateStamp ?? todayStamp()}-${randomUUID()}`);
   const targets = removalTargetsOrNull(collection, workspaceRoot, archiveRel);
   if (targets === null) return { kind: "path-escape", slug };
-  await withCollectionChange(workspaceRoot, () => archiveAndRemove(collection, targets, workspaceRoot));
+  if (!(await withCollectionChange(workspaceRoot, () => archiveAndRemoveIfUnchanged(collection, targets, workspaceRoot)))) {
+    log.warn("collections", "deleteCollection refused: the collection changed while the delete waited", { slug });
+    return { kind: "changed", slug };
+  }
   log.info("collections", "collection deleted + archived", { slug, archive: archiveRel });
   return { kind: "ok", slug, archivePath: archiveRel };
 }
