@@ -17,11 +17,16 @@ workspace by absolute path, so its Canvas view shows none of their relative imag
 
 ## Verification
 
-- New cases in `packages/mulmoclaude/test/utils/image/test_rewriteMarkdownImageRefs.ts`; they fail
-  against the old resolver.
+- New cases in `packages/mulmoclaude/test/utils/image/test_rewriteMarkdownImageRefs.ts`: three
+  regression cases fail against the old resolver; the rooted-ref and over-climb cases pin
+  behaviour that was already right.
 - Old vs new over generated `basePath` / ref pairs (markdown and `<img>`): identical whenever
-  `basePath` is not absolute or the ref is rooted; otherwise the new result is the old one with
-  the leading `/` restored.
+  `basePath` is not absolute or the ref is rooted. Under an absolute `basePath`, a ref that
+  resolves gets its leading `/` back, so it goes to the raw route even where the old,
+  slash-less string happened to start with `artifacts/images/` and went to the static mount.
+  Refs that do not resolve pass through unchanged, as before.
+- MulmoClaude already passes an absolute `basePath` when `presentDocument` is given an absolute
+  path; its raw route contains what it serves (`resolveWithinRoot`), so the change reads no new file.
 
 ## Out of scope
 

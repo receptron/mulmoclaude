@@ -43,12 +43,13 @@ function shouldSkip(url: string): boolean {
 
 /**
  * Resolve `url` relative to `basePath` using posix segment arithmetic.
- * Returns the resolved workspace-relative path, or `null` if the URL
- * escapes the workspace root (more `..` than `basePath` depth).
+ * Returns the resolved path, or `null` if the URL climbs above the
+ * base's root (more `..` than `basePath` depth).
  *
  * A `basePath` that is itself absolute (`/Users/me/proj/docs`, a document a
  * host opened outside the workspace) keeps its leading `/`: dropping it
  * turns the result into a workspace-relative path naming a different file.
+ * A rooted `url` (`/images/a.png`) still means the workspace root.
  *
  * Pure string operation — does not touch the filesystem or use Node's
  * `path` module (this file runs in the browser).
@@ -234,9 +235,10 @@ function renderToken(token: Token, basePath: string, out: string[]): void {
  * relative paths render through `/api/files/raw`.
  *
  * @param markdown Markdown source text.
- * @param basePath The workspace-relative directory of the markdown
- *   file (e.g. `"wiki/pages"` for `wiki/pages/foo.md`). Omit or pass
- *   `""` when resolving refs against the workspace root.
+ * @param basePath The directory of the markdown file: workspace-relative
+ *   (e.g. `"wiki/pages"` for `wiki/pages/foo.md`), or a POSIX absolute
+ *   path, which yields absolute file paths for relative refs. Omit or
+ *   pass `""` when resolving refs against the workspace root.
  *
  * Also rewrites the `src` attribute of raw `<img>` tags inside HTML
  * blocks / inline HTML so a page mixing both syntaxes resolves the
@@ -244,7 +246,7 @@ function renderToken(token: Token, basePath: string, out: string[]): void {
  * spans is left alone.
  *
  * Absolute URLs, data URIs, and existing API paths pass through
- * untouched. Refs that would escape the workspace root (more `..`
+ * untouched. Refs that would climb above the base's root (more `..`
  * than `basePath` depth) also pass through untouched — they would
  * 404 regardless, and passing through lets the user see the broken
  * ref instead of silently re-pointing it.
