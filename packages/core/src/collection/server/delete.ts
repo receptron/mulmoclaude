@@ -23,7 +23,7 @@ import path from "node:path";
 import { withCollectionChange } from "./changeLock";
 import { loadCollection } from "./discovery";
 import { copyTreeAtPath } from "../../files/copyTree.js";
-import { restoreInterruptedSwap, setAsideBeside } from "../../files/replaceDir.js";
+import { removeTree, restoreInterruptedSwap, setAsideBeside } from "../../files/replaceDir.js";
 import { isWithinRoot } from "../../files/containment.js";
 import { log, getWorkspaceRoot, isPresetSlug, stagingSkillDir, archiveDir as archiveRelDir } from "./host";
 import { writeFileAtPath } from "../../files/workspaceWrite.js";
@@ -259,7 +259,7 @@ async function writeArchive(collection: LoadedCollection, archiveDir: string, wo
  *  `items/` is gone) is swept too, but only when empty. Where each path leads
  *  is asked again here: archiving a large collection takes long. */
 async function removeLocations({ trees, emptyParent, files }: RemovalTargets): Promise<void> {
-  for (const tree of trees) await rm(workspaceEntryPath(tree), { recursive: true, force: true });
+  for (const tree of trees) await removeTree(tree);
   await rmdir(workspaceEntryPath(emptyParent)).catch(() => undefined);
   for (const file of files) await rm(workspaceEntryPath(file), { force: true });
 }
@@ -277,7 +277,8 @@ function removalTargets(collection: LoadedCollection, workspaceRoot: string, arc
   // here instead of null would have this `rm -rf` delete the committed skill
   // under the name "staging" — see the `skillsStagingDir` contract.
   const staging = stagingSkillDir(workspaceRoot, collection.slug);
-  const trees = [...(staging === null ? [] : [staging]), collection.skillDir, collection.dataDir, ...setAsideBeside(staging ?? collection.skillDir)];
+  // Set-aside copies first: one that could not be removed must not outlive the live collection, and come back as it.
+  const trees = [...setAsideBeside(staging ?? collection.skillDir), ...(staging === null ? [] : [staging]), collection.skillDir, collection.dataDir];
   // The retrieval cursor lives in a SHARED dir (`data/ingest-state/<slug>.json`),
   // outside every per-collection location above, so nothing else would remove
   // it. Left behind, a collection recreated under the same slug inherits the old
@@ -314,9 +315,27 @@ const sameCollection = (wanted: LoadedCollection, found: LoadedCollection | null
   found.dataDir === wanted.dataDir &&
   found.storageFile === wanted.storageFile;
 
-/** The collection was loaded before the lock: what now has its name may be another one, whose records are elsewhere. */
-async function archiveAndRemoveIfUnchanged(collection: LoadedCollection, targets: RemovalTargets, workspaceRoot: string): Promise<boolean> {
+/** The folder an import installs: an import puts a new one in its place, never writes into it, so a folder that is not the
+ *  same one is another installation, whatever it holds. */
+async function installationOf(collection: LoadedCollection, workspaceRoot: string): Promise<string | null> {
+  try {
+    const info = await stat(workspaceEntryPath(stagingSkillDir(workspaceRoot, collection.slug) ?? collection.skillDir));
+    return `${info.dev}:${info.ino}:${info.birthtimeMs}`;
+  } catch {
+    return null;
+  }
+}
+
+/** The collection was loaded before the lock, so only the installation seen then is removed: what now has its name may be
+ *  another one, at the same places. */
+async function archiveAndRemoveIfUnchanged(
+  collection: LoadedCollection,
+  targets: RemovalTargets,
+  workspaceRoot: string,
+  installed: string | null,
+): Promise<boolean> {
   if (!sameCollection(collection, await loadCollection(collection.slug, { workspaceRoot }))) return false;
+  if ((await installationOf(collection, workspaceRoot)) !== installed) return false;
   await archiveAndRemove(collection, targets, workspaceRoot);
   return true;
 }
@@ -349,7 +368,8 @@ export async function deleteCollection(collection: LoadedCollection, opts: Delet
   const archiveRel = path.join(archiveRelDir(), `${opts.dateStamp ?? todayStamp()}-${randomUUID()}`);
   const targets = removalTargetsOrNull(collection, workspaceRoot, archiveRel);
   if (targets === null) return { kind: "path-escape", slug };
-  if (!(await withCollectionChange(workspaceRoot, () => archiveAndRemoveIfUnchanged(collection, targets, workspaceRoot)))) {
+  const installed = await installationOf(collection, workspaceRoot);
+  if (!(await withCollectionChange(workspaceRoot, () => archiveAndRemoveIfUnchanged(collection, targets, workspaceRoot, installed)))) {
     log.warn("collections", "deleteCollection refused: the collection changed while the delete waited", { slug });
     return { kind: "changed", slug };
   }

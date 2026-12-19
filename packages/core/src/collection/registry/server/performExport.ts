@@ -9,7 +9,8 @@ import path from "node:path";
 import { loadCollection } from "../../server/index.js";
 import { isRecord } from "../guards.js";
 import { parseSkillDescription } from "./skillDescription.js";
-import { writeCollectionExport, type ExportMeta, type ExportResult } from "./exportCollection.js";
+import { buildExport, type ExportMeta, type ExportResult } from "./exportCollection.js";
+import { withCollectionChange } from "../../server/changeLock.js";
 
 const STATUS_NOT_FOUND = 404;
 const STATUS_UNPROCESSABLE = 422;
@@ -23,12 +24,19 @@ async function readJsonObject(file: string): Promise<Record<string, unknown> | n
   }
 }
 
-export async function performExport(
-  slug: string,
-  opts: { author: string; license: string; includeSeed: boolean },
-  workspaceRoot: string,
-): Promise<ExportResult> {
-  const collection = await loadCollection(slug);
+interface ExportOptions {
+  author: string;
+  license: string;
+  includeSeed: boolean;
+}
+
+/** Under the collection lock from the first read, so the meta, the bundle and the seed are of one collection. */
+export function performExport(slug: string, opts: ExportOptions, workspaceRoot: string): Promise<ExportResult> {
+  return withCollectionChange(workspaceRoot, () => exportNamed(slug, opts, workspaceRoot));
+}
+
+async function exportNamed(slug: string, opts: ExportOptions, workspaceRoot: string): Promise<ExportResult> {
+  const collection = await loadCollection(slug, { workspaceRoot });
   if (!collection) return { ok: false, status: STATUS_NOT_FOUND, error: `collection not found: ${slug}` };
   // Mirrors the import-side refusal: a `dataSource` collection's records are
   // a machine-local data file a bundle can't carry.
@@ -46,5 +54,5 @@ export async function performExport(
     tags: [],
     license: opts.license,
   };
-  return writeCollectionExport({ workspaceRoot, skillDir: collection.skillDir, dataDir: collection.dataDir, meta, includeSeed: opts.includeSeed });
+  return buildExport({ workspaceRoot, skillDir: collection.skillDir, dataDir: collection.dataDir, meta, includeSeed: opts.includeSeed });
 }

@@ -5,7 +5,7 @@ import "../../../server/workspace/collections/configure.js"; // configure @mulmo
 
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -14,6 +14,9 @@ import { deleteCollection, storeFor, withCollectionChange, type LoadedCollection
 import type { CollectionSchema, CollectionSource } from "../../../server/workspace/collections/types.js";
 
 const LONGER_THAN_A_DELETE_MS = 300;
+const READ_ONLY = 0o555;
+// Windows has no such permission on a folder, and root is not held by it.
+const ignoresPermissions = process.platform === "win32" || process.getuid?.() === 0;
 
 let workdir: string;
 
@@ -158,6 +161,33 @@ describe("deleteCollection", () => {
     assert.equal(result.kind, "changed");
     assert.ok(existsSync(collection.skillDir));
     assert.ok(existsSync(collection.dataDir));
+  });
+
+  it("removes nothing when another installation at the same places took the name while the delete waited", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const staging = path.join(workdir, "data", "skills", "restaurants");
+    const queued = await withCollectionChange(workdir, async () => {
+      const waiting = deleteCollection(collection, { workspaceRoot: workdir });
+      await new Promise((resolve) => setTimeout(resolve, LONGER_THAN_A_DELETE_MS));
+      // What an import does: the new installation is a new folder put in place of the old one.
+      renameSync(staging, path.join(workdir, "replaced"));
+      cpSync(path.join(workdir, "replaced"), staging, { recursive: true });
+      return { waiting };
+    });
+    assert.equal((await queued.waiting).kind, "changed");
+    assert.ok(existsSync(staging));
+    assert.ok(existsSync(collection.dataDir));
+  });
+
+  it("removes set-aside copies that hold a read-only folder, before the collection", { skip: ignoresPermissions }, async () => {
+    const collection = seedCollection("restaurants", "project");
+    const aside = path.join(workdir, "data", "skills", ".mulmoclaude-previous-restaurants");
+    mkdirSync(path.join(aside, "views"), { recursive: true });
+    writeFileSync(path.join(aside, "views", "a.html"), "a");
+    chmodSync(path.join(aside, "views"), READ_ONLY);
+    // A collection that is present wins over its set-aside copy, so that copy is removed, not restored.
+    assert.equal((await deleteCollection(collection, { workspaceRoot: workdir })).kind, "ok");
+    assert.deepEqual(readdirSync(path.join(workdir, "data", "skills")), []);
   });
 
   it("refuses a user-scope collection (read-only) and leaves it intact", async () => {

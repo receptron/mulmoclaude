@@ -42,7 +42,8 @@ describe("copyTreeAtPath", () => {
       assert.equal(readFileSync(path.join(dest, "deep", "a.txt"), "utf-8"), "a");
       const modeOf = (dir: string, name: string): number => statSync(path.join(dir, name)).mode & PERMISSION_BITS;
       ["run.sh", "deep", path.join("deep", "empty")].forEach((name) => assert.equal(modeOf(dest, name), modeOf(place.src, name), name));
-      assert.equal(modeOf(dest, "locked"), READ_ONLY | PRIVATE, "the owner can still replace a read-only folder");
+      // Windows reports no such modes for a folder.
+      if (process.platform !== "win32") assert.equal(modeOf(dest, "locked"), READ_ONLY | PRIVATE, "the owner can still replace a read-only folder");
       assert.ok(lstatSync(path.join(dest, "link")).isSymbolicLink());
       rmSync(dest, { recursive: true });
     });

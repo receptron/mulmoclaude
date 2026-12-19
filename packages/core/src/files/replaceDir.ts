@@ -28,8 +28,8 @@ async function makeRemovable(target: string): Promise<void> {
   for (const name of await readdir(target)) await makeRemovable(path.join(target, name));
 }
 
-// Filling can take long, so where each path leads is asked again at every step.
-async function removeTree(target: string): Promise<void> {
+/** `rm -rf`, where a read-only folder inside does not stop it. Filling can take long, so where the path leads is asked again. */
+export async function removeTree(target: string): Promise<void> {
   try {
     await rm(workspaceEntryPath(target), { recursive: true, force: true });
   } catch (err) {

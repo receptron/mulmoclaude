@@ -161,7 +161,8 @@ export function writeCollectionExport(params: ExportRequest): Promise<ExportResu
   return withCollectionChange(params.workspaceRoot, () => buildExport(params));
 }
 
-async function buildExport(params: ExportRequest): Promise<ExportResult> {
+/** `writeCollectionExport` for a caller that already holds `withCollectionChange`. */
+export async function buildExport(params: ExportRequest): Promise<ExportResult> {
   const { workspaceRoot, skillDir, dataDir, meta, includeSeed } = params;
   if (!AUTHOR_RE.test(meta.author)) return { ok: false, status: STATUS_BAD_REQUEST, error: `author '${meta.author}' is not a valid GitHub login` };
   if (!SLUG_RE.test(meta.slug)) return { ok: false, status: STATUS_BAD_REQUEST, error: `slug '${meta.slug}' is invalid` };
