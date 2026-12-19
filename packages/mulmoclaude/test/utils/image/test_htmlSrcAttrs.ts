@@ -238,9 +238,9 @@ describe("transformResolvableUrlsInHtml — a quote inside the replacement", () 
     assert.equal(out, "<img srcset='/O&#39;B/a 1x, /O&#39;B/b 2x'>");
   });
 
-  it("leaves & and an existing entity as they are", () => {
-    const out = transformResolvableUrlsInHtml('<img src="a&amp;b.png">', (url) => `/artifacts/images/${url}`);
-    assert.equal(out, '<img src="/artifacts/images/a&amp;b.png">');
+  it("leaves a bare & and an existing entity as they are", () => {
+    const out = transformResolvableUrlsInHtml('<img src="a&amp;b.png?x=1&y=2">', (url) => `/artifacts/images/${url}`);
+    assert.equal(out, '<img src="/artifacts/images/a&amp;b.png?x=1&y=2">');
   });
 
   it("changes nothing for a replacement without the attribute's quote", () => {
