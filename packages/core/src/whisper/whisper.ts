@@ -7,7 +7,7 @@ import { mkdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { workspaceFolderPath } from "../files/workspaceBoundary.js";
+import { workspaceEntryPath, workspaceFolderPath } from "../files/workspaceBoundary.js";
 import { writeFileAtPath } from "../files/workspaceWrite.js";
 import { NOOP_LOGGER, type WhisperLogger } from "./internal.ts";
 import { convertToWav16k } from "./ffmpeg.ts";
@@ -75,12 +75,12 @@ export function createWhisper(opts: WhisperOptions): Whisper {
     const wavPath = path.join(clipDir, `utterance-${clipId}.wav`);
     try {
       await writeFileAtPath(inputPath, Buffer.from(req.base64, "base64"));
-      await convertToWav16k(inputPath, wavPath, ffmpegBinary);
+      await convertToWav16k(inputPath, workspaceEntryPath(wavPath), ffmpegBinary);
       const text = await sidecar.transcribeWav(wavPath, req.language, req.model);
       return { text: normalizeTranscript(text) };
     } finally {
-      await rm(inputPath, { force: true });
-      await rm(wavPath, { force: true });
+      await rm(workspaceEntryPath(inputPath), { force: true });
+      await rm(workspaceEntryPath(wavPath), { force: true });
     }
   }
 

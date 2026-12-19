@@ -1,10 +1,11 @@
 import { describe, it, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { createModelDownloader, isPartialOf, modelFilePath, type WhisperModelName } from "../../src/whisper/models.ts";
+import { configureWorkspaceBoundary } from "../../src/files/workspaceBoundary.ts";
+import { createModelDownloader, isPartialOf, WHISPER_MODELS, modelFilePath, type WhisperModelName } from "../../src/whisper/models.ts";
 
 // Drive the module-scope `downloadModel` / `streamToFile` through the only
 // public seam (`createModelDownloader().ensure`), stubbing `globalThis.fetch`
@@ -86,6 +87,37 @@ describe("createModelDownloader.ensure — download orchestration", () => {
 
     source.close();
     await done;
+  });
+
+  const BEFORE_FIRST_BYTE = "before the first byte";
+  [BEFORE_FIRST_BYTE, "while the body arrives"].forEach((moment) => {
+    it(`writes nothing outside when the folder comes to lead there ${moment}`, async () => {
+      const root = realpathSync.native(makeModelsDir());
+      const outside = makeModelsDir();
+      const dir = path.join(root, "models");
+      const swap = (): void => {
+        renameSync(dir, path.join(root, "moved"));
+        symlinkSync(outside, dir, "junction");
+      };
+      const pull = (controller: ReadableStreamDefaultController<Uint8Array>): void => {
+        if (moment !== BEFORE_FIRST_BYTE) swap();
+        controller.enqueue(new Uint8Array(WHISPER_MODELS[MODEL].minBytes));
+        controller.close();
+      };
+      globalThis.fetch = async () => {
+        if (moment === BEFORE_FIRST_BYTE) swap();
+        return new Response(new ReadableStream<Uint8Array>({ pull }, { highWaterMark: 0 }));
+      };
+      configureWorkspaceBoundary({ root, enforced: () => true });
+      const downloader = createModelDownloader(dir);
+      try {
+        await downloader.ensure(MODEL);
+      } finally {
+        configureWorkspaceBoundary(null);
+      }
+      assert.equal(downloader.getStatus(MODEL).state, "error");
+      assert.deepEqual(readdirSync(outside), []);
+    });
   });
 
   it("does not start a second download while one is already in flight", async () => {

@@ -8,6 +8,8 @@ import { configureWorkspaceBoundary } from "../../src/files/workspaceBoundary.ts
 import { stateLockPath, withCalendarStateLock } from "../../src/google/calendarStateLock.ts";
 import { mirrorSkillDelete } from "../../src/skill-bridge/index.ts";
 import { deleteItem, writeItem } from "../../src/collection/server/io.ts";
+import type { LoadedCollection } from "../../src/collection/server/index.ts";
+import { pushCollectionNow } from "../../src/google/collectionPush.ts";
 import { watchDirectory } from "../../src/collection/server/watchFs.ts";
 
 const LONG_AGO = new Date(0);
@@ -34,6 +36,21 @@ function linkOut(...parts: string[]): string {
   symlinkSync(outside, link, "junction");
   return link;
 }
+
+const calendarCollection = (): LoadedCollection => ({
+  slug: "events",
+  source: "project",
+  schema: {
+    title: "Events",
+    icon: "event",
+    dataPath: "data/events/items",
+    primaryKey: "id",
+    fields: { id: { type: "string", label: "ID", primary: true } },
+    googleCalendar: { map: {} },
+  },
+  dataDir: path.join(root, "data", "events", "items"),
+  skillDir: path.join(root, ".claude", "skills", "events"),
+});
 
 describe("callers of the workspace boundary", () => {
   it("does not reclaim a stale calendar lock in a linked folder", async () => {
@@ -71,5 +88,24 @@ describe("callers of the workspace boundary", () => {
     );
     assert.equal(watcher, null);
     assert.deepEqual(readdirSync(outside), []);
+  });
+
+  it("sends nothing to Google when the calendar state folder is a link out", async () => {
+    linkOut("data", "calendar");
+    const asked: string[] = [];
+    const ask = (what: string) => async (): Promise<never> => {
+      asked.push(what);
+      throw new Error(what);
+    };
+    const deps = {
+      findCollection: ask("collection"),
+      isLinked: ask("link"),
+      accessToken: ask("token"),
+      calendarMeta: ask("meta"),
+      createEvent: ask("create"),
+      updateEvent: ask("update"),
+    };
+    await assert.rejects(pushCollectionNow(calendarCollection(), root, deps), { name: "WorkspaceEscapeError" });
+    assert.deepEqual(asked, []);
   });
 });

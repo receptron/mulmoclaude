@@ -30,9 +30,10 @@ import { claudeSkillDir, dataSkillDir, mirrorSkillWrite } from "../../../skill-b
 import { log, projectSkillsDir, skillsStagingDir } from "../../server/host.js";
 import { errorMessage } from "../../server/util.js";
 import { writeFileAtomic } from "../../../files/atomic.js";
-import { replaceDir } from "../../../files/replaceDir.js";
+import { replaceDir, restoreInterruptedSwaps } from "../../../files/replaceDir.js";
+import { listOrEmpty } from "../../../files/missing.js";
 import { withKeyedLock } from "../../../utils/keyedLock.js";
-import { writeFileAtPath } from "../../../files/workspaceWrite.js";
+import { createFileAtPath, writeFileAtPath } from "../../../files/workspaceWrite.js";
 import { workspaceEntryPath, workspaceFolderPath } from "../../../files/workspaceBoundary.js";
 import { isWithinRoot } from "../../../files/containment.js";
 import { isRecord } from "../guards.js";
@@ -93,14 +94,6 @@ async function hasNonDirAncestor(target: string): Promise<boolean> {
   return false;
 }
 
-async function isEmptyOrAbsentDir(target: string): Promise<boolean> {
-  try {
-    return (await readdir(target)).length === 0;
-  } catch {
-    return true;
-  }
-}
-
 function originMatches(origin: unknown, registry: string, author: string, slug: string): boolean {
   return isRecord(origin) && origin.registry === registry && origin.author === author && origin.slug === slug;
 }
@@ -138,7 +131,7 @@ function isRenameOf(name: string, slug: string): boolean {
 // (even if an earlier slug freed up). An authored skill without `.origin.json`
 // is invisible to this scan and so never collides with an update.
 async function findMatchingInstall(skillsDir: string, registry: string, entry: RegistryEntry): Promise<string | null> {
-  const names = await readdir(skillsDir).catch((): string[] => []);
+  const names = await listOrEmpty(skillsDir);
   for (const name of names) {
     if (!isRenameOf(name, entry.slug)) continue;
     const dir = path.join(skillsDir, name);
@@ -240,10 +233,24 @@ async function writeBundleFiles(targetDir: string, bundle: Map<string, string>, 
 
 const hasSeed = (bundle: Map<string, string>): boolean => [...bundle.keys()].some((rel) => rel.startsWith(SEED_PREFIX));
 
-async function materializeSeed(dataDir: string, bundle: Map<string, string>): Promise<{ written: number; skipped: boolean }> {
+const isTaken = (err: unknown): boolean => isRecord(err) && err.code === "EEXIST";
+
+/** False when a record of that name is already there; it is the user's and stays. */
+async function createSeedRecord(filePath: string, content: string): Promise<boolean> {
+  try {
+    await createFileAtPath(filePath, content);
+    return true;
+  } catch (err) {
+    if (!isTaken(err)) throw err;
+    log.warn("collections-registry", "kept a record that appeared during the import", { filePath });
+    return false;
+  }
+}
+
+async function materializeSeed(dataDir: string, bundle: Map<string, string>, hadRecords: boolean): Promise<{ written: number; skipped: boolean }> {
   const seedEntries = [...bundle].filter(([rel]) => rel.startsWith(SEED_PREFIX));
   if (seedEntries.length === 0) return { written: 0, skipped: false };
-  if (!(await isEmptyOrAbsentDir(dataDir))) return { written: 0, skipped: true };
+  if (hadRecords) return { written: 0, skipped: true };
   await mkdir(workspaceFolderPath(dataDir), { recursive: true });
   let written = 0;
   for (const [rel, content] of seedEntries) {
@@ -252,8 +259,7 @@ async function materializeSeed(dataDir: string, bundle: Map<string, string>): Pr
       log.warn("collections-registry", "skipped unsafe seed record", { rel });
       continue;
     }
-    await writeFileAtPath(path.join(dataDir, fileName), content);
-    written += 1;
+    if (await createSeedRecord(path.join(dataDir, fileName), content)) written += 1;
   }
   return { written, skipped: false };
 }
@@ -326,6 +332,12 @@ async function mirrorToClaudeSkills(workspaceRoot: string, localSlug: string, bu
   }
 }
 
+/** The mirror step overwrites and prunes the active copy, so one written since the slug was picked must stop a fresh install. */
+async function assertStillFree(workspaceRoot: string, localSlug: string): Promise<void> {
+  const active = claudeSkillDir(workspaceRoot, localSlug);
+  if ((await statType(active)) !== "absent") throw Object.assign(new Error(`${active} already exists`), { code: "EEXIST" });
+}
+
 const importing = new Map<string, Promise<unknown>>();
 
 interface ImportRequest {
@@ -343,6 +355,7 @@ export function writeImportedCollection(params: ImportRequest): Promise<ImportRe
 
 async function installImport(params: ImportRequest): Promise<ImportResult> {
   const { registry, entry, bundle, workspaceRoot, nowIso } = params;
+  await restoreInterruptedSwaps(importInstall(workspaceRoot).skillsDir);
   const target = await resolveTarget(workspaceRoot, registry, entry);
   if ("conflict" in target) return { ok: false, status: STATUS_CONFLICT, error: target.conflict };
 
@@ -361,18 +374,28 @@ async function installImport(params: ImportRequest): Promise<ImportResult> {
 
   // The seed and the active copy are written last; a place they cannot go must refuse the import before anything is installed.
   if (hasSeed(bundle)) workspaceFolderPath(dataDir);
+  const hadRecords = hasSeed(bundle) && (await listOrEmpty(dataDir)).length > 0;
   if (importInstall(workspaceRoot).mirrors) assertMirrorInside(workspaceRoot, localSlug, bundle);
 
   const origin: ImportOrigin = { registry, author: entry.author, slug: entry.slug, version: entry.version, contentSha: entry.contentSha, importedAt: nowIso };
   // The prior install is untouched until the new one is complete. Records live in dataPath, a separate dir.
-  await replaceDir(
-    workspaceEntryPath(target.targetDir),
-    async (staging) => {
-      await writeBundleFiles(staging, bundle, validated.schema);
-      await writeFileAtomic(path.join(staging, ORIGIN_FILE), `${JSON.stringify(origin, null, 2)}\n`);
-    },
-    (err) => log.warn("collections-registry", "the replaced install could not be removed", { localSlug, error: errorMessage(err) }),
-  );
+  try {
+    await replaceDir(
+      target.targetDir,
+      async (staging) => {
+        await writeBundleFiles(staging, bundle, validated.schema);
+        await writeFileAtomic(path.join(staging, ORIGIN_FILE), `${JSON.stringify(origin, null, 2)}\n`);
+        if (!target.updated) await assertStillFree(workspaceRoot, localSlug);
+      },
+      {
+        mustBeNew: !target.updated,
+        onLeftover: (err) => log.warn("collections-registry", "the replaced install could not be removed", { localSlug, error: errorMessage(err) }),
+      },
+    );
+  } catch (err) {
+    if (!isTaken(err)) throw err;
+    return { ok: false, status: STATUS_CONFLICT, error: `'${localSlug}' was created while the import was running; nothing was changed, so import it again` };
+  }
 
   // Replicate the new `data/skills/<slug>/` set into `.claude/skills/<slug>/`
   // via the shared bridge package — same allowlist + tmp+rename semantics the
@@ -394,7 +417,7 @@ async function installImport(params: ImportRequest): Promise<ImportResult> {
     });
   }
 
-  const seed = await materializeSeed(dataDir, bundle);
+  const seed = await materializeSeed(dataDir, bundle, hadRecords);
   return { ok: true, localSlug, updated: target.updated, seedWritten: seed.written, seedSkipped: seed.skipped };
 }
 

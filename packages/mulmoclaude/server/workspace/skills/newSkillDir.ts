@@ -1,8 +1,10 @@
 import { mkdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
-import { workspaceFolderPath } from "@mulmoclaude/core/files";
+import { workspaceEntryPath, workspaceFolderPath } from "@mulmoclaude/core/files";
 
 const isDirectory = async (dir: string): Promise<boolean> => (await stat(dir).catch(() => null))?.isDirectory() === true;
+
+const removeNew = async (dir: string): Promise<void> => rm(workspaceEntryPath(dir), { recursive: true, force: true });
 
 async function makeNew(dir: string): Promise<boolean> {
   try {
@@ -24,7 +26,7 @@ export async function createSkillDir(skillDir: string, fill: (dir: string) => Pr
   try {
     await fill(dir);
   } catch (err) {
-    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+    await removeNew(dir).catch(() => undefined);
     throw err;
   }
   return true;

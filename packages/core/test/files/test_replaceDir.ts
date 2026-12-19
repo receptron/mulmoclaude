@@ -1,10 +1,14 @@
 import { beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { configureWorkspaceBoundary } from "../../src/files/workspaceBoundary.ts";
 import { replaceDir } from "../../src/files/replaceDir.ts";
 import { makeTempDir } from "../helpers/tempDir.js";
+
+// Windows has no such permission on a folder, and root is not held by it.
+const ignoresPermissions = process.platform === "win32" || process.getuid?.() === 0;
 
 describe("replaceDir", () => {
   const place = { parent: "", dir: "" };
@@ -12,7 +16,7 @@ describe("replaceDir", () => {
     await writeFile(path.join(staging, "a.txt"), text);
     return text;
   };
-  const unexpected = (err: unknown): void => assert.fail(String(err));
+  const unexpected = { onLeftover: (err: unknown): void => assert.fail(String(err)) };
   const assertOnly = (text: string): void => {
     assert.deepEqual(readdirSync(place.parent), ["out"]);
     assert.deepEqual(readdirSync(place.dir), ["a.txt"]);
@@ -43,14 +47,14 @@ describe("replaceDir", () => {
     });
   });
 
-  it("succeeds when only the replaced folder cannot be removed", { skip: process.platform === "win32" }, async () => {
+  it("succeeds when only the replaced folder cannot be removed", { skip: ignoresPermissions }, async () => {
     await replaceDir(place.dir, write("one"), unexpected);
     chmodSync(place.dir, 0o555);
     const leftovers: unknown[] = [];
-    assert.equal(await replaceDir(place.dir, write("two"), (err) => leftovers.push(err)), "two");
+    assert.equal(await replaceDir(place.dir, write("two"), { onLeftover: (err) => leftovers.push(err) }), "two");
     assert.equal(leftovers.length, 1);
     assert.equal(readFileSync(path.join(place.dir, "a.txt"), "utf-8"), "two");
-    chmodSync(path.join(place.parent, ".previous-out"), 0o755);
+    chmodSync(path.join(place.parent, ".replacing-out"), 0o755);
     await replaceDir(place.dir, write("three"), unexpected);
     assertOnly("three");
   });
@@ -60,5 +64,58 @@ describe("replaceDir", () => {
     writeFileSync(path.join(place.parent, ".replacing-out", "half.txt"), "half");
     assert.equal(await replaceDir(place.dir, write("one"), unexpected), "one");
     assertOnly("one");
+  });
+
+  const interruptSwap = (): void => {
+    mkdirSync(path.join(place.parent, ".previous-out"));
+    writeFileSync(path.join(place.parent, ".previous-out", "a.txt"), "only copy");
+  };
+
+  it("puts back the folder an interrupted swap left aside, and keeps it when the next run fails", async () => {
+    interruptSwap();
+    await assert.rejects(replaceDir(place.dir, () => Promise.reject(new Error("no room")), unexpected));
+    assertOnly("only copy");
+  });
+
+  it("removes a set-aside folder whose replacement did go in", async () => {
+    await replaceDir(place.dir, write("one"), unexpected);
+    interruptSwap();
+    await assert.rejects(replaceDir(place.dir, () => Promise.reject(new Error("no room")), unexpected));
+    assertOnly("one");
+  });
+
+  it("keeps a folder that appeared at a name that had to be new", async () => {
+    const fill = async (staging: string): Promise<void> => {
+      await write("theirs")(staging);
+      mkdirSync(place.dir);
+      await write("mine")(place.dir);
+    };
+    await assert.rejects(replaceDir(place.dir, fill, { ...unexpected, mustBeNew: true }), { code: "EEXIST" });
+    assertOnly("mine");
+  });
+
+  it("creates a folder at a name that has to be new", async () => {
+    await assert.doesNotReject(replaceDir(place.dir, write("one"), { ...unexpected, mustBeNew: true }));
+    assertOnly("one");
+  });
+
+  it("moves and removes nothing in a folder that came to lead outside while it was being filled", async () => {
+    const root = realpathSync.native(place.parent);
+    const outside = realpathSync.native(makeTempDir("replace-dir-outside-"));
+    mkdirSync(path.join(root, "sub"));
+    await replaceDir(path.join(root, "sub", "out"), write("one"), unexpected);
+    mkdirSync(path.join(outside, "out"));
+    mkdirSync(path.join(outside, ".replacing-out"));
+    configureWorkspaceBoundary({ root, enforced: () => true });
+    const swapParent = async (): Promise<void> => {
+      renameSync(path.join(root, "sub"), path.join(root, "moved"));
+      symlinkSync(outside, path.join(root, "sub"), "junction");
+    };
+    try {
+      await assert.rejects(replaceDir(path.join(root, "sub", "out"), swapParent, unexpected), { name: "WorkspaceEscapeError" });
+    } finally {
+      configureWorkspaceBoundary(null);
+    }
+    assert.deepEqual(readdirSync(outside).sort(), [".replacing-out", "out"]);
   });
 });

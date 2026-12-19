@@ -11,7 +11,7 @@
 
 import { isErrorWithCode, isRecord } from "@mulmoclaude/common";
 import { mkdir, readFile } from "node:fs/promises";
-import { workspaceFolderPath } from "../../files/workspaceBoundary.js";
+import { workspaceEntryPath, workspaceFolderPath } from "../../files/workspaceBoundary.js";
 import path from "node:path";
 import type { CollectionSource } from "../../collection/index.js";
 import { log, requireFeedsHost } from "./host.js";
@@ -87,6 +87,12 @@ export async function readFeedState(workspaceRoot: string, target: StateTarget):
   }
 }
 
+/** Throws when the state could not be saved because its folder leads outside the workspace. Asked before the work the state
+ *  records: records written, a worker launched or a bell raised cannot be taken back, and unrecorded they happen again. */
+export function assertFeedStateWritable(workspaceRoot: string, target: StateTarget): void {
+  workspaceEntryPath(stateFilePath(target, workspaceRoot));
+}
+
 /** Persist a collection's retrieval state atomically (creating the parent dir
  *  if needed). The state path branches on `target.source`. */
 export async function writeFeedState(workspaceRoot: string, target: StateTarget, state: FeedState): Promise<void> {
@@ -108,7 +114,8 @@ const stateUpdates = new Map<string, Promise<unknown>>();
  *  NOT reentrant: an update must not await another update of the same
  *  collection, or it waits on itself. */
 export async function updateFeedState(workspaceRoot: string, target: StateTarget, update: (state: FeedState) => FeedState | Promise<FeedState>): Promise<void> {
-  await withKeyedLock(stateUpdates, stateFilePath(target, workspaceRoot), async () =>
-    writeFeedState(workspaceRoot, target, await update(await readFeedState(workspaceRoot, target))),
-  );
+  await withKeyedLock(stateUpdates, stateFilePath(target, workspaceRoot), async () => {
+    assertFeedStateWritable(workspaceRoot, target);
+    await writeFeedState(workspaceRoot, target, await update(await readFeedState(workspaceRoot, target)));
+  });
 }

@@ -70,7 +70,7 @@ function relativeToRoot(root: string, rootReal: string, absPath: string): string
 const isPresent = (absPath: string): boolean => lstatSync(absPath, { throwIfNoEntry: false }) !== undefined;
 
 /** Null when the closest name present does not resolve: a dangling link would be followed once its target appears. */
-function closestExistingReal(absDir: string): string | null {
+export function closestExistingReal(absDir: string): string | null {
   const real = realpathSyncOrNull(absDir);
   const parent = path.dirname(absDir);
   return real !== null || parent === absDir || isPresent(absDir) ? real : closestExistingReal(parent);

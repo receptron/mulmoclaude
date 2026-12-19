@@ -11,7 +11,8 @@ sync did not.
 
 - One rule in `@mulmoclaude/core/files` (`workspaceBoundary.ts`): a path named inside the workspace must lead inside it.
   The host configures the workspace root once, and the rule is enforced only while the agent runs in the Docker sandbox.
-  A host that configures nothing (MulmoTerminal) sees no change.
+  A host that configures nothing (MulmoTerminal) is refused nothing; the changes to registry
+  import/export, feed refresh and model downloads below reach it too.
 - `writeFileAtomic` / `writeFileAtomicSync` apply it themselves, so every store that uses them is covered. They verify the
   staging file is inside before writing any byte, through the helpers `confined-file-ops.ts` uses.
 - `appendFileAtPath`, `createFileAtPath`, `writeFileAtPath`, `copyFileAtPath` and `readTextAtPath` (the last two with a sync
@@ -21,12 +22,17 @@ sync did not.
 - A staging name leaves out a file name too long to carry the suffix, so a long record id still exports and imports.
 - `workspaceEntryPath` gives `unlink` / `rm` / `rename` a path whose folders are already resolved and checked;
   `workspaceFolderPath` does it for `mkdir`, where the folder itself must lead inside too.
-- A caller that changes several places resolves all of them before the first change, so a refusal leaves nothing half done:
+- A caller that changes several places resolves all of them before the first change, and each again right before its own
+  (archiving or filling can take long), so a refusal leaves nothing half done:
   feed, collection, custom-view and session deletion, collection import (the active copy and the seed included), saving the
   custom directories, and accounting entries, whose journal is append-only (`assertAppendableAtPath`). A journal day or topic
   merge whose folders are refused is skipped and tried again on the next pass.
 - An export and an import are built beside the previous folder and swapped in when complete (`replaceDir`). A failure
-  before the swap, or of it, keeps the previous one; after it the new one is in place. Each runs one at a time per workspace.
+  before the swap, or of it, keeps the previous one; after it the new one is in place. One cut short by a crash is put back on
+  the next run. Each runs one at a time per workspace. A fresh import never replaces a folder or a record that appeared while
+  it ran, and "no records" means a folder that is not there, not one that could not be read (`listOrEmpty`).
+- What records that work was done is checked before the work: feed state before a fetch or an agent run, calendar state before
+  a push or a pull. A feed whose records are refused reports it and keeps its cursor.
 - A model download writes to a file of its own, and on failure removes it and ends the request; one abandoned by a dead
   process is swept later.
 - `openWorkspace()` binds the rule, learns whether Docker is there, and only then sets the workspace up. A folder linked out,

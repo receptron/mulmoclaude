@@ -1,6 +1,6 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, renameSync, mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { tmpdir } from "node:os";
 
@@ -315,6 +315,54 @@ describe("writeImportedCollection", () => {
     );
   });
 
+  /** A bundle that runs `act` when its files are first read for writing, after the slug was picked. */
+  function bundleActing(act: () => void): Map<string, string> {
+    const pending = [act];
+    return new (class extends Map<string, string> {
+      override [Symbol.iterator](): MapIterator<[string, string]> {
+        pending.splice(0).forEach((run) => run());
+        return super[Symbol.iterator]();
+      }
+    })(makeBundle());
+  }
+  const importBundle = (bundle: Map<string, string>) =>
+    writeImportedCollection({ registry: REGISTRY, entry, bundle, workspaceRoot: wsRoot, nowIso: "2026-06-27T00:00:00Z" });
+
+  [sourceDir, mirrorDir].forEach((dirOf) => {
+    it(`keeps a collection written at ${dirOf.name} while the import runs`, async () => {
+      const author = () => {
+        mkdirSync(dirOf(wsRoot), { recursive: true });
+        writeFileSync(path.join(dirOf(wsRoot), "SKILL.md"), "mine");
+      };
+      const result = await importBundle(bundleActing(author));
+      assert.equal(result.ok ? 0 : result.status, 409);
+      assert.equal(readFileSync(path.join(dirOf(wsRoot), "SKILL.md"), "utf-8"), "mine");
+      const retried = await importBundle(makeBundle());
+      assert.equal(retried.ok && retried.localSlug, "movies-2");
+    });
+  });
+
+  it("keeps a record that appears while the import runs", async () => {
+    const author = () => {
+      mkdirSync(path.dirname(seedFile(wsRoot)), { recursive: true });
+      writeFileSync(seedFile(wsRoot), "mine");
+    };
+    const result = await importBundle(bundleActing(author));
+    assert.equal(result.ok && result.seedWritten, 0);
+    assert.equal(readFileSync(seedFile(wsRoot), "utf-8"), "mine");
+  });
+
+  it("changes nothing when the records folder cannot be listed", { skip: process.platform === "win32" || process.getuid?.() === 0 }, async () => {
+    await importBundle(makeBundle());
+    writeFileSync(seedFile(wsRoot), "edited");
+    chmodSync(path.dirname(seedFile(wsRoot)), 0o300);
+    const newer = makeBundle({ "SKILL.md": "newer" });
+    await assert.rejects(importBundle(newer), { code: "EACCES" });
+    chmodSync(path.dirname(seedFile(wsRoot)), 0o755);
+    assert.equal(readFileSync(seedFile(wsRoot), "utf-8"), "edited");
+    assert.notEqual(readFileSync(path.join(sourceDir(wsRoot), "SKILL.md"), "utf-8"), "newer");
+  });
+
   it("renames past a slug path that exists as a non-directory file", async () => {
     mkdirSync(path.dirname(sourceDir(wsRoot)), { recursive: true });
     writeFileSync(sourceDir(wsRoot), "i am a file, not a directory");
@@ -339,20 +387,18 @@ describe("writeImportedCollection", () => {
     if (!result.ok) assert.equal(result.status, 409);
   });
 
-  it("cleans leftover staging/backup dirs from a prior crashed import and still installs", async () => {
-    // Staging / backup dirs live alongside the target under `data/skills/` now.
-    const staging = path.join(wsRoot, "data", "skills", ".replacing-movies");
-    const backup = path.join(wsRoot, "data", "skills", ".previous-movies");
-    mkdirSync(staging, { recursive: true });
-    mkdirSync(backup, { recursive: true });
-    writeFileSync(path.join(staging, "junk.txt"), "leftover from a crashed import");
-    writeFileSync(path.join(backup, "junk.txt"), "leftover from a crashed swap");
-    const result = await writeImportedCollection({ registry: REGISTRY, entry, bundle: makeBundle(), workspaceRoot: wsRoot, nowIso: "t" });
-    assert.ok(result.ok);
-    assert.ok(!existsSync(staging), "leftover staging dir removed");
-    assert.ok(!existsSync(backup), "leftover backup dir removed");
-    assert.ok(existsSync(path.join(sourceDir(wsRoot), "SKILL.md")));
-    assert.ok(existsSync(path.join(mirrorDir(wsRoot), "SKILL.md")));
+  const besideMovies = (prefix: string): string => path.join(path.dirname(sourceDir(wsRoot)), `.${prefix}-movies`);
+
+  it("puts back an install that an interrupted import left aside, and updates it", async () => {
+    await importBundle(makeBundle());
+    renameSync(sourceDir(wsRoot), besideMovies("previous"));
+    mkdirSync(besideMovies("replacing"));
+    writeFileSync(path.join(besideMovies("replacing"), "junk.txt"), "half");
+    const result = await importBundle(makeBundle({ "SKILL.md": "newer" }));
+    assert.deepEqual(result.ok && [result.localSlug, result.updated], ["movies", true]);
+    assert.equal(readFileSync(path.join(sourceDir(wsRoot), "SKILL.md"), "utf-8"), "newer");
+    assert.ok(!existsSync(path.join(sourceDir(wsRoot), "junk.txt")));
+    assert.deepEqual(readdirSync(path.dirname(sourceDir(wsRoot))), ["movies"]);
   });
 });
 

@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { open } from "node:fs/promises";
 import path from "node:path";
-import { workspaceFolderPath } from "../files/workspaceBoundary.js";
+import { workspaceEntryPath, workspaceFolderPath } from "../files/workspaceBoundary.js";
 import { errorMessage, NOOP_LOGGER, ONE_MINUTE_MS, type WhisperLogger } from "./internal.ts";
 
 export interface WhisperModelSpec {
@@ -104,7 +104,7 @@ async function streamToFile(
   deps: StreamToFileDeps,
 ): Promise<void> {
   const reader = body.getReader();
-  const handle = await open(partialPath, "wx");
+  const handle = await open(workspaceEntryPath(partialPath), "wx");
   let received = 0;
   try {
     for (;;) {

@@ -114,6 +114,24 @@ describe("listFeeds — discovery of agent-authored feed files", () => {
     assert.ok(existsSync(path.join(elsewhere, "kept")), "records kept");
   });
 
+  it("removeFeed asks again where a folder leads once the one before it is removed", async () => {
+    const root = makeTempDir("feeds-discovery-");
+    const elsewhere = makeTempDir("feeds-elsewhere-");
+    writeFeedSchema(root, "news", { title: "News" });
+    mkdirSync(path.join(root, "data", "feeds", "news"), { recursive: true });
+    mkdirSync(path.join(elsewhere, "news"));
+    configureWorkspaceBoundary({ root, enforced: () => true });
+    try {
+      const removal = removeFeed(root, "news"); // has checked both by the time it returns
+      renameSync(path.join(root, "feeds"), path.join(root, "moved"));
+      symlinkSync(elsewhere, path.join(root, "feeds"), "junction");
+      assert.equal(await removal, false);
+    } finally {
+      configureWorkspaceBoundary(null);
+    }
+    assert.ok(existsSync(path.join(elsewhere, "news")));
+  });
+
   it("removeFeed only touches data/feeds/<slug>, never another app's data", async () => {
     const root = makeTempDir("feeds-discovery-");
     // A feed that (maliciously) points dataPath at data/wiki — discovery

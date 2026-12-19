@@ -30,7 +30,7 @@ import {
   type CalendarEventTime,
   type UpdateCalendarEventInput,
 } from "./calendar.js";
-import { loadCalendarShadow, saveCalendarShadow, toShadowEvent, type ShadowEvent } from "./calendarPushState.js";
+import { assertCalendarStateWritable, loadCalendarShadow, saveCalendarShadow, toShadowEvent, type ShadowEvent } from "./calendarPushState.js";
 import { withCalendarLock } from "./calendarLock.js";
 import { deleteRefusalMessage, planDelete } from "./deletePlan.js";
 import { errorMessage } from "./util.js";
@@ -568,6 +568,7 @@ export async function sweepDeletes(eventIds: readonly string[], propagate: boole
 export async function pushCollectionNow(collection: LoadedCollection, workspaceRoot: string, deps: CalendarPushDeps = liveDeps): Promise<CalendarPushOutcome> {
   const { schema, slug } = collection;
   const calendarId = schema.googleCalendar?.calendarId;
+  assertCalendarStateWritable(workspaceRoot);
   const accessToken = await deps.accessToken();
   const meta = await deps.calendarMeta(accessToken, calendarId);
   if (isDeniedAccessRole(meta.accessRole)) return { kind: "read-only", accessRole: meta.accessRole ?? "" };

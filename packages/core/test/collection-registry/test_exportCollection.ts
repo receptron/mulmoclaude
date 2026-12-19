@@ -1,6 +1,6 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import path from "node:path";
 import { tmpdir } from "node:os";
 
@@ -71,6 +71,20 @@ describe("writeCollectionExport", () => {
     const before = readdirSync(outDir(), { recursive: true });
     rmSync(dataDir(), { recursive: true });
     writeFileSync(dataDir(), "not a folder");
+    await assert.rejects(writeCollectionExport(request));
+    assert.deepEqual(readdirSync(outDir(), { recursive: true }), before);
+    rmSync(dataDir());
+    symlinkSync(path.join(wsRoot, "nowhere"), dataDir(), "junction");
+    await assert.rejects(writeCollectionExport(request));
+    assert.deepEqual(readdirSync(outDir(), { recursive: true }), before);
+  });
+
+  it("keeps the previous export when an optional folder of the bundle leads nowhere", async () => {
+    const request = { workspaceRoot: wsRoot, skillDir: skillDir(), dataDir: dataDir(), meta, includeSeed: true };
+    await writeCollectionExport(request);
+    const before = readdirSync(outDir(), { recursive: true });
+    rmSync(path.join(skillDir(), "views"), { recursive: true });
+    symlinkSync(path.join(wsRoot, "nowhere"), path.join(skillDir(), "views"), "junction");
     await assert.rejects(writeCollectionExport(request));
     assert.deepEqual(readdirSync(outDir(), { recursive: true }), before);
   });

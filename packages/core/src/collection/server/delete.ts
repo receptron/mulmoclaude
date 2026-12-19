@@ -221,9 +221,10 @@ async function writeArchive(collection: LoadedCollection, archiveDir: string, wo
   // for a project collection that was created without the bridge.
   const staging = stagingSkillDir(workspaceRoot, collection.slug);
   const skillSrc = staging !== null && (await pathExists(staging)) ? staging : collection.skillDir;
-  await cp(skillSrc, path.join(archiveDir, "skill"), { recursive: true });
+  const inArchive = (name: string): string => workspaceEntryPath(path.join(archiveDir, name));
+  await cp(skillSrc, inArchive("skill"), { recursive: true });
   if (await pathExists(collection.dataDir)) {
-    await cp(collection.dataDir, path.join(archiveDir, "records"), { recursive: true });
+    await cp(collection.dataDir, inArchive("records"), { recursive: true });
   }
   // A `storage` collection's records live in its database file (the
   // dataDir is a phantom) — archive it under its own basename so RESTORE
@@ -235,11 +236,11 @@ async function writeArchive(collection: LoadedCollection, archiveDir: string, wo
   // dataSource file is user-owned.)
   if (collection.storageFile !== undefined && (await pathExists(collection.storageFile))) {
     const checkpointed = await checkpointSqliteDatabase(collection.storageFile);
-    await cp(collection.storageFile, path.join(archiveDir, path.basename(collection.storageFile)));
+    await cp(collection.storageFile, inArchive(path.basename(collection.storageFile)));
     if (!checkpointed) {
       for (const suffix of ["-wal", "-journal", "-shm"]) {
         const sidecar = `${collection.storageFile}${suffix}`;
-        if (await pathExists(sidecar)) await cp(sidecar, path.join(archiveDir, path.basename(sidecar)));
+        if (await pathExists(sidecar)) await cp(sidecar, inArchive(path.basename(sidecar)));
       }
     }
   }
@@ -248,11 +249,12 @@ async function writeArchive(collection: LoadedCollection, archiveDir: string, wo
 
 /** Remove all three locations. `rm -rf`-style (force) so a missing dir
  *  is a no-op; the now-empty data parent (`data/<slug>/` after its
- *  `items/` is gone) is swept too, but only when empty. */
+ *  `items/` is gone) is swept too, but only when empty. Where each path leads
+ *  is asked again here: archiving a large collection takes long. */
 async function removeLocations({ trees, emptyParent, files }: RemovalTargets): Promise<void> {
-  for (const tree of trees) await rm(tree, { recursive: true, force: true });
-  await rmdir(emptyParent).catch(() => undefined);
-  for (const file of files) await rm(file, { force: true });
+  for (const tree of trees) await rm(workspaceEntryPath(tree), { recursive: true, force: true });
+  await rmdir(workspaceEntryPath(emptyParent)).catch(() => undefined);
+  for (const file of files) await rm(workspaceEntryPath(file), { force: true });
 }
 
 interface RemovalTargets {
@@ -262,7 +264,7 @@ interface RemovalTargets {
   files: string[];
 }
 
-/** Every path the delete creates or removes, resolved before the first change: throws when one leads outside the workspace. */
+/** Every path the delete creates or removes, as named. Throws when one leads outside the workspace, before the first change. */
 function removalTargets(collection: LoadedCollection, workspaceRoot: string, archiveRel: string): RemovalTargets {
   // Only when the root HAS a staging tree. A host that returned the skill dir
   // here instead of null would have this `rm -rf` delete the committed skill
@@ -281,12 +283,11 @@ function removalTargets(collection: LoadedCollection, workspaceRoot: string, arc
   // sidecars) so a deleted collection doesn't leave orphaned data behind.
   const { storageFile } = collection;
   const database = storageFile === undefined ? [] : ["", "-wal", "-journal", "-shm"].map((suffix) => `${storageFile}${suffix}`);
-  return {
-    archiveDir: workspaceEntryPath(path.join(workspaceRoot, archiveRel)),
-    trees: trees.map(workspaceEntryPath),
-    emptyParent: workspaceEntryPath(path.dirname(collection.dataDir)),
-    files: [ingestState, ...database].map(workspaceEntryPath),
-  };
+  const archiveDir = path.join(workspaceRoot, archiveRel);
+  const emptyParent = path.dirname(collection.dataDir);
+  const files = [ingestState, ...database];
+  [archiveDir, ...trees, emptyParent, ...files].forEach((target) => workspaceEntryPath(target));
+  return { archiveDir, trees, emptyParent, files };
 }
 
 function removalTargetsOrNull(collection: LoadedCollection, workspaceRoot: string, archiveRel: string): RemovalTargets | null {
@@ -320,7 +321,7 @@ export async function deleteCollection(collection: LoadedCollection, opts: Delet
   const targets = removalTargetsOrNull(collection, workspaceRoot, archiveRel);
   if (targets === null) return { kind: "path-escape", slug };
   const { archiveDir } = targets;
-  await mkdir(archiveDir, { recursive: true });
+  await mkdir(workspaceEntryPath(archiveDir), { recursive: true });
   await writeArchive(collection, archiveDir, workspaceRoot);
   await removeLocations(targets);
   log.info("collections", "collection deleted + archived", { slug, archive: archiveRel });

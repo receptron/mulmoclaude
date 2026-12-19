@@ -17,6 +17,7 @@ import path from "node:path";
 import { getWorkspaceRoot } from "../collection/server/host.js";
 import { readJsonOrNull, writeJsonAtomicWithMode } from "./fsJson.js";
 import { canonicalCalendarId, type CalendarEventSummary } from "./calendar.js";
+import { workspaceEntryPath } from "../files/workspaceBoundary.js";
 import { stateLockPath, withCalendarStateLock } from "./calendarStateLock.js";
 
 const PUSH_STATE_MODE = 0o600;
@@ -47,6 +48,12 @@ export const toShadowEvent = (event: CalendarEventSummary): ShadowEvent => ({
   description: event.description,
   location: event.location,
 });
+
+/** Throws when the calendar state folder leads outside the workspace. Asked before a push or a pull: an event sent, or a record
+ *  overwritten, without its baseline saved reads as a local edit on the next run. Every calendar state file is in this folder. */
+export function assertCalendarStateWritable(workspaceRoot?: string): void {
+  workspaceEntryPath(calendarPushStatePath(workspaceRoot));
+}
 
 async function readState(workspaceRoot?: string): Promise<PushState> {
   const stored = await readJsonOrNull<PushState>(calendarPushStatePath(workspaceRoot));

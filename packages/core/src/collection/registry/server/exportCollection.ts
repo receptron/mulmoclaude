@@ -9,15 +9,14 @@
 
 import { cp, mkdir, readdir, stat } from "node:fs/promises";
 import path from "node:path";
-import { isErrorWithCode } from "@mulmoclaude/common";
 import { replaceDir } from "../../../files/replaceDir.js";
+import { listOrEmpty, meansMissing } from "../../../files/missing.js";
 import { withKeyedLock } from "../../../utils/keyedLock.js";
 
 import { log } from "../../server/host.js";
 import { errorMessage } from "../../server/util.js";
 import { isWithinRoot } from "../../../files/containment.js";
 import { toPosixRelPath } from "../../../files/relPath.js";
-import { workspaceEntryPath } from "../../../files/workspaceBoundary.js";
 import { readTextAtPath, writeFileAtPath } from "../../../files/workspaceWrite.js";
 
 export const EXPORT_BASE = "data/registry-export";
@@ -56,7 +55,8 @@ export type ExportResult =
 async function pathKind(target: string): Promise<"dir" | "file" | "absent"> {
   try {
     return (await stat(target)).isDirectory() ? "dir" : "file";
-  } catch {
+  } catch (err) {
+    if (!meansMissing(target, err)) throw err;
     return "absent";
   }
 }
@@ -85,20 +85,13 @@ interface SeedExport {
 }
 
 async function exportSeed(dataDir: string, outDir: string): Promise<SeedExport> {
-  let names: string[];
-  try {
-    // Dot-prefixed files are NOT records — the same rule every other reader of
-    // a data dir applies (`io.ts#listItems`, `ontology.ts`, the store watcher,
-    // `validate.ts`), and the bundle-dir count above. Sync state lives here too
-    // (`.calendar-sync.json`), and shipping it would put the user's calendar id
-    // in a published bundle and count it toward `dataConsent` (Codex review
-    // #2853).
-    names = (await readdir(dataDir)).filter((name) => name.endsWith(".json") && !name.startsWith("."));
-  } catch (err) {
-    // Only a missing folder means "no records"; an unreadable one must not replace an export that has them.
-    if (!isErrorWithCode(err) || err.code !== "ENOENT") throw err;
-    return { count: 0, skipped: 0, warnings: [] };
-  }
+  // Dot-prefixed files are NOT records — the same rule every other reader of
+  // a data dir applies (`io.ts#listItems`, `ontology.ts`, the store watcher,
+  // `validate.ts`), and the bundle-dir count above. Sync state lives here too
+  // (`.calendar-sync.json`), and shipping it would put the user's calendar id
+  // in a published bundle and count it toward `dataConsent` (Codex review
+  // #2853).
+  const names = (await listOrEmpty(dataDir)).filter((name) => name.endsWith(".json") && !name.startsWith("."));
   if (names.length === 0) return { count: 0, skipped: 0, warnings: [] };
   const seedDir = path.join(outDir, "seed", "items");
   await mkdir(seedDir, { recursive: true });
@@ -182,12 +175,9 @@ async function buildExport(params: ExportRequest): Promise<ExportResult> {
     return { ok: false, status: STATUS_BAD_REQUEST, error: `required bundle file missing: ${missing}` };
   }
 
-  const outDir = workspaceEntryPath(namedOutDir);
-  const { bundleCount, seed } = await replaceDir(
-    outDir,
-    (dir) => fillExport(dir, safeSkillDir, includeSeed ? safeDataDir : null, meta),
-    (err) => log.warn("collections-registry", "the replaced export could not be removed", { slug: meta.slug, error: errorMessage(err) }),
-  );
+  const { bundleCount, seed } = await replaceDir(namedOutDir, (dir) => fillExport(dir, safeSkillDir, includeSeed ? safeDataDir : null, meta), {
+    onLeftover: (err) => log.warn("collections-registry", "the replaced export could not be removed", { slug: meta.slug, error: errorMessage(err) }),
+  });
   log.info("collections-registry", "exported collection", { slug: meta.slug, author: meta.author, seedCount: seed.count });
   const outRel = toPosixRelPath(path.relative(wsRoot, namedOutDir));
   return { ok: true, outputPath: outRel, fileCount: bundleCount + 1, seedCount: seed.count, seedSkipped: seed.skipped, warnings: seed.warnings };
