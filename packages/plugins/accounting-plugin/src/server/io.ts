@@ -79,13 +79,18 @@ const appending = new Map<string, Promise<unknown>>();
 
 /** One append at a time per journal file in this process: a large append is several writes, which another append could
  *  land between. */
-/** One key per journal, however its folder is spelled; called once the folder exists. */
-function journalKey(file: string): string {
+const realOrNull = (target: string): string | null => {
   try {
-    return path.join(realpathSync.native(path.dirname(file)), path.basename(file));
+    return realpathSync.native(target);
   } catch {
-    return path.resolve(file);
+    return null;
   }
+};
+
+/** One key per journal, however it or its folder is spelled; called once the folder exists. */
+function journalKey(file: string): string {
+  const folder = realOrNull(path.dirname(file));
+  return realOrNull(file) ?? (folder === null ? path.resolve(file) : path.join(folder, path.basename(file)));
 }
 
 const appendInTurn = (file: string, text: string): Promise<void> => withKeyedLock(appending, journalKey(file), () => appendFileAtPath(file, text));

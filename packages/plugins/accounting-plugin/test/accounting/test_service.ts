@@ -469,6 +469,39 @@ describe("addEntries / listEntries", () => {
     [0, 1, 2, 3].forEach((batch) => Array.from({ length: LARGE_BATCH_ENTRIES }, (_, idx) => assert.ok(memos.has(memoOf(batch, idx)))));
   });
 
+  it("concurrent large batches into two journals that are one file keep every entry whole", async () => {
+    const root = makeTmp();
+    const first = (await createBook({ name: "First" }, root)).book.id;
+    const second = (await createBook({ name: "Second" }, root)).book.id;
+    const journalOf = (bookId: string): string => path.join(root, "data/accounting/books", bookId, "journal", "2026-04.jsonl");
+    await fsPromises.mkdir(path.dirname(journalOf(first)), { recursive: true });
+    await fsPromises.mkdir(path.dirname(journalOf(second)), { recursive: true });
+    await fsPromises.writeFile(journalOf(first), "");
+    symlinkSync(journalOf(first), journalOf(second));
+    const memoOf = (batch: number, idx: number): string => `${batch}-${idx}-`.padEnd(LONG_MEMO_CHARS, String(batch));
+    const batchInto = (bookId: string, batch: number) =>
+      addEntries(
+        {
+          bookId,
+          entries: Array.from({ length: LARGE_BATCH_ENTRIES }, (_, idx) => ({
+            date: "2026-04-10",
+            memo: memoOf(batch, idx),
+            lines: [
+              { accountCode: "1000", debit: 1 },
+              { accountCode: "4000", credit: 1 },
+            ],
+          })),
+        },
+        root,
+      );
+    await Promise.all([0, 1, 2, 3].map((batch) => batchInto(batch % 2 === 0 ? first : second, batch)));
+    await drainRebuilds(first, root);
+    await drainRebuilds(second, root);
+    const journal = await readJournalMonth(first, "2026-04", root);
+    assert.equal(journal.skipped, 0);
+    assert.equal(journal.entries.length, 4 * LARGE_BATCH_ENTRIES);
+  });
+
   it("rejects the whole batch when any entry is invalid (no partial write)", async () => {
     const root = makeTmp();
     const book = await createBook({ name: "Test" }, root);

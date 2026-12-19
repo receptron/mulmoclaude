@@ -42,4 +42,18 @@ describe("collection change lock", () => {
     await Promise.all([first, second]);
     assert.deepEqual(order, ["first", "second"]);
   });
+
+  it("is one lock and one count for every copy of the module, as when ESM and CommonJS are both loaded", async () => {
+    // A query string loads the module a second time, as a separate copy.
+    const secondCopy = new URL("../../src/collection/server/changeLock.ts?second-copy", import.meta.url).href;
+    const second: unknown = await import(secondCopy);
+    const otherCount = (): number => {
+      const value = second !== null && typeof second === "object" ? Reflect.get(second, "collectionChangeCount") : null;
+      const counted: unknown = typeof value === "function" ? Reflect.apply(value, undefined, [place.workspace]) : null;
+      return typeof counted === "number" ? counted : Number.NaN;
+    };
+    const before = otherCount();
+    await countedCollectionChange(place.workspace, async () => undefined);
+    assert.equal(otherCount() - before, 2);
+  });
 });

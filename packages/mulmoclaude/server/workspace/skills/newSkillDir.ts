@@ -6,8 +6,9 @@ import { workspaceEntryPath, workspaceFolderPath } from "@mulmoclaude/core/files
 
 const isDirectory = async (dir: string): Promise<boolean> => (await stat(dir).catch(() => null))?.isDirectory() === true;
 
-// Dot-prefixed, so skill discovery never lists a folder still being filled.
-const stagingBeside = (dir: string): string => path.join(path.dirname(dir), `.${path.basename(dir)}.new-${randomUUID()}`);
+// Dot-prefixed, so skill discovery never lists a folder still being filled; not named after the skill, so a name near the
+// length limit still fits.
+const stagingBeside = (dir: string): string => path.join(path.dirname(dir), `.new-${randomUUID()}`);
 
 /** Moves the filled folder in; false when the name was taken meanwhile. A rename onto a non-empty folder fails, so a skill
  *  saved there in the meantime is kept. */
@@ -17,7 +18,8 @@ async function publish(staging: string, dir: string): Promise<boolean> {
     await rename(staging, workspaceEntryPath(dir));
     return true;
   } catch (err) {
-    if (isErrorWithCode(err) && (err.code === "ENOTEMPTY" || err.code === "EEXIST" || err.code === "EPERM")) return false;
+    // These also mean other things (EPERM: a real permission refusal on POSIX), so only a folder now there makes it "taken".
+    if (isErrorWithCode(err) && ["ENOTEMPTY", "EEXIST", "EPERM"].includes(err.code) && (await isDirectory(dir))) return false;
     throw err;
   }
 }

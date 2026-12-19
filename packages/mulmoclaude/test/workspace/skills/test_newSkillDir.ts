@@ -6,6 +6,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createSkillDir } from "../../../server/workspace/skills/newSkillDir.js";
 
+// Allowed by the catalog slug rules, and within the 255-byte name limit only without anything added.
+const LONG_NAME = 230;
+
 describe("createSkillDir", () => {
   const place = { skills: "", dir: "" };
 
@@ -19,6 +22,12 @@ describe("createSkillDir", () => {
     assert.equal(await createSkillDir(place.dir, (dir) => writeFile(path.join(dir, "SKILL.md"), "mine")), true);
     assert.deepEqual(readdirSync(place.skills), ["notes"]);
     assert.equal(readFileSync(path.join(place.dir, "SKILL.md"), "utf-8"), "mine");
+  });
+
+  it("creates a folder whose name is near the length limit", async () => {
+    const long = path.join(place.skills, "s".repeat(LONG_NAME));
+    assert.equal(await createSkillDir(long, (dir) => writeFile(path.join(dir, "SKILL.md"), "mine")), true);
+    assert.equal(readFileSync(path.join(long, "SKILL.md"), "utf-8"), "mine");
   });
 
   it("leaves nothing when filling fails", async () => {
