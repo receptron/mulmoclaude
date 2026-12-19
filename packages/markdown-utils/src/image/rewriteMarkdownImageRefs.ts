@@ -46,16 +46,26 @@ function shouldSkip(url: string): boolean {
  * Returns the resolved workspace-relative path, or `null` if the URL
  * escapes the workspace root (more `..` than `basePath` depth).
  *
+ * A `basePath` that is itself absolute (`/Users/me/proj/docs`, a document a
+ * host opened outside the workspace) keeps its leading `/`: dropping it
+ * turns the result into a workspace-relative path naming a different file.
+ *
  * Pure string operation — does not touch the filesystem or use Node's
  * `path` module (this file runs in the browser).
  */
 function resolveWorkspacePath(basePath: string, url: string): string | null {
   // Absolute-within-workspace (e.g. "/images/foo.png") — reset base.
   const isAbsolute = url.startsWith("/");
-  const baseSegs = isAbsolute ? [] : basePath.split("/").filter((seg) => seg !== "" && seg !== ".");
+  const resolved = resolveSegments(isAbsolute ? "" : basePath, isAbsolute ? url.slice(1) : url);
+  if (resolved === null) return null;
+  return !isAbsolute && basePath.startsWith("/") ? `/${resolved}` : resolved;
+}
+
+function resolveSegments(basePath: string, url: string): string | null {
+  const baseSegs = basePath.split("/").filter((seg) => seg !== "" && seg !== ".");
   const segs = [...baseSegs];
 
-  const urlSegs = (isAbsolute ? url.slice(1) : url).split("/");
+  const urlSegs = url.split("/");
   for (const seg of urlSegs) {
     if (seg === "" || seg === ".") continue;
     if (seg === "..") {
