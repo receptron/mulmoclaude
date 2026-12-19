@@ -76,6 +76,14 @@ export function closestExistingReal(absDir: string): string | null {
   return real !== null || parent === absDir || isPresent(absDir) ? real : closestExistingReal(parent);
 }
 
+/** True when `inner` — or, while it does not exist, the closest folder above it that does — really lies within `tree`, so
+ *  removing or replacing `tree` would take it too. */
+export function liesWithin(tree: string, inner: string): boolean {
+  const treeReal = realpathSyncOrNull(tree);
+  const innerReal = closestExistingReal(path.resolve(inner));
+  return treeReal !== null && innerReal !== null && isWithinRoot(treeReal, innerReal);
+}
+
 /** Null when the path is not the boundary's business: none enforced, a path outside the workspace, or the workspace
  *  folder itself. Throws when the entry's folder leads outside. The entry may itself be a link: replacing or removing
  *  one does not touch its target. */

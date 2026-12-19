@@ -25,9 +25,9 @@ import { loadCollection } from "./discovery";
 import { copyTreeAtPath } from "../../files/copyTree.js";
 import { removeTree, restoreInterruptedSwap, setAsideBeside } from "../../files/replaceDir.js";
 import { isWithinRoot } from "../../files/containment.js";
-import { log, getWorkspaceRoot, isPresetSlug, stagingSkillDir, archiveDir as archiveRelDir } from "./host";
+import { log, getWorkspaceRoot, isPresetSlug, projectSkillsDir, stagingSkillDir, archiveDir as archiveRelDir } from "./host";
 import { writeFileAtPath } from "../../files/workspaceWrite.js";
-import { isWorkspaceEscapeError, workspaceEntryPath } from "../../files/workspaceBoundary.js";
+import { isWorkspaceEscapeError, liesWithin, workspaceEntryPath } from "../../files/workspaceBoundary.js";
 import { isContainedInRoot } from "./paths";
 import { checkpointSqliteDatabase } from "./sqliteStore";
 import { ingestStatePath } from "../../feeds/paths";
@@ -47,7 +47,8 @@ export type DeleteCollectionResult =
    *  Refused outright rather than done partially. */
   | { kind: "unsupported-backend"; slug: string }
   /** An import or another delete ran after the collection was loaded, so what has its name may be another collection. */
-  | { kind: "changed"; slug: string };
+  | { kind: "changed"; slug: string }
+  | { kind: "overlaps"; slug: string };
 
 type DeleteRefusal = Exclude<DeleteCollectionResult, { kind: "ok" }>;
 
@@ -63,6 +64,7 @@ export function deleteCollectionRefusalMessage(result: DeleteRefusal): string {
     "unsafe-data-path": `collection '${slug}' declares a dataPath outside its own data/${slug}/ subtree; refusing to delete`,
     "path-escape": `a directory for collection '${slug}' escapes the workspace`,
     changed: `another collection change ran while deleting '${slug}' waited; nothing was removed, so retry`,
+    overlaps: `a folder of collection '${slug}' holds the archive or the active skills folder, which the delete would remove with it; nothing was removed`,
     "unsupported-backend": `collection '${slug}' is a shared collection — its records are documents of its app, which this delete can neither archive nor remove, and other members read the same documents. Removing its records first does NOT unlock it. To retire the whole app, a Firestore project administrator deletes it recursively (\`firebase firestore:delete "apps/<aid>" --recursive\`, children first); the app owner's client credentials cannot do it.`,
   };
   return messages[result.kind];
@@ -301,6 +303,11 @@ function removalTargets(collection: LoadedCollection, workspaceRoot: string, arc
   return { archiveDir, trees, emptyParent, files };
 }
 
+/** The archive is the restorable copy and the active skills folder holds every other skill: neither may sit inside a tree the
+ *  delete removes. */
+const removesWhatMustSurvive = ({ archiveDir, trees }: RemovalTargets, workspaceRoot: string): boolean =>
+  trees.some((tree) => [archiveDir, projectSkillsDir(workspaceRoot)].some((kept) => liesWithin(tree, kept)));
+
 function removalTargetsOrNull(collection: LoadedCollection, workspaceRoot: string, archiveRel: string): RemovalTargets | null {
   try {
     return removalTargets(collection, workspaceRoot, archiveRel);
@@ -361,6 +368,7 @@ export async function deleteCollection(collection: LoadedCollection, opts: Delet
   const archiveRel = path.join(archiveRelDir(), `${opts.dateStamp ?? todayStamp()}-${randomUUID()}`);
   const targets = removalTargetsOrNull(collection, workspaceRoot, archiveRel);
   if (targets === null) return { kind: "path-escape", slug };
+  if (removesWhatMustSurvive(targets, workspaceRoot)) return { kind: "overlaps", slug };
   if (!(await withCollectionChange(workspaceRoot, () => archiveAndRemoveIfUnchanged(collection, targets, workspaceRoot, changesSeen)))) {
     log.warn("collections", "deleteCollection refused: the collection changed while the delete waited", { slug });
     return { kind: "changed", slug };

@@ -1,4 +1,5 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
+import { configureWorkspaceBoundary } from "../../src/files/workspaceBoundary.ts";
 import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, readdirSync, renameSync, mkdirSync, writeFileSync, existsSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import path from "node:path";
@@ -469,6 +470,41 @@ describe("writeImportedCollection", () => {
     mkdirSync(path.join(mirrorDir(wsRoot), "SKILL.md"));
     const result = await importBundle(makeBundle());
     assert.equal(result.ok ? 0 : result.status, 500);
+  });
+
+  it("refuses an update whose installation holds the active skills folder, and changes nothing", async () => {
+    assert.equal((await importBundle(makeBundle())).ok, true);
+    const activeInside = path.join(sourceDir(wsRoot), "active");
+    renameSync(path.dirname(mirrorDir(wsRoot)), activeInside);
+    writeFileSync(path.join(activeInside, "movies", "other.txt"), "kept");
+    symlinkSync(activeInside, path.dirname(mirrorDir(wsRoot)), "junction");
+    const result = await importBundle(makeBundle());
+    assert.equal(result.ok ? 0 : result.status, 409);
+    assert.equal(readFileSync(path.join(activeInside, "movies", "other.txt"), "utf-8"), "kept");
+  });
+
+  it("refuses an update whose installation and active folder are links to one folder", async () => {
+    assert.equal((await importBundle(makeBundle())).ok, true);
+    const shared = path.join(wsRoot, "shared-movies");
+    renameSync(sourceDir(wsRoot), shared);
+    symlinkSync(shared, sourceDir(wsRoot), "junction");
+    rmSync(mirrorDir(wsRoot), { recursive: true, force: true });
+    symlinkSync(shared, mirrorDir(wsRoot), "junction");
+    const result = await importBundle(makeBundle());
+    assert.equal(result.ok ? 0 : result.status, 409);
+  });
+
+  it("refuses, as a conflict, an update whose active folder is a link to nothing", async () => {
+    assert.equal((await importBundle(makeBundle())).ok, true);
+    rmSync(mirrorDir(wsRoot), { recursive: true, force: true });
+    symlinkSync(path.join(tmpdir(), `nowhere-${process.pid}`), mirrorDir(wsRoot), "junction");
+    configureWorkspaceBoundary({ root: wsRoot, enforced: () => true });
+    try {
+      const result = await importBundle(makeBundle());
+      assert.equal(result.ok ? 0 : result.status, 409);
+    } finally {
+      configureWorkspaceBoundary(null);
+    }
   });
 
   it("gives the active folder back when the install fails", async () => {

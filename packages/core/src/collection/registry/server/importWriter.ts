@@ -35,7 +35,7 @@ import { replaceDir, restoreInterruptedSwaps } from "../../../files/replaceDir.j
 import { listOrEmpty } from "../../../files/missing.js";
 import { countedCollectionChange, withCollectionChange } from "../../server/changeLock.js";
 import { createFileAtPath, writeFileAtPath } from "../../../files/workspaceWrite.js";
-import { workspaceEntryPath, workspaceFolderPath } from "../../../files/workspaceBoundary.js";
+import { liesWithin, workspaceEntryPath, workspaceFolderPath } from "../../../files/workspaceBoundary.js";
 import { isWithinRoot, realpathSyncOrNull } from "../../../files/containment.js";
 import { isRecord } from "../guards.js";
 import { fetchAllRegistries } from "./client.js";
@@ -213,8 +213,10 @@ function activeFolderUse(workspaceRoot: string, localSlug: string, installedDir:
   const found = lstatSync(active, { throwIfNoEntry: false });
   if (found === undefined) return "mirror";
   if (found.isSymbolicLink()) {
+    // An installation that is itself a link is replaced by a real folder, and the active link would be left behind.
+    const installedIsLink = lstatSync(installedDir, { throwIfNoEntry: false })?.isSymbolicLink() === true;
     const real = realpathSyncOrNull(active);
-    return real !== null && real === realpathSyncOrNull(installedDir) ? "installed" : "foreign";
+    return !installedIsLink && real !== null && real === realpathSyncOrNull(installedDir) ? "installed" : "foreign";
   }
   return found.isDirectory() && !hasLinkWithin(active) ? "mirror" : "foreign";
 }
@@ -375,9 +377,12 @@ async function activateInstall(
   installedDir: string,
   updated: boolean,
 ): Promise<boolean> {
+  const use = importInstall(workspaceRoot).mirrors ? activeFolderUse(workspaceRoot, localSlug, installedDir) : "installed";
+  if (use === "foreign") {
+    log.warn("collections-registry", "the active folder changed while the import ran; not activated", { localSlug });
+    return false;
+  }
   try {
-    const use = importInstall(workspaceRoot).mirrors ? activeFolderUse(workspaceRoot, localSlug, installedDir) : "installed";
-    if (use === "foreign") throw new Error("the active folder changed while the import ran");
     if (use === "mirror") await mirrorToClaudeSkills(workspaceRoot, localSlug, bundle, updated);
     return true;
   } catch (err) {
@@ -392,9 +397,12 @@ async function activateInstall(
 /** Asked before anything is installed: where the active copy cannot go, or belongs to something else, nothing is changed. */
 function activeFolderRefusal(workspaceRoot: string, localSlug: string, bundle: Map<string, string>, installedDir: string): ImportResult | null {
   if (!importInstall(workspaceRoot).mirrors) return null;
+  // Replacing the installation must not take the folder of every active skill with it.
+  if (activeFolderUse(workspaceRoot, localSlug, installedDir) === "foreign" || liesWithin(installedDir, projectSkillsDir(workspaceRoot))) {
+    return { ok: false, status: STATUS_CONFLICT, error: `the active folder of '${localSlug}' holds a link or belongs to another skill; nothing was changed` };
+  }
   assertMirrorInside(workspaceRoot, localSlug, bundle);
-  if (activeFolderUse(workspaceRoot, localSlug, installedDir) !== "foreign") return null;
-  return { ok: false, status: STATUS_CONFLICT, error: `the active folder of '${localSlug}' holds a link or belongs to another skill; nothing was changed` };
+  return null;
 }
 
 /** Takes the active folder of a fresh install before anything is installed, so that a skill created under the same name while

@@ -47,6 +47,15 @@ function seedCollection(slug: string, source: CollectionSource): LoadedCollectio
   return { slug, source, schema, dataDir, skillDir };
 }
 
+/** The collection `seedCollection` describes, without laying anything down again. */
+const seedLoaded = (slug: string): LoadedCollection => ({
+  slug,
+  source: "project",
+  schema: schemaFor(slug),
+  dataDir: path.join(workdir, "data", slug, "items"),
+  skillDir: path.join(workdir, ".claude", "skills", slug),
+});
+
 beforeEach(() => {
   workdir = mkdtempSync(path.join(tmpdir(), "collections-delete-"));
 });
@@ -183,6 +192,28 @@ describe("deleteCollection", () => {
     // A collection that is present wins over its set-aside copy, so that copy is removed, not restored.
     assert.equal((await deleteCollection(collection, { workspaceRoot: workdir })).kind, "ok");
     assert.deepEqual(readdirSync(path.join(workdir, "data", "skills")), []);
+  });
+
+  it("refuses, removing nothing, when the archive would sit inside a folder the delete removes", async () => {
+    const collection = seedCollection("restaurants", "project");
+    mkdirSync(path.join(collection.skillDir, "backup"));
+    symlinkSync(path.join(collection.skillDir, "backup"), path.join(workdir, "archive"), "junction");
+    const result = await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.equal(result.kind, "overlaps");
+    assert.ok(existsSync(path.join(collection.skillDir, "SKILL.md")));
+  });
+
+  it("refuses, removing nothing, when the active skills folder sits inside a folder the delete removes", async () => {
+    seedCollection("restaurants", "project");
+    const activeInside = path.join(workdir, "data", "skills", "restaurants", "active");
+    renameSync(path.join(workdir, ".claude", "skills"), activeInside);
+    mkdirSync(path.join(activeInside, "other"));
+    writeFileSync(path.join(activeInside, "other", "SKILL.md"), "other");
+    symlinkSync(activeInside, path.join(workdir, ".claude", "skills"), "junction");
+    const collection: LoadedCollection = { ...seedLoaded("restaurants"), skillDir: path.join(workdir, ".claude", "skills", "restaurants") };
+    const result = await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.equal(result.kind, "overlaps");
+    assert.equal(readFileSync(path.join(activeInside, "other", "SKILL.md"), "utf-8"), "other");
   });
 
   it("refuses a user-scope collection (read-only) and leaves it intact", async () => {
