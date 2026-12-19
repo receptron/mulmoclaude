@@ -12,24 +12,28 @@ export interface ReplaceDirOptions {
   onLeftover: (err: unknown) => void;
 }
 
-const REPLACING = ".replacing-";
-const PREVIOUS = ".previous-";
+const REPLACING = ".mulmoclaude-replacing-";
+const PREVIOUS = ".mulmoclaude-previous-";
 
 // Filling can take long, so where each path leads is asked again at every step.
 const removeTree = async (target: string): Promise<void> => rm(workspaceEntryPath(target), { recursive: true, force: true });
 const move = async (from: string, dest: string): Promise<void> => rename(workspaceEntryPath(from), workspaceEntryPath(dest));
 const isPresent = (target: string): boolean => lstatSync(target, { throwIfNoEntry: false }) !== undefined;
 
+const beside = (dir: string, prefix: string): string => path.join(path.dirname(dir), `${prefix}${path.basename(dir)}`);
+
+/** What an interrupted swap can leave beside `dir`. Deleting `dir` for good has to delete these too, or it comes back. */
+export const setAsideBeside = (dir: string): string[] => [beside(dir, REPLACING), beside(dir, PREVIOUS)];
+
 /** Fills a folder beside `dir` and swaps it in once it is complete; a rejection means the new one did not go in.
  *
- *  Of the two names beside `dir`, `.replacing-*` is always disposable. `.previous-*` is there only during the swap, and while
+ *  Of the two names beside `dir`, the `REPLACING` one is always disposable. The `PREVIOUS` one is there only during the swap, and while
  *  `dir` is missing it is the only copy, so a run that finds it so puts it back first.
  *
  *  Both names are fixed: the caller must not run two at once on one folder, whatever case its name is in. */
 export async function replaceDir<T>(dir: string, fill: (staging: string) => Promise<T>, { mustBeNew = false, onLeftover }: ReplaceDirOptions): Promise<T> {
-  const beside = (prefix: string): string => path.join(path.dirname(dir), `${prefix}${path.basename(dir)}`);
-  const staging = beside(REPLACING);
-  const previous = beside(PREVIOUS);
+  const staging = beside(dir, REPLACING);
+  const previous = beside(dir, PREVIOUS);
   await removeTree(staging);
   await settleInterruptedSwap(dir, previous);
   await mkdir(workspaceEntryPath(staging), { recursive: true });
@@ -41,11 +45,15 @@ export async function replaceDir<T>(dir: string, fill: (staging: string) => Prom
   return filled;
 }
 
-/** Puts back every folder of `parent` that an interrupted swap left aside. For a caller that looks through `parent` to decide
- *  which folder to replace: one left aside is still there, under its own name. */
-export async function restoreInterruptedSwaps(parent: string): Promise<void> {
+/** Puts back every folder of `parent` that an interrupted swap left aside, and removes nothing. For a caller that looks through
+ *  `parent` to decide which folder to replace: one left aside is still there, under its own name. One that cannot be put back is reported and
+ *  does not stop the others. */
+export async function restoreInterruptedSwaps(parent: string, onFailure: (name: string, err: unknown) => void): Promise<void> {
   const aside = (await listOrEmpty(parent)).filter((name) => name.startsWith(PREVIOUS));
-  for (const name of aside) await settleInterruptedSwap(path.join(parent, name.slice(PREVIOUS.length)), path.join(parent, name));
+  for (const name of aside) {
+    const dir = path.join(parent, name.slice(PREVIOUS.length));
+    if (!isPresent(dir)) await renameIfPresent(path.join(parent, name), dir).catch((err: unknown) => onFailure(name, err));
+  }
 }
 
 async function settleInterruptedSwap(dir: string, previous: string): Promise<void> {

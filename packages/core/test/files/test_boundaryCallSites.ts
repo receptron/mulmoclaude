@@ -9,6 +9,7 @@ import { stateLockPath, withCalendarStateLock } from "../../src/google/calendarS
 import { mirrorSkillDelete } from "../../src/skill-bridge/index.ts";
 import { deleteItem, writeItem } from "../../src/collection/server/io.ts";
 import type { LoadedCollection } from "../../src/collection/server/index.ts";
+import { loadCalendarShadow, saveCalendarShadow } from "../../src/google/calendarPushState.ts";
 import { pushCollectionNow } from "../../src/google/collectionPush.ts";
 import { watchDirectory } from "../../src/collection/server/watchFs.ts";
 
@@ -107,5 +108,36 @@ describe("callers of the workspace boundary", () => {
     };
     await assert.rejects(pushCollectionNow(calendarCollection(), root, deps), { name: "WorkspaceEscapeError" });
     assert.deepEqual(asked, []);
+  });
+
+  const unreachable: [string, () => string][] = [
+    ["a link to nothing", () => path.join(outside, "missing")],
+    ["a link out", () => outside],
+  ];
+  unreachable.forEach(([name, target]) => {
+    it(`deletes nothing in Google when the records folder is ${name}`, async () => {
+      await saveCalendarShadow(
+        undefined,
+        { abc123: { summary: "Lunch", start: "2026-01-01", end: "2026-01-02", colorId: "", description: "", location: "" } },
+        root,
+      );
+      const collection = calendarCollection();
+      collection.schema.googleCalendar = { map: {}, propagateDeletes: true };
+      mkdirSync(path.dirname(collection.dataDir), { recursive: true });
+      symlinkSync(target(), collection.dataDir, "junction");
+      const unexpected = async (): Promise<never> => assert.fail("Google was asked to change something");
+      const deps = {
+        findCollection: unexpected,
+        isLinked: unexpected,
+        accessToken: async () => "token",
+        calendarMeta: async () => ({ accessRole: "owner", timeZone: "UTC" }),
+        createEvent: unexpected,
+        updateEvent: unexpected,
+        fetchEvent: unexpected,
+        deleteEvent: unexpected,
+      };
+      await assert.rejects(pushCollectionNow(collection, root, deps), /cannot be reached/);
+      assert.deepEqual(Object.keys(await loadCalendarShadow(undefined, root)), ["abc123"]);
+    });
   });
 });

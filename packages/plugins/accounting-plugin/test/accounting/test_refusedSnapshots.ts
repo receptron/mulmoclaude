@@ -16,6 +16,7 @@ const makeRoot = (): string => {
   roots.push(dir);
   return dir;
 };
+after(() => roots.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
 
 const LINES = [
   { accountCode: "1000", debit: 100 },
@@ -46,7 +47,6 @@ describe("a book whose snapshots folder leads outside the workspace", () => {
     configureWorkspaceBoundary({ root: setup.root, enforced: () => true });
   });
   afterEach(() => configureWorkspaceBoundary(null));
-  after(() => roots.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
 
   const requests: [string, () => Promise<unknown>][] = [
     ["addEntries", () => addEntries({ bookId: setup.bookId, entries: [{ date: "2026-04-02", lines: LINES }] }, setup.root)],

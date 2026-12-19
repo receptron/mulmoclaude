@@ -30,6 +30,9 @@ import {
   type CalendarEventTime,
   type UpdateCalendarEventInput,
 } from "./calendar.js";
+import { lstatSync } from "node:fs";
+import { closestExistingReal } from "../files/workspaceBoundary.js";
+import { isContainedInRoot } from "../collection/server/paths.js";
 import { assertCalendarStateWritable, loadCalendarShadow, saveCalendarShadow, toShadowEvent, type ShadowEvent } from "./calendarPushState.js";
 import { withCalendarLock } from "./calendarLock.js";
 import { deleteRefusalMessage, planDelete } from "./deletePlan.js";
@@ -559,6 +562,21 @@ export async function sweepDeletes(eventIds: readonly string[], propagate: boole
   return sweep;
 }
 
+/** A record missing from this list is deleted in Google, so a place whose records cannot be reached must stop the push: the
+ *  store reads one that leads outside the workspace, a link to nothing, and a database file that is a link, as empty. */
+function recordsAreReachable({ storageFile, dataDir }: LoadedCollection, workspaceRoot: string): boolean {
+  if (storageFile !== undefined && lstatSync(storageFile, { throwIfNoEntry: false })?.isSymbolicLink()) return false;
+  const place = storageFile ?? dataDir;
+  return closestExistingReal(place) !== null && isContainedInRoot(place, workspaceRoot);
+}
+
+async function recordsToPush(collection: LoadedCollection, workspaceRoot: string): Promise<CollectionItem[]> {
+  if (!recordsAreReachable(collection, workspaceRoot)) {
+    throw new Error(`the records of '${collection.slug}' cannot be reached (a link in their path?); nothing was sent to Google`);
+  }
+  return await storeFor(collection, { workspaceRoot }).list();
+}
+
 /** Push one collection WITHOUT taking the calendar lock.
  *
  *  The caller must already hold it. The scheduled push→pull cycle
@@ -575,7 +593,7 @@ export async function pushCollectionNow(collection: LoadedCollection, workspaceR
 
   const map = pushableMap(schema.googleCalendar?.map ?? {});
   const shadow = await loadCalendarShadow(calendarId, workspaceRoot);
-  const records = await storeFor(collection, { workspaceRoot }).list();
+  const records = await recordsToPush(collection, workspaceRoot);
   const ctx: PushContext = {
     accessToken,
     calendarId,

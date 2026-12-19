@@ -5,7 +5,7 @@ import "../../../server/workspace/collections/configure.js"; // configure @mulmo
 
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -106,6 +106,16 @@ describe("deleteCollection", () => {
       configureWorkspaceBoundary(null);
       rmSync(outside, { recursive: true, force: true });
     }
+  });
+
+  it("removes what an interrupted import left beside the skill, so that it does not come back", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const skills = path.join(workdir, "data", "skills");
+    [".mulmoclaude-previous-restaurants", ".mulmoclaude-replacing-restaurants", ".mulmoclaude-previous-other"].forEach((name) =>
+      mkdirSync(path.join(skills, name)),
+    );
+    await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.deepEqual(readdirSync(skills), [".mulmoclaude-previous-other"]);
   });
 
   it("refuses a user-scope collection (read-only) and leaves it intact", async () => {

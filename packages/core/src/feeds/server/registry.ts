@@ -6,7 +6,7 @@
 
 import { rm } from "node:fs/promises";
 import path from "node:path";
-import { workspaceEntry, workspaceEntryPath } from "../../files/workspaceBoundary.js";
+import { isWorkspaceEscapeError, workspaceEntry, workspaceEntryPath } from "../../files/workspaceBoundary.js";
 import { discoverCollections, resolveDataDir, safeSlugName, type LoadedCollection } from "../../collection/server/index.js";
 import { log, requireFeedsHost } from "./host.js";
 import { feedDir } from "../paths.js";
@@ -47,6 +47,7 @@ export async function removeFeed(workspaceRoot: string, slug: string): Promise<b
     log.info("feeds", "feed + records removed", { slug: safe });
     return true;
   } catch (error) {
+    if (isWorkspaceEscapeError(error)) throw error;
     log.warn("feeds", "feed remove failed", { slug: safe, error: String(error) });
     return false;
   }

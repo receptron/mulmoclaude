@@ -20,6 +20,8 @@
 import { cp, mkdir, rm, rmdir, stat } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { copyTreeAtPath } from "../../files/copyTree.js";
+import { setAsideBeside } from "../../files/replaceDir.js";
 import { isWithinRoot } from "../../files/containment.js";
 import { log, getWorkspaceRoot, isPresetSlug, stagingSkillDir, archiveDir as archiveRelDir } from "./host";
 import { writeFileAtPath } from "../../files/workspaceWrite.js";
@@ -222,9 +224,9 @@ async function writeArchive(collection: LoadedCollection, archiveDir: string, wo
   const staging = stagingSkillDir(workspaceRoot, collection.slug);
   const skillSrc = staging !== null && (await pathExists(staging)) ? staging : collection.skillDir;
   const inArchive = (name: string): string => workspaceEntryPath(path.join(archiveDir, name));
-  await cp(skillSrc, inArchive("skill"), { recursive: true });
+  await copyTreeAtPath(skillSrc, path.join(archiveDir, "skill"));
   if (await pathExists(collection.dataDir)) {
-    await cp(collection.dataDir, inArchive("records"), { recursive: true });
+    await copyTreeAtPath(collection.dataDir, path.join(archiveDir, "records"));
   }
   // A `storage` collection's records live in its database file (the
   // dataDir is a phantom) — archive it under its own basename so RESTORE
@@ -270,7 +272,7 @@ function removalTargets(collection: LoadedCollection, workspaceRoot: string, arc
   // here instead of null would have this `rm -rf` delete the committed skill
   // under the name "staging" — see the `skillsStagingDir` contract.
   const staging = stagingSkillDir(workspaceRoot, collection.slug);
-  const trees = [...(staging === null ? [] : [staging]), collection.skillDir, collection.dataDir];
+  const trees = [...(staging === null ? [] : [staging]), collection.skillDir, collection.dataDir, ...setAsideBeside(staging ?? collection.skillDir)];
   // The retrieval cursor lives in a SHARED dir (`data/ingest-state/<slug>.json`),
   // outside every per-collection location above, so nothing else would remove
   // it. Left behind, a collection recreated under the same slug inherits the old

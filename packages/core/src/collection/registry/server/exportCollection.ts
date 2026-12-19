@@ -7,8 +7,10 @@
 // against temp dirs with no discovery/network; performExport (separate file) is the
 // thin glue that resolves the collection from the live workspace.
 
-import { cp, mkdir, readdir, stat } from "node:fs/promises";
+import { mkdir, readdir, stat } from "node:fs/promises";
 import path from "node:path";
+import { copyTreeAtPath } from "../../../files/copyTree.js";
+import { workspaceFolderPath } from "../../../files/workspaceBoundary.js";
 import { replaceDir } from "../../../files/replaceDir.js";
 import { listOrEmpty, meansMissing } from "../../../files/missing.js";
 import { withKeyedLock } from "../../../utils/keyedLock.js";
@@ -66,13 +68,13 @@ async function copyBundle(skillDir: string, outDir: string): Promise<number> {
   for (const file of [...BUNDLE_FILES, ...OPTIONAL_FILES]) {
     const src = path.join(skillDir, file);
     if ((await pathKind(src)) !== "file") continue;
-    await cp(src, path.join(outDir, file));
+    await copyTreeAtPath(src, path.join(outDir, file));
     count += 1;
   }
   for (const dir of BUNDLE_DIRS) {
     const src = path.join(skillDir, dir);
     if ((await pathKind(src)) !== "dir") continue;
-    await cp(src, path.join(outDir, dir), { recursive: true });
+    await copyTreeAtPath(src, path.join(outDir, dir));
     count += (await readdir(src)).filter((name) => !name.startsWith(".")).length;
   }
   return count;
@@ -94,7 +96,7 @@ async function exportSeed(dataDir: string, outDir: string): Promise<SeedExport> 
   const names = (await listOrEmpty(dataDir)).filter((name) => name.endsWith(".json") && !name.startsWith("."));
   if (names.length === 0) return { count: 0, skipped: 0, warnings: [] };
   const seedDir = path.join(outDir, "seed", "items");
-  await mkdir(seedDir, { recursive: true });
+  await mkdir(workspaceFolderPath(seedDir), { recursive: true });
   const warnings: string[] = [];
   let count = 0;
   let skipped = 0;

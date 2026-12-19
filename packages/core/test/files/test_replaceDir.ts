@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSy
 import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { configureWorkspaceBoundary } from "../../src/files/workspaceBoundary.ts";
-import { replaceDir } from "../../src/files/replaceDir.ts";
+import { replaceDir, restoreInterruptedSwaps } from "../../src/files/replaceDir.ts";
 import { makeTempDir } from "../helpers/tempDir.js";
 
 // Windows has no such permission on a folder, and root is not held by it.
@@ -54,21 +54,21 @@ describe("replaceDir", () => {
     assert.equal(await replaceDir(place.dir, write("two"), { onLeftover: (err) => leftovers.push(err) }), "two");
     assert.equal(leftovers.length, 1);
     assert.equal(readFileSync(path.join(place.dir, "a.txt"), "utf-8"), "two");
-    chmodSync(path.join(place.parent, ".replacing-out"), 0o755);
+    chmodSync(path.join(place.parent, ".mulmoclaude-replacing-out"), 0o755);
     await replaceDir(place.dir, write("three"), unexpected);
     assertOnly("three");
   });
 
   it("clears what a dead process left beside the folder", async () => {
-    mkdirSync(path.join(place.parent, ".replacing-out"));
-    writeFileSync(path.join(place.parent, ".replacing-out", "half.txt"), "half");
+    mkdirSync(path.join(place.parent, ".mulmoclaude-replacing-out"));
+    writeFileSync(path.join(place.parent, ".mulmoclaude-replacing-out", "half.txt"), "half");
     assert.equal(await replaceDir(place.dir, write("one"), unexpected), "one");
     assertOnly("one");
   });
 
   const interruptSwap = (): void => {
-    mkdirSync(path.join(place.parent, ".previous-out"));
-    writeFileSync(path.join(place.parent, ".previous-out", "a.txt"), "only copy");
+    mkdirSync(path.join(place.parent, ".mulmoclaude-previous-out"));
+    writeFileSync(path.join(place.parent, ".mulmoclaude-previous-out", "a.txt"), "only copy");
   };
 
   it("puts back the folder an interrupted swap left aside, and keeps it when the next run fails", async () => {
@@ -105,7 +105,7 @@ describe("replaceDir", () => {
     mkdirSync(path.join(root, "sub"));
     await replaceDir(path.join(root, "sub", "out"), write("one"), unexpected);
     mkdirSync(path.join(outside, "out"));
-    mkdirSync(path.join(outside, ".replacing-out"));
+    mkdirSync(path.join(outside, ".mulmoclaude-replacing-out"));
     configureWorkspaceBoundary({ root, enforced: () => true });
     const swapParent = async (): Promise<void> => {
       renameSync(path.join(root, "sub"), path.join(root, "moved"));
@@ -116,6 +116,26 @@ describe("replaceDir", () => {
     } finally {
       configureWorkspaceBoundary(null);
     }
-    assert.deepEqual(readdirSync(outside).sort(), [".replacing-out", "out"]);
+    assert.deepEqual(readdirSync(outside).sort(), [".mulmoclaude-replacing-out", "out"]);
+  });
+
+  it("restoring puts back what is missing and removes nothing", async () => {
+    interruptSwap();
+    const present = path.join(place.parent, "notes");
+    writeFileSync(present, "theirs");
+    const beside = path.join(place.parent, ".mulmoclaude-previous-notes");
+    writeFileSync(beside, "also theirs");
+    await restoreInterruptedSwaps(place.parent, (name) => assert.fail(name));
+    assert.deepEqual(readdirSync(place.parent).sort(), [".mulmoclaude-previous-notes", "notes", "out"]);
+    assert.equal(readFileSync(path.join(place.dir, "a.txt"), "utf-8"), "only copy");
+  });
+
+  it("restoring reports what cannot be put back and goes on with the rest", { skip: ignoresPermissions }, async () => {
+    const names = [".mulmoclaude-previous-one", ".mulmoclaude-previous-two"];
+    names.forEach((name) => mkdirSync(path.join(place.parent, name)));
+    chmodSync(place.parent, 0o555);
+    const failed: string[] = [];
+    await restoreInterruptedSwaps(place.parent, (name) => failed.push(name)).finally(() => chmodSync(place.parent, 0o755));
+    assert.deepEqual(failed.sort(), names);
   });
 });

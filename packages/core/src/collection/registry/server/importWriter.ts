@@ -19,7 +19,7 @@
 // workspaceRoot/clock so it is unit-testable against a temp workspace with
 // no network; `performImport` is the thin glue that fetches and calls it.
 
-import { mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, rmdir, stat } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import path from "node:path";
 
@@ -317,13 +317,14 @@ function assertMirrorInside(workspaceRoot: string, localSlug: string, bundle: Ma
   bridgeAllowlistFiles(bundle).forEach((rel) => workspaceEntryPath(path.join(mirrorRoot, ...rel.split("/"))));
 }
 
-async function mirrorToClaudeSkills(workspaceRoot: string, localSlug: string, bundle: Map<string, string>): Promise<void> {
+async function mirrorToClaudeSkills(workspaceRoot: string, localSlug: string, bundle: Map<string, string>, updated: boolean): Promise<void> {
   const wanted = bridgeAllowlistFiles(bundle);
   // 1. Write the new set first (overwrites existing via tmp+rename).
   for (const rel of wanted) {
     mirrorSkillWrite(workspaceRoot, { slug: localSlug, relSegments: rel.split("/") });
   }
-  // 2. Prune files that exist in the mirror but aren't in the new bundle.
+  // 2. Prune files that exist in the mirror but aren't in the new bundle. A fresh install has none of its own to prune.
+  if (!updated) return;
   const mirrorRoot = claudeSkillDir(workspaceRoot, localSlug);
   const existing = await listFilesRecursive(mirrorRoot);
   for (const rel of existing) {
@@ -332,10 +333,33 @@ async function mirrorToClaudeSkills(workspaceRoot: string, localSlug: string, bu
   }
 }
 
-/** The mirror step overwrites and prunes the active copy, so one written since the slug was picked must stop a fresh install. */
-async function assertStillFree(workspaceRoot: string, localSlug: string): Promise<void> {
+/** Takes the active folder of a fresh install before anything is installed, so that a skill created under the same name while
+ *  the import runs is refused there instead of being overwritten by the mirror step. Rejects with `EEXIST` when it is taken. */
+async function reserveActiveDir(workspaceRoot: string, localSlug: string): Promise<void> {
   const active = claudeSkillDir(workspaceRoot, localSlug);
-  if ((await statType(active)) !== "absent") throw Object.assign(new Error(`${active} already exists`), { code: "EEXIST" });
+  await mkdir(workspaceFolderPath(path.dirname(active)), { recursive: true });
+  await mkdir(workspaceEntryPath(active));
+}
+
+/** `rmdir` on purpose: a folder somebody has put a file in is no longer the empty one that was reserved. */
+async function releaseActiveDir(workspaceRoot: string, localSlug: string): Promise<void> {
+  await rmdir(workspaceEntryPath(claudeSkillDir(workspaceRoot, localSlug)));
+}
+
+/** For a writer that does not mind the folder being there already, such as the agent's own tools. */
+async function assertStillReserved(workspaceRoot: string, localSlug: string): Promise<void> {
+  const active = claudeSkillDir(workspaceRoot, localSlug);
+  if ((await listOrEmpty(active)).length > 0) throw Object.assign(new Error(`${active} is no longer empty`), { code: "EEXIST" });
+}
+
+async function withReservedActiveDir(workspaceRoot: string, localSlug: string, install: () => Promise<void>): Promise<void> {
+  await reserveActiveDir(workspaceRoot, localSlug);
+  try {
+    await install();
+  } catch (err) {
+    await releaseActiveDir(workspaceRoot, localSlug).catch(() => undefined);
+    throw err;
+  }
 }
 
 const importing = new Map<string, Promise<unknown>>();
@@ -355,7 +379,9 @@ export function writeImportedCollection(params: ImportRequest): Promise<ImportRe
 
 async function installImport(params: ImportRequest): Promise<ImportResult> {
   const { registry, entry, bundle, workspaceRoot, nowIso } = params;
-  await restoreInterruptedSwaps(importInstall(workspaceRoot).skillsDir);
+  await restoreInterruptedSwaps(importInstall(workspaceRoot).skillsDir, (name, err) =>
+    log.warn("collections-registry", "an interrupted install could not be put back", { name, error: errorMessage(err) }),
+  );
   const target = await resolveTarget(workspaceRoot, registry, entry);
   if ("conflict" in target) return { ok: false, status: STATUS_CONFLICT, error: target.conflict };
 
@@ -379,19 +405,24 @@ async function installImport(params: ImportRequest): Promise<ImportResult> {
 
   const origin: ImportOrigin = { registry, author: entry.author, slug: entry.slug, version: entry.version, contentSha: entry.contentSha, importedAt: nowIso };
   // The prior install is untouched until the new one is complete. Records live in dataPath, a separate dir.
-  try {
+  const reserves = importInstall(workspaceRoot).mirrors && !target.updated;
+  const install = async (): Promise<void> => {
     await replaceDir(
       target.targetDir,
       async (staging) => {
         await writeBundleFiles(staging, bundle, validated.schema);
         await writeFileAtomic(path.join(staging, ORIGIN_FILE), `${JSON.stringify(origin, null, 2)}\n`);
-        if (!target.updated) await assertStillFree(workspaceRoot, localSlug);
+        if (reserves) await assertStillReserved(workspaceRoot, localSlug);
       },
       {
         mustBeNew: !target.updated,
         onLeftover: (err) => log.warn("collections-registry", "the replaced install could not be removed", { localSlug, error: errorMessage(err) }),
       },
     );
+  };
+  try {
+    if (reserves) await withReservedActiveDir(workspaceRoot, localSlug, install);
+    else await install();
   } catch (err) {
     if (!isTaken(err)) throw err;
     return { ok: false, status: STATUS_CONFLICT, error: `'${localSlug}' was created while the import was running; nothing was changed, so import it again` };
@@ -409,7 +440,7 @@ async function installImport(params: ImportRequest): Promise<ImportResult> {
     // Skipped where the install already IS the active skill dir — there is
     // nothing to mirror to, and `mirrorSkillWrite` would read a staging file
     // that never exists.
-    if (importInstall(workspaceRoot).mirrors) await mirrorToClaudeSkills(workspaceRoot, localSlug, bundle);
+    if (importInstall(workspaceRoot).mirrors) await mirrorToClaudeSkills(workspaceRoot, localSlug, bundle, target.updated);
   } catch (err) {
     log.warn("collections-registry", "mirror to .claude/skills/ failed (data/skills write succeeded; prior mirror left intact)", {
       localSlug,

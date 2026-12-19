@@ -2,6 +2,7 @@ import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, readdirSync, renameSync, mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
+import { isErrorWithCode } from "@mulmoclaude/common";
 import { tmpdir } from "node:os";
 
 import { writeImportedCollection, claudeSkillDir, dataSkillDir, hasNonDirAncestor } from "../../src/collection/registry/server/importWriter.ts";
@@ -342,6 +343,29 @@ describe("writeImportedCollection", () => {
     });
   });
 
+  it("holds the active folder from the start, so that a skill created under that name is refused there", async () => {
+    const refused: unknown[] = [];
+    const author = () => {
+      mkdirSync(path.dirname(mirrorDir(wsRoot)), { recursive: true });
+      try {
+        mkdirSync(mirrorDir(wsRoot));
+      } catch (err) {
+        refused.push(isErrorWithCode(err) && err.code);
+      }
+    };
+    const result = await importBundle(bundleActing(author));
+    assert.equal(result.ok && result.localSlug, "movies");
+    assert.deepEqual(refused, ["EEXIST"]);
+  });
+
+  it("gives the active folder back when the install fails", async () => {
+    const fail = () => {
+      throw new Error("no room");
+    };
+    await assert.rejects(importBundle(bundleActing(fail)));
+    assert.equal(existsSync(mirrorDir(wsRoot)), false);
+  });
+
   it("keeps a record that appears while the import runs", async () => {
     const author = () => {
       mkdirSync(path.dirname(seedFile(wsRoot)), { recursive: true });
@@ -387,7 +411,7 @@ describe("writeImportedCollection", () => {
     if (!result.ok) assert.equal(result.status, 409);
   });
 
-  const besideMovies = (prefix: string): string => path.join(path.dirname(sourceDir(wsRoot)), `.${prefix}-movies`);
+  const besideMovies = (prefix: string): string => path.join(path.dirname(sourceDir(wsRoot)), `.mulmoclaude-${prefix}-movies`);
 
   it("puts back an install that an interrupted import left aside, and updates it", async () => {
     await importBundle(makeBundle());

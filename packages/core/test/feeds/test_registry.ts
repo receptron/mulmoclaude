@@ -125,7 +125,7 @@ describe("listFeeds — discovery of agent-authored feed files", () => {
       const removal = removeFeed(root, "news"); // has checked both by the time it returns
       renameSync(path.join(root, "feeds"), path.join(root, "moved"));
       symlinkSync(elsewhere, path.join(root, "feeds"), "junction");
-      assert.equal(await removal, false);
+      await assert.rejects(removal, { name: "WorkspaceEscapeError" });
     } finally {
       configureWorkspaceBoundary(null);
     }
