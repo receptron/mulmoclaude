@@ -256,13 +256,14 @@ async function removeLocations({ trees, emptyParent, files }: RemovalTargets): P
 }
 
 interface RemovalTargets {
+  archiveDir: string;
   trees: string[];
   emptyParent: string;
   files: string[];
 }
 
-/** Every path the delete removes, resolved before the first is: throws when one leads outside the workspace. */
-function removalTargets(collection: LoadedCollection, workspaceRoot: string): RemovalTargets {
+/** Every path the delete creates or removes, resolved before the first change: throws when one leads outside the workspace. */
+function removalTargets(collection: LoadedCollection, workspaceRoot: string, archiveRel: string): RemovalTargets {
   // Only when the root HAS a staging tree. A host that returned the skill dir
   // here instead of null would have this `rm -rf` delete the committed skill
   // under the name "staging" — see the `skillsStagingDir` contract.
@@ -281,15 +282,16 @@ function removalTargets(collection: LoadedCollection, workspaceRoot: string): Re
   const { storageFile } = collection;
   const database = storageFile === undefined ? [] : ["", "-wal", "-journal", "-shm"].map((suffix) => `${storageFile}${suffix}`);
   return {
+    archiveDir: workspaceEntryPath(path.join(workspaceRoot, archiveRel)),
     trees: trees.map(workspaceEntryPath),
     emptyParent: workspaceEntryPath(path.dirname(collection.dataDir)),
     files: [ingestState, ...database].map(workspaceEntryPath),
   };
 }
 
-function removalTargetsOrNull(collection: LoadedCollection, workspaceRoot: string): RemovalTargets | null {
+function removalTargetsOrNull(collection: LoadedCollection, workspaceRoot: string, archiveRel: string): RemovalTargets | null {
   try {
-    return removalTargets(collection, workspaceRoot);
+    return removalTargets(collection, workspaceRoot, archiveRel);
   } catch (err) {
     if (!isWorkspaceEscapeError(err)) throw err;
     log.warn("collections", "deleteCollection refused: a target escapes the workspace", { slug: collection.slug, error: String(err) });
@@ -314,10 +316,10 @@ export async function deleteCollection(collection: LoadedCollection, opts: Delet
     log.warn("collections", "deleteCollection refused: a target escapes the workspace", { slug });
     return { kind: "path-escape", slug };
   }
-  const targets = removalTargetsOrNull(collection, workspaceRoot);
-  if (targets === null) return { kind: "path-escape", slug };
   const archiveRel = path.join(archiveRelDir(), `${opts.dateStamp ?? todayStamp()}-${randomUUID()}`);
-  const archiveDir = workspaceEntryPath(path.join(workspaceRoot, archiveRel));
+  const targets = removalTargetsOrNull(collection, workspaceRoot, archiveRel);
+  if (targets === null) return { kind: "path-escape", slug };
+  const { archiveDir } = targets;
   await mkdir(archiveDir, { recursive: true });
   await writeArchive(collection, archiveDir, workspaceRoot);
   await removeLocations(targets);

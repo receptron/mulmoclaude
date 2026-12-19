@@ -121,6 +121,12 @@ export async function updateManifest(workspaceRoot: string, mutator: (m: ChatInd
   });
 }
 
+/** Throws when the index may not be changed. Asked before the session's own files go: a refusal after that would leave the
+ *  session deleted and still listed. */
+export function assertIndexChangeable(workspaceRoot: string): void {
+  workspaceEntryPath(manifestPathFor(workspaceRoot));
+}
+
 // Drop a session's entry from both the per-session index file and
 // the shared manifest. Used by the sessions hard-delete route so AI
 // title / summary / keywords don't outlive the underlying jsonl on

@@ -6,10 +6,11 @@ import "../../../server/workspace/collections/configure.js"; // configure @mulmo
 
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { configureWorkspaceBoundary } from "@mulmoclaude/core/files";
 import { deleteCustomView, type LoadedCollection } from "@mulmoclaude/core/collection/server";
 import type { CollectionCustomView, CollectionSchema, CollectionSource } from "../../../server/workspace/collections/types.js";
 
@@ -80,6 +81,23 @@ afterEach(() => {
 });
 
 describe("deleteCustomView", () => {
+  it("changes no copy of the schema when one of them may not be written", async () => {
+    const collection = seedProject("events", [YEAR_VIEW, MONTH_VIEW]);
+    const staging = path.join(workdir, "data", "skills", "events");
+    const elsewhere = mkdtempSync(path.join(tmpdir(), "collections-views-elsewhere-"));
+    renameSync(collection.skillDir, path.join(elsewhere, "events"));
+    symlinkSync(path.join(elsewhere, "events"), collection.skillDir, "junction");
+    configureWorkspaceBoundary({ root: workdir, enforced: () => true });
+    try {
+      assert.equal((await deleteCustomView(collection, "year", { workspaceRoot: workdir })).kind, "unsafe-path");
+    } finally {
+      configureWorkspaceBoundary(null);
+    }
+    assert.deepEqual(readViewIds(path.join(staging, "schema.json")), ["year", "month"]);
+    assert.equal(existsSync(path.join(staging, YEAR_VIEW.file)), true);
+    rmSync(elsewhere, { recursive: true, force: true });
+  });
+
   it("drops the entry from BOTH schema copies and unlinks the staging HTML (project)", async () => {
     const collection = seedProject("events", [YEAR_VIEW, MONTH_VIEW]);
     const result = await deleteCustomView(collection, "year", { workspaceRoot: workdir });

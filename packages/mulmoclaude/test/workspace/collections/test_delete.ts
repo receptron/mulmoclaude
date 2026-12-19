@@ -75,18 +75,20 @@ describe("deleteCollection", () => {
     assert.match(restore, /data\/restaurants\/items/);
   });
 
-  it("removes nothing when the last thing it removes sits behind a link to nothing", async () => {
-    const collection = seedCollection("restaurants", "project");
-    symlinkSync(path.join(workdir, "..", "missing-ingest-state"), path.join(workdir, "data", "ingest-state"), "junction");
-    configureWorkspaceBoundary({ root: workdir, enforced: () => true });
-    try {
-      assert.equal((await deleteCollection(collection, { workspaceRoot: workdir })).kind, "path-escape");
-    } finally {
-      configureWorkspaceBoundary(null);
-    }
-    assert.equal(existsSync(path.join(collection.skillDir, "SKILL.md")), true);
-    assert.equal(existsSync(path.join(collection.dataDir, "acme.json")), true);
-    assert.equal(existsSync(path.join(workdir, "archive")), false);
+  [path.join("data", "ingest-state"), "archive"].forEach((dir) => {
+    it(`removes nothing when ${dir} is a link to nothing`, async () => {
+      const collection = seedCollection("restaurants", "project");
+      symlinkSync(path.join(workdir, "..", "missing-folder"), path.join(workdir, dir), "junction");
+      configureWorkspaceBoundary({ root: workdir, enforced: () => true });
+      try {
+        assert.equal((await deleteCollection(collection, { workspaceRoot: workdir })).kind, "path-escape");
+      } finally {
+        configureWorkspaceBoundary(null);
+      }
+      assert.equal(existsSync(path.join(collection.skillDir, "SKILL.md")), true);
+      assert.equal(existsSync(path.join(collection.dataDir, "acme.json")), true);
+      assert.equal(existsSync(path.join(workdir, "archive")), false);
+    });
   });
 
   it("refuses a user-scope collection (read-only) and leaves it intact", async () => {

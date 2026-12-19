@@ -27,7 +27,7 @@ export interface WriteAtomicOptions {
    *
    *  Pass `false` only when you specifically need the staging path to be
    *  predictable (e.g. a single-writer token file, or a test that pre-creates
-   *  it to force a write failure). */
+   *  it to force a write failure). Ignored for a path the workspace boundary covers: the name there is always unique. */
   uniqueTmp?: boolean;
 }
 

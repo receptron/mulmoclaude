@@ -5,7 +5,7 @@
 // Claude sees these in the system prompt and routes saves accordingly.
 
 import { existsSync, mkdirSync, readFileSync } from "fs";
-import { isWorkspaceEscapeError, workspaceFolderPath } from "@mulmoclaude/core/files";
+import { leadsOutsideWorkspace, workspaceFolderPath } from "@mulmoclaude/core/files";
 import path from "path";
 import { workspacePath, WORKSPACE_DIRS } from "./paths.js";
 import { log } from "../system/logger/index.js";
@@ -179,17 +179,7 @@ function invalidateCache(): void {
 /** The first folder that leads outside the workspace, or null. Asked before the list is saved. */
 export function refusedCustomDir(entries: readonly CustomDirEntry[], root?: string): CustomDirEntry | null {
   const base = root ?? workspacePath;
-  return entries.find((entry) => leadsOutside(path.join(base, entry.path))) ?? null;
-}
-
-function leadsOutside(dirPath: string): boolean {
-  try {
-    workspaceFolderPath(dirPath);
-    return false;
-  } catch (err) {
-    if (!isWorkspaceEscapeError(err)) throw err;
-    return true;
-  }
+  return entries.find((entry) => leadsOutsideWorkspace(() => workspaceFolderPath(path.join(base, entry.path)))) ?? null;
 }
 
 export function ensureCustomDirs(entries: readonly CustomDirEntry[], root?: string): void {

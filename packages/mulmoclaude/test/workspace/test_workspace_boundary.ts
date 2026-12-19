@@ -3,9 +3,12 @@
 import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { once } from "node:events";
 import path from "node:path";
 import { tmpdir } from "node:os";
 import { configureWorkspaceBoundary } from "@mulmoclaude/core/files";
+import express from "express";
+import type { AddressInfo } from "node:net";
 import { isolateHome } from "../helpers/isolatedHome.js";
 
 const SKILL = { description: "d", body: "b" };
@@ -26,6 +29,10 @@ const load = async () => ({
   customDirs: await import("../../server/workspace/custom-dirs.js"),
   external: await import("../../server/workspace/skills/external/install.js"),
   events: await import("../../server/events/session-store/index.js"),
+  sessionRoutes: (await import("../../server/api/routes/sessions.js")).default,
+  dailyPass: await import("../../server/workspace/journal/dailyPass.js"),
+  optimizationPass: await import("../../server/workspace/journal/optimizationPass.js"),
+  journalState: await import("../../server/workspace/journal/state.js"),
 });
 let app: Awaited<ReturnType<typeof load>>;
 
@@ -103,6 +110,62 @@ describe("workspace boundary in the host's stores", () => {
     linkAway(path.join("conversations", "chat"), { "abc.jsonl": "theirs\n", "abc.json": "{}" });
     await leavesElsewhereAlone(() => app.sessions.appendSessionLine("abc", "{}"));
     await leavesElsewhereAlone(() => app.sessions.deleteSessionFiles("abc"));
+  });
+
+  const deleteSession = async (sessionId: string): Promise<number> => {
+    const server = express().use(app.sessionRoutes).listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const { port } = server.address() as AddressInfo;
+    try {
+      return (await fetch(`http://127.0.0.1:${port}/api/sessions/${sessionId}`, { method: "DELETE" })).status;
+    } finally {
+      server.close();
+    }
+  };
+
+  it("keeps a whole session when its index may not be changed", async () => {
+    mkdirSync(inWorkspace("conversations", "chat"), { recursive: true });
+    const files = ["abc.jsonl", "abc.json"].map((name) => inWorkspace("conversations", "chat", name));
+    files.forEach((file) => writeFileSync(file, "{}"));
+    linkAway(path.join("conversations", "chat", "index"), { "abc.json": "{}" });
+    assert.equal(await deleteSession("abc"), 500);
+    assert.deepEqual(files.map(existsSync), [true, true]);
+    rmSync(inWorkspace("conversations", "chat", "index"), { recursive: true });
+    assert.equal(await deleteSession("abc"), 200);
+    assert.deepEqual(files.map(existsSync), [false, false]);
+  });
+
+  it("leaves a day to be summarised again when its topics may not be written", async () => {
+    const workspaceRoot = app.workspace.workspacePath;
+    mkdirSync(inWorkspace("conversations", "chat"), { recursive: true });
+    writeFileSync(inWorkspace("conversations", "chat", "abc.jsonl"), `${JSON.stringify({ source: "user", type: "text", message: "hi" })}\n`);
+    linkAway(path.join("conversations", "summaries", "topics"), {});
+    const summarize = async (prompt: string): Promise<string> =>
+      prompt.startsWith("You are the journal archivist")
+        ? JSON.stringify({ dailySummaryMarkdown: "# day", topicUpdates: [{ slug: "tea", action: "create", content: "tea" }] })
+        : JSON.stringify({ facts: [] });
+    const deps = { workspaceRoot, summarize, activeSessionIds: new Set<string>() };
+    const refused = await app.dailyPass.runDailyPass(app.journalState.defaultState(), deps);
+    assert.deepEqual([refused.result.daysTouched.length, refused.result.skipped.length], [0, 1]);
+    assert.deepEqual(refused.nextState.processedSessions, {});
+    assert.equal(existsSync(inWorkspace("conversations", "summaries", "daily")), false);
+    rmSync(inWorkspace("conversations", "summaries", "topics"), { recursive: true });
+    const repaired = await app.dailyPass.runDailyPass(refused.nextState, deps);
+    assert.deepEqual(repaired.result.topicsCreated, ["tea"]);
+  });
+
+  it("merges no topic when its sources may not be archived", async () => {
+    const workspaceRoot = app.workspace.workspacePath;
+    const topics = inWorkspace("conversations", "summaries", "topics");
+    mkdirSync(topics, { recursive: true });
+    ["green-tea", "tea"].forEach((slug) => writeFileSync(path.join(topics, `${slug}.md`), slug));
+    linkAway(path.join("conversations", "summaries", "archive"), {});
+    const summarize = async (): Promise<string> => JSON.stringify({ merges: [{ into: "tea", from: ["green-tea"], newContent: "both" }], archives: [] });
+    const pass = () => app.optimizationPass.runOptimizationPass(app.journalState.defaultState(), { workspaceRoot, summarize });
+    assert.equal((await pass()).result.skipped, true);
+    assert.equal(readFileSync(path.join(topics, "tea.md"), "utf-8"), "tea");
+    rmSync(inWorkspace("conversations", "summaries", "archive"), { recursive: true });
+    assert.deepEqual((await pass()).result.mergedSlugs, ["green-tea"]);
   });
 
   it("does not save schedule overrides or delete a role through a linked config folder", async () => {

@@ -19,7 +19,7 @@
 // workspaceRoot/clock so it is unit-testable against a temp workspace with
 // no network; `performImport` is the thin glue that fetches and calls it.
 
-import { mkdir, readFile, readdir, rename, rm, stat } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import path from "node:path";
 
@@ -30,6 +30,7 @@ import { claudeSkillDir, dataSkillDir, mirrorSkillWrite } from "../../../skill-b
 import { log, projectSkillsDir, skillsStagingDir } from "../../server/host.js";
 import { errorMessage } from "../../server/util.js";
 import { writeFileAtomic } from "../../../files/atomic.js";
+import { replaceDir } from "../../../files/replaceDir.js";
 import { writeFileAtPath } from "../../../files/workspaceWrite.js";
 import { workspaceEntryPath, workspaceFolderPath } from "../../../files/workspaceBoundary.js";
 import { isWithinRoot } from "../../../files/containment.js";
@@ -352,34 +353,12 @@ export async function writeImportedCollection(params: {
   if (hasSeed(bundle)) workspaceFolderPath(dataDir);
   if (importInstall(workspaceRoot).mirrors) assertMirrorInside(workspaceRoot, localSlug, bundle);
 
-  // Build the replacement fully in a hidden sibling staging dir under
-  // `data/skills/` (bundle + origin), so the prior install is untouched until
-  // everything is durably written. Leftover staging/backup dirs from a
-  // crashed import are cleaned first, keeping retries possible.
-  const targetDir = workspaceEntryPath(target.targetDir);
-  const skillsParent = path.dirname(targetDir);
-  await mkdir(skillsParent, { recursive: true }); // first-import case — data/skills/ may not exist
-  const staging = path.join(skillsParent, `.importing-${localSlug}`);
-  const backup = path.join(skillsParent, `.backup-${localSlug}`);
-  await rm(staging, { recursive: true, force: true });
-  await rm(backup, { recursive: true, force: true });
-  await mkdir(staging, { recursive: true });
-  await writeBundleFiles(staging, bundle, validated.schema);
   const origin: ImportOrigin = { registry, author: entry.author, slug: entry.slug, version: entry.version, contentSha: entry.contentSha, importedAt: nowIso };
-  await writeFileAtomic(path.join(staging, ORIGIN_FILE), `${JSON.stringify(origin, null, 2)}\n`);
-
-  // Swap with rollback: move the old install aside (rename), move the new in
-  // (rename), then discard the old. If the swap fails, restore the old so we
-  // never end up with no installed collection. Records live in dataPath (a
-  // separate dir) and are untouched.
-  if (target.updated) await rename(targetDir, backup);
-  try {
-    await rename(staging, targetDir);
-  } catch (err) {
-    if (target.updated) await rename(backup, targetDir).catch(() => undefined);
-    throw err;
-  }
-  await rm(backup, { recursive: true, force: true });
+  // The prior install is untouched until the new one is complete. Records live in dataPath, a separate dir.
+  await replaceDir(workspaceEntryPath(target.targetDir), async (staging) => {
+    await writeBundleFiles(staging, bundle, validated.schema);
+    await writeFileAtomic(path.join(staging, ORIGIN_FILE), `${JSON.stringify(origin, null, 2)}\n`);
+  });
 
   // Replicate the new `data/skills/<slug>/` set into `.claude/skills/<slug>/`
   // via the shared bridge package — same allowlist + tmp+rename semantics the

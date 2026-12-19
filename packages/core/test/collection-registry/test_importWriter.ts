@@ -327,8 +327,8 @@ describe("writeImportedCollection", () => {
 
   it("cleans leftover staging/backup dirs from a prior crashed import and still installs", async () => {
     // Staging / backup dirs live alongside the target under `data/skills/` now.
-    const staging = path.join(wsRoot, "data", "skills", ".importing-movies");
-    const backup = path.join(wsRoot, "data", "skills", ".backup-movies");
+    const staging = path.join(wsRoot, "data", "skills", ".replacing-movies");
+    const backup = path.join(wsRoot, "data", "skills", ".previous-movies");
     mkdirSync(staging, { recursive: true });
     mkdirSync(backup, { recursive: true });
     writeFileSync(path.join(staging, "junk.txt"), "leftover from a crashed import");

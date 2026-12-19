@@ -1,6 +1,6 @@
 import path from "node:path";
 import fsp from "node:fs/promises";
-import { workspaceEntryPath, workspaceFolderPath } from "@mulmoclaude/core/files";
+import { leadsOutsideWorkspace, workspaceEntryPath, workspaceFolderPath } from "@mulmoclaude/core/files";
 import { workspacePath } from "../../workspace/paths.js";
 import { writeFileAtomic } from "./atomic.js";
 import { writeJsonAtomic } from "./json.js";
@@ -106,10 +106,27 @@ export async function readAllTopicFiles(rootOverride?: string): Promise<Map<stri
   return out;
 }
 
+const archivedTopicPath = (slug: string, rootOverride?: string): string => path.join(summariesRoot(root(rootOverride)), ARCHIVE_DIR, TOPICS_DIR, `${slug}.md`);
+
+// Every topic sits in one folder, so one stands for all of them.
+const ANY_TOPIC = "topic";
+
+const allInside = (places: readonly string[]): boolean => !leadsOutsideWorkspace(() => places.forEach(workspaceEntryPath));
+
+// Asked before a day is summarised: one half written would be marked done and never tried again.
+export function canWriteDay(date: string, rootOverride?: string): boolean {
+  return allInside([dailyPathFor(root(rootOverride), date), topicPathFor(root(rootOverride), ANY_TOPIC)]);
+}
+
+// Asked before topics are merged: a merge whose sources cannot be archived keeps the same text twice.
+export function canMergeTopics(rootOverride?: string): boolean {
+  return allInside([topicPathFor(root(rootOverride), ANY_TOPIC), archivedTopicPath(ANY_TOPIC, rootOverride)]);
+}
+
 // Returns false if the source doesn't exist or the move fails.
 export async function archiveTopic(slug: string, rootOverride?: string): Promise<boolean> {
   const src = topicPathFor(root(rootOverride), slug);
-  const dst = path.join(summariesRoot(root(rootOverride)), ARCHIVE_DIR, TOPICS_DIR, `${slug}.md`);
+  const dst = archivedTopicPath(slug, rootOverride);
   try {
     await fsp.mkdir(workspaceFolderPath(path.dirname(dst)), { recursive: true });
     await fsp.rename(workspaceEntryPath(src), workspaceEntryPath(dst));

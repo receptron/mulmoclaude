@@ -23,7 +23,7 @@ import { isErrorWithCode, isRecord, isUnknownArray } from "@mulmoclaude/common";
 import { readFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import { writeFileAtomic } from "../../files/atomic.js";
-import { workspaceEntryPath } from "../../files/workspaceBoundary.js";
+import { leadsOutsideWorkspace, workspaceEntryPath } from "../../files/workspaceBoundary.js";
 import { getWorkspaceRoot, isPresetSlug } from "./host";
 import { stagedSkillDir } from "./skillAssets";
 import { resolveTemplatePath, safeSlugName, SCHEMA_FILE } from "./paths";
@@ -82,8 +82,7 @@ async function unlinkIfPresent(target: string): Promise<void> {
  *  result back to every on-disk copy so staging + active stay identical. Reads
  *  raw (not `collection.schema`) so fields the typed schema doesn't model are
  *  preserved verbatim. */
-async function removeViewFromSchemas(collection: LoadedCollection, viewId: string, workspaceRoot: string, safeSlug: string): Promise<void> {
-  const base = await canonicalBase(collection, workspaceRoot, safeSlug);
+async function removeViewFromSchemas(base: string, schemaFiles: readonly string[], viewId: string): Promise<void> {
   const canonical = path.join(base, SCHEMA_FILE);
   const parsed: unknown = JSON.parse(await readFile(canonical, "utf-8"));
   // Anything that isn't an object with a `views` array is written back
@@ -92,7 +91,7 @@ async function removeViewFromSchemas(collection: LoadedCollection, viewId: strin
   const next =
     isRecord(parsed) && isUnknownArray(parsed.views) ? { ...parsed, views: parsed.views.filter((entry) => !isRecord(entry) || entry.id !== viewId) } : parsed;
   const serialized = `${JSON.stringify(next, null, 2)}\n`;
-  for (const target of await schemaWriteTargets(collection, workspaceRoot, safeSlug)) {
+  for (const target of schemaFiles) {
     await writeFileAtomic(target, serialized);
   }
 }
@@ -109,15 +108,18 @@ export async function deleteCustomView(collection: LoadedCollection, viewId: str
   const view = views.find((entry) => entry.id === viewId);
   if (!view) return { kind: "not-found", viewId };
   const workspaceRoot = opts.workspaceRoot ?? getWorkspaceRoot();
-  const htmlPath = resolveTemplatePath(await canonicalBase(collection, workspaceRoot, safeSlug), view.file);
+  const base = await canonicalBase(collection, workspaceRoot, safeSlug);
+  const htmlPath = resolveTemplatePath(base, view.file);
   if (htmlPath === null) return { kind: "unsafe-path", viewId };
+  // Distinct ids may point at the same `file` (unique ids are enforced, unique
+  // files are not), so only unlink when no remaining view still references it.
+  const unreferenced = views.some((entry) => entry.id !== viewId && entry.file === view.file) ? [] : [htmlPath];
+  const schemaFiles = await schemaWriteTargets(collection, workspaceRoot, safeSlug);
+  if (leadsOutsideWorkspace(() => [...schemaFiles, ...unreferenced].forEach(workspaceEntryPath))) return { kind: "unsafe-path", viewId };
   // Rewrite the schema BEFORE unlinking: if the write fails the request errors
   // out, but the HTML stays put and the still-registered view keeps working —
   // an orphaned `views[]` entry pointing at a deleted file would 404 forever.
-  await removeViewFromSchemas(collection, viewId, workspaceRoot, safeSlug);
-  // Distinct ids may point at the same `file` (unique ids are enforced, unique
-  // files are not), so only unlink when no remaining view still references it.
-  const stillReferenced = views.some((entry) => entry.id !== viewId && entry.file === view.file);
-  if (!stillReferenced) await unlinkIfPresent(htmlPath);
+  await removeViewFromSchemas(base, schemaFiles, viewId);
+  for (const file of unreferenced) await unlinkIfPresent(file);
   return { kind: "ok", viewId };
 }

@@ -20,7 +20,14 @@ export {
   type VerifiedFileHooks,
 } from "./verified.js";
 // What the host changes inside the workspace must stay inside it while the agent is sandboxed.
-export { configureWorkspaceBoundary, isWorkspaceEscapeError, workspaceEntryPath, workspaceFolderPath, type WorkspaceBoundary } from "./workspaceBoundary.js";
+export {
+  configureWorkspaceBoundary,
+  isWorkspaceEscapeError,
+  leadsOutsideWorkspace,
+  workspaceEntryPath,
+  workspaceFolderPath,
+  type WorkspaceBoundary,
+} from "./workspaceBoundary.js";
 export {
   appendFileAtPath,
   assertAppendableAtPath,

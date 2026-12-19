@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { createModelDownloader, modelFilePath, type WhisperModelName } from "../../src/whisper/models.ts";
+import { createModelDownloader, isPartialOf, modelFilePath, type WhisperModelName } from "../../src/whisper/models.ts";
 
 // Drive the module-scope `downloadModel` / `streamToFile` through the only
 // public seam (`createModelDownloader().ensure`), stubbing `globalThis.fetch`
@@ -121,26 +121,45 @@ describe("createModelDownloader.ensure — download orchestration", () => {
     assert.deepEqual(readdirSync(dir), []);
   });
 
-  it("reports a stream that errors at once, even when the folder is then removed", async () => {
-    // The folder disappears while the failed download is being cleaned up; neither failure may escape the status.
-    globalThis.fetch = async () => {
-      const errored = new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.error(new Error("stream died"));
-        },
-      });
-      return new Response(errored, { headers: { "content-length": "1024" } });
+  const requestEnd = { signal: null as AbortSignal | null };
+  const respond = (body: ReadableStream<Uint8Array>): void => {
+    globalThis.fetch = async (_input, init) => {
+      requestEnd.signal = init?.signal ?? null;
+      return new Response(body);
     };
+  };
+
+  it("reports a stream that errors and ends the request", async () => {
+    respond(new ReadableStream({ start: (controller) => controller.error(new Error("stream died")) }));
     const dir = makeModelsDir();
     const downloader = createModelDownloader(dir);
-
     await downloader.ensure(MODEL);
-    rmSync(dir, { recursive: true, force: true });
-    await flushMicrotasks();
-    await flushMicrotasks();
-    await flushMicrotasks();
+    assert.deepEqual(downloader.getStatus(MODEL), { state: "error", error: "stream died" });
+    assert.equal(requestEnd.signal?.aborted, true);
+    assert.deepEqual(readdirSync(dir), []);
+  });
 
-    assert.equal(downloader.getStatus(MODEL).state, "error");
+  it("reports a file it cannot open and ends the request", async () => {
+    const dir = path.join(makeModelsDir(), "models");
+    globalThis.fetch = async (_input, init) => {
+      requestEnd.signal = init?.signal ?? null;
+      rmSync(dir, { recursive: true });
+      return new Response(streamFromController().body);
+    };
+    const downloader = createModelDownloader(dir);
+    await downloader.ensure(MODEL);
+    assert.match(downloader.getStatus(MODEL).error ?? "", /ENOENT/);
+    assert.equal(requestEnd.signal?.aborted, true);
+  });
+
+  it("recognises only the partial names it gives out", () => {
+    const uuid = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const mine = ["m.bin.partial", `m.bin.${uuid}.partial`];
+    const theirs = ["m.bin.backup.partial", "m.bin", "m.bin.partial.old", `m.bin.${uuid}x.partial`, `m.bin${uuid}.partial`, "other.bin.partial"];
+    assert.deepEqual(
+      [...mine, ...theirs].filter((name) => isPartialOf("m.bin", name)),
+      mine,
+    );
   });
 
   it("aborts a stalled download once the stall timeout elapses", async (ctx) => {

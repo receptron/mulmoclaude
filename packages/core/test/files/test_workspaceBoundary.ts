@@ -13,10 +13,12 @@ import {
   statSync,
   symlinkSync,
   writeFileSync,
+  lstatSync,
 } from "node:fs";
 import path from "node:path";
 import { tmpdir } from "node:os";
 import { writeFileAtomic, writeFileAtomicSync } from "../../src/files/atomic.js";
+import { isErrorWithCode } from "@mulmoclaude/common";
 import { configureWorkspaceBoundary, workspaceEntryPath, WorkspaceEscapeError, workspaceFolderPath } from "../../src/files/workspaceBoundary.js";
 import {
   appendFileAtPath,
@@ -46,6 +48,9 @@ const WRITERS: readonly [string, (filePath: string) => Promise<void>][] = [
   ["writeFileAtPath", async (filePath) => writeFileAtPath(filePath, "new")],
   ["copyFileAtPathSync", async (filePath) => copyFileAtPathSync(inWorkspace("source.txt"), filePath)],
 ];
+
+/** The writers that do not replace a link standing in the file's own place. */
+const LINK_IN_PLACE: Record<string, string> = { appendFileAtPath: "refused", createFileAtPath: "EEXIST" };
 
 describe("workspace boundary", () => {
   beforeEach(() => {
@@ -84,8 +89,14 @@ describe("workspace boundary", () => {
 
     it(`${name}: never writes through a link in the file's own place`, { skip: IS_WINDOWS }, async () => {
       symlinkSync(inHost("private.json"), inWorkspace("leaf.json"));
-      await write(inWorkspace("leaf.json")).catch(() => undefined);
+      const outcome = await write(inWorkspace("leaf.json")).then(
+        () => "replaced",
+        (err: unknown) => (err instanceof WorkspaceEscapeError ? "refused" : isErrorWithCode(err) && err.code),
+      );
+      assert.equal(outcome, LINK_IN_PLACE[name] ?? "replaced");
       assert.equal(readFileSync(inHost("private.json"), "utf-8"), "host");
+      assert.equal(lstatSync(inWorkspace("leaf.json")).isSymbolicLink(), outcome !== "replaced");
+      if (outcome === "replaced") assert.equal(readFileSync(inWorkspace("leaf.json"), "utf-8"), "new");
     });
 
     it(`${name}: follows a folder linked to another place inside`, async () => {
@@ -124,8 +135,15 @@ describe("workspace boundary", () => {
     configureWorkspaceBoundary({ root: workspace, enforced: swapOnSecondLook });
     assert.throws(() => writeFileAtomicSync(inWorkspace("dir", "private.json"), "new"), WorkspaceEscapeError);
     assert.equal(looks.length, 2);
+    readdirSync(inWorkspace("moved")).forEach((left) => assert.equal(readFileSync(inWorkspace("moved", left), "utf-8"), ""));
     assert.deepEqual(readdirSync(host), ["private.json"]);
     assert.equal(readFileSync(inHost("private.json"), "utf-8"), "host");
+  });
+
+  it("ignores a fixed staging name, so a file already under it is left alone", async () => {
+    writeFileSync(inWorkspace("state.json.tmp"), "theirs");
+    await writeFileAtomic(inWorkspace("state.json"), "new", { uniqueTmp: false });
+    assert.deepEqual([readFileSync(inWorkspace("state.json"), "utf-8"), readFileSync(inWorkspace("state.json.tmp"), "utf-8")], ["new", "theirs"]);
   });
 
   it("appends to what is there, and an exclusive create refuses a taken name", async () => {

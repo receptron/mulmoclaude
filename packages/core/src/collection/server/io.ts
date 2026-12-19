@@ -7,7 +7,7 @@ import { lstat, mkdir, readdir, readFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import { collectionChangePayload, getWorkspaceRoot, log, publishCollectionChange } from "./host";
 import { writeFileAtomic } from "../../files/atomic.js";
-import { workspaceEntryPath, workspaceFolderPath } from "../../files/workspaceBoundary.js";
+import { leadsOutsideWorkspace, workspaceEntryPath, workspaceFolderPath } from "../../files/workspaceBoundary.js";
 import { createFileAtPath } from "../../files/workspaceWrite.js";
 import { newItemId } from "../core/itemId";
 import { isContainedInRoot, itemFilePath, safeRecordId } from "./paths";
@@ -155,7 +155,7 @@ export type WriteItemResult =
  *  the workspace is already the workspace owner — the same trust principal the
  *  writes belong to. Revisit if collections ever serve a lower-trust caller. */
 function escapesWorkspace(dataDir: string, workspaceRoot: string, itemId: string, stage: string): boolean {
-  if (isContainedInRoot(dataDir, workspaceRoot)) return false;
+  if (isContainedInRoot(dataDir, workspaceRoot) && !leadsOutsideWorkspace(() => workspaceFolderPath(dataDir))) return false;
   log.warn("collections", `${stage} refused: dataDir escapes workspace via symlink`, { dataDir, itemId });
   return true;
 }

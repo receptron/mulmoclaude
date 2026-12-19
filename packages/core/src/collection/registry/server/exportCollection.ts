@@ -7,8 +7,9 @@
 // against temp dirs with no discovery/network; performExport (separate file) is the
 // thin glue that resolves the collection from the live workspace.
 
-import { cp, mkdir, readdir, rm, stat, rename } from "node:fs/promises";
+import { cp, mkdir, readdir, stat } from "node:fs/promises";
 import path from "node:path";
+import { replaceDir } from "../../../files/replaceDir.js";
 
 import { log } from "../../server/host.js";
 import { isWithinRoot } from "../../../files/containment.js";
@@ -142,22 +143,6 @@ async function fillExport(dir: string, skillDir: string, seedFrom: string | null
   return { bundleCount, seed };
 }
 
-/** Fills a folder beside `dir` and swaps it in only once it is complete, so a failed export keeps the previous one. */
-async function replaceDirWith<T>(dir: string, fill: (staging: string) => Promise<T>): Promise<T> {
-  const staging = path.join(path.dirname(dir), `.exporting-${path.basename(dir)}`);
-  await rm(staging, { recursive: true, force: true });
-  await mkdir(staging, { recursive: true });
-  try {
-    const filled = await fill(staging);
-    await rm(dir, { recursive: true, force: true });
-    await rename(staging, dir);
-    return filled;
-  } catch (err) {
-    await rm(staging, { recursive: true, force: true }).catch(() => undefined);
-    throw err;
-  }
-}
-
 export async function writeCollectionExport(params: {
   workspaceRoot: string;
   skillDir: string;
@@ -184,7 +169,7 @@ export async function writeCollectionExport(params: {
   }
 
   const outDir = workspaceEntryPath(namedOutDir);
-  const { bundleCount, seed } = await replaceDirWith(outDir, (dir) => fillExport(dir, safeSkillDir, includeSeed ? safeDataDir : null, meta));
+  const { bundleCount, seed } = await replaceDir(outDir, (dir) => fillExport(dir, safeSkillDir, includeSeed ? safeDataDir : null, meta));
   log.info("collections-registry", "exported collection", { slug: meta.slug, author: meta.author, seedCount: seed.count });
   const outRel = toPosixRelPath(path.relative(wsRoot, namedOutDir));
   return { ok: true, outputPath: outRel, fileCount: bundleCount + 1, seedCount: seed.count, seedSkipped: seed.skipped, warnings: seed.warnings };

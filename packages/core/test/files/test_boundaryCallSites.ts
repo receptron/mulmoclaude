@@ -7,6 +7,7 @@ import path from "node:path";
 import { configureWorkspaceBoundary } from "../../src/files/workspaceBoundary.ts";
 import { stateLockPath, withCalendarStateLock } from "../../src/google/calendarStateLock.ts";
 import { mirrorSkillDelete } from "../../src/skill-bridge/index.ts";
+import { deleteItem, writeItem } from "../../src/collection/server/io.ts";
 import { watchDirectory } from "../../src/collection/server/watchFs.ts";
 
 const LONG_AGO = new Date(0);
@@ -51,6 +52,15 @@ describe("callers of the workspace boundary", () => {
     mkdirSync(path.join(outside, "theirs"));
     assert.throws(() => mirrorSkillDelete(root, "theirs"), { name: "WorkspaceEscapeError" });
     assert.deepEqual(readdirSync(outside), ["theirs"]);
+  });
+
+  it("refuses a record in a folder that is a link to nothing", async () => {
+    const dataDir = path.join(root, "data", "events", "items");
+    mkdirSync(path.dirname(dataDir), { recursive: true });
+    symlinkSync(path.join(outside, "missing"), dataDir, "junction");
+    assert.equal((await writeItem(dataDir, "a", { id: "a" }, { workspaceRoot: root })).kind, "path-escape");
+    assert.equal((await deleteItem(dataDir, "a", { workspaceRoot: root })).kind, "path-escape");
+    assert.deepEqual(readdirSync(outside), []);
   });
 
   it("does not create a folder to watch behind a link", async () => {

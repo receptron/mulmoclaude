@@ -42,6 +42,17 @@ export class WorkspaceEscapeError extends Error {
 /** By name, not `instanceof`: core's separately built entries each carry their own copy of the class. */
 export const isWorkspaceEscapeError = (err: unknown): boolean => err instanceof Error && err.name === "WorkspaceEscapeError";
 
+/** True when `resolve` is refused. A caller that changes several places asks about all of them before the first change. */
+export function leadsOutsideWorkspace(resolve: () => unknown): boolean {
+  try {
+    resolve();
+    return false;
+  } catch (err) {
+    if (!isWorkspaceEscapeError(err)) throw err;
+    return true;
+  }
+}
+
 /** An entry named inside the workspace, with the folder it really sits in. */
 export interface WorkspaceEntry {
   rootReal: string;

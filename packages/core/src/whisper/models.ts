@@ -124,24 +124,45 @@ const PARTIAL_SUFFIX = ".partial";
 // Well past the stall timeout, after which a live download would have been aborted.
 const ABANDONED_PARTIAL_MS = 5 * ONE_MINUTE_MS;
 
+const UUID_PATTERN = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
+
+/** The names this downloader has given its partial files, and no other: the folder is the user's. */
+export function isPartialOf(modelFile: string, name: string): boolean {
+  const middle = name.startsWith(modelFile) && name.endsWith(PARTIAL_SUFFIX) ? name.slice(modelFile.length, -PARTIAL_SUFFIX.length) : null;
+  return middle === "" || (middle !== null && new RegExp(`^\\.${UUID_PATTERN}$`).test(middle));
+}
+
+function isAbandoned(file: string): boolean {
+  const info = lstatSync(file, { throwIfNoEntry: false });
+  return info !== undefined && !info.isDirectory() && Date.now() - info.mtimeMs > ABANDONED_PARTIAL_MS;
+}
+
 /** A process that died mid-download leaves its large file behind, and nothing else would remove it. */
-function removeAbandonedPartials(dest: string): void {
+function removeAbandonedPartials(dest: string, logger: WhisperLogger): void {
   const dir = path.dirname(dest);
-  const isPartial = (name: string): boolean => name.startsWith(path.basename(dest)) && name.endsWith(PARTIAL_SUFFIX);
-  readdirSync(dir)
-    .filter(isPartial)
-    .map((name) => path.join(dir, name))
-    .filter((file) => Date.now() - (lstatSync(file, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > ABANDONED_PARTIAL_MS)
-    .forEach((file) => rmSync(file, { force: true }));
+  try {
+    readdirSync(dir)
+      .filter((name) => isPartialOf(path.basename(dest), name))
+      .map((name) => path.join(dir, name))
+      .filter(isAbandoned)
+      .forEach((file) => rmSync(file, { force: true }));
+  } catch (err) {
+    logger.warn("model download: an abandoned partial file could not be removed", { error: errorMessage(err) });
+  }
 }
 
 /** Fetch a model into a `.partial` file of its own, reject a truncated transfer via the
  *  size floor, then atomically rename it into place. */
-async function downloadModel(name: WhisperModelName, modelsDir: string, downloadStatus: Map<WhisperModelName, ModelStatus>): Promise<void> {
+async function downloadModel(
+  name: WhisperModelName,
+  modelsDir: string,
+  downloadStatus: Map<WhisperModelName, ModelStatus>,
+  logger: WhisperLogger,
+): Promise<void> {
   const spec = WHISPER_MODELS[name];
   mkdirSync(workspaceFolderPath(modelsDir), { recursive: true });
   const dest = modelFilePath(workspaceFolderPath(modelsDir), name);
-  removeAbandonedPartials(dest);
+  removeAbandonedPartials(dest, logger);
   const partial = `${dest}.${randomUUID()}${PARTIAL_SUFFIX}`;
   const controller = new AbortController();
   let stallTimer: ReturnType<typeof setTimeout> | null = null;
@@ -163,6 +184,7 @@ async function downloadModel(name: WhisperModelName, modelsDir: string, download
     renameSync(partial, dest);
   } finally {
     if (stallTimer) clearTimeout(stallTimer);
+    controller.abort(); // a failed write leaves the response running otherwise
     rmSync(partial, { force: true });
   }
 }
@@ -187,7 +209,7 @@ export function createModelDownloader(modelsDir: string, logger: WhisperLogger =
     downloadStatus.set(name, { state: "downloading", progress: 0 });
     logger.info("model download: start", { model: name });
     try {
-      await downloadModel(name, modelsDir, downloadStatus);
+      await downloadModel(name, modelsDir, downloadStatus, logger);
       downloadStatus.set(name, { state: "ready" });
       logger.info("model download: ok", { model: name });
     } catch (err) {
