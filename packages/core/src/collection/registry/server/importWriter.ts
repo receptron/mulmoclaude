@@ -19,7 +19,7 @@
 // workspaceRoot/clock so it is unit-testable against a temp workspace with
 // no network; `performImport` is the thin glue that fetches and calls it.
 
-import { lstatSync, readlinkSync } from "node:fs";
+import { lstatSync } from "node:fs";
 import { lstat, mkdir, readFile, readdir, rm, rmdir, stat } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import path from "node:path";
@@ -175,41 +175,24 @@ async function findMatchingInstall(skillsDir: string, registry: string, entry: R
  *  `.origin.json` and every non-allowlisted asset (notably `views/`) stay in a
  *  tree that reads and deletes now deliberately ignore. Update would not find
  *  the provenance, and delete would leave the install behind. */
-/** How many links `placeOnDisk` follows before it stops; the operating system's own limit on Linux. */
-const MAX_LINKS_FOLLOWED = 40;
-
-/** Where the link at `target` leads; null when it is not a link, or a file stands where one of its folders would be. */
-function linkTargetOrNull(target: string): string | null {
+/** Creates the installed-skills folder of a staged host when it is missing, so that whether the active one is the same folder
+ *  under another name can be read from the disk, which resolves every link itself. A file in the way is left for the path
+ *  checks that refuse it. */
+async function ensureStagingSkillsDir(workspaceRoot: string): Promise<void> {
+  const staging = skillsStagingDir(workspaceRoot);
+  if (staging === null) return;
   try {
-    return lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink() === true ? path.resolve(path.dirname(target), readlinkSync(target)) : null;
+    await mkdir(workspaceFolderPath(staging), { recursive: true });
   } catch (err) {
-    if (isRecord(err) && err.code === "ENOTDIR") return null;
-    throw err;
+    if (!isRecord(err) || (err.code !== "EEXIST" && err.code !== "ENOTDIR")) throw err;
   }
-}
-
-/** Where `target` is on disk, or will be once created: through a link that leads nowhere yet, and through its nearest existing
- *  folder. */
-function placeOnDisk(target: string, linksLeft = MAX_LINKS_FOLLOWED): string {
-  const real = realpathSyncOrNull(target);
-  if (real !== null) return real;
-  const leadsTo = linkTargetOrNull(target);
-  if (leadsTo !== null && linksLeft > 0) return placeOnDisk(leadsTo, linksLeft - 1);
-  const parent = path.dirname(target);
-  return parent === target ? target : path.join(placeOnDisk(parent, linksLeft), path.basename(target));
-}
-
-/** Creates the skills folder when the active one is the same folder under another name, so both can be listed. */
-async function ensureSharedSkillsDir(workspaceRoot: string): Promise<void> {
-  const { skillsDir, mirrors } = importInstall(workspaceRoot);
-  if (!mirrors) await mkdir(workspaceFolderPath(skillsDir), { recursive: true });
 }
 
 function importInstall(workspaceRoot: string): { skillsDir: string; mirrors: boolean } {
   const staging = skillsStagingDir(workspaceRoot);
   const active = projectSkillsDir(workspaceRoot);
-  // A staging tree that is the active one under another name, now or once created, has nothing to mirror to.
-  const sameTree = staging !== null && placeOnDisk(staging) === placeOnDisk(active);
+  // A staging tree that is the active one under another name has nothing to mirror to.
+  const sameTree = staging !== null && realpathSyncOrNull(staging) !== null && realpathSyncOrNull(staging) === realpathSyncOrNull(active);
   return staging === null || sameTree ? { skillsDir: staging ?? active, mirrors: false } : { skillsDir: staging, mirrors: true };
 }
 
@@ -532,7 +515,7 @@ const restoreInterruptedInstalls = (skillsDir: string): Promise<void> =>
 
 async function installImport(params: ImportRequest): Promise<ImportResult> {
   const { registry, entry, bundle, workspaceRoot, nowIso } = params;
-  await ensureSharedSkillsDir(workspaceRoot);
+  await ensureStagingSkillsDir(workspaceRoot);
   const all = await livePlaces(workspaceRoot);
   if (await recoveryMovesLiveFolder(workspaceRoot, all)) {
     return {

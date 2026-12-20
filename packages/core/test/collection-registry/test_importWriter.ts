@@ -388,6 +388,34 @@ describe("writeImportedCollection", () => {
     assert.ok(existsSync(path.join(sourceDir(wsRoot), "SKILL.md")));
   });
 
+  it("imports and updates when the active skills folder is a relative link, under a linked folder, to the staging one before it exists", async () => {
+    mkdirSync(path.join(wsRoot, "data"), { recursive: true });
+    mkdirSync(path.join(wsRoot, "cfg", "active"), { recursive: true });
+    symlinkSync(path.join(wsRoot, "cfg", "active"), path.join(wsRoot, ".claude"), "junction");
+    symlinkSync(["..", "..", "data", "skills"].join(path.sep), path.join(wsRoot, "cfg", "active", "skills"), "dir");
+    const fresh = await importBundle(makeBundle());
+    assert.equal(fresh.ok && fresh.localSlug, "movies");
+    const again = await importBundle(makeBundle());
+    assert.equal(again.ok && again.updated, true);
+    assert.ok(existsSync(path.join(sourceDir(wsRoot), "SKILL.md")));
+  });
+
+  (
+    [
+      ["the staging skills folder", ["data", "skills"]],
+      ["the data folder", ["data"]],
+    ] as const
+  ).forEach(([what, block]) => {
+    it(`refuses (409) an import when .claude leads to data and a file stands where ${what} would be`, async () => {
+      const blocked = path.join(wsRoot, ...block);
+      mkdirSync(path.dirname(blocked), { recursive: true });
+      writeFileSync(blocked, "not a folder");
+      symlinkSync(path.join(wsRoot, "data"), path.join(wsRoot, ".claude"), "junction");
+      const result = await importBundle(makeBundle());
+      assert.equal(result.ok ? 0 : result.status, 409);
+    });
+  });
+
   it("imports and updates when the active skills folder is a link to the staging one before it exists", async () => {
     mkdirSync(path.join(wsRoot, "data"), { recursive: true });
     mkdirSync(path.join(wsRoot, ".claude"), { recursive: true });
