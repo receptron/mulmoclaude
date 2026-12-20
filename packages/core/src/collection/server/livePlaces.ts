@@ -30,12 +30,15 @@ function placesOf(found: LoadedCollection[], slug: string, activeEntry: string):
   };
 }
 
-/** The entries of a skills folder; set-aside copies are not skills. One that is a link leading nowhere holds none: what may
- *  come back with its target is not on disk for anything to take. */
+// How a listing fails for a skills folder that is a link which does not resolve: leading nowhere, or round in a loop.
+const UNRESOLVED_LINK = new Set(["ENOENT", "ELOOP"]);
+
+/** The entries of a skills folder; set-aside copies are not skills. One that is a link which does not resolve holds none: what
+ *  may come back with its target is not on disk for anything to take. A denied listing still fails. */
 async function skillNames(dir: string | null): Promise<string[]> {
   if (dir === null) return [];
   const names = await listFolderOrEmpty(dir).catch((err: unknown) => {
-    if (isErrorWithCode(err) && err.code === "ENOENT") return [];
+    if (isErrorWithCode(err) && UNRESOLVED_LINK.has(err.code)) return [];
     throw err;
   });
   return names.filter((name) => !name.startsWith("."));

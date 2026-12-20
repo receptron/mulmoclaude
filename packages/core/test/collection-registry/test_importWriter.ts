@@ -973,20 +973,27 @@ describe("writeImportedCollection", () => {
 // Windows takes for the same layout. Test `hasNonDirAncestor` directly so every
 // runner covers the logic that turns a file-ancestor conflict into a 409.
 describe("livePlaces", () => {
-  it("reads a staging folder that is a link leading nowhere as holding no skill", async () => {
-    const root = mkdtempSync(path.join(tmpdir(), "mc-places-"));
-    try {
-      mkdirSync(path.join(root, ".claude", "skills", "movies"), { recursive: true });
-      mkdirSync(path.join(root, "data"));
-      symlinkSync(path.join(root, "gone"), path.join(root, "data", "skills"), "junction");
-      const places = await livePlaces(root);
-      assert.deepEqual(
-        places.map((place) => place.slug),
-        ["movies"],
-      );
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
+  // Windows does not make a link that leads to itself.
+  [
+    { how: "leading nowhere", leadsTo: (link: string) => path.join(path.dirname(link), "gone"), skip: false },
+    { how: "round in a loop", leadsTo: (link: string) => link, skip: IS_WINDOWS },
+  ].forEach(({ how, leadsTo, skip }) => {
+    it(`reads a staging folder that is a link ${how} as holding no skill`, { skip }, async () => {
+      const root = mkdtempSync(path.join(tmpdir(), "mc-places-"));
+      try {
+        mkdirSync(path.join(root, ".claude", "skills", "movies"), { recursive: true });
+        mkdirSync(path.join(root, "data"));
+        const link = path.join(root, "data", "skills");
+        symlinkSync(leadsTo(link), link, "junction");
+        const places = await livePlaces(root);
+        assert.deepEqual(
+          places.map((place) => place.slug),
+          ["movies"],
+        );
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
   });
 });
 
