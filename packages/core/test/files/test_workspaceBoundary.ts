@@ -14,6 +14,7 @@ import {
   symlinkSync,
   writeFileSync,
   lstatSync,
+  linkSync,
 } from "node:fs";
 import path from "node:path";
 import { tmpdir } from "node:os";
@@ -52,8 +53,12 @@ const WRITERS: readonly [string, (filePath: string) => Promise<void>][] = [
 
 // More than two pieces of the copy, and not a whole number of them.
 const LARGE_COPY_BYTES = 2 * 1024 * 1024 + 12345;
-const PRIME_STRIDE = 31;
-const BYTE_VALUES = 256;
+const COPY_CHUNK_BYTES = 1024 * 1024;
+// A multiplicative hash, so no stretch of the file repeats another and a chunk copied twice cannot pass.
+const HASH_MULTIPLIER = 2654435761;
+const HIGH_BYTE_SHIFT = 24;
+const largeCopyBytes = (): Buffer =>
+  Buffer.from(Array.from({ length: LARGE_COPY_BYTES }, (_unused, index) => Math.imul(index, HASH_MULTIPLIER) >>> HIGH_BYTE_SHIFT));
 const COPIED_MODE = 0o640;
 const PERMISSION_BITS = 0o777;
 
@@ -74,8 +79,9 @@ describe("workspace boundary", () => {
     [workspace, host].forEach((dir) => rmSync(dir, { recursive: true, force: true }));
   });
 
-  it("copies a file larger than one piece byte for byte, with its permissions, between any two ends", { skip: IS_WINDOWS }, async () => {
-    const large = Buffer.from(Array.from({ length: LARGE_COPY_BYTES }, (_unused, index) => (index * PRIME_STRIDE) % BYTE_VALUES));
+  it("copies a file larger than one piece byte for byte, with its permissions, between any two ends", async () => {
+    const large = largeCopyBytes();
+    assert.ok(!large.subarray(0, COPY_CHUNK_BYTES).equals(large.subarray(COPY_CHUNK_BYTES, 2 * COPY_CHUNK_BYTES)), "the pieces must differ");
     writeFileSync(inWorkspace("large.bin"), large);
     chmodSync(inWorkspace("large.bin"), COPIED_MODE);
     writeFileSync(inHost("large.bin"), large);
@@ -88,8 +94,35 @@ describe("workspace boundary", () => {
     copyFileAtPathSync(inHost("large.bin"), inWorkspace("f.bin"));
     [inWorkspace("a.bin"), inWorkspace("b.bin"), inHost("c.bin"), inHost("d.bin"), inWorkspace("e.bin"), inWorkspace("f.bin")].forEach((copied) => {
       assert.ok(readFileSync(copied).equals(large), copied);
-      assert.equal(statSync(copied).mode & PERMISSION_BITS, COPIED_MODE, copied);
+      if (!IS_WINDOWS) assert.equal(statSync(copied).mode & PERMISSION_BITS, COPIED_MODE, copied);
     });
+  });
+
+  it("leaves a file whole when it is copied onto another name for itself outside the workspace", async () => {
+    writeFileSync(inWorkspace("same.txt"), "kept");
+    linkSync(inWorkspace("same.txt"), inHost("alias-a.txt"));
+    linkSync(inWorkspace("same.txt"), inHost("alias-b.txt"));
+    await copyFileAtPath(inWorkspace("same.txt"), inHost("alias-a.txt"));
+    copyFileAtPathSync(inWorkspace("same.txt"), inHost("alias-b.txt"));
+    assert.equal(readFileSync(inWorkspace("same.txt"), "utf-8"), "kept");
+  });
+
+  it("leaves a file whole when the outside destination is a link to it", { skip: IS_WINDOWS }, async () => {
+    writeFileSync(inWorkspace("same.txt"), "kept");
+    symlinkSync(inWorkspace("same.txt"), inHost("link-a.txt"));
+    symlinkSync(inWorkspace("same.txt"), inHost("link-b.txt"));
+    await copyFileAtPath(inWorkspace("same.txt"), inHost("link-a.txt"));
+    copyFileAtPathSync(inWorkspace("same.txt"), inHost("link-b.txt"));
+    assert.equal(readFileSync(inWorkspace("same.txt"), "utf-8"), "kept");
+  });
+
+  it("replaces a longer outside file entirely, as copyFile does", async () => {
+    writeFileSync(inHost("longer.txt"), "a much longer earlier content");
+    writeFileSync(inHost("longer-sync.txt"), "a much longer earlier content");
+    await copyFileAtPath(inWorkspace("source.txt"), inHost("longer.txt"));
+    copyFileAtPathSync(inWorkspace("source.txt"), inHost("longer-sync.txt"));
+    assert.equal(readFileSync(inHost("longer.txt"), "utf-8"), "new");
+    assert.equal(readFileSync(inHost("longer-sync.txt"), "utf-8"), "new");
   });
 
   WRITERS.forEach(([name, write]) => {

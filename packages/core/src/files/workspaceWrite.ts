@@ -2,11 +2,11 @@
 // to land inside the workspace, and a copy's source to come from inside it; any other path gets the plain `node:fs` call.
 
 import {
-  chmodSync,
   closeSync,
   constants,
   copyFileSync,
   fchmodSync,
+  ftruncateSync,
   fstatSync,
   lstatSync,
   mkdirSync,
@@ -238,14 +238,19 @@ async function openPlainFile(filePath: string): Promise<OpenedFile> {
   }
 }
 
+// Opened without truncating, as `copyFile` does not empty a destination that is the source under another name.
+const PLAIN_DEST_FLAGS = constants.O_WRONLY | constants.O_CREAT;
+
 async function copyToPlainFile(source: OpenedFile, dest: string): Promise<void> {
-  const target = await promises.open(dest, "w");
+  const target = await promises.open(dest, PLAIN_DEST_FLAGS, source.mode);
   try {
+    if (sameFile(await source.handle.stat({ bigint: true }), await target.stat({ bigint: true }))) return;
+    await target.truncate(0);
     await copyHandle(source.handle, target);
+    await target.chmod(source.mode);
   } finally {
     await target.close();
   }
-  await promises.chmod(dest, source.mode);
 }
 
 /** `copyFile` where either end may lie inside the workspace. A link at `dest` inside it is replaced, not followed. The bytes
@@ -276,13 +281,15 @@ function openPlainFileSync(filePath: string): OpenedDescriptor {
 }
 
 function copyToPlainFileSync(source: OpenedDescriptor, dest: string): void {
-  const target = openSync(dest, "w");
+  const target = openSync(dest, PLAIN_DEST_FLAGS, source.mode);
   try {
+    if (sameFile(fstatSync(source.descriptor, { bigint: true }), fstatSync(target, { bigint: true }))) return;
+    ftruncateSync(target, 0);
     copyDescriptorSync(source.descriptor, target);
+    fchmodSync(target, source.mode);
   } finally {
     closeSync(target);
   }
-  chmodSync(dest, source.mode);
 }
 
 /** Sync twin of `copyFileAtPath`. */

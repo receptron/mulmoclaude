@@ -25,8 +25,12 @@ function isOpenedFileInside(rootReal: string, absPath: string, opened: BigIntSta
 /** Text of a regular file inside `rootReal` (a realpath), or null when it is missing, leads outside, is a FIFO or
  *  other non-file, or is unreadable. */
 export async function readTextWithinRoot(rootReal: string, absPath: string): Promise<string | null> {
-  const bytes = await readBytesWithinRoot(rootReal, absPath);
-  return bytes === null ? null : Buffer.from(bytes.content).toString("utf-8");
+  try {
+    const bytes = await readBytesWithinRoot(rootReal, absPath);
+    return bytes === null ? null : Buffer.from(bytes.content).toString("utf-8");
+  } catch {
+    return null;
+  }
 }
 
 /** A regular file inside `rootReal`, opened and proved to be the file the path leads to now; the caller closes it. */
@@ -39,10 +43,19 @@ export interface OpenedFile {
 export async function openFileWithinRoot(rootReal: string, absPath: string): Promise<OpenedFile | null> {
   const handle = await open(absPath, READ_FLAGS).catch(() => null);
   if (handle === null) return null;
-  const opened = await handle.stat({ bigint: true }).catch(() => null);
-  if (opened !== null && isOpenedFileInside(rootReal, absPath, opened)) return { handle, mode: Number(opened.mode) & PERMISSION_BITS };
-  await handle.close();
+  const mode = await provenMode(rootReal, absPath, handle);
+  if (mode !== null) return { handle, mode };
+  await handle.close().catch(() => undefined);
   return null;
+}
+
+async function provenMode(rootReal: string, absPath: string, handle: FileHandle): Promise<number | null> {
+  try {
+    const opened = await handle.stat({ bigint: true });
+    return isOpenedFileInside(rootReal, absPath, opened) ? Number(opened.mode) & PERMISSION_BITS : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The same read as bytes, with the file's permission bits. */
@@ -54,7 +67,7 @@ export async function readBytesWithinRoot(rootReal: string, absPath: string): Pr
   } catch {
     return null;
   } finally {
-    await file.handle.close();
+    await file.handle.close().catch(() => undefined);
   }
 }
 
@@ -65,8 +78,12 @@ export interface FileBytes {
 
 /** Sync twin of `readTextWithinRoot`. */
 export function readTextWithinRootSync(rootReal: string, absPath: string): string | null {
-  const bytes = readBytesWithinRootSync(rootReal, absPath);
-  return bytes === null ? null : Buffer.from(bytes.content).toString("utf-8");
+  try {
+    const bytes = readBytesWithinRootSync(rootReal, absPath);
+    return bytes === null ? null : Buffer.from(bytes.content).toString("utf-8");
+  } catch {
+    return null;
+  }
 }
 
 /** Sync twin of `OpenedFile`: an opened file descriptor, which the caller closes. */
@@ -81,7 +98,7 @@ export function openFileWithinRootSync(rootReal: string, absPath: string): Opene
   if (descriptor === null) return null;
   const opened = provenOpenedSync(rootReal, absPath, descriptor);
   if (opened !== null) return { descriptor, mode: Number(opened.mode) & PERMISSION_BITS };
-  closeSync(descriptor);
+  closeQuietlySync(descriptor);
   return null;
 }
 
@@ -111,6 +128,14 @@ export function readBytesWithinRootSync(rootReal: string, absPath: string): File
   } catch {
     return null;
   } finally {
-    closeSync(file.descriptor);
+    closeQuietlySync(file.descriptor);
+  }
+}
+
+function closeQuietlySync(descriptor: number): void {
+  try {
+    closeSync(descriptor);
+  } catch {
+    // the read already has its answer
   }
 }
