@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { configureCollectionHost, withCollectionChange } from "../../src/collection/server/index.ts";
@@ -26,6 +26,8 @@ configureCollectionHost({
 const LONGER_THAN_AN_EXPORT_MS = 300;
 // One past the longest file-name component the file systems a workspace lives on allow.
 const NAME_TOO_LONG = 256;
+const LIST_ONLY = 0o444;
+const OWNER_ALL = 0o700;
 
 const schemaTitled = (title: string): string =>
   JSON.stringify({ title, icon: "movie", primaryKey: "id", dataPath: "data/movies/items", fields: { id: { type: "string", label: "Id", primary: true } } });
@@ -165,7 +167,7 @@ describe("performExport of a feed, while the active skills folder cannot be reac
     fields: { id: { type: "string", label: "ID", primary: true } },
     ingest: { kind: "rss", url: "https://example.com/feed.xml", schedule: "hourly", idFrom: "guid", map: { id: "guid" } },
   };
-  const layouts: { what: string; make: (root: string) => void; skip: boolean }[] = [
+  const layouts: { what: string; make: (root: string) => void; skip: boolean; undo?: (root: string) => void }[] = [
     { what: ".claude is a link leading nowhere", make: (root) => symlinkSync(path.join(root, "gone"), path.join(root, ".claude"), "junction"), skip: false },
     { what: ".claude is a link to itself", make: (root) => symlinkSync(".claude", path.join(root, ".claude")), skip: process.platform === "win32" },
     { what: ".claude is a file", make: (root) => writeFileSync(path.join(root, ".claude"), "x"), skip: false },
@@ -194,7 +196,17 @@ describe("performExport of a feed, while the active skills folder cannot be reac
       skip: false,
     },
   ];
-  layouts.forEach(({ what, make, skip }) => {
+  layouts.push({
+    what: ".claude/skills is an empty folder that can be listed but not entered",
+    make: (root) => {
+      mkdirSync(path.join(root, ".claude", "skills"), { recursive: true });
+      chmodSync(path.join(root, ".claude", "skills"), LIST_ONLY);
+    },
+    undo: (root) => chmodSync(path.join(root, ".claude", "skills"), OWNER_ALL),
+    // Read-only folders stop neither Windows nor a root user.
+    skip: process.platform === "win32" || process.getuid?.() === 0,
+  });
+  layouts.forEach(({ what, make, skip, undo }) => {
     it(`exports when ${what}`, { skip }, async () => {
       const root = mkdtempSync(path.join(tmpdir(), "mc-perform-export-feed-"));
       try {
@@ -206,6 +218,7 @@ describe("performExport of a feed, while the active skills folder cannot be reac
         const exported = await performExport("news", { author: "isamu", license: "MIT", includeSeed: false }, root);
         assert.equal(exported.ok, true, JSON.stringify(exported));
       } finally {
+        undo?.(root);
         rmSync(root, { recursive: true, force: true });
       }
     });

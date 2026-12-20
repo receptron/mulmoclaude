@@ -48,11 +48,11 @@ async function skillNames(dir: string | null): Promise<string[]> {
   return names.filter((name) => !name.startsWith("."));
 }
 
-async function placesNamed(slug: string, active: Map<string, LoadedCollection>, workspaceRoot: string, activeDir: string | null): Promise<CollectionPlaces> {
+async function placesNamed(slug: string, active: Map<string, LoadedCollection>, workspaceRoot: string, activeNames: Set<string>): Promise<CollectionPlaces> {
   const found = active.get(slug);
   const staged = found === undefined || found.source === "project" ? await loadStagedCollection(slug, workspaceRoot) : null;
   const collections = [found, staged].filter((collection): collection is LoadedCollection => collection !== undefined && collection !== null);
-  return placesOf(collections, slug, activeDir === null ? [] : [path.join(activeDir, slug)]);
+  return placesOf(collections, slug, activeNames.has(slug) ? [path.join(projectSkillsDir(workspaceRoot), slug)] : []);
 }
 
 /** Every skill's places, one entry per name on disk: each collection's, as its active schema and its installed schema declare
@@ -60,11 +60,11 @@ async function placesNamed(slug: string, active: Map<string, LoadedCollection>, 
  *  skill too. */
 export async function livePlaces(workspaceRoot: string): Promise<CollectionPlaces[]> {
   const active = new Map((await discoverCollections({ workspaceRoot })).map((collection) => [collection.slug, collection]));
-  const fromDisk = [...(await skillNames(skillsStagingDir(workspaceRoot))), ...(await skillNames(projectSkillsDir(workspaceRoot)))];
+  const activeNames = new Set(await skillNames(projectSkillsDir(workspaceRoot)));
+  const fromDisk = [...(await skillNames(skillsStagingDir(workspaceRoot))), ...activeNames];
   const names = [...new Set([...active.keys(), ...fromDisk])];
-  // An active skills folder that cannot be reached has no entry for any name.
-  const activeDir = isReachableFolder(projectSkillsDir(workspaceRoot)) ? projectSkillsDir(workspaceRoot) : null;
-  return Promise.all(names.map((slug) => placesNamed(slug, active, workspaceRoot, activeDir)));
+  // An entry in the active skills folder is named only where its listing showed one.
+  return Promise.all(names.map((slug) => placesNamed(slug, active, workspaceRoot, activeNames)));
 }
 
 /** The identity of a folder entry, never of what a link leads to; null for anything that is not a folder, a link included. */
