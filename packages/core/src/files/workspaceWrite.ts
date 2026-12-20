@@ -1,5 +1,6 @@
 // File contents across the workspace boundary. For a path the boundary covers, a write, append, create or copy is proved
-// to land inside the workspace, and a copy's source to come from inside it; any other path gets the plain `node:fs` call.
+// to land inside the workspace, and a copy's source to come from inside it, the bytes going a piece at a time; a path it does
+// not cover gets the plain `node:fs` call, and a copy only when neither end is covered.
 
 import {
   closeSync,

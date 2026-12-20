@@ -72,7 +72,7 @@ describe("createModelDownloader.ensure — download orchestration", () => {
     assert.deepEqual(partialsIn(dir), []);
   });
 
-  it("publishes fractional progress while streaming a known content length", { timeout: 10_000 }, async () => {
+  it("publishes fractional progress while streaming a known content length", { timeout: 10_000 }, async (ctx) => {
     const total = 40_000;
     const source = streamFromController();
     globalThis.fetch = async () => new Response(source.body, { headers: { "content-length": String(total) } });
@@ -81,7 +81,10 @@ describe("createModelDownloader.ensure — download orchestration", () => {
 
     const done = downloader.ensure(MODEL);
     source.push(10_000);
-    while (downloader.getStatus(MODEL).progress === 0) await flushMicrotasks();
+    while (downloader.getStatus(MODEL).progress === 0) {
+      ctx.signal.throwIfAborted();
+      await flushMicrotasks();
+    }
 
     const mid = downloader.getStatus(MODEL);
     assert.equal(mid.state, "downloading");
@@ -145,7 +148,7 @@ describe("createModelDownloader.ensure — download orchestration", () => {
     await first;
   });
 
-  it("keeps two downloaders of one folder apart", { timeout: 10_000 }, async () => {
+  it("keeps two downloaders of one folder apart", { timeout: 10_000 }, async (ctx) => {
     const sources = [streamFromController(), streamFromController()];
     const bodies = sources.map(({ body }) => body);
     globalThis.fetch = async () => new Response(bodies.shift());
@@ -153,7 +156,10 @@ describe("createModelDownloader.ensure — download orchestration", () => {
     const downloaders = [createModelDownloader(dir), createModelDownloader(dir)];
     const running = downloaders.map((downloader) => downloader.ensure(MODEL));
     sources.forEach(({ push }) => push(64));
-    while (readdirSync(dir).length < downloaders.length) await flushMicrotasks();
+    while (readdirSync(dir).length < downloaders.length) {
+      ctx.signal.throwIfAborted();
+      await flushMicrotasks();
+    }
     sources.forEach(({ close }) => close());
     await Promise.all(running);
     downloaders.forEach((downloader) => assert.match(downloader.getStatus(MODEL).error ?? "", /smaller than expected/));
