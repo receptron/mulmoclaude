@@ -102,6 +102,8 @@ const mirrorDir = (root: string, slug = "movies") => claudeSkillDir(root, slug);
 const seedFile = (root: string, slug = "movies") => path.join(root, "data", "collections", slug, "items", "a.json");
 
 const IS_WINDOWS = process.platform === "win32";
+// One past the longest file-name component the file systems a workspace lives on allow.
+const NAME_TOO_LONG = 256;
 
 describe("writeImportedCollection", () => {
   let wsRoot: string;
@@ -973,10 +975,24 @@ describe("writeImportedCollection", () => {
 // Windows takes for the same layout. Test `hasNonDirAncestor` directly so every
 // runner covers the logic that turns a file-ancestor conflict into a 409.
 describe("livePlaces", () => {
+  it("still fails on a skills folder that is a real folder it cannot list", { skip: CANNOT_LOCK_FOLDERS }, async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "mc-places-"));
+    const staging = path.join(root, "data", "skills");
+    try {
+      mkdirSync(staging, { recursive: true });
+      chmodSync(staging, 0);
+      await assert.rejects(livePlaces(root), { code: "EACCES" });
+    } finally {
+      chmodSync(staging, WRITABLE_DIR);
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   // Windows does not make a link that leads to itself.
   [
     { how: "leading nowhere", leadsTo: (link: string) => path.join(path.dirname(link), "gone"), skip: false },
     { how: "round in a loop", leadsTo: (link: string) => link, skip: IS_WINDOWS },
+    { how: "to a name too long to exist", leadsTo: (link: string) => path.join(path.dirname(link), "x".repeat(NAME_TOO_LONG)), skip: IS_WINDOWS },
   ].forEach(({ how, leadsTo, skip }) => {
     it(`reads a staging folder that is a link ${how} as holding no skill`, { skip }, async () => {
       const root = mkdtempSync(path.join(tmpdir(), "mc-places-"));

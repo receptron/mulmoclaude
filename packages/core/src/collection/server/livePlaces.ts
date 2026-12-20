@@ -5,7 +5,7 @@ import { discoverCollections, loadStagedCollection } from "./discovery";
 import type { LoadedCollection } from "./discoveredCollection";
 import { holdsLink, liesWithin } from "../../files/workspaceBoundary.js";
 import { listFolderOrEmpty } from "../../files/missing.js";
-import { isErrorWithCode } from "@mulmoclaude/common";
+import { realpathSyncOrNull } from "../../files/containment.js";
 import { projectSkillsDir, skillsStagingDir } from "./host";
 
 export interface CollectionPlaces {
@@ -30,15 +30,15 @@ function placesOf(found: LoadedCollection[], slug: string, activeEntry: string):
   };
 }
 
-// How a listing fails for a skills folder that is a link which does not resolve: leading nowhere, or round in a loop.
-const UNRESOLVED_LINK = new Set(["ENOENT", "ELOOP"]);
+/** True for a link that cannot be followed to anything, for whatever reason: nothing under it can be reached to be taken. */
+const isUnresolvedLink = (dir: string): boolean => lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink() === true && realpathSyncOrNull(dir) === null;
 
-/** The entries of a skills folder; set-aside copies are not skills. One that is a link which does not resolve holds none: what
- *  may come back with its target is not on disk for anything to take. A denied listing still fails. */
+/** The entries of a skills folder; set-aside copies are not skills. One that is a link which cannot be followed holds none.
+ *  Any other failure to list it still fails, a denied listing of a real folder included. */
 async function skillNames(dir: string | null): Promise<string[]> {
   if (dir === null) return [];
   const names = await listFolderOrEmpty(dir).catch((err: unknown) => {
-    if (isErrorWithCode(err) && UNRESOLVED_LINK.has(err.code)) return [];
+    if (isUnresolvedLink(dir)) return [];
     throw err;
   });
   return names.filter((name) => !name.startsWith("."));
