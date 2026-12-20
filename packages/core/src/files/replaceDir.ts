@@ -2,7 +2,7 @@ import { chmod, lstat, mkdir, readdir, rename, rm } from "node:fs/promises";
 import { lstatSync } from "node:fs";
 import path from "node:path";
 import { isErrorWithCode } from "@mulmoclaude/common";
-import { listOrEmpty } from "./missing.js";
+import { listFolderOrEmpty } from "./missing.js";
 import { workspaceEntryPath } from "./workspaceBoundary.js";
 
 export interface ReplaceDirOptions {
@@ -80,12 +80,12 @@ export async function restoreInterruptedSwap(dir: string): Promise<void> {
  *  does not stop the others. */
 /** The folders interrupted swaps left in `parent`. */
 export async function setAsidesIn(parent: string): Promise<string[]> {
-  const names = (await listOrEmpty(parent)).filter((name) => name.startsWith(PREVIOUS) || name.startsWith(REPLACING));
+  const names = (await listFolderOrEmpty(parent)).filter((name) => name.startsWith(PREVIOUS) || name.startsWith(REPLACING));
   return names.map((name) => path.join(parent, name));
 }
 
 export async function restoreInterruptedSwaps(parent: string, onFailure: (name: string, err: unknown) => void): Promise<void> {
-  const aside = (await listOrEmpty(parent)).filter((name) => name.startsWith(PREVIOUS));
+  const aside = (await listFolderOrEmpty(parent)).filter((name) => name.startsWith(PREVIOUS));
   for (const name of aside) {
     await restoreInterruptedSwap(path.join(parent, name.slice(PREVIOUS.length))).catch((err: unknown) => onFailure(name, err));
   }

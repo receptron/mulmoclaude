@@ -6,6 +6,9 @@ import path from "node:path";
 import { configureCollectionHost, withCollectionChange } from "../../src/collection/server/index.ts";
 import { performExport } from "../../src/collection/registry/server/performExport.ts";
 
+// Most tests run with no installed-skills folder; one names it.
+const staging: { relative: string | null } = { relative: null };
+
 configureCollectionHost({
   workspaceRoot: null,
   log: { error: () => {}, warn: () => {}, info: () => {}, debug: () => {} },
@@ -13,7 +16,7 @@ configureCollectionHost({
     userSkillsDir: () => null,
     projectSkillsDir: (root) => path.join(root, ".claude", "skills"),
     feedsRoot: (root) => path.join(root, "data", "feeds"),
-    skillsStagingDir: () => null,
+    skillsStagingDir: (root) => (staging.relative === null ? null : path.join(root, staging.relative)),
     archiveDir: "data/archive",
     collectionsRegistriesConfig: (root) => path.join(root, "config", "collections-registries.json"),
   },
@@ -52,6 +55,18 @@ describe("performExport", () => {
     const exported = await performExport("movies", { author: "isamu", license: "MIT", includeSeed: false }, place.root);
     assert.equal(exported.ok ? 0 : exported.status, 409);
     assert.ok(existsSync(path.join(outDir, "records.db")));
+  });
+
+  it("exports when a file stands where the installed-skills folder would be", async () => {
+    mkdirSync(path.join(place.root, "data"), { recursive: true });
+    writeFileSync(path.join(place.root, "data", "skills"), "not a folder");
+    staging.relative = path.join("data", "skills");
+    try {
+      const exported = await performExport("movies", { author: "isamu", license: "MIT", includeSeed: false }, place.root);
+      assert.equal(exported.ok, true);
+    } finally {
+      staging.relative = null;
+    }
   });
 
   it("refuses, keeping them, an export whose folder holds another collection's records", async () => {

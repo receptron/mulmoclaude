@@ -2,7 +2,7 @@
 import { discoverCollections, loadStagedCollection } from "./discovery";
 import type { LoadedCollection } from "./discoveredCollection";
 import { liesWithin } from "../../files/workspaceBoundary.js";
-import { listOrEmpty } from "../../files/missing.js";
+import { listFolderOrEmpty } from "../../files/missing.js";
 import { skillsStagingDir } from "./host";
 
 export interface CollectionPlaces {
@@ -29,7 +29,7 @@ function placesOf(found: LoadedCollection[], slug: string): CollectionPlaces {
 /** The slugs of the installed-skills folder, with or without an active copy; set-aside copies are not installations. */
 async function installedSlugs(workspaceRoot: string): Promise<string[]> {
   const staging = skillsStagingDir(workspaceRoot);
-  return staging === null ? [] : (await listOrEmpty(staging)).filter((name) => !name.startsWith("."));
+  return staging === null ? [] : (await listFolderOrEmpty(staging)).filter((name) => !name.startsWith("."));
 }
 
 /** Every collection's places, as its active schema and its installed schema declare them, an installation with no active copy

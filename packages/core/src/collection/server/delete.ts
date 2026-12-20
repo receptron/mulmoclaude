@@ -48,7 +48,8 @@ export type DeleteCollectionResult =
    *  machine's: other members' live views are served from the same documents.
    *  Refused outright rather than done partially. */
   | { kind: "unsupported-backend"; slug: string }
-  /** An import or another delete ran after the collection was loaded, so what has its name may be another collection. */
+  /** An import or another delete ran after the count in `changesSeen` (by default, the count when the delete started),
+   *  so what has its name may be another collection. */
   | { kind: "changed"; slug: string }
   | { kind: "overlaps"; slug: string };
 
@@ -351,7 +352,7 @@ const sameCollection = (wanted: LoadedCollection, found: LoadedCollection | null
   found.dataDir === wanted.dataDir &&
   found.storageFile === wanted.storageFile;
 
-/** The collection was loaded before the lock, so it is removed only when no install or removal has run since it was seen:
+/** The collection was loaded before the lock, so it is removed only when no install or removal has run since `changesSeen`:
  *  what now has its name may be another one, at the same places. This refuses some deletes that would have been safe. */
 async function archiveAndRemoveIfUnchanged(
   collection: LoadedCollection,

@@ -2,7 +2,7 @@ import { beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { listOrEmpty } from "../../src/files/missing.ts";
+import { listFolderOrEmpty, listOrEmpty } from "../../src/files/missing.ts";
 import { makeTempDir } from "../helpers/tempDir.js";
 
 describe("listOrEmpty", () => {
@@ -26,5 +26,13 @@ describe("listOrEmpty", () => {
     await assert.rejects(listOrEmpty(inRoot("link")));
     await assert.rejects(listOrEmpty(inRoot("link", "items")));
     await assert.rejects(listOrEmpty(inRoot("file")));
+  });
+
+  it("listFolderOrEmpty reads a file where the folder would be as empty, and still rejects for a link to nothing", async () => {
+    writeFileSync(inRoot("file"), "text");
+    symlinkSync(inRoot("nowhere"), inRoot("link"), "junction");
+    assert.deepEqual(await listFolderOrEmpty(inRoot("file")), []);
+    assert.deepEqual(await listFolderOrEmpty(inRoot("gone")), []);
+    await assert.rejects(listFolderOrEmpty(inRoot("link")));
   });
 });

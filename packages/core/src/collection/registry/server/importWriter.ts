@@ -33,7 +33,7 @@ import { errorMessage } from "../../server/util.js";
 import { writeFileAtomic } from "../../../files/atomic.js";
 import { replaceDir, restoreInterruptedSwaps, setAsideBeside, setAsidesIn } from "../../../files/replaceDir.js";
 import { holdsAny, livePlaces, placesToKeep, type CollectionPlaces } from "../../server/livePlaces.js";
-import { listOrEmpty } from "../../../files/missing.js";
+import { listFolderOrEmpty, listOrEmpty } from "../../../files/missing.js";
 import { countedCollectionChange, withCollectionChange } from "../../server/changeLock.js";
 import { createFileAtPath, writeFileAtPath } from "../../../files/workspaceWrite.js";
 import { holdsLink, workspaceEntryPath, workspaceFolderPath } from "../../../files/workspaceBoundary.js";
@@ -142,7 +142,7 @@ function isRenameOf(name: string, slug: string): boolean {
 // (even if an earlier slug freed up). An authored skill without `.origin.json`
 // is invisible to this scan and so never collides with an update.
 async function findMatchingInstall(skillsDir: string, registry: string, entry: RegistryEntry): Promise<string | null> {
-  const names = await listOrEmpty(skillsDir);
+  const names = await listFolderOrEmpty(skillsDir);
   for (const name of names) {
     if (!isRenameOf(name, entry.slug)) continue;
     const dir = path.join(skillsDir, name);
