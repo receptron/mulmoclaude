@@ -20,8 +20,9 @@ async function copyFolderInto(src: string, dest: string, mode: number): Promise<
 }
 
 /** `cp(src, dest, { recursive: true })`, except that folders stay writable by their owner. Where `dest` lies inside the
- *  workspace, every file and folder is checked as it is written, since a large copy takes long. Each file is copied a piece at a
- *  time; a database being written meanwhile is not copied as one consistent state. */
+ *  workspace, every file and folder is checked as it is written, since a large copy takes long. Where either end is covered, each
+ *  file is copied a piece at a time, otherwise by `copyFile`; a database being written meanwhile is not copied as one
+ *  consistent state. */
 export async function copyTreeAtPath(src: string, dest: string): Promise<void> {
   // As `cp` refuses: the copy would land in what it is still reading and never end.
   if ((await lstat(src)).isDirectory() && liesWithin(src, dest)) throw new Error(`cannot copy ${src} to a folder inside itself (${dest})`);

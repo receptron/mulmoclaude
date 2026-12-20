@@ -424,6 +424,19 @@ describe("writeImportedCollection", () => {
     });
   });
 
+  it("removes what an earlier version's import left beside the install, keeping its set-aside copy while there is no install", async () => {
+    const leftover = (prefix: string): string => path.join(path.dirname(sourceDir(wsRoot)), `${prefix}movies`);
+    [".importing-", ".backup-"].forEach((prefix) => {
+      mkdirSync(leftover(prefix), { recursive: true });
+      writeFileSync(path.join(leftover(prefix), "SKILL.md"), "left by an earlier version");
+    });
+    assert.ok((await importBundle(makeBundle())).ok);
+    assert.deepEqual([existsSync(leftover(".importing-")), existsSync(leftover(".backup-"))], [false, true], "no install before: the copy may be the only one");
+    assert.ok((await importBundle(makeBundle())).ok);
+    assert.equal(existsSync(leftover(".backup-")), false, "with an install there, the old copy goes");
+    assert.ok(existsSync(path.join(sourceDir(wsRoot), "SKILL.md")));
+  });
+
   it("imports and updates when the active skills folder is a link to the staging one before it exists", async () => {
     mkdirSync(path.join(wsRoot, "data"), { recursive: true });
     mkdirSync(path.join(wsRoot, ".claude"), { recursive: true });

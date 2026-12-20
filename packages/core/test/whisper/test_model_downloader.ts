@@ -80,18 +80,20 @@ describe("createModelDownloader.ensure — download orchestration", () => {
     const downloader = createModelDownloader(dir);
 
     const done = downloader.ensure(MODEL);
-    source.push(10_000);
-    while (downloader.getStatus(MODEL).progress === 0) {
-      ctx.signal.throwIfAborted();
-      await flushMicrotasks();
+    try {
+      source.push(10_000);
+      while (downloader.getStatus(MODEL).progress === 0) {
+        ctx.signal.throwIfAborted();
+        await flushMicrotasks();
+      }
+
+      const mid = downloader.getStatus(MODEL);
+      assert.equal(mid.state, "downloading");
+      assert.ok(mid.progress !== undefined && mid.progress > 0 && mid.progress < 1, `progress ${mid.progress} should be a fraction`);
+    } finally {
+      source.close();
+      await done;
     }
-
-    const mid = downloader.getStatus(MODEL);
-    assert.equal(mid.state, "downloading");
-    assert.ok(mid.progress !== undefined && mid.progress > 0 && mid.progress < 1, `progress ${mid.progress} should be a fraction`);
-
-    source.close();
-    await done;
   });
 
   const BEFORE_FIRST_BYTE = "before the first byte";
@@ -155,13 +157,16 @@ describe("createModelDownloader.ensure — download orchestration", () => {
     const dir = makeModelsDir();
     const downloaders = [createModelDownloader(dir), createModelDownloader(dir)];
     const running = downloaders.map((downloader) => downloader.ensure(MODEL));
-    sources.forEach(({ push }) => push(64));
-    while (readdirSync(dir).length < downloaders.length) {
-      ctx.signal.throwIfAborted();
-      await flushMicrotasks();
+    try {
+      sources.forEach(({ push }) => push(64));
+      while (readdirSync(dir).length < downloaders.length) {
+        ctx.signal.throwIfAborted();
+        await flushMicrotasks();
+      }
+    } finally {
+      sources.forEach(({ close }) => close());
+      await Promise.all(running);
     }
-    sources.forEach(({ close }) => close());
-    await Promise.all(running);
     downloaders.forEach((downloader) => assert.match(downloader.getStatus(MODEL).error ?? "", /smaller than expected/));
     assert.deepEqual(readdirSync(dir), []);
   });

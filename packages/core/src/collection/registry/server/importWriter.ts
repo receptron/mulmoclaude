@@ -31,7 +31,7 @@ import { claudeSkillDir, dataSkillDir, mirrorSkillWrite } from "../../../skill-b
 import { log, projectSkillsDir, skillsStagingDir } from "../../server/host.js";
 import { errorMessage } from "../../server/util.js";
 import { writeFileAtomic } from "../../../files/atomic.js";
-import { leadsIntoSetAside, replaceDir, restoreInterruptedSwaps, setAsideBeside, setAsidesIn } from "../../../files/replaceDir.js";
+import { leadsIntoSetAside, removeTree, replaceDir, restoreInterruptedSwaps, setAsideBeside, setAsidesIn } from "../../../files/replaceDir.js";
 import { holdsAny, livePlaces, ownSkill, placesToKeep, type CollectionPlaces } from "../../server/livePlaces.js";
 import { listFolderOrEmpty, listOrEmpty } from "../../../files/missing.js";
 import { countedCollectionChange, withCollectionChange } from "../../server/changeLock.js";
@@ -508,6 +508,21 @@ export function writeImportedCollection(params: ImportRequest): Promise<ImportRe
   return withCollectionChange(params.workspaceRoot, () => countedCollectionChange(params.workspaceRoot, () => installImport(params)));
 }
 
+// The names an import of an earlier version staged and set aside under; one cut short then left them beside the install.
+const LEGACY_STAGING = ".importing-";
+const LEGACY_PREVIOUS = ".backup-";
+
+/** Removes what an earlier version's import left beside `installedDir`. Its set-aside copy is kept while there is no install,
+ *  since it may then be the only one. */
+async function clearLegacyLeftovers(installedDir: string): Promise<void> {
+  const nameBeside = (prefix: string): string => path.join(path.dirname(installedDir), `${prefix}${path.basename(installedDir)}`);
+  await removeTree(nameBeside(LEGACY_STAGING));
+  const previous = nameBeside(LEGACY_PREVIOUS);
+  if (lstatSync(installedDir, { throwIfNoEntry: false }) !== undefined) await removeTree(previous);
+  else if (lstatSync(previous, { throwIfNoEntry: false }) !== undefined)
+    log.warn("collections-registry", "an earlier install was left aside and is kept", { previous });
+}
+
 const restoreInterruptedInstalls = (skillsDir: string): Promise<void> =>
   restoreInterruptedSwaps(skillsDir, (name, err) =>
     log.warn("collections-registry", "an interrupted install could not be put back", { name, error: errorMessage(err) }),
@@ -551,6 +566,7 @@ async function installImport(params: ImportRequest): Promise<ImportResult> {
   ]);
   if (refused !== null) return refused;
 
+  await clearLegacyLeftovers(target.targetDir);
   const origin: ImportOrigin = { registry, author: entry.author, slug: entry.slug, version: entry.version, contentSha: entry.contentSha, importedAt: nowIso };
   // The prior install is untouched until the new one is complete. Records live in dataPath, a separate dir.
   const fillInstall = async (staging: string): Promise<void> => {
