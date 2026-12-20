@@ -51,10 +51,10 @@ export async function livePlaces(workspaceRoot: string): Promise<CollectionPlace
   return Promise.all(names.map((slug) => placesNamed(slug, active, workspaceRoot)));
 }
 
-/** The identity of the directory entry itself, never of what a link leads to. */
-const entryId = (target: string): string | null => {
-  const found = lstatSync(target, { throwIfNoEntry: false });
-  return found === undefined ? null : `${found.dev}:${found.ino}`;
+/** The identity of a folder entry, never of what a link leads to; null for anything that is not a folder, a link included. */
+export const folderEntryId = (target: string): string | null => {
+  const found = lstatSync(target, { bigint: true, throwIfNoEntry: false });
+  return found === undefined || !found.isDirectory() ? null : `${found.dev}:${found.ino}`;
 };
 
 /** The skill an operation acts on: its name, and the entries for that name in the two skills folders. */
@@ -69,22 +69,23 @@ const skillEntries = (skillDirs: string[], slug: string): string[] => skillDirs.
 export function ownSkill(workspaceRoot: string, slug: string): OwnSkill {
   const staging = skillsStagingDir(workspaceRoot);
   const skillDirs = [projectSkillsDir(workspaceRoot), ...(staging === null ? [] : [staging])];
-  const entries = skillEntries(skillDirs, slug).map(entryId);
+  const entries = skillEntries(skillDirs, slug).map(folderEntryId);
   return { slug, skillDirs, entries: new Set(entries.filter((found): found is string => found !== null)) };
 }
 
 /** An operation that acts on no skill of its own. */
 export const NO_OWN_SKILL: OwnSkill = { slug: "", skillDirs: [], entries: new Set() };
 
-/** A skill is the operation's own only under its name, or under a name whose entry IS its entry, as another spelling is on a
- *  volume that ignores case. A link is an entry of its own, so it never makes another name the same skill: that refuses some
- *  safe layouts, and keeps every other skill's folders protected. */
+/** A skill is the operation's own under its name, or under another spelling of it whose folder entry IS its folder entry, as on
+ *  a volume that ignores case. Another name, or an entry that is a link, is never the same skill: that refuses some safe
+ *  layouts, and keeps every other skill's folders protected. */
 export const isOwnSkill = (places: CollectionPlaces, own: OwnSkill): boolean =>
   places.slug === own.slug ||
-  skillEntries(own.skillDirs, places.slug).some((entry) => {
-    const found = entryId(entry);
-    return found !== null && own.entries.has(found);
-  });
+  (places.slug.toLowerCase() === own.slug.toLowerCase() &&
+    skillEntries(own.skillDirs, places.slug).some((entry) => {
+      const found = folderEntryId(entry);
+      return found !== null && own.entries.has(found);
+    }));
 
 /** Every place except the skill copies of `own`, which its own import or delete replaces. */
 export const placesToKeep = (all: CollectionPlaces[], own: OwnSkill): string[] =>

@@ -93,6 +93,17 @@ describe("workspace boundary in the host's stores", () => {
     assert.deepEqual(snapshot(), before_);
   });
 
+  it("writes no plugin prompt files into a help folder that is a link to another workspace folder", () => {
+    const definition = { name: "presentThing", prompt: "full", promptCompact: "compact", promptFiles: { "guide.md": "# guide" } };
+    const theirs = inWorkspace("data", "@example", "split");
+    mkdirSync(theirs, { recursive: true });
+    writeFileSync(path.join(theirs, "mine.md"), "mine");
+    mkdirSync(inWorkspace("config", "helps"), { recursive: true });
+    symlinkSync(inWorkspace("data"), inWorkspace("config", "helps", "plugins"), "junction");
+    app.promptFiles.syncHostPromptFiles([{ packageName: "@example/split", definition }], app.workspace.workspacePath);
+    assert.deepEqual(readdirSync(theirs), ["mine.md"]);
+  });
+
   it("saves, updates and deletes a skill in an ordinary workspace", async () => {
     const input = { workspaceRoot: app.workspace.workspacePath, name: "plain", ...SKILL };
     assert.equal((await app.skills.saveProjectSkill(input)).kind, "saved");

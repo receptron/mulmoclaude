@@ -57,7 +57,7 @@ describe("performExport", () => {
     assert.ok(existsSync(path.join(outDir, "records.db")));
   });
 
-  it("exports while another skill is a link to itself", async () => {
+  it("exports while another skill is a link to itself", { skip: process.platform === "win32" }, async () => {
     symlinkSync("loop", path.join(path.dirname(place.skillDir), "loop"));
     const exported = await performExport("movies", { author: "isamu", license: "MIT", includeSeed: false }, place.root);
     assert.equal(exported.ok, true);

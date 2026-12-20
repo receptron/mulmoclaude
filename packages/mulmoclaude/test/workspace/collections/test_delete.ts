@@ -11,8 +11,9 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
+  readdirSync,
+  readlinkSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -319,7 +320,7 @@ describe("deleteCollection", () => {
     assert.ok(existsSync(path.join(notes, "SKILL.md")));
   });
 
-  it("deletes a collection while another skill is a link to itself", async () => {
+  it("deletes a collection while another skill is a link to itself", { skip: process.platform === "win32" }, async () => {
     const collection = seedCollection("restaurants", "project");
     symlinkSync("loop", path.join(path.dirname(collection.skillDir), "loop"));
     const result = await deleteCollection(collection, { workspaceRoot: workdir });
@@ -333,7 +334,9 @@ describe("deleteCollection", () => {
     rmSync(path.join(root, "data", "restaurants"), { recursive: true });
     mkdirSync(path.join(root, "data", "skills", "actual", "items"), { recursive: true });
     writeFileSync(path.join(root, "data", "skills", "actual", "items", "acme.json"), "{}");
-    symlinkSync(path.join(root, "data", "skills", "restaurants", "..", "actual"), path.join(root, "data", "restaurants"), "junction");
+    const throughInstallation = [root, "data", "skills", "restaurants", "..", "actual"].join(path.sep);
+    symlinkSync(throughInstallation, path.join(root, "data", "restaurants"), "junction");
+    if (process.platform !== "win32") assert.equal(readlinkSync(path.join(root, "data", "restaurants")), throughInstallation);
     const collection: LoadedCollection = {
       ...seedLoaded("restaurants"),
       skillDir: path.join(root, ".claude", "skills", "restaurants"),

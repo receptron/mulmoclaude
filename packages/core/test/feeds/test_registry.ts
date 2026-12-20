@@ -158,7 +158,7 @@ describe("listFeeds — discovery of agent-authored feed files", () => {
     mkdirSync(records, { recursive: true });
     writeFileSync(path.join(records, "a.json"), "{}");
     symlinkSync(other, path.join(records, "via"), "junction");
-    symlinkSync(path.join(records, "via"), path.join(root, "feeds"));
+    symlinkSync(path.join(records, "via"), path.join(root, "feeds"), "junction");
     configureWorkspaceBoundary({ root, enforced: () => true });
     try {
       await assert.rejects(removeFeed(root, "news"), { name: "WorkspaceEscapeError" });

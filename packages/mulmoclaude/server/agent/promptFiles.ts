@@ -24,10 +24,12 @@ export function agentPromptFilesDir(packageName: string | undefined): string | n
   return agentDirByPackage.get(packageName) ?? null;
 }
 
-/** Null, with every plugin keeping its full prompt, when the folder leads outside the workspace. */
+/** Null, with every plugin keeping its full prompt, when the folder leads outside the workspace. The folder is passed on as
+ *  named, not as resolved, so the sync still refuses a folder that is itself a link. */
 function promptFilesRootOrNull(dir: string): string | null {
   try {
-    return workspaceFolderPath(dir);
+    workspaceFolderPath(dir);
+    return dir;
   } catch (err) {
     if (!isWorkspaceEscapeError(err)) throw err;
     log.warn(LOG_PREFIX, "plugin prompt files not written — full prompts kept", { error: String(err) });
