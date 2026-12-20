@@ -324,6 +324,12 @@ export async function invalidateAllSnapshots(bookId: string, workspaceRoot?: str
 
 // ── book directory housekeeping ────────────────────────────────────
 
+/** Throws when the books config could not be rewritten. Asked before a book folder is made or removed: a book on disk that the
+ *  config does not list, or listed with nothing on disk, is not undone by a retry. */
+export function assertConfigWritable(workspaceRoot?: string): void {
+  workspaceEntryPath(configPath(workspaceRoot));
+}
+
 export async function bookExists(bookId: string, workspaceRoot?: string): Promise<boolean> {
   return fileExists(bookRoot(bookId, workspaceRoot));
 }

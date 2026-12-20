@@ -2,11 +2,11 @@
 // request before anything is recorded.
 import { after, afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { configureWorkspaceBoundary } from "@mulmoclaude/core/files";
-import { addEntries, createBook, setOpeningBalances, upsertAccount, voidEntry } from "../../src/server/service.js";
+import { addEntries, createBook, deleteBook, setOpeningBalances, upsertAccount, voidEntry } from "../../src/server/service.js";
 import { bookRoot } from "../../src/server/io.js";
 import { _resetRebuildQueueForTesting, awaitRebuildIdle } from "../../src/server/snapshotCache.js";
 
@@ -90,5 +90,37 @@ describe("a book where one month's journal may not be appended to", () => {
     const request = { bookId: setup.bookId, asOfDate: "2026-05-01", lines: [] };
     await assert.rejects(setOpeningBalances(request, setup.root), { name: "WorkspaceEscapeError" });
     assert.deepEqual(filesUnder(journal()), recorded);
+  });
+});
+
+describe("books whose config leads outside the workspace while the books folder leads back in", () => {
+  const setup = { root: "", books: "", bookId: "" };
+
+  beforeEach(async () => {
+    await _resetRebuildQueueForTesting();
+    setup.root = makeRoot();
+    setup.bookId = (await createBook({ name: "Existing" }, setup.root)).book.id;
+    const accounting = path.dirname(path.dirname(bookRoot(setup.bookId, setup.root)));
+    const elsewhere = path.join(makeRoot(), "accounting");
+    renameSync(accounting, elsewhere);
+    symlinkSync(elsewhere, accounting, "junction");
+    setup.books = path.join(setup.root, "books-inside");
+    renameSync(path.join(elsewhere, "books"), setup.books);
+    symlinkSync(setup.books, path.join(elsewhere, "books"), "junction");
+    configureWorkspaceBoundary({ root: setup.root, enforced: () => true });
+  });
+  afterEach(() => configureWorkspaceBoundary(null));
+
+  const requests: [string, () => Promise<unknown>][] = [
+    ["createBook", () => createBook({ name: "New" }, setup.root)],
+    ["deleteBook", () => deleteBook({ bookId: setup.bookId, confirm: true }, setup.root)],
+  ];
+  requests.forEach(([name, request]) => {
+    it(`${name} refuses and changes no book`, async () => {
+      const before = filesUnder(setup.books);
+      await assert.rejects(request(), { name: "WorkspaceEscapeError" });
+      assert.deepEqual(readdirSync(setup.books), [setup.bookId]);
+      assert.deepEqual(filesUnder(setup.books), before);
+    });
   });
 });

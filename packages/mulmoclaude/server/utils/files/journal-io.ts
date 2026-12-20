@@ -113,14 +113,17 @@ const ANY_TOPIC = "topic";
 
 const allInside = (places: readonly string[]): boolean => !leadsOutsideWorkspace(() => places.forEach(workspaceEntryPath));
 
+// The pass records what it did and rebuilds the index after each phase: work it cannot record is done again on the next run.
+const checkpoints = (rootOverride?: string): string[] => [STATE_FILE, INDEX_FILE].map((name) => path.join(summariesRoot(root(rootOverride)), name));
+
 // Asked before a day is summarised: one half written would be marked done and never tried again.
 export function canWriteDay(date: string, rootOverride?: string): boolean {
-  return allInside([dailyPathFor(root(rootOverride), date), topicPathFor(root(rootOverride), ANY_TOPIC)]);
+  return allInside([dailyPathFor(root(rootOverride), date), topicPathFor(root(rootOverride), ANY_TOPIC), ...checkpoints(rootOverride)]);
 }
 
 // Asked before topics are merged: a merge whose sources cannot be archived keeps the same text twice.
 export function canMergeTopics(rootOverride?: string): boolean {
-  return allInside([topicPathFor(root(rootOverride), ANY_TOPIC), archivedTopicPath(ANY_TOPIC, rootOverride)]);
+  return allInside([topicPathFor(root(rootOverride), ANY_TOPIC), archivedTopicPath(ANY_TOPIC, rootOverride), ...checkpoints(rootOverride)]);
 }
 
 // Returns false if the source doesn't exist or the move fails.

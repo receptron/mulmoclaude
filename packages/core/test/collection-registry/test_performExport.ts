@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { configureCollectionHost, withCollectionChange } from "../../src/collection/server/index.ts";
@@ -87,6 +87,40 @@ describe("performExport", () => {
     const exported = await performExport("movies", { author: "isamu", license: "MIT", includeSeed: false }, place.root);
     assert.equal(exported.ok ? 0 : exported.status, 409);
     assert.ok(existsSync(path.join(outDir, "items", "b.json")));
+  });
+
+  it("refuses, keeping it, an export whose folder holds a skill that is not a collection", async () => {
+    const outDir = path.join(place.root, "data", "registry-export", "isamu", "movies");
+    const notes = path.join(outDir, "notes");
+    mkdirSync(notes, { recursive: true });
+    writeFileSync(path.join(notes, "SKILL.md"), "---\nname: notes\ndescription: x\n---\n# Notes");
+    symlinkSync(notes, path.join(place.root, ".claude", "skills", "notes"), "junction");
+    const exported = await performExport("movies", { author: "isamu", license: "MIT", includeSeed: false }, place.root);
+    assert.equal(exported.ok ? 0 : exported.status, 409);
+    assert.ok(existsSync(path.join(notes, "SKILL.md")));
+  });
+
+  it("refuses, keeping the way to them, an export whose folder holds a link to another collection's records", async () => {
+    const outDir = path.join(place.root, "data", "registry-export", "isamu", "movies");
+    const books = path.join(place.root, ".claude", "skills", "books");
+    mkdirSync(books, { recursive: true });
+    const schema = {
+      title: "Books",
+      icon: "book",
+      primaryKey: "id",
+      dataPath: "data/registry-export/isamu/movies/items",
+      fields: { id: { type: "string", label: "Id", primary: true } },
+    };
+    writeFileSync(path.join(books, "schema.json"), JSON.stringify(schema));
+    writeFileSync(path.join(books, "SKILL.md"), "---\nname: books\ndescription: x\n---\n# Books");
+    const records = path.join(place.root, "data", "books", "items");
+    mkdirSync(records, { recursive: true });
+    writeFileSync(path.join(records, "a.json"), "{}");
+    mkdirSync(outDir, { recursive: true });
+    symlinkSync(records, path.join(outDir, "items"), "junction");
+    const exported = await performExport("movies", { author: "isamu", license: "MIT", includeSeed: false }, place.root);
+    assert.equal(exported.ok ? 0 : exported.status, 409);
+    assert.ok(existsSync(path.join(outDir, "items", "a.json")));
   });
 
   it("reads the collection only once it holds the collection lock, so meta and schema agree", async () => {

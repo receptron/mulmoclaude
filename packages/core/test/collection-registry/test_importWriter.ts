@@ -646,6 +646,62 @@ describe("writeImportedCollection", () => {
     assert.ok(existsSync(path.join(active, "SKILL.md")));
   });
 
+  const writeNotes = (dir: string): void => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, "SKILL.md"), "---\nname: notes\ndescription: x\n---\n# Notes");
+  };
+  const linkActive = (target: string, name: string): string => {
+    const active = path.join(wsRoot, ".claude", "skills", name);
+    mkdirSync(path.dirname(active), { recursive: true });
+    symlinkSync(target, active, "junction");
+    return active;
+  };
+
+  it("refuses, moving nothing, when putting back an interrupted install would move a skill that is not a collection", async () => {
+    const aside = path.join(path.dirname(sourceDir(wsRoot)), ".mulmoclaude-previous-books", "notes");
+    writeNotes(aside);
+    const active = linkActive(aside, "notes");
+    const result = await importBundle(makeBundle());
+    assert.equal(result.ok ? 0 : result.status, 409);
+    assert.ok(existsSync(path.join(active, "SKILL.md")));
+  });
+
+  it("refuses, removing nothing, an import whose leftover copy holds a skill that is not a collection", async () => {
+    const leftover = path.join(path.dirname(sourceDir(wsRoot)), ".mulmoclaude-replacing-movies", "notes");
+    writeNotes(leftover);
+    linkActive(leftover, "notes");
+    const result = await importBundle(makeBundle());
+    assert.equal(result.ok ? 0 : result.status, 409);
+    assert.ok(existsSync(path.join(leftover, "SKILL.md")));
+  });
+
+  it("refuses, moving nothing, when putting back an interrupted install would move a link to another collection's records", async () => {
+    const skills = path.dirname(sourceDir(wsRoot));
+    writeBooks(path.join(wsRoot, ".claude", "skills", "books"), "data/skills/.mulmoclaude-previous-old/items");
+    const records = path.join(wsRoot, "data", "books", "items");
+    mkdirSync(records, { recursive: true });
+    writeFileSync(path.join(records, "a.json"), "{}");
+    const aside = path.join(skills, ".mulmoclaude-previous-old");
+    mkdirSync(aside, { recursive: true });
+    symlinkSync(records, path.join(aside, "items"), "junction");
+    const result = await importBundle(makeBundle());
+    assert.equal(result.ok ? 0 : result.status, 409);
+    assert.ok(existsSync(path.join(aside, "items", "a.json")));
+  });
+
+  it("updates a collection whose active folder is spelled in another case, on a volume that ignores case", async (ctx) => {
+    assert.equal((await importBundle(makeBundle())).ok, true);
+    if (!existsSync(path.join(path.dirname(mirrorDir(wsRoot)), "MOVIES"))) {
+      ctx.skip("this volume tells case apart");
+      return;
+    }
+    const spelled = path.join(path.dirname(mirrorDir(wsRoot)), "Movies");
+    renameSync(mirrorDir(wsRoot), `${spelled}-moving`);
+    renameSync(`${spelled}-moving`, spelled);
+    const result = await importBundle(makeBundle({ "SKILL.md": "---\nname: movies\ndescription: x\n---\n# Newer" }));
+    assert.equal(result.ok && result.updated, true);
+  });
+
   it("refuses, moving nothing, when putting back an interrupted install would move the active skills folder", async () => {
     const skills = path.dirname(sourceDir(wsRoot));
     const aside = path.join(skills, ".mulmoclaude-previous-books", "active");

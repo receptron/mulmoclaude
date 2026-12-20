@@ -22,6 +22,7 @@ import {
   appendJournalBatch,
   bookExists,
   ensureBookDir,
+  assertConfigWritable,
   assertRecordable,
   invalidateAllSnapshots,
   invalidateSnapshotsFrom,
@@ -245,6 +246,7 @@ export async function createBook(
     fiscalYearEnd,
     createdAt: new Date().toISOString(),
   };
+  assertConfigWritable(workspaceRoot);
   await ensureBookDir(bookId, workspaceRoot);
   await writeAccounts(bookId, [...DEFAULT_ACCOUNTS], workspaceRoot);
   const nextConfig: AccountingConfig = { books: [...config.books, book] };
@@ -303,6 +305,7 @@ export async function deleteBook(
   // Stop any in-flight rebuild before removing the directory; otherwise
   // writeSnapshot could re-create the tree via mkdir-recursive after
   // we delete it, leaving an orphaned book folder on disk.
+  assertConfigWritable(workspaceRoot);
   cancelRebuild(input.bookId, workspaceRoot);
   await awaitRebuildIdle(input.bookId, workspaceRoot);
   await removeBookDir(input.bookId, workspaceRoot);

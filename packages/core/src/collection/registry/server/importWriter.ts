@@ -504,7 +504,7 @@ async function installImport(params: ImportRequest): Promise<ImportResult> {
   const { registry, entry, bundle, workspaceRoot, nowIso } = params;
   const all = await livePlaces(workspaceRoot);
   if (await recoveryMovesLiveFolder(workspaceRoot, all)) {
-    return { ok: false, status: STATUS_CONFLICT, error: "an interrupted install holds a collection's records; nothing was changed" };
+    return { ok: false, status: STATUS_CONFLICT, error: "an interrupted install holds a link, a skill or a collection's records or data source; nothing was changed" };
   }
   await restoreInterruptedInstalls(importInstall(workspaceRoot).skillsDir);
   const target = await resolveTarget(workspaceRoot, registry, entry);

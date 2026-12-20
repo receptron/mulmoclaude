@@ -238,6 +238,30 @@ describe("deleteCollection", () => {
     assert.equal(readFileSync(path.join(archived, "SKILL.md"), "utf-8"), "# restaurants");
   });
 
+  it("refuses, removing nothing, when a skill that is not a collection lives in a folder it removes", async () => {
+    seedCollection("restaurants", "project");
+    const notes = path.join(workdir, "data", "skills", "restaurants", "notes");
+    mkdirSync(notes, { recursive: true });
+    writeFileSync(path.join(notes, "SKILL.md"), "# notes");
+    symlinkSync(notes, path.join(workdir, ".claude", "skills", "notes"), "junction");
+    const result = await deleteCollection(seedLoaded("restaurants"), { workspaceRoot: workdir });
+    assert.equal(result.kind, "overlaps");
+    assert.ok(existsSync(path.join(notes, "SKILL.md")));
+  });
+
+  it("deletes a collection whose installation is spelled in another case, on a volume that ignores case", async (ctx) => {
+    const collection = seedCollection("restaurants", "project");
+    const installed = path.join(workdir, "data", "skills", "restaurants");
+    if (!existsSync(path.join(workdir, "data", "skills", "RESTAURANTS"))) {
+      ctx.skip("this volume tells case apart");
+      return;
+    }
+    renameSync(installed, `${installed}-moving`);
+    renameSync(`${installed}-moving`, path.join(workdir, "data", "skills", "Restaurants"));
+    const result = await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.equal(result.kind, "ok");
+  });
+
   it("refuses, removing nothing, when the copy it would archive is a link into what it removes", async () => {
     const collection = seedCollection("restaurants", "project");
     const staging = path.join(workdir, "data", "skills", "restaurants");
