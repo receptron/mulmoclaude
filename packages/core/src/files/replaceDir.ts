@@ -75,15 +75,15 @@ export async function restoreInterruptedSwap(dir: string): Promise<void> {
   if (fits(previous) && !isPresent(dir)) await renameIfPresent(previous, dir);
 }
 
+/** The folders of `parent` that `restoreInterruptedSwaps` would move: left aside by an interrupted swap, with nothing at their own name. */
+export async function setAsidesIn(parent: string): Promise<string[]> {
+  const names = (await listFolderOrEmpty(parent)).filter((name) => name.startsWith(PREVIOUS));
+  return names.filter((name) => !isPresent(path.join(parent, name.slice(PREVIOUS.length)))).map((name) => path.join(parent, name));
+}
+
 /** Puts back every folder of `parent` that an interrupted swap left aside, and removes nothing. For a caller that looks through
  *  `parent` to decide which folder to replace: one left aside is still there, under its own name. One that cannot be put back is reported and
  *  does not stop the others. */
-/** The folders interrupted swaps left aside in `parent`: the ones `restoreInterruptedSwaps` puts back or removes. */
-export async function setAsidesIn(parent: string): Promise<string[]> {
-  const names = (await listFolderOrEmpty(parent)).filter((name) => name.startsWith(PREVIOUS));
-  return names.map((name) => path.join(parent, name));
-}
-
 export async function restoreInterruptedSwaps(parent: string, onFailure: (name: string, err: unknown) => void): Promise<void> {
   const aside = (await listFolderOrEmpty(parent)).filter((name) => name.startsWith(PREVIOUS));
   for (const name of aside) {
@@ -103,10 +103,15 @@ async function fillAndSwap<T>(dir: string, staging: string, previous: string, fi
   return filled;
 }
 
-/** A folder that appears between the check and the rename is kept too, unless it is empty: `rename` refuses any other. */
+const takenError = (dir: string): Error => Object.assign(new Error(`${dir} already exists`), { code: "EEXIST" });
+
+/** A folder that appears between the check and the rename is kept too, unless it is empty: `rename` refuses any other, and
+ *  how it says so differs by platform, so a refusal with the name now taken reads as taken. */
 async function moveToFreeName(staging: string, dir: string): Promise<void> {
-  if (isPresent(dir)) throw Object.assign(new Error(`${dir} already exists`), { code: "EEXIST" });
-  await move(staging, dir);
+  if (isPresent(dir)) throw takenError(dir);
+  await move(staging, dir).catch((err: unknown) => {
+    throw isPresent(dir) ? takenError(dir) : err;
+  });
 }
 
 async function swapIn(staging: string, dir: string, previous: string): Promise<void> {

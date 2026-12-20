@@ -391,20 +391,18 @@ async function activateInstall(
 
 /** The folders the import replaces or prunes must not hold the active skills, the installed skills or the records:
  *  those are kept, and would go with them. */
-function replacesLiveFolder(workspaceRoot: string, replaced: string[], kept: string[]): boolean {
+function replacesLiveFolder(workspaceRoot: string, installedDir: string, replaced: string[], kept: string[]): boolean {
   const live = [projectSkillsDir(workspaceRoot), importInstall(workspaceRoot).skillsDir, ...kept];
-  return holdsAny(
-    replaced.flatMap((tree) => [tree, ...setAsideBeside(tree)]),
-    live,
-  );
+  // Only the installation is swapped through set-aside copies; the active mirror is written and pruned in place.
+  return holdsAny([...replaced, ...setAsideBeside(installedDir)], live);
 }
 
-/** Putting back an interrupted install moves what it holds: refused while it holds any collection's records. */
-async function recoveryMovesRecords(skillsDir: string, all: CollectionPlaces[]): Promise<boolean> {
-  return holdsAny(
-    await setAsidesIn(skillsDir),
-    all.flatMap((places) => [...places.records, ...places.userOwned]),
-  );
+/** Putting back an interrupted install moves what it holds: refused while it holds any collection's records or skills. */
+async function recoveryMovesLiveFolder(workspaceRoot: string, all: CollectionPlaces[]): Promise<boolean> {
+  return holdsAny(await setAsidesIn(importInstall(workspaceRoot).skillsDir), [
+    projectSkillsDir(workspaceRoot),
+    ...all.flatMap((places) => [...places.skills, ...places.records, ...places.userOwned]),
+  ]);
 }
 
 /** Asked before anything is installed: where the active copy cannot go, or belongs to something else, nothing is changed. */
@@ -412,7 +410,7 @@ function layoutRefusal(workspaceRoot: string, localSlug: string, bundle: Map<str
   const { mirrors } = importInstall(workspaceRoot);
   const use = mirrors ? activeFolderUse(workspaceRoot, localSlug, installedDir) : "installed";
   const replaced = use === "mirror" ? [installedDir, claudeSkillDir(workspaceRoot, localSlug)] : [installedDir];
-  if (use === "foreign" || replacesLiveFolder(workspaceRoot, replaced, records)) {
+  if (use === "foreign" || replacesLiveFolder(workspaceRoot, installedDir, replaced, records)) {
     return {
       ok: false,
       status: STATUS_CONFLICT,
@@ -505,7 +503,7 @@ const restoreInterruptedInstalls = (skillsDir: string): Promise<void> =>
 async function installImport(params: ImportRequest): Promise<ImportResult> {
   const { registry, entry, bundle, workspaceRoot, nowIso } = params;
   const all = await livePlaces(workspaceRoot);
-  if (await recoveryMovesRecords(importInstall(workspaceRoot).skillsDir, all)) {
+  if (await recoveryMovesLiveFolder(workspaceRoot, all)) {
     return { ok: false, status: STATUS_CONFLICT, error: "an interrupted install holds a collection's records; nothing was changed" };
   }
   await restoreInterruptedInstalls(importInstall(workspaceRoot).skillsDir);

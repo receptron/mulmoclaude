@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSy
 import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { configureWorkspaceBoundary } from "../../src/files/workspaceBoundary.ts";
-import { replaceDir, restoreInterruptedSwap, restoreInterruptedSwaps, setAsideBeside } from "../../src/files/replaceDir.ts";
+import { replaceDir, restoreInterruptedSwap, restoreInterruptedSwaps, setAsideBeside, setAsidesIn } from "../../src/files/replaceDir.ts";
 import { makeTempDir } from "../helpers/tempDir.js";
 
 // Windows has no such permission on a folder, and root is not held by it.
@@ -102,6 +102,39 @@ describe("replaceDir", () => {
     };
     await assert.rejects(replaceDir(place.dir, fill, { ...unexpected, mustBeNew: true }), { code: "EEXIST" });
     assertOnly("mine");
+  });
+
+  it("reports a name taken by a folder that appears after it was found free as taken, and keeps that folder", async () => {
+    const root = realpathSync.native(place.parent);
+    const dir = path.join(root, "out");
+    const race = { armed: false };
+    const fill = async (staging: string): Promise<void> => {
+      await write("theirs")(staging);
+      race.armed = true;
+    };
+    const enforced = (): boolean => {
+      if (race.armed) {
+        race.armed = false;
+        mkdirSync(dir);
+        writeFileSync(path.join(dir, "a.txt"), "mine");
+      }
+      return false;
+    };
+    configureWorkspaceBoundary({ root, enforced });
+    try {
+      await assert.rejects(replaceDir(dir, fill, { ...unexpected, mustBeNew: true }), { code: "EEXIST" });
+    } finally {
+      configureWorkspaceBoundary(null);
+    }
+    assert.equal(readFileSync(path.join(dir, "a.txt"), "utf-8"), "mine");
+  });
+
+  it("lists only the set-aside folders that restoring would put back", async () => {
+    mkdirSync(path.join(place.parent, ".mulmoclaude-previous-gone"));
+    mkdirSync(path.join(place.parent, ".mulmoclaude-previous-here"));
+    mkdirSync(path.join(place.parent, "here"));
+    mkdirSync(path.join(place.parent, ".mulmoclaude-replacing-gone"));
+    assert.deepEqual(await setAsidesIn(place.parent), [path.join(place.parent, ".mulmoclaude-previous-gone")]);
   });
 
   it("creates a folder at a name that has to be new", async () => {

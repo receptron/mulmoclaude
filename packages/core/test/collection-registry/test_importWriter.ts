@@ -628,6 +628,56 @@ describe("writeImportedCollection", () => {
     assert.ok(existsSync(path.join(records, "b.json")));
   });
 
+  const writeBooks = (skillDir: string, dataPath: string): void => {
+    mkdirSync(skillDir, { recursive: true });
+    writeFileSync(path.join(skillDir, "schema.json"), JSON.stringify({ ...validSchema(), title: "Books", dataPath }));
+    writeFileSync(path.join(skillDir, "SKILL.md"), "---\nname: books\ndescription: x\n---\n# Books");
+  };
+
+  it("refuses, moving nothing, when putting back an interrupted install would move another collection's active skill", async () => {
+    const skills = path.dirname(sourceDir(wsRoot));
+    const aside = path.join(skills, ".mulmoclaude-previous-books", "active", "books");
+    writeBooks(aside, "data/books/items");
+    const active = path.join(wsRoot, ".claude", "skills", "books");
+    mkdirSync(path.dirname(active), { recursive: true });
+    symlinkSync(aside, active, "junction");
+    const result = await importBundle(makeBundle());
+    assert.equal(result.ok ? 0 : result.status, 409);
+    assert.ok(existsSync(path.join(active, "SKILL.md")));
+  });
+
+  it("refuses, moving nothing, when putting back an interrupted install would move the active skills folder", async () => {
+    const skills = path.dirname(sourceDir(wsRoot));
+    const aside = path.join(skills, ".mulmoclaude-previous-books", "active");
+    mkdirSync(aside, { recursive: true });
+    const active = path.join(wsRoot, ".claude", "skills");
+    mkdirSync(path.dirname(active), { recursive: true });
+    symlinkSync(aside, active, "junction");
+    const result = await importBundle(makeBundle());
+    assert.equal(result.ok ? 0 : result.status, 409);
+    assert.ok(existsSync(active));
+  });
+
+  it("imports when a set-aside copy holding records has its installation in place, so nothing puts it back", async () => {
+    const skills = path.dirname(sourceDir(wsRoot));
+    writeBooks(path.join(wsRoot, ".claude", "skills", "books"), "data/skills/.mulmoclaude-previous-books/items");
+    mkdirSync(path.join(skills, "books"), { recursive: true });
+    const records = path.join(skills, ".mulmoclaude-previous-books", "items");
+    mkdirSync(records, { recursive: true });
+    writeFileSync(path.join(records, "b.json"), "{}");
+    assert.equal((await importBundle(makeBundle())).ok, true);
+    assert.ok(existsSync(path.join(records, "b.json")));
+  });
+
+  it("imports when another collection's records sit beside the active copy, which is not swapped", async () => {
+    writeBooks(path.join(wsRoot, ".claude", "skills", "books"), ".claude/skills/.mulmoclaude-replacing-movies/items");
+    const records = path.join(path.dirname(mirrorDir(wsRoot)), ".mulmoclaude-replacing-movies", "items");
+    mkdirSync(records, { recursive: true });
+    writeFileSync(path.join(records, "b.json"), "{}");
+    assert.equal((await importBundle(makeBundle())).ok, true);
+    assert.ok(existsSync(path.join(records, "b.json")));
+  });
+
   it("imports when another collection's records sit in a copy another slug's import is filling", async () => {
     const books = path.join(wsRoot, ".claude", "skills", "books");
     mkdirSync(books, { recursive: true });
