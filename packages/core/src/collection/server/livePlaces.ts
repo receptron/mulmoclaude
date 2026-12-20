@@ -5,6 +5,7 @@ import { discoverCollections, loadStagedCollection } from "./discovery";
 import type { LoadedCollection } from "./discoveredCollection";
 import { holdsLink, liesWithin } from "../../files/workspaceBoundary.js";
 import { listFolderOrEmpty } from "../../files/missing.js";
+import { isErrorWithCode } from "@mulmoclaude/common";
 import { projectSkillsDir, skillsStagingDir } from "./host";
 
 export interface CollectionPlaces {
@@ -29,9 +30,15 @@ function placesOf(found: LoadedCollection[], slug: string, activeEntry: string):
   };
 }
 
-/** The entries of a skills folder; set-aside copies are not skills. */
+/** The entries of a skills folder; set-aside copies are not skills. One that is a link leading nowhere holds none: what may
+ *  come back with its target is not on disk for anything to take. */
 async function skillNames(dir: string | null): Promise<string[]> {
-  return dir === null ? [] : (await listFolderOrEmpty(dir)).filter((name) => !name.startsWith("."));
+  if (dir === null) return [];
+  const names = await listFolderOrEmpty(dir).catch((err: unknown) => {
+    if (isErrorWithCode(err) && err.code === "ENOENT") return [];
+    throw err;
+  });
+  return names.filter((name) => !name.startsWith("."));
 }
 
 async function placesNamed(slug: string, active: Map<string, LoadedCollection>, workspaceRoot: string): Promise<CollectionPlaces> {

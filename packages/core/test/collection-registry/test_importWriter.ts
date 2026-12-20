@@ -15,6 +15,7 @@ import {
 } from "../../src/collection/registry/server/importWriter.ts";
 import { collectionChangeCount, configureCollectionHost } from "../../src/collection/server/index.ts";
 import type { RegistryEntry } from "../../src/collection/registry/registryIndex.ts";
+import { livePlaces } from "../../src/collection/server/livePlaces.ts";
 
 // The import writer asks the host where a skill is INSTALLED in this root —
 // the staging tree when there is one, the active skill dir when there is not —
@@ -971,6 +972,24 @@ describe("writeImportedCollection", () => {
 // POSIX (there a file ancestor yields ENOTDIR, not ENOENT) — but it IS the path
 // Windows takes for the same layout. Test `hasNonDirAncestor` directly so every
 // runner covers the logic that turns a file-ancestor conflict into a 409.
+describe("livePlaces", () => {
+  it("reads a staging folder that is a link leading nowhere as holding no skill", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "mc-places-"));
+    try {
+      mkdirSync(path.join(root, ".claude", "skills", "movies"), { recursive: true });
+      mkdirSync(path.join(root, "data"));
+      symlinkSync(path.join(root, "gone"), path.join(root, "data", "skills"), "junction");
+      const places = await livePlaces(root);
+      assert.deepEqual(
+        places.map((place) => place.slug),
+        ["movies"],
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("hasNonDirAncestor", () => {
   let root: string;
   beforeEach(() => {
