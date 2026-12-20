@@ -69,6 +69,20 @@ describe("createSkillDir", () => {
     }
   });
 
+  it("saves the first skill when the skills folder does not exist yet under a folder link", async () => {
+    const workspace = realpathSync.native(place.skills);
+    mkdirSync(path.join(workspace, "cfg"));
+    symlinkSync(path.join(workspace, "cfg"), path.join(workspace, ".claude"), "junction");
+    configureWorkspaceBoundary({ root: workspace, enforced: () => true });
+    try {
+      const notes = path.join(workspace, ".claude", "skills", "notes");
+      assert.equal(await createSkillDir(notes, (dir) => writeFile(path.join(dir, "SKILL.md"), "mine")), true);
+      assert.deepEqual(readdirSync(path.join(workspace, "cfg", "skills")), ["notes"]);
+    } finally {
+      configureWorkspaceBoundary(null);
+    }
+  });
+
   it("answers false when the name is taken while filling", async () => {
     const takeName = async (dir: string): Promise<void> => {
       await writeFile(path.join(dir, "SKILL.md"), "from the catalog");

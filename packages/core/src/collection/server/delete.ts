@@ -65,7 +65,7 @@ export function deleteCollectionRefusalMessage(result: DeleteRefusal): string {
     "user-scope": `collection '${slug}' is user-scope (~/.claude/skills/) and is read-only from MulmoClaude`,
     preset: `collection '${slug}' is a preset (mc-*) and re-seeds on restart; unstar it from the catalog instead`,
     "unsafe-data-path": `collection '${slug}' declares a dataPath outside its own data/${slug}/ subtree; refusing to delete`,
-    "path-escape": `a directory for collection '${slug}' leads outside the workspace, or is reached through a folder link while another folder is removed`,
+    "path-escape": `a directory for collection '${slug}' leads outside the workspace, or one it would remove after another is reached through a folder link; nothing was removed`,
     changed: `collection '${slug}' changed since it was read (another import or delete ran, or its places moved); nothing was removed, so retry`,
     overlaps: `deleting collection '${slug}' would also remove something it must keep (the archive, a skill, or a file or folder another collection uses), or a folder holds a link the archive could not keep; nothing was removed`,
     "unsupported-backend": `collection '${slug}' is a shared collection — its records are documents of its app, which this delete can neither archive nor remove, and other members read the same documents. Removing its records first does NOT unlock it. To retire the whole app, a Firestore project administrator deletes it recursively (\`firebase firestore:delete "apps/<aid>" --recursive\`, children first); the app owner's client credentials cannot do it.`,

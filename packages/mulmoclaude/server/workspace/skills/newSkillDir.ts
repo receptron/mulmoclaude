@@ -35,9 +35,10 @@ function assertSkillsParentUnmoved(skillDir: string, parent: string): void {
 /** Creates a skill folder filled by `fill`; false when the name is already taken, which a concurrent request can cause. The
  *  folder is filled beside its name and moved in whole, so a failed fill leaves nothing behind and removes nothing else. */
 export async function createSkillDir(skillDir: string, fill: (dir: string) => Promise<void>): Promise<boolean> {
+  // Asked again once it exists: a folder not there yet is named as spelled, which a link on the way can make differ.
+  await mkdir(skillsParentOf(skillDir), { recursive: true });
   const parent = skillsParentOf(skillDir);
   const dir = path.join(parent, path.basename(skillDir));
-  await mkdir(parent, { recursive: true });
   if (await isDirectory(dir)) return false;
   const staging = stagingBeside(dir);
   await mkdir(workspaceEntryPath(staging));
