@@ -4,6 +4,7 @@ import path from "node:path";
 import { isErrorWithCode } from "@mulmoclaude/common";
 import { listFolderOrEmpty } from "./missing.js";
 import { liesWithin, workspaceEntryPath } from "./workspaceBoundary.js";
+import { assertSameFolder, reachedFolderId } from "./folderIdentity.js";
 
 export interface ReplaceDirOptions {
   /** The folder was chosen because nothing was there: whatever has appeared since is kept, and the call rejects with `EEXIST`.
@@ -65,8 +66,20 @@ export async function replaceDir<T>(dir: string, fill: (staging: string) => Prom
   await removeTree(staging);
   await settleInterruptedSwap(dir, previous);
   await mkdir(workspaceEntryPath(staging), { recursive: true });
-  const filled = await fillAndSwap(dir, staging, previous, fill, mustBeNew).catch(async (err: unknown) => {
-    await removeTree(staging).catch(() => undefined);
+  const filling = reachedFolderId(workspaceEntryPath(staging));
+  const filled = await fillAndSwap(
+    dir,
+    staging,
+    previous,
+    async (into) => {
+      const result = await fill(into);
+      assertSameFolder(workspaceEntryPath(staging), filling);
+      return result;
+    },
+    mustBeNew,
+  ).catch(async (err: unknown) => {
+    // Only the folder this call made: one that replaced it is someone's, or holds part of what was written.
+    if (reachedFolderId(workspaceEntryPath(staging)) === filling) await removeTree(staging).catch(() => undefined);
     throw err;
   });
   await discard(previous, staging).catch(onLeftover);

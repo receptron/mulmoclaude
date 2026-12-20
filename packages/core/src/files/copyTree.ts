@@ -2,6 +2,7 @@ import { chmod, cp, lstat, mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
 import { liesWithin, workspaceEntryPath, workspaceFolderPath } from "./workspaceBoundary.js";
 import { copyFileAtPath } from "./workspaceWrite.js";
+import { assertSameFolder, reachedFolderId } from "./folderIdentity.js";
 
 async function copyInto(src: string, dest: string): Promise<void> {
   const info = await lstat(src);
@@ -14,7 +15,9 @@ const OWNER_ALL = 0o700;
 
 async function copyFolderInto(src: string, dest: string, mode: number): Promise<void> {
   await mkdir(workspaceFolderPath(dest), { recursive: true });
+  const filling = reachedFolderId(workspaceFolderPath(dest));
   for (const name of await readdir(src)) await copyInto(path.join(src, name), path.join(dest, name));
+  assertSameFolder(workspaceFolderPath(dest), filling);
   // Last, as a read-only folder could not be filled; the owner keeps write, or the copy could never be replaced or removed.
   await chmod(workspaceFolderPath(dest), mode | OWNER_ALL);
 }

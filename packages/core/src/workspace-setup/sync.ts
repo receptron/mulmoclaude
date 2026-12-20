@@ -28,6 +28,7 @@ import { PRESET_SLUG_PREFIX, isPresetSlug } from "./slug.js";
 import { errorMessage } from "../utils/errors.js";
 import { isInsideRoot } from "../files/containment.js";
 import { workspaceEntryPath, workspaceFolderPath } from "../files/workspaceBoundary.js";
+import { assertSameFolder, reachedFolderId } from "../files/folderIdentity.js";
 import { copyFileAtPathSync } from "../files/workspaceWrite.js";
 
 // Recursively mirror `srcDir` into `destDir`. Used by the preset
@@ -39,6 +40,7 @@ import { copyFileAtPathSync } from "../files/workspaceWrite.js";
 // and shouldn't contain them.
 function copyDirTreeSync(srcDir: string, destDir: string): void {
   mkdirSync(workspaceFolderPath(destDir), { recursive: true });
+  const filling = reachedFolderId(workspaceFolderPath(destDir));
   for (const entry of readdirSync(srcDir, { withFileTypes: true })) {
     const srcPath = path.join(srcDir, entry.name);
     const destPath = path.join(destDir, entry.name);
@@ -48,6 +50,7 @@ function copyDirTreeSync(srcDir: string, destDir: string): void {
       copyFileAtPathSync(srcPath, destPath);
     }
   }
+  assertSameFolder(workspaceFolderPath(destDir), filling);
 }
 
 const SKILL_FILENAME = "SKILL.md";

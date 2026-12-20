@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { isErrorWithCode } from "@mulmoclaude/common";
-import { workspaceEntryPath, workspaceFolderPath } from "@mulmoclaude/core/files";
+import { assertSameFolder, reachedFolderId, workspaceEntryPath, workspaceFolderPath } from "@mulmoclaude/core/files";
 
 const isDirectory = async (dir: string): Promise<boolean> => (await stat(dir).catch(() => null))?.isDirectory() === true;
 
@@ -42,11 +42,15 @@ export async function createSkillDir(skillDir: string, fill: (dir: string) => Pr
   if (await isDirectory(dir)) return false;
   const staging = stagingBeside(dir);
   await mkdir(workspaceEntryPath(staging));
+  const filling = reachedFolderId(workspaceEntryPath(staging));
   try {
     await fill(staging);
     assertSkillsParentUnmoved(skillDir, parent);
+    assertSameFolder(workspaceEntryPath(staging), filling);
     return await publish(staging, dir);
   } finally {
-    await rm(workspaceEntryPath(staging), { recursive: true, force: true }).catch(() => undefined);
+    // Only the folder this call made: one that replaced it holds part of what was written, or is someone's.
+    if (reachedFolderId(workspaceEntryPath(staging)) === filling)
+      await rm(workspaceEntryPath(staging), { recursive: true, force: true }).catch(() => undefined);
   }
 }

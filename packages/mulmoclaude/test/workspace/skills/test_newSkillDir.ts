@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -29,6 +29,18 @@ describe("createSkillDir", () => {
     const long = path.join(place.skills, "s".repeat(LONG_NAME));
     assert.equal(await createSkillDir(long, (dir) => writeFile(path.join(dir, "SKILL.md"), "mine")), true);
     assert.equal(readFileSync(path.join(long, "SKILL.md"), "utf-8"), "mine");
+  });
+
+  it("publishes nothing when the folder being filled is moved and made again", async () => {
+    const moveMidway = async (dir: string): Promise<void> => {
+      await writeFile(path.join(dir, "SKILL.md"), "mine");
+      renameSync(dir, path.join(place.skills, "moved"));
+      mkdirSync(dir);
+      await writeFile(path.join(dir, "notes.md"), "part");
+    };
+    await assert.rejects(createSkillDir(place.dir, moveMidway), /moved or replaced/);
+    assert.equal(readdirSync(place.skills).includes("notes"), false);
+    assert.deepEqual(readdirSync(path.join(place.skills, "moved")), ["SKILL.md"]);
   });
 
   it("leaves nothing when filling fails", async () => {
