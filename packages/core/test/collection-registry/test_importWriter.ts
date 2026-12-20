@@ -100,6 +100,8 @@ const sourceDir = (root: string, slug = "movies") => dataSkillDir(root, slug);
 const mirrorDir = (root: string, slug = "movies") => claudeSkillDir(root, slug);
 const seedFile = (root: string, slug = "movies") => path.join(root, "data", "collections", slug, "items", "a.json");
 
+const IS_WINDOWS = process.platform === "win32";
+
 describe("writeImportedCollection", () => {
   let wsRoot: string;
   beforeEach(() => {
@@ -388,17 +390,22 @@ describe("writeImportedCollection", () => {
     assert.ok(existsSync(path.join(sourceDir(wsRoot), "SKILL.md")));
   });
 
-  it("imports and updates when the active skills folder is a relative link, under a linked folder, to the staging one before it exists", async () => {
-    mkdirSync(path.join(wsRoot, "data"), { recursive: true });
-    mkdirSync(path.join(wsRoot, "cfg", "active"), { recursive: true });
-    symlinkSync(path.join(wsRoot, "cfg", "active"), path.join(wsRoot, ".claude"), "junction");
-    symlinkSync(["..", "..", "data", "skills"].join(path.sep), path.join(wsRoot, "cfg", "active", "skills"), "dir");
-    const fresh = await importBundle(makeBundle());
-    assert.equal(fresh.ok && fresh.localSlug, "movies");
-    const again = await importBundle(makeBundle());
-    assert.equal(again.ok && again.updated, true);
-    assert.ok(existsSync(path.join(sourceDir(wsRoot), "SKILL.md")));
-  });
+  // Windows resolves a relative link reached through a junction against the junction's own path, so there it leads nowhere.
+  it(
+    "imports and updates when the active skills folder is a relative link, under a linked folder, to the staging one before it exists",
+    { skip: IS_WINDOWS },
+    async () => {
+      mkdirSync(path.join(wsRoot, "data"), { recursive: true });
+      mkdirSync(path.join(wsRoot, "cfg", "active"), { recursive: true });
+      symlinkSync(path.join(wsRoot, "cfg", "active"), path.join(wsRoot, ".claude"), "junction");
+      symlinkSync(["..", "..", "data", "skills"].join(path.sep), path.join(wsRoot, "cfg", "active", "skills"), "dir");
+      const fresh = await importBundle(makeBundle());
+      assert.equal(fresh.ok && fresh.localSlug, "movies");
+      const again = await importBundle(makeBundle());
+      assert.equal(again.ok && again.updated, true);
+      assert.ok(existsSync(path.join(sourceDir(wsRoot), "SKILL.md")));
+    },
+  );
 
   (
     [
@@ -406,7 +413,8 @@ describe("writeImportedCollection", () => {
       ["the data folder", ["data"]],
     ] as const
   ).forEach(([what, block]) => {
-    it(`refuses (409) an import when .claude leads to data and a file stands where ${what} would be`, async () => {
+    // A junction cannot lead to a file, so on Windows the layout with data a file does not exist.
+    it(`refuses (409) an import when .claude leads to data and a file stands where ${what} would be`, { skip: IS_WINDOWS && block.length === 1 }, async () => {
       const blocked = path.join(wsRoot, ...block);
       mkdirSync(path.dirname(blocked), { recursive: true });
       writeFileSync(blocked, "not a folder");

@@ -183,7 +183,11 @@ export async function buildExport(params: ExportRequest): Promise<ExportResult> 
   // The export folder is replaced whole: it must not hold what it is made from.
   const replaced = [namedOutDir, ...setAsideBeside(namedOutDir)];
   if (leadsIntoSetAside(namedOutDir) || holdsAny(replaced, [safeSkillDir, safeDataDir, ...keep])) {
-    return { ok: false, status: STATUS_CONFLICT, error: "the export folder holds the collection's own files; nothing was exported" };
+    return {
+      ok: false,
+      status: STATUS_CONFLICT,
+      error: "the export folder, or a copy of it set aside, holds a link or files that must be kept; nothing was exported",
+    };
   }
   // A link is copied as a link, and could lead into the export it is replaced by.
   if (holdsLink(safeSkillDir)) return { ok: false, status: STATUS_CONFLICT, error: "the skill folder holds a link; nothing was exported" };

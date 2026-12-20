@@ -27,6 +27,7 @@ import {
   openFileWithinRootSync,
   readBytesWithinRoot,
   readBytesWithinRootSync,
+  textOfBytes,
   type FileBytes,
   type OpenedDescriptor,
   type OpenedFile,
@@ -197,7 +198,7 @@ function readInsideWorkspaceSync(filePath: string): FileBytes | null {
   return provenBytes(filePath, file.real === null ? null : readBytesWithinRootSync(file.rootReal, file.real));
 }
 
-const textOf = (bytes: FileBytes): string => Buffer.from(bytes.content).toString("utf-8");
+const textOf = (bytes: FileBytes): string => textOfBytes(bytes.content);
 
 /** `readFile(filePath, "utf-8")` for text the host copies elsewhere in the workspace. */
 export async function readTextAtPath(filePath: string): Promise<string> {

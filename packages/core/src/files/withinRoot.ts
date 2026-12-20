@@ -22,12 +22,15 @@ function isOpenedFileInside(rootReal: string, absPath: string, opened: BigIntSta
   return onDisk.isFile() && onDisk.dev === opened.dev && onDisk.ino === opened.ino;
 }
 
+/** The bytes as UTF-8 text, read in place rather than copied first. */
+export const textOfBytes = (content: Uint8Array): string => Buffer.from(content.buffer, content.byteOffset, content.byteLength).toString("utf-8");
+
 /** Text of a regular file inside `rootReal` (a realpath), or null when it is missing, leads outside, is a FIFO or
  *  other non-file, or is unreadable. */
 export async function readTextWithinRoot(rootReal: string, absPath: string): Promise<string | null> {
   try {
     const bytes = await readBytesWithinRoot(rootReal, absPath);
-    return bytes === null ? null : Buffer.from(bytes.content).toString("utf-8");
+    return bytes === null ? null : textOfBytes(bytes.content);
   } catch {
     return null;
   }
@@ -80,7 +83,7 @@ export interface FileBytes {
 export function readTextWithinRootSync(rootReal: string, absPath: string): string | null {
   try {
     const bytes = readBytesWithinRootSync(rootReal, absPath);
-    return bytes === null ? null : Buffer.from(bytes.content).toString("utf-8");
+    return bytes === null ? null : textOfBytes(bytes.content);
   } catch {
     return null;
   }

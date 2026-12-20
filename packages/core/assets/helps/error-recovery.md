@@ -1054,7 +1054,9 @@ the server does not write, append, copy or delete through such a link.
 
 **Fix**: do not retry, and do not remove the link yourself. Tell the user which folder it is (`ls -ld` each folder of the
 path) and let them choose: replace the link with a real folder, or run without the sandbox (`DISABLE_SANDBOX=1`), where
-the link keeps working. Reference directories are the way to read a folder outside the workspace.
+this refusal does not apply. Collection import, delete and export, and feed removal, refuse some folder links on every
+host, with their own messages; running without the sandbox does not change those. Reference directories are the way to
+read a folder outside the workspace.
 
 The same refusal, worded `its path goes back through a name (`..`) or names no file`, means the path was spelled with a
 `..` after a folder name, or ends in `/`, `.` or `..`. Retry once with the path written out in full (no `..`, no trailing
