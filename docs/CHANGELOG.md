@@ -20,6 +20,10 @@ This release publishes `@mulmoclaude/markdown-utils@4.0.0`, `4.0.1` and `4.0.2`,
 
 **Major for markdown-utils and the markdown plugin because the peer moved**: `mermaid` is now `^13.0.0`, so a host on mermaid 12 is out of range. A host upgrades mermaid together with both packages. `@mulmoclaude/core@7.15.0` changes no code; it moves its `@mulmoclaude/markdown-utils` range to `^4.0.0`, so a host on the new packages does not also install markdown-utils 3 through core. Every declared `@mulmoclaude/core` range is updated to `^7.15.0`.
 
+#### Spreadsheets use `@gui-chat-plugin/spreadsheet` 6.2.1 (PR #3901)
+
+The spreadsheet moves from 6.0.0 to 6.2.1, whose engine is agentcalc 1.4.1. Formulas gain the functions agentcalc added since 1.0, and some statistical results are more accurate. The agent can also ask the tool for guidance on a topic or function (`help`); such a call makes no workbook and draws no card. The function list in `config/helps/spreadsheet.md` is regenerated to match.
+
 ### Fixed
 
 #### A document opened by absolute path keeps its relative images (#3894, PR #3895)
