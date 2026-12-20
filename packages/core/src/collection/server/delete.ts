@@ -319,13 +319,14 @@ async function removesWhatMustSurvive(collection: LoadedCollection, { archiveDir
   return holdsAny([...trees, ...files], kept) || holdsAny(setAsideBeside(stagingSkillDir(workspaceRoot, collection.slug) ?? collection.skillDir), own);
 }
 
-/** Every place the archive may copy from: either skill copy, the copy an interrupted swap left aside (put back before the
- *  archive is made), the records and the database files. */
+/** Every place the archive may copy from: the installation and the copy an interrupted swap left aside (put back before
+ *  the archive is made), the active copy when there is no installation to copy instead, the records and the database files. */
 function archiveSources(collection: LoadedCollection, workspaceRoot: string): string[] {
   const skill = stagingSkillDir(workspaceRoot, collection.slug) ?? collection.skillDir;
+  const installed = skill !== collection.skillDir && lstatSync(skill, { throwIfNoEntry: false }) !== undefined;
   const { storageFile } = collection;
   const database = storageFile === undefined ? [] : ["", "-wal", "-journal", "-shm"].map((suffix) => `${storageFile}${suffix}`);
-  return [skill, ...setAsideBeside(skill), collection.skillDir, collection.dataDir, ...database];
+  return [skill, ...setAsideBeside(skill), ...(installed ? [] : [collection.skillDir]), collection.dataDir, ...database];
 }
 
 /** The archive copies links as links: one that leads into what the delete removes would leave it pointing at nothing. */

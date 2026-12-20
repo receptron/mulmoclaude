@@ -277,7 +277,8 @@ async function createSeedRecord(filePath: string, content: string): Promise<bool
 async function materializeSeed(dataDir: string, bundle: Map<string, string>, hadRecords: boolean): Promise<{ written: number; skipped: boolean }> {
   const seedEntries = [...bundle].filter(([rel]) => rel.startsWith(SEED_PREFIX));
   if (seedEntries.length === 0) return { written: 0, skipped: false };
-  if (hadRecords) return { written: 0, skipped: true };
+  // Asked again: a record written while the import ran makes the collection one with data, which gets no sample records.
+  if (hadRecords || (await listOrEmpty(dataDir)).length > 0) return { written: 0, skipped: true };
   await mkdir(workspaceFolderPath(dataDir), { recursive: true });
   let written = 0;
   for (const [rel, content] of seedEntries) {

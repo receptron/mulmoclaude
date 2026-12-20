@@ -675,6 +675,17 @@ describe("writeImportedCollection", () => {
     assert.equal(readFileSync(seedFile(wsRoot), "utf-8"), "mine");
   });
 
+  it("adds no sample records when another record appears while the import runs", async () => {
+    const other = path.join(path.dirname(seedFile(wsRoot)), "mine.json");
+    const author = () => {
+      mkdirSync(path.dirname(other), { recursive: true });
+      writeFileSync(other, "{}");
+    };
+    const result = await importBundle(bundleActing(author));
+    assert.equal(result.ok && result.seedSkipped, true);
+    assert.equal(existsSync(seedFile(wsRoot)), false);
+  });
+
   it("changes nothing when the records folder cannot be listed", { skip: process.platform === "win32" || process.getuid?.() === 0 }, async () => {
     await importBundle(makeBundle());
     writeFileSync(seedFile(wsRoot), "edited");

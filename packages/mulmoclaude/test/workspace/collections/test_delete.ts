@@ -5,7 +5,7 @@ import "../../../server/workspace/collections/configure.js"; // configure @mulmo
 
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -225,6 +225,17 @@ describe("deleteCollection", () => {
     const result = await deleteCollection(collection, { workspaceRoot: workdir });
     assert.equal(result.kind, "overlaps");
     assert.ok(existsSync(path.join(moved, "restaurants", "SKILL.md")));
+  });
+
+  it("deletes, archiving the installation, when the active copy is a link to it", async () => {
+    const collection = seedCollection("restaurants", "project");
+    rmSync(collection.skillDir, { recursive: true });
+    symlinkSync(path.join(workdir, "data", "skills", "restaurants"), collection.skillDir, "junction");
+    const result = await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.equal(result.kind, "ok");
+    const archived = path.join(workdir, result.kind === "ok" ? result.archivePath : "", "skill");
+    assert.ok(lstatSync(archived).isDirectory());
+    assert.equal(readFileSync(path.join(archived, "SKILL.md"), "utf-8"), "# restaurants");
   });
 
   it("refuses, removing nothing, when the copy it would archive is a link into what it removes", async () => {
