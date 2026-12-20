@@ -424,16 +424,15 @@ describe("writeImportedCollection", () => {
     });
   });
 
-  it("removes what an earlier version's import left beside the install, keeping its set-aside copy while there is no install", async () => {
+  it("leaves the folders an earlier version's import set aside, which may hold the only copy or another collection's records", async () => {
     const leftover = (prefix: string): string => path.join(path.dirname(sourceDir(wsRoot)), `${prefix}movies`);
     [".importing-", ".backup-"].forEach((prefix) => {
       mkdirSync(leftover(prefix), { recursive: true });
       writeFileSync(path.join(leftover(prefix), "SKILL.md"), "left by an earlier version");
     });
     assert.ok((await importBundle(makeBundle())).ok);
-    assert.deepEqual([existsSync(leftover(".importing-")), existsSync(leftover(".backup-"))], [false, true], "no install before: the copy may be the only one");
     assert.ok((await importBundle(makeBundle())).ok);
-    assert.equal(existsSync(leftover(".backup-")), false, "with an install there, the old copy goes");
+    assert.deepEqual([existsSync(leftover(".importing-")), existsSync(leftover(".backup-"))], [true, true]);
     assert.ok(existsSync(path.join(sourceDir(wsRoot), "SKILL.md")));
   });
 
