@@ -283,8 +283,9 @@ export async function writeSnapshot(bookId: string, snapshot: MonthSnapshot, wor
   await writeJsonAtomic(file, snapshot, { uniqueTmp: true });
 }
 
-/** Throws when any of `entries` could not be appended, or this book's snapshots could not be removed. Asked before the first
- *  write: once part of a request is on disk, a refusal fails it and a retry would record that part twice. */
+/** Throws when the workspace rule would refuse appending any of `entries`, or removing this book's snapshots; it does not test
+ *  permissions or room. Asked before the first write: once part of a request is on disk, a refusal fails it and a retry would
+ *  record that part twice. */
 export function assertRecordable(bookId: string, entries: readonly JournalEntry[], workspaceRoot?: string): void {
   workspaceFolderPath(snapshotsDir(bookId, workspaceRoot));
   groupEntriesByPeriod(entries).forEach((_entries, period) => assertAppendableAtPath(journalFileFor(bookId, period, workspaceRoot)));
@@ -324,8 +325,9 @@ export async function invalidateAllSnapshots(bookId: string, workspaceRoot?: str
 
 // ── book directory housekeeping ────────────────────────────────────
 
-/** Throws when the books config could not be rewritten. Asked before a book folder is made or removed: a book on disk that the
- *  config does not list, or listed with nothing on disk, is not undone by a retry. */
+/** Throws when the workspace rule would refuse rewriting the books config; it does not test permissions or room. Asked before a
+ *  book folder is made or removed: a book on disk that the config does not list, or listed with nothing on disk, is not undone
+ *  by a retry. */
 export function assertConfigWritable(workspaceRoot?: string): void {
   workspaceEntryPath(configPath(workspaceRoot));
 }

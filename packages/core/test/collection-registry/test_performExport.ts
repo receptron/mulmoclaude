@@ -225,8 +225,11 @@ describe("performExport of a feed, while the active skills folder cannot be reac
         writeFileSync(path.join(feedDir, "SKILL.md"), "---\nname: news\ndescription: x\n---\n# News");
         writeFileSync(path.join(feedDir, "schema.json"), JSON.stringify(feedSchema));
         make(root);
-        const exported = await performExport("news", { author: "isamu", license: "MIT", includeSeed: false }, root);
-        assert.equal(exported.ok, true, JSON.stringify(exported));
+        // Twice: the second replaces the export the first made.
+        const first = await performExport("news", { author: "isamu", license: "MIT", includeSeed: false }, root);
+        assert.equal(first.ok, true, JSON.stringify(first));
+        const second = await performExport("news", { author: "isamu", license: "MIT", includeSeed: false }, root);
+        assert.equal(second.ok, true, JSON.stringify(second));
       } finally {
         undo?.(root);
         rmSync(root, { recursive: true, force: true });

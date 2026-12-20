@@ -48,11 +48,23 @@ async function skillNames(dir: string | null): Promise<string[]> {
   return names.filter((name) => !name.startsWith("."));
 }
 
+/** The entry to keep for a name the active skills folder listed. One that cannot be looked at, in a folder that can be listed but not
+ *  entered, is kept as that whole folder: where it leads cannot be asked. */
+const activeEntryToKeep = (activeDir: string, slug: string): string => {
+  const entry = path.join(activeDir, slug);
+  try {
+    lstatSync(entry);
+    return entry;
+  } catch {
+    return activeDir;
+  }
+};
+
 async function placesNamed(slug: string, active: Map<string, LoadedCollection>, workspaceRoot: string, activeNames: Set<string>): Promise<CollectionPlaces> {
   const found = active.get(slug);
   const staged = found === undefined || found.source === "project" ? await loadStagedCollection(slug, workspaceRoot) : null;
   const collections = [found, staged].filter((collection): collection is LoadedCollection => collection !== undefined && collection !== null);
-  return placesOf(collections, slug, activeNames.has(slug) ? [path.join(projectSkillsDir(workspaceRoot), slug)] : []);
+  return placesOf(collections, slug, activeNames.has(slug) ? [activeEntryToKeep(projectSkillsDir(workspaceRoot), slug)] : []);
 }
 
 /** Every skill's places, one entry per name on disk: each collection's, as its active schema and its installed schema declare
