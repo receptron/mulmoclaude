@@ -49,20 +49,6 @@ describe("replaceDir", () => {
     });
   });
 
-  it("keeps the previous folder, and the moved one, when the folder being filled is moved and made again", async () => {
-    await replaceDir(place.dir, write("one"), unexpected);
-    const moved = path.join(place.parent, "moved");
-    const moveMidway = async (staging: string): Promise<void> => {
-      await writeFile(path.join(staging, "first.txt"), "first");
-      renameSync(staging, moved);
-      mkdirSync(staging);
-      await writeFile(path.join(staging, "second.txt"), "second");
-    };
-    await assert.rejects(replaceDir(place.dir, moveMidway, unexpected), /moved or replaced/);
-    assert.deepEqual(readdirSync(place.dir), ["a.txt"]);
-    assert.deepEqual(readdirSync(moved), ["first.txt"]);
-  });
-
   it("removes a replaced folder that holds a read-only one, and replaces again", { skip: ignoresPermissions }, async () => {
     await replaceDir(place.dir, write("one"), unexpected);
     mkdirSync(path.join(place.dir, "views"));

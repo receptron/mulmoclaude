@@ -85,8 +85,10 @@ export function closestExistingReal(absDir: string): string | null {
  *  removing or replacing `tree` would take it too. */
 export function liesWithin(tree: string, inner: string): boolean {
   const treeReal = realpathSyncOrNull(tree);
+  // A tree that is not there holds nothing; asking where `inner` leads could only fail.
+  if (treeReal === null) return false;
   const innerReal = closestExistingReal(path.resolve(inner));
-  return treeReal !== null && innerReal !== null && isWithinRoot(treeReal, innerReal);
+  return innerReal !== null && isWithinRoot(treeReal, innerReal);
 }
 
 const REACHED_THROUGH_LINK = "it is reached through a link while folders before it are removed";

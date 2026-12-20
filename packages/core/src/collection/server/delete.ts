@@ -29,7 +29,6 @@ import { isWithinRoot } from "../../files/containment.js";
 import { log, getWorkspaceRoot, isPresetSlug, projectSkillsDir, skillsStagingDir, stagingSkillDir, archiveDir as archiveRelDir } from "./host";
 import { writeFileAtPath } from "../../files/workspaceWrite.js";
 import { assertRemovableInOrder, holdsLink, isWorkspaceEscapeError, liesWithin, workspaceEntryPath } from "../../files/workspaceBoundary.js";
-import { assertSameFolder, reachedFolderId } from "../../files/folderIdentity.js";
 import { holdsAny, isOwnSkill, livePlaces, ownSkill } from "./livePlaces";
 import { isContainedInRoot } from "./paths";
 import { checkpointSqliteDatabase } from "./sqliteStore";
@@ -375,10 +374,7 @@ async function archiveAndRemove(collection: LoadedCollection, targets: RemovalTa
   // Put back first, so that the archive holds the canonical copy and not only the mirror of it.
   await restoreInterruptedSwap(stagingSkillDir(workspaceRoot, collection.slug) ?? collection.skillDir);
   await mkdir(workspaceEntryPath(targets.archiveDir), { recursive: true });
-  const archive = reachedFolderId(workspaceEntryPath(targets.archiveDir));
   await writeArchive(collection, targets.archiveDir, workspaceRoot);
-  // The collection is removed only once the archive it was copied into is still where it is reported.
-  assertSameFolder(workspaceEntryPath(targets.archiveDir), archive);
   await removeLocations(targets);
 }
 

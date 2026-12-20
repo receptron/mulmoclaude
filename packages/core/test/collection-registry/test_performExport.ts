@@ -206,6 +206,16 @@ describe("performExport of a feed, while the active skills folder cannot be reac
     // Read-only folders stop neither Windows nor a root user.
     skip: process.platform === "win32" || process.getuid?.() === 0,
   });
+  layouts.push({
+    what: ".claude/skills holds another skill and can be listed but not entered",
+    make: (root) => {
+      mkdirSync(path.join(root, ".claude", "skills", "notes"), { recursive: true });
+      chmodSync(path.join(root, ".claude", "skills"), LIST_ONLY);
+    },
+    undo: (root) => chmodSync(path.join(root, ".claude", "skills"), OWNER_ALL),
+    // Read-only folders stop neither Windows nor a root user.
+    skip: process.platform === "win32" || process.getuid?.() === 0,
+  });
   layouts.forEach(({ what, make, skip, undo }) => {
     it(`exports when ${what}`, { skip }, async () => {
       const root = mkdtempSync(path.join(tmpdir(), "mc-perform-export-feed-"));

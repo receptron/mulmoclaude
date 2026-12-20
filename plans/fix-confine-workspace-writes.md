@@ -45,6 +45,9 @@ sync did not.
 
 - Without the Docker sandbox the rule is off: the agent reaches the same files itself.
 - `unlink`, `rm`, `rename` and `mkdir` are check-then-use. Node has no `openat`.
+- A folder another writer moves or replaces while an operation fills, archives or publishes it is not detected: a tree copy, an
+  export or import staging folder, a new skill, a preset copy or a collection's archive can then end up partial or elsewhere.
+  Guarding that needs every step to work on an open folder rather than a path, which is the same missing `openat`.
 - `@mulmoclaude/accounting-plugin` uses the new core exports, so it needs its own release after core and before the launcher.
 - MulmoScript generation, its outputs, downloads and references: a separate change.
 - Runtime-plugin installation, extraction and its ledger lock under `plugins/`: the sandbox mounts `plugins/` read-only (only `plugins/src` is writable, and none of these use it), so it cannot plant a link there. Only the final package and ledger writes go through the atomic helpers.
