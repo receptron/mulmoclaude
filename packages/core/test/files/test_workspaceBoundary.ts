@@ -50,6 +50,13 @@ const WRITERS: readonly [string, (filePath: string) => Promise<void>][] = [
   ["copyFileAtPathSync", async (filePath) => copyFileAtPathSync(inWorkspace("source.txt"), filePath)],
 ];
 
+// More than two pieces of the copy, and not a whole number of them.
+const LARGE_COPY_BYTES = 2 * 1024 * 1024 + 12345;
+const PRIME_STRIDE = 31;
+const BYTE_VALUES = 256;
+const COPIED_MODE = 0o640;
+const PERMISSION_BITS = 0o777;
+
 /** The writers that do not replace a link standing in the file's own place. */
 const LINK_IN_PLACE: Record<string, string> = { appendFileAtPath: "refused", createFileAtPath: "EEXIST" };
 
@@ -65,6 +72,24 @@ describe("workspace boundary", () => {
   afterEach(() => {
     configureWorkspaceBoundary(null);
     [workspace, host].forEach((dir) => rmSync(dir, { recursive: true, force: true }));
+  });
+
+  it("copies a file larger than one piece byte for byte, with its permissions, between any two ends", { skip: IS_WINDOWS }, async () => {
+    const large = Buffer.from(Array.from({ length: LARGE_COPY_BYTES }, (_unused, index) => (index * PRIME_STRIDE) % BYTE_VALUES));
+    writeFileSync(inWorkspace("large.bin"), large);
+    chmodSync(inWorkspace("large.bin"), COPIED_MODE);
+    writeFileSync(inHost("large.bin"), large);
+    chmodSync(inHost("large.bin"), COPIED_MODE);
+    await copyFileAtPath(inWorkspace("large.bin"), inWorkspace("a.bin"));
+    copyFileAtPathSync(inWorkspace("large.bin"), inWorkspace("b.bin"));
+    await copyFileAtPath(inWorkspace("large.bin"), inHost("c.bin"));
+    copyFileAtPathSync(inWorkspace("large.bin"), inHost("d.bin"));
+    await copyFileAtPath(inHost("large.bin"), inWorkspace("e.bin"));
+    copyFileAtPathSync(inHost("large.bin"), inWorkspace("f.bin"));
+    [inWorkspace("a.bin"), inWorkspace("b.bin"), inHost("c.bin"), inHost("d.bin"), inWorkspace("e.bin"), inWorkspace("f.bin")].forEach((copied) => {
+      assert.ok(readFileSync(copied).equals(large), copied);
+      assert.equal(statSync(copied).mode & PERMISSION_BITS, COPIED_MODE, copied);
+    });
   });
 
   WRITERS.forEach(([name, write]) => {

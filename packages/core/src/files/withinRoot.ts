@@ -3,7 +3,7 @@
 
 import type { BigIntStats } from "node:fs";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from "node:fs";
-import { open } from "node:fs/promises";
+import { open, type FileHandle } from "node:fs/promises";
 import { isInsideRoot, realpathSyncOrNull } from "./containment.js";
 
 const PERMISSION_BITS = 0o777;
@@ -29,18 +29,32 @@ export async function readTextWithinRoot(rootReal: string, absPath: string): Pro
   return bytes === null ? null : Buffer.from(bytes.content).toString("utf-8");
 }
 
+/** A regular file inside `rootReal`, opened and proved to be the file the path leads to now; the caller closes it. */
+export interface OpenedFile {
+  handle: FileHandle;
+  mode: number;
+}
+
+/** Null when the file is missing, leads outside, is a FIFO or other non-file, or cannot be opened. */
+export async function openFileWithinRoot(rootReal: string, absPath: string): Promise<OpenedFile | null> {
+  const handle = await open(absPath, READ_FLAGS).catch(() => null);
+  if (handle === null) return null;
+  const opened = await handle.stat({ bigint: true }).catch(() => null);
+  if (opened !== null && isOpenedFileInside(rootReal, absPath, opened)) return { handle, mode: Number(opened.mode) & PERMISSION_BITS };
+  await handle.close();
+  return null;
+}
+
 /** The same read as bytes, with the file's permission bits. */
 export async function readBytesWithinRoot(rootReal: string, absPath: string): Promise<FileBytes | null> {
+  const file = await openFileWithinRoot(rootReal, absPath);
+  if (file === null) return null;
   try {
-    const handle = await open(absPath, READ_FLAGS);
-    try {
-      const opened = await handle.stat({ bigint: true });
-      return isOpenedFileInside(rootReal, absPath, opened) ? { content: await handle.readFile(), mode: Number(opened.mode) & PERMISSION_BITS } : null;
-    } finally {
-      await handle.close();
-    }
+    return { content: await file.handle.readFile(), mode: file.mode };
   } catch {
     return null;
+  } finally {
+    await file.handle.close();
   }
 }
 
@@ -55,17 +69,48 @@ export function readTextWithinRootSync(rootReal: string, absPath: string): strin
   return bytes === null ? null : Buffer.from(bytes.content).toString("utf-8");
 }
 
-/** Sync twin of `readBytesWithinRoot`. */
-export function readBytesWithinRootSync(rootReal: string, absPath: string): FileBytes | null {
+/** Sync twin of `OpenedFile`: an opened file descriptor, which the caller closes. */
+export interface OpenedDescriptor {
+  descriptor: number;
+  mode: number;
+}
+
+/** Sync twin of `openFileWithinRoot`. */
+export function openFileWithinRootSync(rootReal: string, absPath: string): OpenedDescriptor | null {
+  const descriptor = openOrNullSync(absPath);
+  if (descriptor === null) return null;
+  const opened = provenOpenedSync(rootReal, absPath, descriptor);
+  if (opened !== null) return { descriptor, mode: Number(opened.mode) & PERMISSION_BITS };
+  closeSync(descriptor);
+  return null;
+}
+
+function openOrNullSync(absPath: string): number | null {
   try {
-    const descriptor = openSync(absPath, READ_FLAGS);
-    try {
-      const opened = fstatSync(descriptor, { bigint: true });
-      return isOpenedFileInside(rootReal, absPath, opened) ? { content: readFileSync(descriptor), mode: Number(opened.mode) & PERMISSION_BITS } : null;
-    } finally {
-      closeSync(descriptor);
-    }
+    return openSync(absPath, READ_FLAGS);
   } catch {
     return null;
+  }
+}
+
+function provenOpenedSync(rootReal: string, absPath: string, descriptor: number): BigIntStats | null {
+  try {
+    const opened = fstatSync(descriptor, { bigint: true });
+    return isOpenedFileInside(rootReal, absPath, opened) ? opened : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Sync twin of `readBytesWithinRoot`. */
+export function readBytesWithinRootSync(rootReal: string, absPath: string): FileBytes | null {
+  const file = openFileWithinRootSync(rootReal, absPath);
+  if (file === null) return null;
+  try {
+    return { content: readFileSync(file.descriptor), mode: file.mode };
+  } catch {
+    return null;
+  } finally {
+    closeSync(file.descriptor);
   }
 }

@@ -10,6 +10,7 @@ import { stagingNameFor } from "./stagingName.js";
 import { renameWithWindowsRetry } from "./rename.js";
 import { isEnoent } from "./safe.js";
 import { isInsideRoot } from "./containment.js";
+import { copyHandle, isCopyFrom, type CopyFrom } from "./copyHandle.js";
 
 // O_NOFOLLOW / O_NONBLOCK are undefined on Windows; a FIFO planted in the workspace must not block the read.
 const READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
@@ -126,6 +127,9 @@ export async function openVerifiedWithinScope(scope: VerifiedScope, relative: st
   return null;
 }
 
+/** What a verified write puts in the file: bytes, or a copy of an opened file. */
+export type VerifiedContent = string | Uint8Array | CopyFrom;
+
 /** The directory of a file this call created, re-resolved, if it is inside the scope now and holds exactly the opened file. */
 async function verifiedCreatedFileDir(bound: BoundScope, dirReal: string, staging: string, handle: FileHandle): Promise<string | null> {
   const scopeReal = await scopeRealNow(bound);
@@ -135,7 +139,7 @@ async function verifiedCreatedFileDir(bound: BoundScope, dirReal: string, stagin
   return entry !== null && sameFile(entry, await handle.stat({ bigint: true })) ? dirAgain : null;
 }
 
-async function writeStaging(bound: BoundScope, dirReal: string, staging: string, content: string | Uint8Array, hooks: VerifiedWriteOptions): Promise<string> {
+async function writeStaging(bound: BoundScope, dirReal: string, staging: string, content: VerifiedContent, hooks: VerifiedWriteOptions): Promise<string> {
   await hooks.beforeOpen?.();
   const handle = await promises.open(path.join(dirReal, staging), CREATE_FLAGS, hooks.mode);
   try {
@@ -143,7 +147,7 @@ async function writeStaging(bound: BoundScope, dirReal: string, staging: string,
     const stagingDir = await verifiedCreatedFileDir(bound, dirReal, staging, handle);
     if (stagingDir === null) throw new Error(`refusing to write: ${dirReal} left the scope during the write`);
     if (hooks.exactMode !== undefined) await handle.chmod(hooks.exactMode);
-    await handle.writeFile(content);
+    await (isCopyFrom(content) ? copyHandle(content.copyFrom, handle) : handle.writeFile(content));
     return stagingDir;
   } finally {
     await handle.close();
@@ -181,7 +185,7 @@ export async function writeFileVerifiedInScope(
   scope: VerifiedScope,
   dirReal: string,
   leaf: string,
-  content: string | Uint8Array,
+  content: VerifiedContent,
   hooks: VerifiedWriteOptions = {},
 ): Promise<void> {
   assertSingleName(leaf);

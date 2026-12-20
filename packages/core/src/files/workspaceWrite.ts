@@ -13,7 +13,6 @@ import {
   openSync,
   promises,
   readFileSync,
-  statSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -22,8 +21,17 @@ import path from "node:path";
 import { renameSyncWithWindowsRetry } from "./rename.js";
 import { stagingNameFor } from "./stagingName.js";
 import { isInsideRoot, realpathSyncOrNull } from "./containment.js";
-import { appendFileVerifiedInScope, createFileVerifiedInScope, writeFileVerifiedInScope, type VerifiedScope } from "./verified.js";
-import { readBytesWithinRoot, readBytesWithinRootSync, type FileBytes } from "./withinRoot.js";
+import { appendFileVerifiedInScope, createFileVerifiedInScope, writeFileVerifiedInScope, type VerifiedContent, type VerifiedScope } from "./verified.js";
+import {
+  openFileWithinRoot,
+  openFileWithinRootSync,
+  readBytesWithinRoot,
+  readBytesWithinRootSync,
+  type FileBytes,
+  type OpenedDescriptor,
+  type OpenedFile,
+} from "./withinRoot.js";
+import { copyDescriptorSync, copyHandle, isCopyFromDescriptor, type CopyFromDescriptor } from "./copyHandle.js";
 import { workspaceEntry, WorkspaceEscapeError, type WorkspaceEntry } from "./workspaceBoundary.js";
 
 const STAGING_FLAGS = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0);
@@ -65,7 +73,7 @@ export interface Permissions {
 }
 
 /** False when the boundary does not cover the path, and nothing was written. */
-export async function writeInsideWorkspace(filePath: string, content: string | Uint8Array, permissions: Permissions = {}): Promise<boolean> {
+export async function writeInsideWorkspace(filePath: string, content: VerifiedContent, permissions: Permissions = {}): Promise<boolean> {
   const target = await destination(filePath);
   if (target === null) return false;
   await writeFileVerifiedInScope(target.scope, target.dirReal, target.leaf, content, permissions);
@@ -81,12 +89,16 @@ function assertStagingInside(filePath: string, stagingName: string, descriptor: 
   if (onDisk === undefined || !sameFile(onDisk, fstatSync(descriptor, { bigint: true }))) throw new WorkspaceEscapeError(filePath);
 }
 
-function writeStagingSync(filePath: string, staging: string, content: string | Uint8Array, { mode, exactMode }: Permissions): void {
+/** What a synchronous verified write puts in the file: bytes, or a copy of an opened file. */
+type SyncContent = string | Uint8Array | CopyFromDescriptor;
+
+function writeStagingSync(filePath: string, staging: string, content: SyncContent, { mode, exactMode }: Permissions): void {
   const descriptor = openSync(staging, STAGING_FLAGS, mode);
   try {
     assertStagingInside(filePath, path.basename(staging), descriptor);
     if (exactMode !== undefined) fchmodSync(descriptor, exactMode);
-    writeFileSync(descriptor, content);
+    if (isCopyFromDescriptor(content)) copyDescriptorSync(content.copyFromDescriptor, descriptor);
+    else writeFileSync(descriptor, content);
   } finally {
     closeSync(descriptor);
   }
@@ -101,7 +113,7 @@ function removeQuietlySync(absPath: string): void {
 }
 
 /** Sync twin of `writeInsideWorkspace`. */
-export function writeInsideWorkspaceSync(filePath: string, content: string | Uint8Array, permissions: Permissions = {}): boolean {
+export function writeInsideWorkspaceSync(filePath: string, content: SyncContent, permissions: Permissions = {}): boolean {
   const target = destinationSync(filePath);
   if (target === null) return false;
   const staging = path.join(target.dirReal, stagingNameFor(target.leaf));
@@ -199,28 +211,92 @@ export function readTextAtPathSync(filePath: string): string {
   return bytes === null ? readFileSync(filePath, "utf-8") : textOf(bytes);
 }
 
-/** `copyFile` where either end may lie inside the workspace. A link at `dest` inside it is replaced, not followed. */
+/** Null when the boundary does not cover the path; throws when it does and the file is missing or leads outside. */
+async function openInsideWorkspace(filePath: string): Promise<OpenedFile | null> {
+  const file = insideFile(filePath);
+  if (file === null) return null;
+  const opened = file.real === null ? null : await openFileWithinRoot(file.rootReal, file.real);
+  if (opened === null) throw new Error(`cannot read ${filePath}: missing, not a regular file, or outside the workspace`);
+  return opened;
+}
+
+function openInsideWorkspaceSync(filePath: string): OpenedDescriptor | null {
+  const file = insideFile(filePath);
+  if (file === null) return null;
+  const opened = file.real === null ? null : openFileWithinRootSync(file.rootReal, file.real);
+  if (opened === null) throw new Error(`cannot read ${filePath}: missing, not a regular file, or outside the workspace`);
+  return opened;
+}
+
+async function openPlainFile(filePath: string): Promise<OpenedFile> {
+  const handle = await promises.open(filePath, "r");
+  try {
+    return { handle, mode: (await handle.stat()).mode };
+  } catch (err) {
+    await handle.close();
+    throw err;
+  }
+}
+
+async function copyToPlainFile(source: OpenedFile, dest: string): Promise<void> {
+  const target = await promises.open(dest, "w");
+  try {
+    await copyHandle(source.handle, target);
+  } finally {
+    await target.close();
+  }
+  await promises.chmod(dest, source.mode);
+}
+
+/** `copyFile` where either end may lie inside the workspace. A link at `dest` inside it is replaced, not followed. The bytes
+ *  go a piece at a time from the opened source, so a file of any size is copied. */
 export async function copyFileAtPath(src: string, dest: string): Promise<void> {
-  const inside = await readInsideWorkspace(src);
+  const inside = await openInsideWorkspace(src);
   if (inside === null && workspaceEntry(dest) === null) {
     await promises.copyFile(src, dest);
     return;
   }
-  const { content, mode } = inside ?? { content: await promises.readFile(src), mode: (await promises.stat(src)).mode };
-  if (await writeInsideWorkspace(dest, content, { exactMode: mode })) return;
-  await promises.writeFile(dest, content);
-  await promises.chmod(dest, mode);
+  const source = inside ?? (await openPlainFile(src));
+  try {
+    if (await writeInsideWorkspace(dest, { copyFrom: source.handle }, { exactMode: source.mode })) return;
+    await copyToPlainFile(source, dest);
+  } finally {
+    await source.handle.close();
+  }
+}
+
+function openPlainFileSync(filePath: string): OpenedDescriptor {
+  const descriptor = openSync(filePath, "r");
+  try {
+    return { descriptor, mode: fstatSync(descriptor).mode };
+  } catch (err) {
+    closeSync(descriptor);
+    throw err;
+  }
+}
+
+function copyToPlainFileSync(source: OpenedDescriptor, dest: string): void {
+  const target = openSync(dest, "w");
+  try {
+    copyDescriptorSync(source.descriptor, target);
+  } finally {
+    closeSync(target);
+  }
+  chmodSync(dest, source.mode);
 }
 
 /** Sync twin of `copyFileAtPath`. */
 export function copyFileAtPathSync(src: string, dest: string): void {
-  const inside = readInsideWorkspaceSync(src);
+  const inside = openInsideWorkspaceSync(src);
   if (inside === null && workspaceEntry(dest) === null) {
     copyFileSync(src, dest);
     return;
   }
-  const { content, mode } = inside ?? { content: readFileSync(src), mode: statSync(src).mode };
-  if (writeInsideWorkspaceSync(dest, content, { exactMode: mode })) return;
-  writeFileSync(dest, content);
-  chmodSync(dest, mode);
+  const source = inside ?? openPlainFileSync(src);
+  try {
+    if (writeInsideWorkspaceSync(dest, { copyFromDescriptor: source.descriptor }, { exactMode: source.mode })) return;
+    copyToPlainFileSync(source, dest);
+  } finally {
+    closeSync(source.descriptor);
+  }
 }
