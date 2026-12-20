@@ -11,7 +11,7 @@ import { isRecord } from "../guards.js";
 import { parseSkillDescription } from "./skillDescription.js";
 import { buildExport, type ExportMeta, type ExportResult } from "./exportCollection.js";
 import { withCollectionChange } from "../../server/changeLock.js";
-import { livePlaces, placesToKeep } from "../../server/livePlaces.js";
+import { livePlaces, NO_OWN_SKILL, placesToKeep } from "../../server/livePlaces.js";
 
 const STATUS_NOT_FOUND = 404;
 const STATUS_UNPROCESSABLE = 422;
@@ -55,6 +55,6 @@ async function exportNamed(slug: string, opts: ExportOptions, workspaceRoot: str
     tags: [],
     license: opts.license,
   };
-  const keep = placesToKeep(await livePlaces(workspaceRoot), "");
+  const keep = placesToKeep(await livePlaces(workspaceRoot), NO_OWN_SKILL);
   return buildExport({ workspaceRoot, skillDir: collection.skillDir, dataDir: collection.dataDir, meta, includeSeed: opts.includeSeed, keep });
 }

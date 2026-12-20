@@ -12,7 +12,7 @@ import path from "node:path";
 import { copyTreeAtPath } from "../../../files/copyTree.js";
 import { holdsLink, workspaceFolderPath } from "../../../files/workspaceBoundary.js";
 import { holdsAny } from "../../server/livePlaces.js";
-import { replaceDir, setAsideBeside } from "../../../files/replaceDir.js";
+import { leadsIntoSetAside, replaceDir, setAsideBeside } from "../../../files/replaceDir.js";
 import { listOrEmpty, meansMissing } from "../../../files/missing.js";
 import { withCollectionChange } from "../../server/changeLock.js";
 
@@ -182,7 +182,7 @@ export async function buildExport(params: ExportRequest): Promise<ExportResult> 
 
   // The export folder is replaced whole: it must not hold what it is made from.
   const replaced = [namedOutDir, ...setAsideBeside(namedOutDir)];
-  if (holdsAny(replaced, [safeSkillDir, safeDataDir, ...keep])) {
+  if (leadsIntoSetAside(namedOutDir) || holdsAny(replaced, [safeSkillDir, safeDataDir, ...keep])) {
     return { ok: false, status: STATUS_CONFLICT, error: "the export folder holds the collection's own files; nothing was exported" };
   }
   // A link is copied as a link, and could lead into the export it is replaced by.

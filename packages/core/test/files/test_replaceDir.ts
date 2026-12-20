@@ -129,6 +129,17 @@ describe("replaceDir", () => {
     assert.equal(readFileSync(path.join(dir, "a.txt"), "utf-8"), "mine");
   });
 
+  [".mulmoclaude-previous-out", ".mulmoclaude-replacing-out"].forEach((name) => {
+    it(`changes nothing when the folder is a link into ${name}, which replacing it would clear`, async () => {
+      const copy = path.join(place.parent, name);
+      mkdirSync(copy);
+      writeFileSync(path.join(copy, "a.txt"), "only copy");
+      symlinkSync(copy, place.dir, "junction");
+      await assert.rejects(replaceDir(place.dir, write("new"), unexpected));
+      assert.equal(readFileSync(path.join(place.dir, "a.txt"), "utf-8"), "only copy");
+    });
+  });
+
   it("lists only the set-aside folders that restoring would put back", async () => {
     mkdirSync(path.join(place.parent, ".mulmoclaude-previous-gone"));
     mkdirSync(path.join(place.parent, ".mulmoclaude-previous-here"));

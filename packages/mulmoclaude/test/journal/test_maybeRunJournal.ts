@@ -15,6 +15,9 @@
 import { beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "fs/promises";
+import { mkdirSync, realpathSync, symlinkSync } from "node:fs";
+import { configureWorkspaceBoundary } from "@mulmoclaude/core/files";
+import { summariesRoot, TOPICS_DIR } from "../../server/workspace/journal/paths.js";
 
 import path from "path";
 import { __resetForTests, maybeRunJournal } from "../../server/workspace/journal/index.js";
@@ -177,5 +180,27 @@ describe("maybeRunJournal — waits for the boot-time memory migrations (#3454)"
     await maybeRunJournal({ workspaceRoot: await makeFreshWorkspace(), mode: "haiku", summarize: countingSummarize, force: true });
     assert.ok(singlePassCalls >= 1, "baseline: one pass over the same input reaches summarize");
     assert.equal(summarizeCalls, singlePassCalls, "exactly one pass ran after release: the waiting run, not the concurrent trigger");
+  });
+});
+
+describe("maybeRunJournal — a day the summaries folder refuses", () => {
+  it("is not sent for memory extraction, since it stays unprocessed and comes back", { skip: process.platform === "win32" }, async () => {
+    __resetForTests();
+    const workspaceRoot = realpathSync.native(await makeFreshWorkspace());
+    const outside = realpathSync.native(makeTempDir("mulmo-maybe-run-journal-outside-"));
+    mkdirSync(summariesRoot(workspaceRoot), { recursive: true });
+    symlinkSync(outside, path.join(summariesRoot(workspaceRoot), TOPICS_DIR), "junction");
+    const systems: string[] = [];
+    const summarize: Summarize = async (system) => {
+      systems.push(system);
+      return '{"dailySummaryMarkdown":"# x","topicUpdates":[]}';
+    };
+    configureWorkspaceBoundary({ root: workspaceRoot, enforced: () => true });
+    try {
+      await maybeRunJournal({ workspaceRoot, mode: "haiku", summarize, force: true });
+    } finally {
+      configureWorkspaceBoundary(null);
+    }
+    assert.deepEqual(systems, []);
   });
 });

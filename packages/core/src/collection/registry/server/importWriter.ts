@@ -31,8 +31,8 @@ import { claudeSkillDir, dataSkillDir, mirrorSkillWrite } from "../../../skill-b
 import { log, projectSkillsDir, skillsStagingDir } from "../../server/host.js";
 import { errorMessage } from "../../server/util.js";
 import { writeFileAtomic } from "../../../files/atomic.js";
-import { replaceDir, restoreInterruptedSwaps, setAsideBeside, setAsidesIn } from "../../../files/replaceDir.js";
-import { holdsAny, livePlaces, placesToKeep, type CollectionPlaces } from "../../server/livePlaces.js";
+import { leadsIntoSetAside, replaceDir, restoreInterruptedSwaps, setAsideBeside, setAsidesIn } from "../../../files/replaceDir.js";
+import { holdsAny, livePlaces, ownSkill, placesToKeep, type CollectionPlaces } from "../../server/livePlaces.js";
 import { listFolderOrEmpty, listOrEmpty } from "../../../files/missing.js";
 import { countedCollectionChange, withCollectionChange } from "../../server/changeLock.js";
 import { createFileAtPath, writeFileAtPath } from "../../../files/workspaceWrite.js";
@@ -394,7 +394,7 @@ async function activateInstall(
 function replacesLiveFolder(workspaceRoot: string, installedDir: string, replaced: string[], kept: string[]): boolean {
   const live = [projectSkillsDir(workspaceRoot), importInstall(workspaceRoot).skillsDir, ...kept];
   // Only the installation is swapped through set-aside copies; the active mirror is written and pruned in place.
-  return holdsAny([...replaced, ...setAsideBeside(installedDir)], live);
+  return leadsIntoSetAside(installedDir) || holdsAny([...replaced, ...setAsideBeside(installedDir)], live);
 }
 
 /** Putting back an interrupted install moves what it holds: refused while it holds any collection's records or skills. */
@@ -531,7 +531,10 @@ async function installImport(params: ImportRequest): Promise<ImportResult> {
   if (hasSeed(bundle)) workspaceFolderPath(dataDir);
   const hadRecords = hasSeed(bundle) && (await listOrEmpty(dataDir)).length > 0;
   // Asked again: putting back an interrupted install can bring back a schema that declares other places.
-  const refused = layoutRefusal(workspaceRoot, localSlug, bundle, target.targetDir, [dataDir, ...placesToKeep(await livePlaces(workspaceRoot), localSlug)]);
+  const refused = layoutRefusal(workspaceRoot, localSlug, bundle, target.targetDir, [
+    dataDir,
+    ...placesToKeep(await livePlaces(workspaceRoot), ownSkill(workspaceRoot, localSlug)),
+  ]);
   if (refused !== null) return refused;
 
   const origin: ImportOrigin = { registry, author: entry.author, slug: entry.slug, version: entry.version, contentSha: entry.contentSha, importedAt: nowIso };

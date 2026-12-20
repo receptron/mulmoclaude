@@ -9,9 +9,7 @@ import { projectSkillsDir, skillsStagingDir } from "./host";
 
 export interface CollectionPlaces {
   slug: string;
-  /** Every spelling that names this skill: on a volume that ignores case, two of them can be one folder. */
-  names: string[];
-  /** Its skill copies; for a skill that is not a collection, its entry in the active skills folder. */
+  /** Its skill copies, and its entry in the active skills folder, collection or not. */
   skills: string[];
   /** Records and database files: the collection's own delete removes them, nothing else may. */
   records: string[];
@@ -21,15 +19,11 @@ export interface CollectionPlaces {
 
 const SQLITE_SIDECARS = ["", "-wal", "-journal", "-shm"];
 
-/** The spellings of one skill; the first is the one it is listed under. */
-type Spellings = [string, ...string[]];
-
-function placesOf(found: LoadedCollection[], names: Spellings, activeEntries: string[]): CollectionPlaces {
+function placesOf(found: LoadedCollection[], slug: string, activeEntry: string): CollectionPlaces {
   const database = (file: string | undefined): string[] => (file === undefined ? [] : SQLITE_SIDECARS.map((suffix) => `${file}${suffix}`));
   return {
-    slug: names[0],
-    names,
-    skills: [...found.map((collection) => collection.skillDir), ...activeEntries],
+    slug,
+    skills: [...found.map((collection) => collection.skillDir), activeEntry],
     records: found.flatMap((collection) => [collection.dataDir, ...database(collection.storageFile)]),
     userOwned: found.flatMap((collection) => (collection.dataSourceFile === undefined ? [] : [collection.dataSourceFile])),
   };
@@ -40,55 +34,54 @@ async function skillNames(dir: string | null): Promise<string[]> {
   return dir === null ? [] : (await listFolderOrEmpty(dir)).filter((name) => !name.startsWith("."));
 }
 
+async function placesNamed(slug: string, active: Map<string, LoadedCollection>, workspaceRoot: string): Promise<CollectionPlaces> {
+  const found = active.get(slug);
+  const staged = found === undefined || found.source === "project" ? await loadStagedCollection(slug, workspaceRoot) : null;
+  const collections = [found, staged].filter((collection): collection is LoadedCollection => collection !== undefined && collection !== null);
+  return placesOf(collections, slug, path.join(projectSkillsDir(workspaceRoot), slug));
+}
+
+/** Every skill's places, one entry per name on disk: each collection's, as its active schema and its installed schema declare
+ *  them (an installation with no active copy included), and every other entry of the active skills folder, which is someone's
+ *  skill too. */
+export async function livePlaces(workspaceRoot: string): Promise<CollectionPlaces[]> {
+  const active = new Map((await discoverCollections({ workspaceRoot })).map((collection) => [collection.slug, collection]));
+  const fromDisk = [...(await skillNames(skillsStagingDir(workspaceRoot))), ...(await skillNames(projectSkillsDir(workspaceRoot)))];
+  const names = [...new Set([...active.keys(), ...fromDisk])];
+  return Promise.all(names.map((slug) => placesNamed(slug, active, workspaceRoot)));
+}
+
 const fileId = (target: string): string | null => {
   const found = statSync(target, { throwIfNoEntry: false });
   return found === undefined ? null : `${found.dev}:${found.ino}`;
 };
 
-/** Spellings that differ only in case and lead to one folder in either skills folder are one skill. */
-function groupSpellings(names: string[], dirs: string[]): Spellings[] {
-  const sameFolder = (one: string, other: string): boolean =>
-    one.toLowerCase() === other.toLowerCase() &&
-    dirs.some((dir) => {
-      const folderId = fileId(path.join(dir, one));
-      return folderId !== null && folderId === fileId(path.join(dir, other));
-    });
-  return names.reduce<Spellings[]>((groups, name) => {
-    const group = groups.find((spellings) => sameFolder(spellings[0], name));
-    if (group === undefined) return [...groups, [name]];
-    group.push(name);
-    return groups;
-  }, []);
+/** The skill an operation acts on, known by its folders on disk as well as by name: on a volume that ignores case another
+ *  spelling of its name is the same folder, and the same skill. */
+export interface OwnSkill {
+  slug: string;
+  folders: Set<string>;
 }
 
-async function placesNamed(names: Spellings, active: Map<string, LoadedCollection>, workspaceRoot: string, activeDir: string): Promise<CollectionPlaces> {
-  const found = names.map((name) => active.get(name)).find((collection) => collection !== undefined);
-  const staged = found === undefined || found.source === "project" ? await loadStagedCollection(found?.slug ?? names[0], workspaceRoot) : null;
-  const collections = [found, staged].filter((collection): collection is LoadedCollection => collection !== undefined && collection !== null);
-  return placesOf(
-    collections,
-    names,
-    names.map((name) => path.join(activeDir, name)),
-  );
-}
-
-/** Every skill's places: each collection's, as its active schema and its installed schema declare them (an installation with no
- *  active copy included), and every other entry of the active skills folder, which is someone's skill too. */
-export async function livePlaces(workspaceRoot: string): Promise<CollectionPlaces[]> {
-  const activeDir = projectSkillsDir(workspaceRoot);
+export function ownSkill(workspaceRoot: string, slug: string): OwnSkill {
   const staging = skillsStagingDir(workspaceRoot);
-  const active = new Map((await discoverCollections({ workspaceRoot })).map((collection) => [collection.slug, collection]));
-  const names = [...new Set([...active.keys(), ...(await skillNames(staging)), ...(await skillNames(activeDir))])];
-  const groups = groupSpellings(names, staging === null ? [activeDir] : [activeDir, staging]);
-  return Promise.all(groups.map((spellings) => placesNamed(spellings, active, workspaceRoot, activeDir)));
+  const copies = [path.join(projectSkillsDir(workspaceRoot), slug), ...(staging === null ? [] : [path.join(staging, slug)])];
+  return { slug, folders: new Set(copies.map(fileId).filter((found): found is string => found !== null)) };
 }
 
-/** The places of the skill called `slug`, in any spelling that leads to its folder. */
-export const placesOfSkill = (all: CollectionPlaces[], slug: string): CollectionPlaces | undefined => all.find((places) => places.names.includes(slug));
+/** An operation that acts on no skill of its own. */
+export const NO_OWN_SKILL: OwnSkill = { slug: "", folders: new Set() };
 
-/** Every place except the skill copies of `slug`, which its own import or delete replaces. */
-export const placesToKeep = (all: CollectionPlaces[], slug: string): string[] =>
-  all.flatMap((places) => [...(places.names.includes(slug) ? [] : places.skills), ...places.records, ...places.userOwned]);
+export const isOwnSkill = (places: CollectionPlaces, own: OwnSkill): boolean =>
+  places.slug === own.slug ||
+  places.skills.some((skill) => {
+    const found = fileId(skill);
+    return found !== null && own.folders.has(found);
+  });
+
+/** Every place except the skill copies of `own`, which its own import or delete replaces. */
+export const placesToKeep = (all: CollectionPlaces[], own: OwnSkill): string[] =>
+  all.flatMap((places) => [...(isOwnSkill(places, own) ? [] : places.skills), ...places.records, ...places.userOwned]);
 
 /** True when moving or removing one of `trees` could take one of `kept`: it holds one, or it holds a link, which could lead
  *  anywhere. A link is refused rather than followed, so some safe layouts are refused too. */

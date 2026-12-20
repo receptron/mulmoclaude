@@ -689,6 +689,16 @@ describe("writeImportedCollection", () => {
     assert.ok(existsSync(path.join(aside, "items", "a.json")));
   });
 
+  it("refuses, changing nothing, an update whose installation is a link into the copy an earlier swap set aside", async () => {
+    assert.equal((await importBundle(makeBundle())).ok, true);
+    const aside = path.join(path.dirname(sourceDir(wsRoot)), ".mulmoclaude-previous-movies");
+    renameSync(sourceDir(wsRoot), aside);
+    symlinkSync(aside, sourceDir(wsRoot), "junction");
+    const result = await importBundle(makeBundle({ "SKILL.md": "newer" }));
+    assert.equal(result.ok ? 0 : result.status, 409);
+    assert.notEqual(readFileSync(path.join(sourceDir(wsRoot), "SKILL.md"), "utf-8"), "newer");
+  });
+
   it("updates a collection whose active folder is spelled in another case, on a volume that ignores case", async (ctx) => {
     assert.equal((await importBundle(makeBundle())).ok, true);
     if (!existsSync(path.join(path.dirname(mirrorDir(wsRoot)), "MOVIES"))) {

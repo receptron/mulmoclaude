@@ -89,6 +89,19 @@ export function liesWithin(tree: string, inner: string): boolean {
   return treeReal !== null && innerReal !== null && isWithinRoot(treeReal, innerReal);
 }
 
+const REACHED_THROUGH_EARLIER = "it is reached through a folder removed before it";
+
+/** Throws, while the rule is enforced, when a path removed in `order` is reached through one removed before it without being
+ *  named under it: by its turn its folder is gone or a link to nothing, and the removal would stop half done. */
+export function assertRemovableInOrder(order: readonly string[]): void {
+  if (enforcedRoot() === null) return;
+  order.forEach((target, index) => {
+    const folder = path.dirname(path.resolve(target));
+    const through = order.slice(0, index).find((earlier) => !isWithinRoot(path.resolve(earlier), folder) && liesWithin(earlier, folder));
+    if (through !== undefined) throw new WorkspaceEscapeError(path.resolve(target), REACHED_THROUGH_EARLIER);
+  });
+}
+
 /** True when the folder holds a link anywhere beneath it; false when there is no folder. */
 export function holdsLink(dir: string): boolean {
   const found = lstatSync(dir, { throwIfNoEntry: false });

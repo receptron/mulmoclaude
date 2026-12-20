@@ -6,7 +6,7 @@
 
 import { rm } from "node:fs/promises";
 import path from "node:path";
-import { isWorkspaceEscapeError, workspaceEntry, workspaceEntryPath } from "../../files/workspaceBoundary.js";
+import { assertRemovableInOrder, isWorkspaceEscapeError, workspaceEntry, workspaceEntryPath } from "../../files/workspaceBoundary.js";
 import { discoverCollections, resolveDataDir, safeSlugName, type LoadedCollection } from "../../collection/server/index.js";
 import { log, requireFeedsHost } from "./host.js";
 import { feedDir } from "../paths.js";
@@ -42,6 +42,7 @@ export async function removeFeed(workspaceRoot: string, slug: string): Promise<b
   // Both resolved before either is removed: a refusal throws with the feed and its records intact.
   const targets = [...recordsTarget(workspaceRoot, safe), feedDir(safe, workspaceRoot)];
   targets.forEach((target) => workspaceEntryPath(target));
+  assertRemovableInOrder(targets);
   try {
     for (const target of targets) await rm(workspaceEntryPath(target), { recursive: true, force: true }); // asked again: the one before can take long
     log.info("feeds", "feed + records removed", { slug: safe });

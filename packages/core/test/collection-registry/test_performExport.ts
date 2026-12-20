@@ -123,6 +123,17 @@ describe("performExport", () => {
     assert.ok(existsSync(path.join(outDir, "items", "a.json")));
   });
 
+  it("refuses, keeping it, an export whose folder is a link into the copy a replacement clears", async () => {
+    const outDir = path.join(place.root, "data", "registry-export", "isamu", "movies");
+    const copy = path.join(path.dirname(outDir), ".mulmoclaude-replacing-movies");
+    mkdirSync(copy, { recursive: true });
+    writeFileSync(path.join(copy, "SKILL.md"), "only copy");
+    symlinkSync(copy, outDir, "junction");
+    const exported = await performExport("movies", { author: "isamu", license: "MIT", includeSeed: false }, place.root);
+    assert.equal(exported.ok ? 0 : exported.status, 409);
+    assert.equal(readFileSync(path.join(outDir, "SKILL.md"), "utf-8"), "only copy");
+  });
+
   it("reads the collection only once it holds the collection lock, so meta and schema agree", async () => {
     // Handed out in an object: returned as is, the export would be awaited inside the lock it waits for.
     const queued = await withCollectionChange(place.root, async () => {

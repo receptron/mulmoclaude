@@ -3,7 +3,7 @@ import { lstatSync } from "node:fs";
 import path from "node:path";
 import { isErrorWithCode } from "@mulmoclaude/common";
 import { listFolderOrEmpty } from "./missing.js";
-import { workspaceEntryPath } from "./workspaceBoundary.js";
+import { liesWithin, workspaceEntryPath } from "./workspaceBoundary.js";
 
 export interface ReplaceDirOptions {
   /** The folder was chosen because nothing was there: whatever has appeared since is kept, and the call rejects with `EEXIST`.
@@ -49,6 +49,9 @@ const fits = (name: string): boolean => Buffer.byteLength(path.basename(name)) <
  *  too long to exist is left out. */
 export const setAsideBeside = (dir: string): string[] => [beside(dir, REPLACING), beside(dir, PREVIOUS)].filter(fits);
 
+/** True when `dir` really lies inside a copy beside it, which its replacement clears before anything new is built. */
+export const leadsIntoSetAside = (dir: string): boolean => setAsideBeside(dir).some((copy) => liesWithin(copy, dir));
+
 /** Fills a folder beside `dir` and swaps it in once it is complete; a rejection means the new one did not go in.
  *
  *  Of the two names beside `dir`, the `REPLACING` one is always disposable. The `PREVIOUS` one is there only during the swap, and while
@@ -58,6 +61,7 @@ export const setAsideBeside = (dir: string): string[] => [beside(dir, REPLACING)
 export async function replaceDir<T>(dir: string, fill: (staging: string) => Promise<T>, { mustBeNew = false, onLeftover }: ReplaceDirOptions): Promise<T> {
   const staging = beside(dir, REPLACING);
   const previous = beside(dir, PREVIOUS);
+  if (leadsIntoSetAside(dir)) throw new Error(`${dir} leads into a copy beside it that replacing it would clear; nothing was changed`);
   await removeTree(staging);
   await settleInterruptedSwap(dir, previous);
   await mkdir(workspaceEntryPath(staging), { recursive: true });

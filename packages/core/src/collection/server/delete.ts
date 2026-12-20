@@ -28,8 +28,8 @@ import { removeTree, restoreInterruptedSwap, setAsideBeside } from "../../files/
 import { isWithinRoot } from "../../files/containment.js";
 import { log, getWorkspaceRoot, isPresetSlug, projectSkillsDir, skillsStagingDir, stagingSkillDir, archiveDir as archiveRelDir } from "./host";
 import { writeFileAtPath } from "../../files/workspaceWrite.js";
-import { holdsLink, isWorkspaceEscapeError, liesWithin, workspaceEntryPath } from "../../files/workspaceBoundary.js";
-import { holdsAny, livePlaces, placesOfSkill } from "./livePlaces";
+import { assertRemovableInOrder, holdsLink, isWorkspaceEscapeError, liesWithin, workspaceEntryPath } from "../../files/workspaceBoundary.js";
+import { holdsAny, isOwnSkill, livePlaces, ownSkill } from "./livePlaces";
 import { isContainedInRoot } from "./paths";
 import { checkpointSqliteDatabase } from "./sqliteStore";
 import { ingestStatePath } from "../../feeds/paths";
@@ -303,6 +303,7 @@ function removalTargets(collection: LoadedCollection, workspaceRoot: string, arc
   const emptyParent = path.dirname(collection.dataDir);
   const files = [ingestState, ...database];
   [archiveDir, ...trees, emptyParent, ...files].forEach((target) => workspaceEntryPath(target));
+  assertRemovableInOrder([...trees, emptyParent, ...files]);
   return { archiveDir, trees, emptyParent, files };
 }
 
@@ -311,13 +312,13 @@ function removalTargets(collection: LoadedCollection, workspaceRoot: string, arc
 async function removesWhatMustSurvive(collection: LoadedCollection, { archiveDir, trees, files }: RemovalTargets, workspaceRoot: string): Promise<boolean> {
   const staging = skillsStagingDir(workspaceRoot);
   const all = await livePlaces(workspaceRoot);
+  const self = ownSkill(workspaceRoot, collection.slug);
   // Its own records go, archived first; every other collection's places, and its own data-source file, stay.
-  const others = all.flatMap((places) =>
-    places.names.includes(collection.slug) ? places.userOwned : [...places.skills, ...places.records, ...places.userOwned],
-  );
+  const others = all.flatMap((places) => (isOwnSkill(places, self) ? places.userOwned : [...places.skills, ...places.records, ...places.userOwned]));
   const kept = [archiveDir, projectSkillsDir(workspaceRoot), ...(staging === null ? [] : [staging]), ...others];
   // Putting back a copy left aside moves what it holds, before the archive is made.
-  const own = placesOfSkill(all, collection.slug)?.records ?? [collection.dataDir];
+  const ownRecords = all.filter((places) => isOwnSkill(places, self)).flatMap((places) => places.records);
+  const own = ownRecords.length > 0 ? ownRecords : [collection.dataDir];
   return holdsAny([...trees, ...files], kept) || holdsAny(setAsideBeside(stagingSkillDir(workspaceRoot, collection.slug) ?? collection.skillDir), own);
 }
 
