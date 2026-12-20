@@ -380,6 +380,14 @@ describe("writeImportedCollection", () => {
     assert.ok(existsSync(path.join(sourceDir(wsRoot), "SKILL.md")));
   });
 
+  it("imports for the first time when the active skills folder will be the staging one under another name", async () => {
+    mkdirSync(path.join(wsRoot, "data"), { recursive: true });
+    symlinkSync(path.join(wsRoot, "data"), path.join(wsRoot, ".claude"), "junction");
+    const fresh = await importBundle(makeBundle());
+    assert.equal(fresh.ok && fresh.localSlug, "movies");
+    assert.ok(existsSync(path.join(sourceDir(wsRoot), "SKILL.md")));
+  });
+
   [
     ["staging", sourceDir],
     ["active", mirrorDir],

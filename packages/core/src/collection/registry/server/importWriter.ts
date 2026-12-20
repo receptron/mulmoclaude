@@ -175,11 +175,19 @@ async function findMatchingInstall(skillsDir: string, registry: string, entry: R
  *  `.origin.json` and every non-allowlisted asset (notably `views/`) stay in a
  *  tree that reads and deletes now deliberately ignore. Update would not find
  *  the provenance, and delete would leave the install behind. */
+/** Where `target` is on disk, through its nearest existing folder when it is not there yet. */
+function placeOnDisk(target: string): string {
+  const real = realpathSyncOrNull(target);
+  if (real !== null) return real;
+  const parent = path.dirname(target);
+  return parent === target ? target : path.join(placeOnDisk(parent), path.basename(target));
+}
+
 function importInstall(workspaceRoot: string): { skillsDir: string; mirrors: boolean } {
   const staging = skillsStagingDir(workspaceRoot);
   const active = projectSkillsDir(workspaceRoot);
-  // A staging tree that is the active one under another name has nothing to mirror to.
-  const sameTree = staging !== null && realpathSyncOrNull(staging) !== null && realpathSyncOrNull(staging) === realpathSyncOrNull(active);
+  // A staging tree that is the active one under another name, now or once created, has nothing to mirror to.
+  const sameTree = staging !== null && placeOnDisk(staging) === placeOnDisk(active);
   return staging === null || sameTree ? { skillsDir: staging ?? active, mirrors: false } : { skillsDir: staging, mirrors: true };
 }
 

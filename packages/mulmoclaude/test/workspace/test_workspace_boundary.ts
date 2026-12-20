@@ -245,11 +245,15 @@ describe("workspace boundary in the host's stores", () => {
   it("binds the boundary and learns about the sandbox before it sets the workspace up", async () => {
     configureWorkspaceBoundary(null);
     linkAway("config", {});
-    const setUpWhenAsked: boolean[] = [];
-    await app.opening.openWorkspace(async () => {
-      setUpWhenAsked.push(existsSync(inWorkspace(".git")));
+    const probe = { answer: (): void => {} };
+    const answered = new Promise<void>((resolve) => {
+      probe.answer = resolve;
     });
-    assert.deepEqual(setUpWhenAsked, [false]);
+    const opening = app.opening.openWorkspace(() => answered);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(existsSync(inWorkspace(".git")), false);
+    probe.answer();
+    await opening;
     assert.equal(existsSync(inWorkspace(".git")), true);
     assert.deepEqual(snapshot(), []);
   });
