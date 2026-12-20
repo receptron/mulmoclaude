@@ -159,6 +159,30 @@ describe("atomic writers — a path spelled through a linked folder and `..`", (
   });
 });
 
+describe("atomic writers — a destination that ends with a separator", () => {
+  // The staging file goes inside the named folder, as `${filePath}.<random>.tmp` always put it.
+  const writers: readonly [string, (filePath: string) => Promise<void>][] = [
+    ["writeFileAtomic", async (filePath) => writeFileAtomic(filePath, "x")],
+    ["writeFileAtomicSync", async (filePath) => writeFileAtomicSync(filePath, "x")],
+  ];
+  writers.forEach(([name, write]) => {
+    it(`${name} tries to stage inside the folder`, async (ctx) => {
+      if (process.platform === "win32" || process.getuid?.() === 0) {
+        ctx.skip("POSIX permissions, non-root");
+        return;
+      }
+      const dir = path.join(tmpDir, `trailing-${name}`);
+      mkdirSync(dir);
+      chmodSync(dir, READ_ONLY_DIR_MODE);
+      try {
+        await assert.rejects(write(`${dir}${path.sep}`), (err: unknown) => err instanceof Error && "code" in err && err.code === "EACCES");
+      } finally {
+        chmodSync(dir, WRITABLE_DIR_MODE);
+      }
+    });
+  });
+});
+
 describe("isTransientRenameError", () => {
   for (const code of ["EPERM", "EBUSY", "EACCES"]) {
     it(`is transient for ${code} on Windows`, () => {

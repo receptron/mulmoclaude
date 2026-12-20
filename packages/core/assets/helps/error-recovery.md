@@ -1056,6 +1056,10 @@ the server does not write, append, copy or delete through such a link.
 path) and let them choose: replace the link with a real folder, or run without the sandbox (`DISABLE_SANDBOX=1`), where
 the link keeps working. Reference directories are the way to read a folder outside the workspace.
 
+The same refusal, worded `its path goes back through a name (`..`) or names no file`, means the path was spelled with a
+`..` after a folder name, or ends in `/`, `.` or `..`. Retry once with the path written out in full (no `..`, no trailing
+`/`); a link on the way can make `a/b/../c` land somewhere other than `a/c`.
+
 ## Fallback
 
 If none of the above matches the failing tool output:

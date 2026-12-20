@@ -5,6 +5,11 @@
 import { lstatSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { isInsideRoot, isWithinRoot, realpathSyncOrNull } from "./containment.js";
+import { foldsDifferently } from "./spelledPath.js";
+
+const PATH_SEPARATORS = path.sep === "\\" ? /[\\/]/ : /\//;
+// Folding `..` on paper can name another file than the filesystem reaches through a link, so such a spelling is not guessed at.
+const FOLDED_SPELLING = "its path goes back through a name (`..`) or names no file; pass it resolved";
 
 export interface WorkspaceBoundary {
   root: string;
@@ -33,8 +38,8 @@ function enforcedRoot(): string | null {
 }
 
 export class WorkspaceEscapeError extends Error {
-  constructor(absPath: string) {
-    super(`refusing to change ${absPath}: it leads outside the workspace`);
+  constructor(absPath: string, reason = "it leads outside the workspace") {
+    super(`refusing to change ${absPath}: ${reason}`);
     this.name = "WorkspaceEscapeError";
   }
 }
@@ -106,7 +111,9 @@ export function workspaceEntry(filePath: string): WorkspaceEntry | null {
     return null;
   }
   const relative = relativeToRoot(root, rootReal, absPath);
-  if (relative === null || relative === "") return null;
+  if (relative === null) return null;
+  if (foldsDifferently(filePath, PATH_SEPARATORS)) throw new WorkspaceEscapeError(absPath, FOLDED_SPELLING);
+  if (relative === "") return null;
   const parent = path.join(rootReal, path.dirname(relative));
   const existing = closestExistingReal(parent);
   if (existing === null || !isInsideRoot(rootReal, existing)) throw new WorkspaceEscapeError(absPath);

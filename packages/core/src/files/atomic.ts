@@ -38,8 +38,7 @@ const DEFAULT_UNIQUE_TMP = true;
 // Swaps only the last name, keeping the path as spelled: `path.join` would fold a `..` after a linked folder.
 function stagingPathFor(filePath: string): string {
   const leaf = path.basename(filePath);
-  const dir = filePath.endsWith(leaf) ? filePath.slice(0, filePath.length - leaf.length) : `${path.dirname(filePath)}${path.sep}`;
-  return `${dir}${stagingNameFor(leaf)}`;
+  return filePath.endsWith(leaf) ? `${filePath.slice(0, filePath.length - leaf.length)}${stagingNameFor(leaf)}` : `${filePath}${stagingNameFor("")}`;
 }
 
 function tmpPathFor(filePath: string, uniqueTmp: boolean | undefined): string {

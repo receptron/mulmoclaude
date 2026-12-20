@@ -82,6 +82,24 @@ describe("workspace boundary", () => {
       assert.equal(readFileSync(inHost("private.json"), "utf-8"), "host");
     });
 
+    it(`${name}: refuses a path that goes back through a name or names no file, changing nothing`, async () => {
+      mkdirSync(inWorkspace("docs", "sub"), { recursive: true });
+      mkdirSync(inWorkspace("refs"));
+      linkDir(inWorkspace("docs", "sub"), inWorkspace("refs", "current"));
+      writeFileSync(inWorkspace("refs", "out"), "existing");
+      writeFileSync(inWorkspace("file"), "kept");
+      const spelled = [
+        [inWorkspace("refs", "current"), "..", "out"],
+        [inWorkspace("file"), ""],
+        [inWorkspace("file"), "."],
+        [inWorkspace("file"), "..", "refs", "out"],
+      ].map((parts) => parts.join(path.sep));
+      await Promise.all(spelled.map((filePath) => assert.rejects(write(filePath), WorkspaceEscapeError, filePath)));
+      assert.equal(readFileSync(inWorkspace("refs", "out"), "utf-8"), "existing");
+      assert.equal(readFileSync(inWorkspace("file"), "utf-8"), "kept");
+      assert.equal(existsSync(inWorkspace("docs", "out")), false);
+    });
+
     it(`${name}: refuses a folder that is a dangling link`, async () => {
       linkDir(inHost("later"), inWorkspace("dangling"));
       await assert.rejects(write(inWorkspace("dangling", "file.txt")), WorkspaceEscapeError);
@@ -242,6 +260,14 @@ describe("workspace boundary", () => {
     } finally {
       rmSync(alias, { recursive: true, force: true });
     }
+  });
+
+  it("readTextAtPath refuses a path that goes back through a name", async () => {
+    mkdirSync(inWorkspace("docs", "sub"), { recursive: true });
+    mkdirSync(inWorkspace("refs"));
+    linkDir(inWorkspace("docs", "sub"), inWorkspace("refs", "current"));
+    writeFileSync(inWorkspace("refs", "out"), "other");
+    await assert.rejects(readTextAtPath([inWorkspace("refs", "current"), "..", "out"].join(path.sep)), WorkspaceEscapeError);
   });
 
   it("workspaceEntryPath returns the workspace itself, a path outside it, and every path with no boundary unchanged", () => {
