@@ -32,6 +32,7 @@ describe("listOrEmpty", () => {
     writeFileSync(inRoot("file"), "text");
     symlinkSync(inRoot("nowhere"), inRoot("link"), "junction");
     assert.deepEqual(await listFolderOrEmpty(inRoot("file")), []);
+    assert.deepEqual(await listFolderOrEmpty(inRoot("file", "below")), []);
     assert.deepEqual(await listFolderOrEmpty(inRoot("gone")), []);
     await assert.rejects(listFolderOrEmpty(inRoot("link")));
   });

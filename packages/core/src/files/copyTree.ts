@@ -1,6 +1,6 @@
 import { chmod, cp, lstat, mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
-import { workspaceEntryPath, workspaceFolderPath } from "./workspaceBoundary.js";
+import { liesWithin, workspaceEntryPath, workspaceFolderPath } from "./workspaceBoundary.js";
 import { copyFileAtPath } from "./workspaceWrite.js";
 
 async function copyInto(src: string, dest: string): Promise<void> {
@@ -23,5 +23,7 @@ async function copyFolderInto(src: string, dest: string, mode: number): Promise<
  *  workspace, every file and folder is checked as it is written, since a large copy takes long. Reads each file whole, so not
  *  for a database. */
 export async function copyTreeAtPath(src: string, dest: string): Promise<void> {
+  // As `cp` refuses: the copy would land in what it is still reading and never end.
+  if ((await lstat(src)).isDirectory() && liesWithin(src, dest)) throw new Error(`cannot copy ${src} to a folder inside itself (${dest})`);
   await copyInto(src, dest);
 }

@@ -6,9 +6,10 @@ import { closestExistingReal } from "./workspaceBoundary.js";
  *  as its end, whose own target is missing: the files may be back once that target is. */
 export const meansMissing = (target: string, err: unknown): boolean => isErrorWithCode(err) && err.code === "ENOENT" && closestExistingReal(target) !== null;
 
-/** `listOrEmpty`, with a file standing where the folder would be read as empty too: it holds no entries. */
+/** `listOrEmpty`, with a file standing where the folder would be, or above it, read as empty too: it holds no entries. */
 export async function listFolderOrEmpty(dir: string): Promise<string[]> {
-  const found = await stat(dir).catch(() => null);
+  const found = await stat(dir).catch((err: unknown) => (isErrorWithCode(err) && err.code === "ENOTDIR" ? "under a file" : null));
+  if (found === "under a file") return [];
   return found !== null && !found.isDirectory() ? [] : listOrEmpty(dir);
 }
 

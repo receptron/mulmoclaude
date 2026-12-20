@@ -582,6 +582,14 @@ describe("writeImportedCollection", () => {
     assert.equal(result.ok ? 0 : result.status, 409);
   });
 
+  it("refuses (409) an import when a file stands above the installed-skills folder", async () => {
+    const above = path.dirname(path.dirname(sourceDir(wsRoot)));
+    mkdirSync(path.dirname(above), { recursive: true });
+    writeFileSync(above, "not a folder");
+    const result = await importBundle(makeBundle());
+    assert.equal(result.ok ? 0 : result.status, 409);
+  });
+
   it("refuses an update whose data-source file sits inside the installation", async () => {
     assert.equal((await importBundle(makeBundle())).ok, true);
     editSchema([sourceDir(wsRoot), mirrorDir(wsRoot)], ({ dataPath: __dropped, ...schema }) => ({

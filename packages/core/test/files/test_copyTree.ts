@@ -49,6 +49,15 @@ describe("copyTreeAtPath", () => {
     });
   });
 
+  it("refuses a copy into a folder inside the source, also one reached through a link, before writing", async () => {
+    const views = path.join(place.root, "skill", "views");
+    mkdirSync(views, { recursive: true });
+    symlinkSync(views, path.join(place.root, "author"), "junction");
+    await assert.rejects(copyTreeAtPath(views, path.join(place.root, "author", "out")), /inside itself/);
+    await assert.rejects(copyTreeAtPath(path.join(place.root, "skill"), path.join(place.root, "skill", "views", "out")), /inside itself/);
+    assert.deepEqual(readdirSync(views), []);
+  });
+
   it("writes nothing outside when the folder above comes to lead there while the copy runs", async () => {
     const above = path.join(place.root, "above");
     mkdirSync(above);
