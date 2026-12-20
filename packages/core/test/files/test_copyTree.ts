@@ -49,7 +49,7 @@ describe("copyTreeAtPath", () => {
     });
   });
 
-  it("writes nothing outside when the folder above comes to lead there after the copy has started", async () => {
+  it("writes nothing outside when the folder above comes to lead there while the copy runs", async () => {
     const above = path.join(place.root, "above");
     mkdirSync(above);
     configureWorkspaceBoundary({ root: place.root, enforced: () => true });

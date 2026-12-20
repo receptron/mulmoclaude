@@ -262,6 +262,15 @@ describe("workspace boundary", () => {
     }
   });
 
+  it("workspaceFolderPath sees the spelling it is given, and keeps a trailing separator working", () => {
+    mkdirSync(inWorkspace("docs", "sub"), { recursive: true });
+    mkdirSync(inWorkspace("refs"));
+    linkDir(inWorkspace("docs", "sub"), inWorkspace("refs", "current"));
+    assert.throws(() => workspaceFolderPath([inWorkspace("refs", "current"), ".."].join(path.sep)), WorkspaceEscapeError);
+    assert.equal(workspaceFolderPath(`${inWorkspace("docs")}${path.sep}`), inWorkspace("docs"));
+    assert.equal(workspaceFolderPath(inWorkspace("refs", "current")), inWorkspace("docs", "sub"));
+  });
+
   it("readTextAtPath refuses a path that goes back through a name", async () => {
     mkdirSync(inWorkspace("docs", "sub"), { recursive: true });
     mkdirSync(inWorkspace("refs"));

@@ -123,7 +123,8 @@ export function workspaceEntry(filePath: string): WorkspaceEntry | null {
 /** `workspaceEntryPath` for a folder about to be created or filled: the folder itself must lead inside as well, so one that is
  *  a link out, or a link to nothing, is refused. */
 export function workspaceFolderPath(dir: string): string {
-  const probe = path.join(dir, "entry");
+  // Joined as spelled: `path.join` would fold a `..` before the check could see it.
+  const probe = `${dir}${path.sep}entry`;
   const covered = workspaceEntryPath(probe);
   return covered === probe ? dir : path.dirname(covered);
 }

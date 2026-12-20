@@ -105,13 +105,13 @@ describe("deleteCollection", () => {
     });
   });
 
-  it("asks again where a folder leads once the archive is made", async () => {
+  it("removes nothing outside when a folder comes to lead there while the delete runs", async () => {
     const collection = seedCollection("restaurants", "project");
     const outside = mkdtempSync(path.join(tmpdir(), "collections-delete-outside-"));
     mkdirSync(path.join(outside, "items"));
     configureWorkspaceBoundary({ root: workdir, enforced: () => true });
     try {
-      const removal = deleteCollection(collection, { workspaceRoot: workdir }); // has checked every path by the time it returns
+      const removal = deleteCollection(collection, { workspaceRoot: workdir });
       renameSync(path.join(workdir, "data", "restaurants"), path.join(workdir, "moved"));
       symlinkSync(outside, path.join(workdir, "data", "restaurants"), "junction");
       // Refused either where the records are looked up again, or where they are removed.
