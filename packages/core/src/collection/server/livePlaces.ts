@@ -50,8 +50,8 @@ function groupSpellings(names: string[], dirs: string[]): Spellings[] {
   const sameFolder = (one: string, other: string): boolean =>
     one.toLowerCase() === other.toLowerCase() &&
     dirs.some((dir) => {
-      const id = fileId(path.join(dir, one));
-      return id !== null && id === fileId(path.join(dir, other));
+      const folderId = fileId(path.join(dir, one));
+      return folderId !== null && folderId === fileId(path.join(dir, other));
     });
   return names.reduce<Spellings[]>((groups, name) => {
     const group = groups.find((spellings) => sameFolder(spellings[0], name));
