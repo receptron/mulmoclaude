@@ -24,10 +24,18 @@ async function publish(staging: string, dir: string): Promise<boolean> {
   }
 }
 
+const skillsParentOf = (skillDir: string): string => workspaceFolderPath(path.dirname(skillDir));
+
+/** The skill is published where its skills folder led when the fill began; if the folder leads elsewhere now, discovery would
+ *  not see it there, so the save fails rather than report a skill that is not active. */
+function assertSkillsParentUnmoved(skillDir: string, parent: string): void {
+  if (skillsParentOf(skillDir) !== parent) throw new Error(`${path.dirname(skillDir)} leads elsewhere than when the skill was being saved; nothing was saved`);
+}
+
 /** Creates a skill folder filled by `fill`; false when the name is already taken, which a concurrent request can cause. The
  *  folder is filled beside its name and moved in whole, so a failed fill leaves nothing behind and removes nothing else. */
 export async function createSkillDir(skillDir: string, fill: (dir: string) => Promise<void>): Promise<boolean> {
-  const parent = workspaceFolderPath(path.dirname(skillDir));
+  const parent = skillsParentOf(skillDir);
   const dir = path.join(parent, path.basename(skillDir));
   await mkdir(parent, { recursive: true });
   if (await isDirectory(dir)) return false;
@@ -35,6 +43,7 @@ export async function createSkillDir(skillDir: string, fill: (dir: string) => Pr
   await mkdir(workspaceEntryPath(staging));
   try {
     await fill(staging);
+    assertSkillsParentUnmoved(skillDir, parent);
     return await publish(staging, dir);
   } finally {
     await rm(workspaceEntryPath(staging), { recursive: true, force: true }).catch(() => undefined);

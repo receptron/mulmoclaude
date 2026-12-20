@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createSkillDir } from "../../../server/workspace/skills/newSkillDir.js";
+import { configureWorkspaceBoundary } from "@mulmoclaude/core/files";
 
 // Allowed by the catalog slug rules, and within the 255-byte name limit only without anything added.
 const LONG_NAME = 230;
@@ -47,6 +48,25 @@ describe("createSkillDir", () => {
     assert.equal(await createSkillDir(path.join(place.skills, "other"), saveMeanwhile(false)), true);
     assert.equal(readFileSync(path.join(place.dir, "SKILL.md"), "utf-8"), "saved meanwhile");
     assert.deepEqual(readdirSync(place.skills).sort(), ["notes", "other"]);
+  });
+
+  it("fails, saving nothing, when the skills folder is pointed elsewhere while filling", async () => {
+    const workspace = realpathSync.native(place.skills);
+    ["first", "second"].forEach((name) => mkdirSync(path.join(workspace, name)));
+    const skills = path.join(workspace, "skills");
+    symlinkSync(path.join(workspace, "first"), skills, "junction");
+    configureWorkspaceBoundary({ root: workspace, enforced: () => true });
+    try {
+      const repoint = async (dir: string): Promise<void> => {
+        await writeFile(path.join(dir, "SKILL.md"), "from the catalog");
+        unlinkSync(skills);
+        symlinkSync(path.join(workspace, "second"), skills, "junction");
+      };
+      await assert.rejects(createSkillDir(path.join(skills, "notes"), repoint));
+      assert.deepEqual([readdirSync(path.join(workspace, "first")), readdirSync(path.join(workspace, "second"))], [[], []]);
+    } finally {
+      configureWorkspaceBoundary(null);
+    }
   });
 
   it("answers false when the name is taken while filling", async () => {
