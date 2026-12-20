@@ -1,5 +1,5 @@
 // Where the collections of a workspace keep what an import, export or delete must not take with a folder it replaces.
-import { lstatSync, statSync } from "node:fs";
+import { lstatSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { discoverCollections, loadStagedCollection } from "./discovery";
 import type { LoadedCollection } from "./discoveredCollection";
@@ -48,15 +48,23 @@ async function skillNames(dir: string | null): Promise<string[]> {
   return names.filter((name) => !name.startsWith("."));
 }
 
+/** True when the listing of `dir` says `name` is a folder or a file, never a link or a kind it cannot tell. */
+const listedAsFolderOrFile = (dir: string, name: string): boolean => {
+  const listed = readdirSync(dir, { withFileTypes: true }).find((dirent) => dirent.name === name);
+  return listed !== undefined && (listed.isDirectory() || listed.isFile());
+};
+
 /** The entry to keep for a name the active skills folder listed. One that cannot be looked at, in a folder that can be listed but not
- *  entered, is kept as that whole folder: where it leads cannot be asked. */
+ *  entered, is kept as that whole folder when its listing says it is a folder or a file; one that may be a link could lead anywhere,
+ *  so nothing that replaces a folder goes on. */
 const activeEntryToKeep = (activeDir: string, slug: string): string => {
   const entry = path.join(activeDir, slug);
   try {
     lstatSync(entry);
     return entry;
   } catch {
-    return activeDir;
+    if (listedAsFolderOrFile(activeDir, slug)) return activeDir;
+    throw new Error(`${entry} cannot be looked at and may be a link to anywhere; nothing was changed`);
   }
 };
 

@@ -216,6 +216,35 @@ describe("performExport of a feed, while the active skills folder cannot be reac
     // Read-only folders stop neither Windows nor a root user.
     skip: process.platform === "win32" || process.getuid?.() === 0,
   });
+  it(
+    "refuses, keeping it, an export beside a link that cannot be looked at in a folder that can be listed but not entered",
+    {
+      skip: process.platform === "win32" || process.getuid?.() === 0,
+    },
+    async () => {
+      const root = mkdtempSync(path.join(tmpdir(), "mc-perform-export-feed-"));
+      const skills = path.join(root, ".claude", "skills");
+      const onlyCopy = path.join(root, "data", "registry-export", "isamu", ".mulmoclaude-replacing-news", "notes");
+      try {
+        const feedDir = path.join(root, "data", "feeds", "news");
+        mkdirSync(feedDir, { recursive: true });
+        writeFileSync(path.join(feedDir, "SKILL.md"), "---\nname: news\ndescription: x\n---\n# News");
+        writeFileSync(path.join(feedDir, "schema.json"), JSON.stringify(feedSchema));
+        mkdirSync(onlyCopy, { recursive: true });
+        writeFileSync(path.join(onlyCopy, "SKILL.md"), "only copy");
+        mkdirSync(skills, { recursive: true });
+        symlinkSync(onlyCopy, path.join(skills, "notes"));
+        chmodSync(skills, LIST_ONLY);
+        await assert.rejects(performExport("news", { author: "isamu", license: "MIT", includeSeed: false }, root), /may be a link/);
+        chmodSync(skills, OWNER_ALL);
+        assert.equal(readFileSync(path.join(onlyCopy, "SKILL.md"), "utf-8"), "only copy");
+      } finally {
+        chmodSync(skills, OWNER_ALL);
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
+
   layouts.forEach(({ what, make, skip, undo }) => {
     it(`exports when ${what}`, { skip }, async () => {
       const root = mkdtempSync(path.join(tmpdir(), "mc-perform-export-feed-"));
