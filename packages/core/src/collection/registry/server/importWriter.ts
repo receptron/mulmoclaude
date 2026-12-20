@@ -442,6 +442,37 @@ async function assertStillReserved(workspaceRoot: string, localSlug: string): Pr
   if ((await listOrEmpty(active)).length > 0) throw Object.assign(new Error(`${active} is no longer empty`), { code: "EEXIST" });
 }
 
+/** Writes the installation with `fill`; false when its name was taken by something else while it ran. A name taken while
+ *  `fill` writes the bundle is a fault of the bundle, not another import: that error keeps its own cause. */
+async function writeInstall(
+  workspaceRoot: string,
+  localSlug: string,
+  target: { targetDir: string; updated: boolean },
+  fill: (staging: string) => Promise<void>,
+): Promise<boolean> {
+  const reserves = importInstall(workspaceRoot).mirrors && !target.updated;
+  const writing = { failed: false };
+  const fillMarked = async (staging: string): Promise<void> => {
+    await fill(staging).catch((err: unknown) => {
+      writing.failed = true;
+      throw err;
+    });
+    if (reserves) await assertStillReserved(workspaceRoot, localSlug);
+  };
+  const onLeftover = (err: unknown): void =>
+    log.warn("collections-registry", "the replaced install could not be removed", { localSlug, error: errorMessage(err) });
+  const install = async (): Promise<void> => {
+    await replaceDir(target.targetDir, fillMarked, { mustBeNew: !target.updated, onLeftover });
+  };
+  try {
+    await (reserves ? withReservedActiveDir(workspaceRoot, localSlug, install) : install());
+    return true;
+  } catch (err) {
+    if (writing.failed || !isTaken(err)) throw err;
+    return false;
+  }
+}
+
 async function withReservedActiveDir(workspaceRoot: string, localSlug: string, install: () => Promise<void>): Promise<void> {
   await reserveActiveDir(workspaceRoot, localSlug);
   try {
@@ -503,33 +534,11 @@ async function installImport(params: ImportRequest): Promise<ImportResult> {
 
   const origin: ImportOrigin = { registry, author: entry.author, slug: entry.slug, version: entry.version, contentSha: entry.contentSha, importedAt: nowIso };
   // The prior install is untouched until the new one is complete. Records live in dataPath, a separate dir.
-  const reserves = importInstall(workspaceRoot).mirrors && !target.updated;
-  // A name taken while the bundle is written is a fault of the bundle, not another import: it keeps its own error.
-  const writing = { failed: false };
-  const install = async (): Promise<void> => {
-    await replaceDir(
-      target.targetDir,
-      async (staging) => {
-        try {
-          await writeBundleFiles(staging, bundle, validated.schema);
-          await writeFileAtomic(path.join(staging, ORIGIN_FILE), `${JSON.stringify(origin, null, 2)}\n`);
-        } catch (err) {
-          writing.failed = true;
-          throw err;
-        }
-        if (reserves) await assertStillReserved(workspaceRoot, localSlug);
-      },
-      {
-        mustBeNew: !target.updated,
-        onLeftover: (err) => log.warn("collections-registry", "the replaced install could not be removed", { localSlug, error: errorMessage(err) }),
-      },
-    );
+  const fillInstall = async (staging: string): Promise<void> => {
+    await writeBundleFiles(staging, bundle, validated.schema);
+    await writeFileAtomic(path.join(staging, ORIGIN_FILE), `${JSON.stringify(origin, null, 2)}\n`);
   };
-  try {
-    if (reserves) await withReservedActiveDir(workspaceRoot, localSlug, install);
-    else await install();
-  } catch (err) {
-    if (writing.failed || !isTaken(err)) throw err;
+  if (!(await writeInstall(workspaceRoot, localSlug, target, fillInstall))) {
     return { ok: false, status: STATUS_CONFLICT, error: `'${localSlug}' was created while the import was running; nothing was changed, so import it again` };
   }
 
