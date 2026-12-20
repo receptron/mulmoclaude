@@ -10,7 +10,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 Ships `@mulmoclaude/accounting-plugin@6.1.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.16.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@9.0.0`, `@mulmoclaude/markdown-utils@4.0.2`, `@mulmoclaude/mulmoscript-plugin@8.1.0`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
 
-This release publishes `@mulmoclaude/markdown-utils@4.0.0`, `4.0.1` and `4.0.2`, `@mulmoclaude/markdown-plugin@9.0.0`, `@mulmoclaude/core@7.16.0` and `@mulmobridge/chat-service@2.2.0`.
+This release publishes `@mulmoclaude/markdown-utils@4.0.0`, `4.0.1` and `4.0.2`, `@mulmoclaude/markdown-plugin@9.0.0`, `@mulmoclaude/core@7.15.0`, `7.15.1` and `7.16.0`, and `@mulmobridge/chat-service@2.2.0`.
 
 ### Changed
 
@@ -27,6 +27,8 @@ With the Docker sandbox on, the server refuses to write, append, copy or delete 
 #### Spreadsheets use `@gui-chat-plugin/spreadsheet` 6.2.1 (PR #3901)
 
 The spreadsheet moves from 6.0.0 to 6.2.1, whose engine is agentcalc 1.4.1. Formulas gain the functions agentcalc added since 1.0, and some statistical results are more accurate. The agent can also ask the tool for guidance on a topic or function (`help`); such a call makes no workbook and draws no card. The function list in `config/helps/spreadsheet.md` is regenerated to match.
+
+`@mulmoclaude/core@7.15.1` ships that regenerated list (`assets/helps/spreadsheet.md`) and its `@mulmoclaude/markdown-utils` range of `^4.0.2`; it changes no code. Every declared `@mulmoclaude/core` range is updated to `^7.15.1`.
 
 ### Fixed
 
