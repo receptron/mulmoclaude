@@ -699,6 +699,18 @@ describe("writeImportedCollection", () => {
     assert.notEqual(readFileSync(path.join(sourceDir(wsRoot), "SKILL.md"), "utf-8"), "newer");
   });
 
+  it("refuses, keeping it, an update that would clear a set-aside copy holding another skill whose installation is a link to this one", async () => {
+    assert.equal((await importBundle(makeBundle())).ok, true);
+    const notes = path.join(path.dirname(sourceDir(wsRoot)), ".mulmoclaude-replacing-movies", "notes");
+    mkdirSync(notes, { recursive: true });
+    writeFileSync(path.join(notes, "SKILL.md"), "# notes");
+    symlinkSync(sourceDir(wsRoot), sourceDir(wsRoot, "books"), "junction");
+    symlinkSync(notes, path.join(wsRoot, ".claude", "skills", "books"), "junction");
+    const result = await importBundle(makeBundle({ "SKILL.md": "newer" }));
+    assert.equal(result.ok ? 0 : result.status, 409);
+    assert.equal(readFileSync(path.join(notes, "SKILL.md"), "utf-8"), "# notes");
+  });
+
   it("updates a collection whose active folder is spelled in another case, on a volume that ignores case", async (ctx) => {
     assert.equal((await importBundle(makeBundle())).ok, true);
     if (!existsSync(path.join(path.dirname(mirrorDir(wsRoot)), "MOVIES"))) {

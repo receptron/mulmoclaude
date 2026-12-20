@@ -306,6 +306,50 @@ describe("deleteCollection", () => {
     assert.ok(existsSync(path.join(collection.skillDir, "SKILL.md")));
   });
 
+  it("refuses, removing nothing, a delete that would clear a set-aside copy holding a skill whose installation is a link to this one", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const skills = path.join(workdir, "data", "skills");
+    symlinkSync(path.join(skills, "restaurants"), path.join(skills, "books"), "junction");
+    const notes = path.join(skills, ".mulmoclaude-replacing-restaurants", "notes");
+    mkdirSync(notes, { recursive: true });
+    writeFileSync(path.join(notes, "SKILL.md"), "# notes");
+    symlinkSync(notes, path.join(path.dirname(collection.skillDir), "books"), "junction");
+    const result = await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.equal(result.kind, "overlaps");
+    assert.ok(existsSync(path.join(notes, "SKILL.md")));
+  });
+
+  it("deletes a collection while another skill is a link to itself", async () => {
+    const collection = seedCollection("restaurants", "project");
+    symlinkSync("loop", path.join(path.dirname(collection.skillDir), "loop"));
+    const result = await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.equal(result.kind, "ok");
+    assert.ok(lstatSync(path.join(path.dirname(collection.skillDir), "loop")).isSymbolicLink());
+  });
+
+  it("removes nothing when its records are reached through a link that leads through the folder it removes first", async () => {
+    seedCollection("restaurants", "project");
+    const root = realpathSync.native(workdir);
+    rmSync(path.join(root, "data", "restaurants"), { recursive: true });
+    mkdirSync(path.join(root, "data", "skills", "actual", "items"), { recursive: true });
+    writeFileSync(path.join(root, "data", "skills", "actual", "items", "acme.json"), "{}");
+    symlinkSync(path.join(root, "data", "skills", "restaurants", "..", "actual"), path.join(root, "data", "restaurants"), "junction");
+    const collection: LoadedCollection = {
+      ...seedLoaded("restaurants"),
+      skillDir: path.join(root, ".claude", "skills", "restaurants"),
+      dataDir: path.join(root, "data", "restaurants", "items"),
+    };
+    configureWorkspaceBoundary({ root, enforced: () => true });
+    try {
+      const result = await deleteCollection(collection, { workspaceRoot: root });
+      assert.equal(result.kind, "path-escape");
+    } finally {
+      configureWorkspaceBoundary(null);
+    }
+    assert.ok(existsSync(path.join(root, "data", "skills", "actual", "items", "acme.json")));
+    assert.ok(existsSync(path.join(collection.skillDir, "SKILL.md")));
+  });
+
   it("deletes a collection asked for by another case of its name, on a volume that ignores case", async (ctx) => {
     seedCollection("Restaurants", "project");
     if (!existsSync(path.join(workdir, ".claude", "skills", "restaurants"))) {

@@ -1,5 +1,5 @@
 // Where the collections of a workspace keep what an import, export or delete must not take with a folder it replaces.
-import { statSync } from "node:fs";
+import { lstatSync } from "node:fs";
 import path from "node:path";
 import { discoverCollections, loadStagedCollection } from "./discovery";
 import type { LoadedCollection } from "./discoveredCollection";
@@ -51,32 +51,39 @@ export async function livePlaces(workspaceRoot: string): Promise<CollectionPlace
   return Promise.all(names.map((slug) => placesNamed(slug, active, workspaceRoot)));
 }
 
-const fileId = (target: string): string | null => {
-  const found = statSync(target, { throwIfNoEntry: false });
+/** The identity of the directory entry itself, never of what a link leads to. */
+const entryId = (target: string): string | null => {
+  const found = lstatSync(target, { throwIfNoEntry: false });
   return found === undefined ? null : `${found.dev}:${found.ino}`;
 };
 
-/** The skill an operation acts on, known by its folders on disk as well as by name: on a volume that ignores case another
- *  spelling of its name is the same folder, and the same skill. */
+/** The skill an operation acts on: its name, and the entries for that name in the two skills folders. */
 export interface OwnSkill {
   slug: string;
-  folders: Set<string>;
+  skillDirs: string[];
+  entries: Set<string>;
 }
+
+const skillEntries = (skillDirs: string[], slug: string): string[] => skillDirs.map((dir) => path.join(dir, slug));
 
 export function ownSkill(workspaceRoot: string, slug: string): OwnSkill {
   const staging = skillsStagingDir(workspaceRoot);
-  const copies = [path.join(projectSkillsDir(workspaceRoot), slug), ...(staging === null ? [] : [path.join(staging, slug)])];
-  return { slug, folders: new Set(copies.map(fileId).filter((found): found is string => found !== null)) };
+  const skillDirs = [projectSkillsDir(workspaceRoot), ...(staging === null ? [] : [staging])];
+  const entries = skillEntries(skillDirs, slug).map(entryId);
+  return { slug, skillDirs, entries: new Set(entries.filter((found): found is string => found !== null)) };
 }
 
 /** An operation that acts on no skill of its own. */
-export const NO_OWN_SKILL: OwnSkill = { slug: "", folders: new Set() };
+export const NO_OWN_SKILL: OwnSkill = { slug: "", skillDirs: [], entries: new Set() };
 
+/** A skill is the operation's own only under its name, or under a name whose entry IS its entry, as another spelling is on a
+ *  volume that ignores case. A link is an entry of its own, so it never makes another name the same skill: that refuses some
+ *  safe layouts, and keeps every other skill's folders protected. */
 export const isOwnSkill = (places: CollectionPlaces, own: OwnSkill): boolean =>
   places.slug === own.slug ||
-  places.skills.some((skill) => {
-    const found = fileId(skill);
-    return found !== null && own.folders.has(found);
+  skillEntries(own.skillDirs, places.slug).some((entry) => {
+    const found = entryId(entry);
+    return found !== null && own.entries.has(found);
   });
 
 /** Every place except the skill copies of `own`, which its own import or delete replaces. */

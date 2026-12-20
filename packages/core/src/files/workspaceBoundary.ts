@@ -89,16 +89,25 @@ export function liesWithin(tree: string, inner: string): boolean {
   return treeReal !== null && innerReal !== null && isWithinRoot(treeReal, innerReal);
 }
 
-const REACHED_THROUGH_EARLIER = "it is reached through a folder removed before it";
+const REACHED_THROUGH_LINK = "it is reached through a link while folders before it are removed";
 
-/** Throws, while the rule is enforced, when a path removed in `order` is reached through one removed before it without being
- *  named under it: by its turn its folder is gone or a link to nothing, and the removal would stop half done. */
+/** True when a folder on the way from `root` to `target`'s folder is a link. */
+function reachedThroughLink(root: string, target: string): boolean {
+  const steps = path
+    .relative(root, path.dirname(target))
+    .split(path.sep)
+    .filter((step) => step !== "" && step !== ".");
+  return steps.some((_step, index) => lstatSync(path.join(root, ...steps.slice(0, index + 1)), { throwIfNoEntry: false })?.isSymbolicLink() === true);
+}
+
+/** Throws, while the rule is enforced, when a path removed after another in `order` is reached through a link: removing an
+ *  earlier one can take where that link leads, or the link itself, and the removal would stop half done. A link is refused
+ *  rather than followed, so some safe layouts are refused too. */
 export function assertRemovableInOrder(order: readonly string[]): void {
-  if (enforcedRoot() === null) return;
-  order.forEach((target, index) => {
-    const folder = path.dirname(path.resolve(target));
-    const through = order.slice(0, index).find((earlier) => !isWithinRoot(path.resolve(earlier), folder) && liesWithin(earlier, folder));
-    if (through !== undefined) throw new WorkspaceEscapeError(path.resolve(target), REACHED_THROUGH_EARLIER);
+  const root = enforcedRoot();
+  if (root === null) return;
+  order.slice(1).forEach((target) => {
+    if (reachedThroughLink(root, path.resolve(target))) throw new WorkspaceEscapeError(path.resolve(target), REACHED_THROUGH_LINK);
   });
 }
 
