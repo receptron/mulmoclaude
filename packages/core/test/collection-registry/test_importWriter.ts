@@ -388,6 +388,17 @@ describe("writeImportedCollection", () => {
     assert.ok(existsSync(path.join(sourceDir(wsRoot), "SKILL.md")));
   });
 
+  it("imports and updates when the active skills folder is a link to the staging one before it exists", async () => {
+    mkdirSync(path.join(wsRoot, "data"), { recursive: true });
+    mkdirSync(path.join(wsRoot, ".claude"), { recursive: true });
+    symlinkSync(path.join(wsRoot, "data", "skills"), path.join(wsRoot, ".claude", "skills"), "junction");
+    const fresh = await importBundle(makeBundle());
+    assert.equal(fresh.ok && fresh.localSlug, "movies");
+    const again = await importBundle(makeBundle());
+    assert.equal(again.ok && again.updated, true);
+    assert.ok(existsSync(path.join(sourceDir(wsRoot), "SKILL.md")));
+  });
+
   [
     ["staging", sourceDir],
     ["active", mirrorDir],

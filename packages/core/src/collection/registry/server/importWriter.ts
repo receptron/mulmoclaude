@@ -19,7 +19,7 @@
 // workspaceRoot/clock so it is unit-testable against a temp workspace with
 // no network; `performImport` is the thin glue that fetches and calls it.
 
-import { lstatSync } from "node:fs";
+import { lstatSync, readlinkSync } from "node:fs";
 import { lstat, mkdir, readFile, readdir, rm, rmdir, stat } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import path from "node:path";
@@ -175,12 +175,34 @@ async function findMatchingInstall(skillsDir: string, registry: string, entry: R
  *  `.origin.json` and every non-allowlisted asset (notably `views/`) stay in a
  *  tree that reads and deletes now deliberately ignore. Update would not find
  *  the provenance, and delete would leave the install behind. */
-/** Where `target` is on disk, through its nearest existing folder when it is not there yet. */
-function placeOnDisk(target: string): string {
+/** How many links `placeOnDisk` follows before it stops; the operating system's own limit on Linux. */
+const MAX_LINKS_FOLLOWED = 40;
+
+/** Where the link at `target` leads; null when it is not a link, or a file stands where one of its folders would be. */
+function linkTargetOrNull(target: string): string | null {
+  try {
+    return lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink() === true ? path.resolve(path.dirname(target), readlinkSync(target)) : null;
+  } catch (err) {
+    if (isRecord(err) && err.code === "ENOTDIR") return null;
+    throw err;
+  }
+}
+
+/** Where `target` is on disk, or will be once created: through a link that leads nowhere yet, and through its nearest existing
+ *  folder. */
+function placeOnDisk(target: string, linksLeft = MAX_LINKS_FOLLOWED): string {
   const real = realpathSyncOrNull(target);
   if (real !== null) return real;
+  const leadsTo = linkTargetOrNull(target);
+  if (leadsTo !== null && linksLeft > 0) return placeOnDisk(leadsTo, linksLeft - 1);
   const parent = path.dirname(target);
-  return parent === target ? target : path.join(placeOnDisk(parent), path.basename(target));
+  return parent === target ? target : path.join(placeOnDisk(parent, linksLeft), path.basename(target));
+}
+
+/** Creates the skills folder when the active one is the same folder under another name, so both can be listed. */
+async function ensureSharedSkillsDir(workspaceRoot: string): Promise<void> {
+  const { skillsDir, mirrors } = importInstall(workspaceRoot);
+  if (!mirrors) await mkdir(workspaceFolderPath(skillsDir), { recursive: true });
 }
 
 function importInstall(workspaceRoot: string): { skillsDir: string; mirrors: boolean } {
@@ -510,6 +532,7 @@ const restoreInterruptedInstalls = (skillsDir: string): Promise<void> =>
 
 async function installImport(params: ImportRequest): Promise<ImportResult> {
   const { registry, entry, bundle, workspaceRoot, nowIso } = params;
+  await ensureSharedSkillsDir(workspaceRoot);
   const all = await livePlaces(workspaceRoot);
   if (await recoveryMovesLiveFolder(workspaceRoot, all)) {
     return {
