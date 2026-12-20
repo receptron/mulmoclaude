@@ -263,7 +263,7 @@ const hasSeed = (bundle: Map<string, string>): boolean => [...bundle.keys()].som
 const isTaken = (err: unknown): boolean => isRecord(err) && err.code === "EEXIST";
 
 /** False when a record of that name is already there; it is the user's and stays. */
-async function createSeedRecord(filePath: string, content: string): Promise<boolean> {
+export async function createSeedRecord(filePath: string, content: string): Promise<boolean> {
   try {
     await createFileAtPath(filePath, content);
     return true;
@@ -504,12 +504,19 @@ async function installImport(params: ImportRequest): Promise<ImportResult> {
   const origin: ImportOrigin = { registry, author: entry.author, slug: entry.slug, version: entry.version, contentSha: entry.contentSha, importedAt: nowIso };
   // The prior install is untouched until the new one is complete. Records live in dataPath, a separate dir.
   const reserves = importInstall(workspaceRoot).mirrors && !target.updated;
+  // A name taken while the bundle is written is a fault of the bundle, not another import: it keeps its own error.
+  const writing = { failed: false };
   const install = async (): Promise<void> => {
     await replaceDir(
       target.targetDir,
       async (staging) => {
-        await writeBundleFiles(staging, bundle, validated.schema);
-        await writeFileAtomic(path.join(staging, ORIGIN_FILE), `${JSON.stringify(origin, null, 2)}\n`);
+        try {
+          await writeBundleFiles(staging, bundle, validated.schema);
+          await writeFileAtomic(path.join(staging, ORIGIN_FILE), `${JSON.stringify(origin, null, 2)}\n`);
+        } catch (err) {
+          writing.failed = true;
+          throw err;
+        }
         if (reserves) await assertStillReserved(workspaceRoot, localSlug);
       },
       {
@@ -522,7 +529,7 @@ async function installImport(params: ImportRequest): Promise<ImportResult> {
     if (reserves) await withReservedActiveDir(workspaceRoot, localSlug, install);
     else await install();
   } catch (err) {
-    if (!isTaken(err)) throw err;
+    if (writing.failed || !isTaken(err)) throw err;
     return { ok: false, status: STATUS_CONFLICT, error: `'${localSlug}' was created while the import was running; nothing was changed, so import it again` };
   }
 

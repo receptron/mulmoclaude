@@ -6,7 +6,13 @@ import path from "node:path";
 import { isErrorWithCode } from "@mulmoclaude/common";
 import { tmpdir } from "node:os";
 
-import { writeImportedCollection, claudeSkillDir, dataSkillDir, hasNonDirAncestor } from "../../src/collection/registry/server/importWriter.ts";
+import {
+  writeImportedCollection,
+  claudeSkillDir,
+  createSeedRecord,
+  dataSkillDir,
+  hasNonDirAncestor,
+} from "../../src/collection/registry/server/importWriter.ts";
 import { collectionChangeCount, configureCollectionHost } from "../../src/collection/server/index.ts";
 import type { RegistryEntry } from "../../src/collection/registry/registryIndex.ts";
 
@@ -622,6 +628,36 @@ describe("writeImportedCollection", () => {
     assert.ok(existsSync(path.join(records, "b.json")));
   });
 
+  it("imports when another collection's records sit in a copy another slug's import is filling", async () => {
+    const books = path.join(wsRoot, ".claude", "skills", "books");
+    mkdirSync(books, { recursive: true });
+    const schema = { ...validSchema(), title: "Books", dataPath: "data/skills/.mulmoclaude-replacing-books/items" };
+    writeFileSync(path.join(books, "schema.json"), JSON.stringify(schema));
+    writeFileSync(path.join(books, "SKILL.md"), "---\nname: books\ndescription: x\n---\n# Books");
+    const records = path.join(path.dirname(sourceDir(wsRoot)), ".mulmoclaude-replacing-books", "items");
+    mkdirSync(records, { recursive: true });
+    writeFileSync(path.join(records, "b.json"), "{}");
+    const result = await importBundle(makeBundle());
+    assert.equal(result.ok, true);
+    assert.ok(existsSync(path.join(records, "b.json")));
+  });
+
+  it("reports a bundle that cannot be written with its own error, not as a slug taken meanwhile", async () => {
+    const bundle = new Map(
+      [...makeBundle()]
+        .filter(([rel]) => !rel.startsWith("views/"))
+        .concat([
+          ["views", "a file"],
+          ["views/a.html", "<html></html>"],
+        ]),
+    );
+    const outcome = await importBundle(bundle).then(
+      (result) => (result.ok ? "ok" : result.error),
+      () => "threw",
+    );
+    assert.equal(outcome, "threw");
+  });
+
   it("refuses an update whose active folder holds the installed skills folder", async () => {
     assert.equal((await importBundle(makeBundle())).ok, true);
     const skillsDir = path.dirname(sourceDir(wsRoot));
@@ -761,5 +797,20 @@ describe("hasNonDirAncestor", () => {
 
   it("false when the target is genuinely absent under an existing directory", async () => {
     assert.equal(await hasNonDirAncestor(path.join(root, "missing", "deep", "leaf")), false);
+  });
+});
+
+describe("createSeedRecord", () => {
+  it("keeps a record of the same name that is already there", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "seed-record-"));
+    try {
+      const filePath = path.join(dir, "a.json");
+      writeFileSync(filePath, "mine");
+      assert.equal(await createSeedRecord(filePath, "seed"), false);
+      assert.equal(readFileSync(filePath, "utf-8"), "mine");
+      assert.equal(await createSeedRecord(path.join(dir, "b.json"), "seed"), true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
