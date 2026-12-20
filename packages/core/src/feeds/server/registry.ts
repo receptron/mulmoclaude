@@ -22,12 +22,11 @@ export async function listFeeds(workspaceRoot: string = requireFeedsHost().works
  *  listed, so a folder linked out refuses the whole delete instead of leaving the records behind. */
 function recordsTarget(workspaceRoot: string, safeSlug: string): string[] {
   const named = path.join(workspaceRoot, "data", "feeds", safeSlug);
+  // Removing the entry would only unlink a records folder that is itself a link out, even one leading nowhere; so it is asked as a folder.
+  workspaceFolderPath(named);
   const resolved = resolveDataDir(`data/feeds/${safeSlug}`, workspaceRoot);
   if (resolved !== null) return [resolved];
-  if (workspaceEntry(named) === null) return [];
-  // Removing the entry would only unlink a records folder that is itself a link out; where it leads is asked as for a folder.
-  workspaceFolderPath(named);
-  return [named];
+  return workspaceEntry(named) === null ? [] : [named];
 }
 
 /** Delete a feed entirely: its records AND its `feeds/<slug>/` directory

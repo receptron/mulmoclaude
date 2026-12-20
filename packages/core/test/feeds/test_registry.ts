@@ -114,22 +114,25 @@ describe("listFeeds — discovery of agent-authored feed files", () => {
     assert.ok(existsSync(path.join(elsewhere, "kept")), "records kept");
   });
 
-  it("removeFeed keeps the feed when its records folder is itself a link outside the workspace", async () => {
-    const root = makeTempDir("feeds-discovery-");
-    const elsewhere = makeTempDir("feeds-elsewhere-");
-    writeFeedSchema(root, "kept", { title: "Kept" });
-    writeFileSync(path.join(elsewhere, "a.json"), "{}");
-    mkdirSync(path.join(root, "data", "feeds"), { recursive: true });
-    symlinkSync(elsewhere, path.join(root, "data", "feeds", "kept"), "junction");
-    configureWorkspaceBoundary({ root, enforced: () => true });
-    try {
-      await assert.rejects(removeFeed(root, "kept"), { name: "WorkspaceEscapeError" });
-    } finally {
-      configureWorkspaceBoundary(null);
-    }
-    assert.ok(existsSync(path.join(root, "feeds", "kept", "schema.json")), "feed kept");
-    assert.ok(lstatSync(path.join(root, "data", "feeds", "kept")).isSymbolicLink(), "link kept");
-    assert.ok(existsSync(path.join(elsewhere, "a.json")), "records kept");
+  [true, false].forEach((leadsSomewhere) => {
+    it(`removeFeed keeps the feed when its records folder is itself a link outside the workspace${leadsSomewhere ? "" : " that leads nowhere"}`, async () => {
+      const root = makeTempDir("feeds-discovery-");
+      const elsewhere = makeTempDir("feeds-elsewhere-");
+      writeFeedSchema(root, "kept", { title: "Kept" });
+      writeFileSync(path.join(elsewhere, "a.json"), "{}");
+      const target = leadsSomewhere ? elsewhere : path.join(elsewhere, "missing");
+      mkdirSync(path.join(root, "data", "feeds"), { recursive: true });
+      symlinkSync(target, path.join(root, "data", "feeds", "kept"), "junction");
+      configureWorkspaceBoundary({ root, enforced: () => true });
+      try {
+        await assert.rejects(removeFeed(root, "kept"), { name: "WorkspaceEscapeError" });
+      } finally {
+        configureWorkspaceBoundary(null);
+      }
+      assert.ok(existsSync(path.join(root, "feeds", "kept", "schema.json")), "feed kept");
+      assert.ok(lstatSync(path.join(root, "data", "feeds", "kept")).isSymbolicLink(), "link kept");
+      assert.ok(existsSync(path.join(elsewhere, "a.json")), "records kept");
+    });
   });
 
   it("removeFeed asks again where a folder leads once the one before it is removed", async () => {
