@@ -1,5 +1,5 @@
 // Where the collections of a workspace keep what an import, export or delete must not take with a folder it replaces.
-import { lstatSync } from "node:fs";
+import { lstatSync, statSync } from "node:fs";
 import path from "node:path";
 import { discoverCollections, loadStagedCollection } from "./discovery";
 import type { LoadedCollection } from "./discoveredCollection";
@@ -20,35 +20,39 @@ export interface CollectionPlaces {
 
 const SQLITE_SIDECARS = ["", "-wal", "-journal", "-shm"];
 
-function placesOf(found: LoadedCollection[], slug: string, activeEntry: string): CollectionPlaces {
+function placesOf(found: LoadedCollection[], slug: string, activeEntry: string[]): CollectionPlaces {
   const database = (file: string | undefined): string[] => (file === undefined ? [] : SQLITE_SIDECARS.map((suffix) => `${file}${suffix}`));
   return {
     slug,
-    skills: [...found.map((collection) => collection.skillDir), activeEntry],
+    skills: [...found.map((collection) => collection.skillDir), ...activeEntry],
     records: found.flatMap((collection) => [collection.dataDir, ...database(collection.storageFile)]),
     userOwned: found.flatMap((collection) => (collection.dataSourceFile === undefined ? [] : [collection.dataSourceFile])),
   };
 }
 
-/** True for a link that cannot be followed to anything, for whatever reason: nothing under it can be reached to be taken. */
-const isUnresolvedLink = (dir: string): boolean => lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink() === true && realpathSyncOrNull(dir) === null;
+/** True when `dir` leads to a folder. Not so when it, or a folder on its way, is a link that cannot be followed, for whatever
+ *  reason, or a file: nothing under it can then be reached, by anything. */
+const isReachableFolder = (dir: string): boolean => {
+  const real = realpathSyncOrNull(dir);
+  return real !== null && statSync(real, { throwIfNoEntry: false })?.isDirectory() === true;
+};
 
-/** The entries of a skills folder; set-aside copies are not skills. One that is a link which cannot be followed holds none.
- *  Any other failure to list it still fails, a denied listing of a real folder included. */
+/** The entries of a skills folder; set-aside copies are not skills. One that cannot be reached holds none. Any other failure to
+ *  list it still fails, a denied listing of a folder that can be reached included. */
 async function skillNames(dir: string | null): Promise<string[]> {
   if (dir === null) return [];
   const names = await listFolderOrEmpty(dir).catch((err: unknown) => {
-    if (isUnresolvedLink(dir)) return [];
+    if (!isReachableFolder(dir)) return [];
     throw err;
   });
   return names.filter((name) => !name.startsWith("."));
 }
 
-async function placesNamed(slug: string, active: Map<string, LoadedCollection>, workspaceRoot: string): Promise<CollectionPlaces> {
+async function placesNamed(slug: string, active: Map<string, LoadedCollection>, workspaceRoot: string, activeDir: string | null): Promise<CollectionPlaces> {
   const found = active.get(slug);
   const staged = found === undefined || found.source === "project" ? await loadStagedCollection(slug, workspaceRoot) : null;
   const collections = [found, staged].filter((collection): collection is LoadedCollection => collection !== undefined && collection !== null);
-  return placesOf(collections, slug, path.join(projectSkillsDir(workspaceRoot), slug));
+  return placesOf(collections, slug, activeDir === null ? [] : [path.join(activeDir, slug)]);
 }
 
 /** Every skill's places, one entry per name on disk: each collection's, as its active schema and its installed schema declare
@@ -58,7 +62,9 @@ export async function livePlaces(workspaceRoot: string): Promise<CollectionPlace
   const active = new Map((await discoverCollections({ workspaceRoot })).map((collection) => [collection.slug, collection]));
   const fromDisk = [...(await skillNames(skillsStagingDir(workspaceRoot))), ...(await skillNames(projectSkillsDir(workspaceRoot)))];
   const names = [...new Set([...active.keys(), ...fromDisk])];
-  return Promise.all(names.map((slug) => placesNamed(slug, active, workspaceRoot)));
+  // An active skills folder that cannot be reached has no entry for any name.
+  const activeDir = isReachableFolder(projectSkillsDir(workspaceRoot)) ? projectSkillsDir(workspaceRoot) : null;
+  return Promise.all(names.map((slug) => placesNamed(slug, active, workspaceRoot, activeDir)));
 }
 
 /** The identity of a folder entry, never of what a link leads to; null for anything that is not a folder, a link included. */

@@ -24,6 +24,8 @@ configureCollectionHost({
 });
 
 const LONGER_THAN_AN_EXPORT_MS = 300;
+// One past the longest file-name component the file systems a workspace lives on allow.
+const NAME_TOO_LONG = 256;
 
 const schemaTitled = (title: string): string =>
   JSON.stringify({ title, icon: "movie", primaryKey: "id", dataPath: "data/movies/items", fields: { id: { type: "string", label: "Id", primary: true } } });
@@ -153,5 +155,59 @@ describe("performExport", () => {
     assert.ok(exported.ok);
     const outDir = path.join(place.root, "data", "registry-export", "isamu", "movies");
     assert.match(readFileSync(path.join(outDir, "meta.json"), "utf-8"), /"title": "Second"/);
+  });
+});
+
+describe("performExport of a feed, while the active skills folder cannot be reached", () => {
+  const feedSchema = {
+    title: "News",
+    primaryKey: "id",
+    fields: { id: { type: "string", label: "ID", primary: true } },
+    ingest: { kind: "rss", url: "https://example.com/feed.xml", schedule: "hourly", idFrom: "guid", map: { id: "guid" } },
+  };
+  const layouts: { what: string; make: (root: string) => void; skip: boolean }[] = [
+    { what: ".claude is a link leading nowhere", make: (root) => symlinkSync(path.join(root, "gone"), path.join(root, ".claude"), "junction"), skip: false },
+    { what: ".claude is a link to itself", make: (root) => symlinkSync(".claude", path.join(root, ".claude")), skip: process.platform === "win32" },
+    { what: ".claude is a file", make: (root) => writeFileSync(path.join(root, ".claude"), "x"), skip: false },
+    {
+      what: ".claude/skills is a link to itself",
+      make: (root) => {
+        mkdirSync(path.join(root, ".claude"));
+        symlinkSync("skills", path.join(root, ".claude", "skills"));
+      },
+      skip: process.platform === "win32",
+    },
+    {
+      what: ".claude/skills is a link to a name too long to exist",
+      make: (root) => {
+        mkdirSync(path.join(root, ".claude"));
+        symlinkSync("x".repeat(NAME_TOO_LONG), path.join(root, ".claude", "skills"));
+      },
+      skip: process.platform === "win32",
+    },
+    {
+      what: ".claude/skills is a file",
+      make: (root) => {
+        mkdirSync(path.join(root, ".claude"));
+        writeFileSync(path.join(root, ".claude", "skills"), "x");
+      },
+      skip: false,
+    },
+  ];
+  layouts.forEach(({ what, make, skip }) => {
+    it(`exports when ${what}`, { skip }, async () => {
+      const root = mkdtempSync(path.join(tmpdir(), "mc-perform-export-feed-"));
+      try {
+        const feedDir = path.join(root, "data", "feeds", "news");
+        mkdirSync(feedDir, { recursive: true });
+        writeFileSync(path.join(feedDir, "SKILL.md"), "---\nname: news\ndescription: x\n---\n# News");
+        writeFileSync(path.join(feedDir, "schema.json"), JSON.stringify(feedSchema));
+        make(root);
+        const exported = await performExport("news", { author: "isamu", license: "MIT", includeSeed: false }, root);
+        assert.equal(exported.ok, true, JSON.stringify(exported));
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
   });
 });
