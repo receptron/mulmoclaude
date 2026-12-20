@@ -6,7 +6,7 @@
 
 import { rm } from "node:fs/promises";
 import path from "node:path";
-import { assertRemovableInOrder, isWorkspaceEscapeError, workspaceEntry, workspaceEntryPath } from "../../files/workspaceBoundary.js";
+import { assertRemovableInOrder, isWorkspaceEscapeError, workspaceEntry, workspaceEntryPath, workspaceFolderPath } from "../../files/workspaceBoundary.js";
 import { discoverCollections, resolveDataDir, safeSlugName, type LoadedCollection } from "../../collection/server/index.js";
 import { log, requireFeedsHost } from "./host.js";
 import { feedDir } from "../paths.js";
@@ -24,7 +24,10 @@ function recordsTarget(workspaceRoot: string, safeSlug: string): string[] {
   const named = path.join(workspaceRoot, "data", "feeds", safeSlug);
   const resolved = resolveDataDir(`data/feeds/${safeSlug}`, workspaceRoot);
   if (resolved !== null) return [resolved];
-  return workspaceEntry(named) === null ? [] : [named];
+  if (workspaceEntry(named) === null) return [];
+  // Removing the entry would only unlink a records folder that is itself a link out; where it leads is asked as for a folder.
+  workspaceFolderPath(named);
+  return [named];
 }
 
 /** Delete a feed entirely: its records AND its `feeds/<slug>/` directory

@@ -1,7 +1,7 @@
 import "./_setup.ts"; // configure @mulmoclaude/core collection + feeds hosts for tests
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync, existsSync, renameSync, symlinkSync } from "node:fs";
+import { mkdirSync, writeFileSync, existsSync, renameSync, symlinkSync, lstatSync } from "node:fs";
 
 import path from "node:path";
 import { listFeeds, removeFeed } from "../../src/feeds/server/index.ts";
@@ -112,6 +112,24 @@ describe("listFeeds — discovery of agent-authored feed files", () => {
     }
     assert.ok(existsSync(path.join(root, "feeds", "kept", "schema.json")), "feed kept");
     assert.ok(existsSync(path.join(elsewhere, "kept")), "records kept");
+  });
+
+  it("removeFeed keeps the feed when its records folder is itself a link outside the workspace", async () => {
+    const root = makeTempDir("feeds-discovery-");
+    const elsewhere = makeTempDir("feeds-elsewhere-");
+    writeFeedSchema(root, "kept", { title: "Kept" });
+    writeFileSync(path.join(elsewhere, "a.json"), "{}");
+    mkdirSync(path.join(root, "data", "feeds"), { recursive: true });
+    symlinkSync(elsewhere, path.join(root, "data", "feeds", "kept"), "junction");
+    configureWorkspaceBoundary({ root, enforced: () => true });
+    try {
+      await assert.rejects(removeFeed(root, "kept"), { name: "WorkspaceEscapeError" });
+    } finally {
+      configureWorkspaceBoundary(null);
+    }
+    assert.ok(existsSync(path.join(root, "feeds", "kept", "schema.json")), "feed kept");
+    assert.ok(lstatSync(path.join(root, "data", "feeds", "kept")).isSymbolicLink(), "link kept");
+    assert.ok(existsSync(path.join(elsewhere, "a.json")), "records kept");
   });
 
   it("removeFeed asks again where a folder leads once the one before it is removed", async () => {
