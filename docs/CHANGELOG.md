@@ -24,6 +24,10 @@ This release publishes `@mulmoclaude/markdown-utils@4.0.0`, `4.0.1` and `4.0.2`,
 
 With the Docker sandbox on, the server refuses to write, append, copy or delete through a workspace folder that is a link to a place outside the workspace. Folder links between places inside it keep working, and so does every link when the sandbox is off, apart from the collection rules below; a write or copy onto a file that is a link replaces the link, and an append follows it when it leads inside. On any host, collection import, delete and export refuse when a folder they replace or remove holds the archive, a skill or a place where a collection of the workspace keeps its records or data source, as far as the core ChangeLog lists; an import may first put back an install a crash interrupted. `@mulmobridge/chat-service` takes an optional `writeStateFile`, so the host decides how chat state is written. Ships in `@mulmoclaude/core@7.16.0`; every declared range is updated to `^7.16.0`.
 
+#### Spreadsheets use `@gui-chat-plugin/spreadsheet` 6.2.1 (PR #3901)
+
+The spreadsheet moves from 6.0.0 to 6.2.1, whose engine is agentcalc 1.4.1. Formulas gain the functions agentcalc added since 1.0, and some statistical results are more accurate. The agent can also ask the tool for guidance on a topic or function (`help`); such a call makes no workbook and draws no card. The function list in `config/helps/spreadsheet.md` is regenerated to match.
+
 ### Fixed
 
 #### A document opened by absolute path keeps its relative images (#3894, PR #3895)
