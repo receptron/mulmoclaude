@@ -427,7 +427,7 @@ function layoutRefusal(workspaceRoot: string, localSlug: string, bundle: Map<str
     return {
       ok: false,
       status: STATUS_CONFLICT,
-      error: `the folders of '${localSlug}' hold a link, belong to another skill or hold other skills or records; nothing was changed`,
+      error: `the folders of '${localSlug}' hold a link, belong to another skill or hold other skills or records; the import was not installed`,
     };
   }
   if (mirrors) assertMirrorInside(workspaceRoot, localSlug, bundle);
@@ -521,7 +521,7 @@ async function installImport(params: ImportRequest): Promise<ImportResult> {
     return {
       ok: false,
       status: STATUS_CONFLICT,
-      error: "an interrupted install holds a link, a skill or a collection's records or data source; nothing was changed",
+      error: "an interrupted install holds a link, a skill or a collection's records or data source; the import was not installed",
     };
   }
   await restoreInterruptedInstalls(importInstall(workspaceRoot).skillsDir);
@@ -558,7 +558,11 @@ async function installImport(params: ImportRequest): Promise<ImportResult> {
     await writeFileAtomic(path.join(staging, ORIGIN_FILE), `${JSON.stringify(origin, null, 2)}\n`);
   };
   if (!(await writeInstall(workspaceRoot, localSlug, target, fillInstall))) {
-    return { ok: false, status: STATUS_CONFLICT, error: `'${localSlug}' was created while the import was running; nothing was changed, so import it again` };
+    return {
+      ok: false,
+      status: STATUS_CONFLICT,
+      error: `'${localSlug}' was created while the import was running; the import was not installed, so import it again`,
+    };
   }
 
   if (!(await activateInstall(workspaceRoot, localSlug, bundle, target.targetDir, target.updated))) {
