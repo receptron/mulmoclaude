@@ -77,6 +77,30 @@ describe("replaceDir", () => {
     assert.equal(readFileSync(path.join(place.parent, ".mulmoclaude-replacing-out", "half.txt"), "utf-8"), "theirs");
   });
 
+  [true, false].forEach((mustBeNew) => {
+    it(`keeps a folder someone else put at the set-aside name while it filled (mustBeNew: ${mustBeNew})`, async () => {
+      const aside = path.join(place.parent, ".mulmoclaude-previous-out");
+      const fill = async (staging: string): Promise<void> => {
+        await write("one")(staging);
+        mkdirSync(aside);
+        writeFileSync(path.join(aside, "a.txt"), "mine");
+      };
+      await replaceDir(place.dir, fill, { ...unexpected, mustBeNew });
+      assert.equal(readFileSync(path.join(aside, "a.txt"), "utf-8"), "mine");
+    });
+  });
+
+  it("neither moves nor removes a file at the set-aside name", async () => {
+    const aside = path.join(place.parent, ".mulmoclaude-previous-out");
+    writeFileSync(aside, "unrelated");
+    await assert.rejects(replaceDir(place.dir, write("one"), unexpected), /is a file/);
+    await restoreInterruptedSwap(place.dir);
+    await restoreInterruptedSwaps(place.parent, (name) => assert.fail(name));
+    assert.deepEqual(await setAsidesIn(place.parent), []);
+    assert.deepEqual(setAsideBeside(place.dir), []);
+    assert.equal(readFileSync(aside, "utf-8"), "unrelated");
+  });
+
   it("leaves nothing of its own behind when filling fails", async () => {
     await assert.rejects(replaceDir(place.dir, () => Promise.reject(new Error("no room")), unexpected));
     assert.deepEqual(readdirSync(place.parent), []);

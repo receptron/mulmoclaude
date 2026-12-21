@@ -580,7 +580,8 @@ describe("writeImportedCollection", () => {
     writeFileSync(path.join(filling, "edited.json"), "{}");
     mkdirSync(path.dirname(records), { recursive: true });
     symlinkSync(filling, records, "junction");
-    await importBundle(makeBundle());
+    const imported = await importBundle(makeBundle());
+    assert.equal(imported.ok, true, JSON.stringify(imported));
     assert.ok(existsSync(path.join(filling, "edited.json")));
   });
 
@@ -692,7 +693,8 @@ describe("writeImportedCollection", () => {
     const records = path.join(path.dirname(sourceDir(wsRoot)), ".mulmoclaude-replacing-movies");
     mkdirSync(records, { recursive: true });
     writeFileSync(path.join(records, "b.json"), "{}");
-    await importBundle(makeBundle());
+    const imported = await importBundle(makeBundle());
+    assert.equal(imported.ok, true, JSON.stringify(imported));
     assert.ok(existsSync(path.join(records, "b.json")));
   });
 
@@ -738,7 +740,8 @@ describe("writeImportedCollection", () => {
     const leftover = path.join(path.dirname(sourceDir(wsRoot)), ".mulmoclaude-replacing-movies", "notes");
     writeNotes(leftover);
     linkActive(leftover, "notes");
-    await importBundle(makeBundle());
+    const imported = await importBundle(makeBundle());
+    assert.equal(imported.ok, true, JSON.stringify(imported));
     assert.ok(existsSync(path.join(leftover, "SKILL.md")));
   });
 

@@ -235,7 +235,8 @@ async function writeArchive(collection: LoadedCollection, archiveDir: string, wo
   // Prefer the canonical staging dir; fall back to the active mirror
   // for a project collection that was created without the bridge.
   const staging = stagingSkillDir(workspaceRoot, collection.slug);
-  const skillSrc = staging !== null && (await pathExists(staging)) ? staging : collection.skillDir;
+  // An installation counts only when it holds the skill: anything else at its name would archive no skill at all.
+  const skillSrc = staging !== null && (await pathExists(path.join(staging, "SKILL.md"))) ? staging : collection.skillDir;
   const inArchive = (name: string): string => workspaceEntryPath(path.join(archiveDir, name));
   await copyTreeAtPath(skillSrc, path.join(archiveDir, "skill"));
   if (await pathExists(collection.dataDir)) {
