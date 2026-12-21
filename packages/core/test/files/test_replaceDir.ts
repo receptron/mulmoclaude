@@ -11,7 +11,7 @@ import { makeTempDir } from "../helpers/tempDir.js";
 const READ_ONLY = 0o555;
 // A file-name component, in bytes, on the file systems a workspace lives on.
 const LONGEST_NAME_BYTES = 255;
-// The shape a swap gives a set-aside copy; tests use a fixed id to stand in for one an interrupted swap left.
+// A folder named like a copy an earlier version of the swap set aside: a replacement never looks at it.
 const asideOf = (name: string): string => `.mulmoclaude-previous-${name}.0e0e0e0e-0000-4000-8000-000000000000`;
 const ignoresPermissions = process.platform === "win32" || process.getuid?.() === 0;
 
@@ -109,10 +109,14 @@ describe("replaceDir", () => {
   it("leaves every folder beside it as it was, a copy a crash left aside included, with the folder missing or present", async () => {
     interruptSwap();
     writeFileSync(path.join(place.parent, ".mulmoclaude-previous-out"), "a file");
+    const current = [".mulmoclaude-previous-0e0e0e0e-0000-4000-8000-000000000000", ".mulmoclaude-replacing-0e0e0e0e-0000-4000-8000-000000000000"];
+    current.forEach((name) => interruptSwap(name));
     await replaceDir(place.dir, write("one"), unexpected);
-    assert.deepEqual(readdirSync(place.parent).sort(), [".mulmoclaude-previous-out", asideOf("out"), "out"]);
+    await replaceDir(place.dir, write("two"), unexpected);
+    assert.deepEqual(readdirSync(place.parent).sort(), [".mulmoclaude-previous-out", ...current, asideOf("out"), "out"].sort());
+    current.forEach((name) => assert.equal(readFileSync(path.join(place.parent, name, "a.txt"), "utf-8"), "only copy"));
     assert.equal(readFileSync(path.join(place.parent, asideOf("out"), "a.txt"), "utf-8"), "only copy");
-    assert.equal(readFileSync(path.join(place.dir, "a.txt"), "utf-8"), "one");
+    assert.equal(readFileSync(path.join(place.dir, "a.txt"), "utf-8"), "two");
   });
 
   it("replaces a folder whose name is as long as a name can be", async () => {
@@ -122,7 +126,7 @@ describe("replaceDir", () => {
     assert.deepEqual(readdirSync(place.parent), [path.basename(place.dir)]);
   });
 
-  it("keeps a copy set aside by an earlier swap whose replacement did go in, and replaces the folder", async () => {
+  it("keeps a folder named like a set-aside copy beside a folder it replaces", async () => {
     await replaceDir(place.dir, write("one"), unexpected);
     interruptSwap();
     await replaceDir(place.dir, write("two"), unexpected);
@@ -176,7 +180,7 @@ describe("replaceDir", () => {
     assert.equal(readFileSync(path.join(place.dir, "a.txt"), "utf-8"), "new");
   });
 
-  it("keeps a folder at the name an earlier version filled, even when the folder is a link into it", async () => {
+  it("keeps a folder named like a filling folder, even when the folder is a link into it", async () => {
     const copy = path.join(place.parent, ".mulmoclaude-replacing-out");
     mkdirSync(copy);
     writeFileSync(path.join(copy, "a.txt"), "only copy");

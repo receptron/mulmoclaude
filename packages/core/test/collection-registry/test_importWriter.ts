@@ -700,7 +700,7 @@ describe("writeImportedCollection", () => {
     assert.ok(existsSync(path.join(leftover, "SKILL.md")));
   });
 
-  it("refuses, keeping it, an update that would clear a set-aside copy holding another skill whose installation is a link to this one", async () => {
+  it("refuses, keeping it, an update while another skill's installation is a link to this one", async () => {
     assert.equal((await importBundle(makeBundle())).ok, true);
     const notes = path.join(path.dirname(sourceDir(wsRoot)), ".mulmoclaude-replacing-movies", "notes");
     mkdirSync(notes, { recursive: true });
@@ -725,7 +725,7 @@ describe("writeImportedCollection", () => {
     assert.equal(result.ok && result.updated, true);
   });
 
-  it("imports when a set-aside copy holding records has its installation in place, so nothing puts it back", async () => {
+  it("imports, keeping another collection's records in a folder beside the installation", async () => {
     const skills = path.dirname(sourceDir(wsRoot));
     writeBooks(path.join(wsRoot, ".claude", "skills", "books"), "data/skills/.mulmoclaude-previous-books.0e0e0e0e-0000-4000-8000-000000000000/items");
     mkdirSync(path.join(skills, "books"), { recursive: true });

@@ -45,6 +45,7 @@ sync did not.
 
 - Without the Docker sandbox the rule is off: the agent reaches the same files itself.
 - `unlink`, `rm`, `rename` and `mkdir` are check-then-use. Node has no `openat`.
+- A path within a staging name's length of the platform's full-path limit is refused (nothing changes) rather than written.
 - A replacement moves and removes only the folder and the folders it made under unique names (filling, and set-aside copy). Recovery from a crash is manual: no folder beside it is recognised by its name, so none is moved or removed.
 - A folder another writer moves or replaces while an operation fills, archives or publishes it is not detected: a tree copy, an
   export or import staging folder, a new skill, a preset copy or a collection's archive can then end up partial or elsewhere.

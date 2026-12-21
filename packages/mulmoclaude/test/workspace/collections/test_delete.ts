@@ -144,7 +144,7 @@ describe("deleteCollection", () => {
     }
   });
 
-  it("keeps every folder beside the installation, a copy an interrupted import set aside included", async () => {
+  it("keeps every folder beside the installation, whatever it is named", async () => {
     const collection = seedCollection("restaurants", "project");
     const skills = path.join(workdir, "data", "skills");
     [
@@ -313,7 +313,7 @@ describe("deleteCollection", () => {
     assert.ok(existsSync(path.join(collection.skillDir, "SKILL.md")));
   });
 
-  it("refuses, removing nothing, a delete that would clear a set-aside copy holding a skill whose installation is a link to this one", async () => {
+  it("refuses, removing nothing, a delete while another skill's installation is a link to this one", async () => {
     const collection = seedCollection("restaurants", "project");
     const skills = path.join(workdir, "data", "skills");
     symlinkSync(path.join(skills, "restaurants"), path.join(skills, "books"), "junction");
@@ -375,7 +375,7 @@ describe("deleteCollection", () => {
     assert.equal(result.kind, "ok");
   });
 
-  it("refuses, removing nothing, a delete that would clear a set-aside copy holding another spelling's skill, on a volume that tells case apart", async (ctx) => {
+  it("refuses, removing nothing, a delete while another spelling's skill is a link to this one, on a volume that tells case apart", async (ctx) => {
     const collection = seedCollection("restaurants", "project");
     const skills = path.join(workdir, "data", "skills");
     if (existsSync(path.join(skills, "RESTAURANTS"))) {
@@ -402,7 +402,7 @@ describe("deleteCollection", () => {
     assert.ok(existsSync(path.join(collection.skillDir, "SKILL.md")));
   });
 
-  it("deletes, keeping another collection's records that lie in a copy set aside beside the installation", async () => {
+  it("deletes, keeping another collection's records that lie in a folder beside the installation", async () => {
     const collection = seedCollection("restaurants", "project");
     const books = path.join(workdir, ".claude", "skills", "books");
     mkdirSync(books, { recursive: true });
