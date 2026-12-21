@@ -39,7 +39,7 @@ const isReachableFolder = (dir: string): boolean => {
   return real !== null && statSync(real, { throwIfNoEntry: false })?.isDirectory() === true;
 };
 
-/** The entries of a skills folder; set-aside copies are not skills. One that cannot be reached holds none. Any other failure to
+/** The entries of a skills folder; a name starting with a dot is not a skill. One that cannot be reached holds none. Any other failure to
  *  list it still fails, a denied listing of a folder that can be reached included. */
 async function skillNames(dir: string | null): Promise<string[]> {
   if (dir === null) return [];

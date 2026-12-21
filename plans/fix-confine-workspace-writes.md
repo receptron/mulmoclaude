@@ -29,8 +29,8 @@ sync did not.
   custom directories, and accounting entries, whose journal is append-only (`assertAppendableAtPath`). A journal day or topic
   merge whose folders are refused is skipped and tried again on the next pass.
 - An export and an import are built beside the previous folder and swapped in when complete (`replaceDir`). A failure
-  before the swap, or of it, keeps the previous one; after it the new one is in place. One cut short by a crash is put back on
-  the next run when it can be; one that cannot is logged and left aside. Each runs one at a time per workspace. A fresh import takes its active folder before it installs anything, and keeps a folder that
+  before the swap, or of it, keeps the previous one; after it the new one is in place. One cut short by a crash mid-swap leaves
+  the previous copy under its set-aside name for the user; nothing puts it back. Each runs one at a time per workspace. A fresh import takes its active folder before it installs anything, and keeps a folder that
   appeared while it ran unless it is empty, and a record created beside it (a writer that accepts an existing folder can still write into it before the import does), and "no records" means a folder that is not there, not one that could not be read (`listOrEmpty`).
 - What records that work was done is checked before the work: feed state before a fetch or an agent run, calendar state before
   a push or a pull. A push also stops when the records cannot be reached, since a record it does not see is deleted in Google. A feed whose records are refused reports it and keeps its cursor.
@@ -45,20 +45,19 @@ sync did not.
 
 - Without the Docker sandbox the rule is off: the agent reaches the same files itself.
 - `unlink`, `rm`, `rename` and `mkdir` are check-then-use. Node has no `openat`.
-- A replacement moves and removes only the folder and the folders it made under unique names (filling, and set-aside copy). A crash leftover is put back while the folder is missing and otherwise left for the user; nothing else beside the folder is ever taken.
+- A replacement moves and removes only the folder and the folders it made under unique names (filling, and set-aside copy). Recovery from a crash is manual: no folder beside it is recognised by its name, so none is moved or removed.
 - A folder another writer moves or replaces while an operation fills, archives or publishes it is not detected: a tree copy, an
   export or import staging folder, a new skill, a preset copy or a collection's archive can then end up partial or elsewhere.
   Guarding that needs every step to work on an open folder rather than a path, which is the same missing `openat`.
 - `@mulmoclaude/accounting-plugin` uses the new core exports, so it needs its own release after core and before the launcher.
 - MulmoScript generation, its outputs, downloads and references: a separate change.
 - Runtime-plugin installation, extraction and its ledger lock under `plugins/`: the sandbox mounts `plugins/` read-only (only `plugins/src` is writable, and none of these use it), so it cannot plant a link there. Only the final package and ledger writes go through the atomic helpers.
-- Collection ownership beyond the check added here, all losing the same data on `main` (compared fixture by fixture): a collection hidden by a same-named user or feed collection; installations set aside by an interrupted swap, for delete and export; an unreadable schema; a removed file inside another collection's records folder (ingest state, a database); another collection's schema changed while a delete waits; `writeCollectionExport` called without `keep`; a database named `RESTORE.md`; a project collection named `catalog`.
+- Collection ownership beyond the check added here, all losing the same data on `main` (compared fixture by fixture): a collection hidden by a same-named user or feed collection; an unreadable schema; a removed file inside another collection's records folder (ingest state, a database); another collection's schema changed while a delete waits; `writeCollectionExport` called without `keep`; a database named `RESTORE.md`; a project collection named `catalog`.
 - Collection rules that predate this change and are not about the workspace rule: a template folder renamed only in letter case, a database-backed schema after import, and large session-log appends made at once.
 - Reading a skill through a linked folder still works; only changing it is refused.
 
 ## Rules no test fails without
 
-- The order in which a delete removes set-aside copies.
 - A rename refused with `EPERM` on POSIX when no folder is at the name.
 - The calendar pull preflight; the same refusal is tested through a push.
 - The agent's removal of its run files, and the reference folder list's parent folder.

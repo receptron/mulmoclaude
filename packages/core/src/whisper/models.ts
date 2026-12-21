@@ -126,7 +126,8 @@ const PARTIAL_SUFFIX = ".partial";
 // Well past the stall timeout, after which a live download would have been aborted.
 const ABANDONED_PARTIAL_MS = 5 * ONE_MINUTE_MS;
 
-const UUID_PATTERN = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
+// The shape `randomUUID()` gives: version 4, RFC 4122 variant.
+const UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
 
 /** The names this downloader has given its partial files, and no other: the folder is the user's. */
 export function isPartialOf(modelFile: string, name: string): boolean {

@@ -222,6 +222,12 @@ describe("createModelDownloader.ensure — download orchestration", () => {
     const uuid = "0f8fad5b-d9cb-469f-a165-70867728950e";
     const mine = ["m.bin.partial", `m.bin.${uuid}.partial`];
     const theirs = ["m.bin.backup.partial", "m.bin", "m.bin.partial.old", `m.bin.${uuid}x.partial`, `m.bin${uuid}.partial`, "other.bin.partial"];
+    // Ids `randomUUID()` never gives: the nil id, another version, another variant.
+    theirs.push(
+      "m.bin.00000000-0000-0000-0000-000000000000.partial",
+      "m.bin.0f8fad5b-d9cb-169f-a165-70867728950e.partial",
+      "m.bin.0f8fad5b-d9cb-469f-c165-70867728950e.partial",
+    );
     assert.deepEqual(
       [...mine, ...theirs].filter((name) => isPartialOf("m.bin", name)),
       mine,

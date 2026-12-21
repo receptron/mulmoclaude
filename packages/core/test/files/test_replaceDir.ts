@@ -1,14 +1,16 @@
 import { beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { configureWorkspaceBoundary } from "../../src/files/workspaceBoundary.ts";
-import { replaceDir, restoreInterruptedSwap, restoreInterruptedSwaps, setAsideBeside, setAsidesIn } from "../../src/files/replaceDir.ts";
+import { replaceDir } from "../../src/files/replaceDir.ts";
 import { makeTempDir } from "../helpers/tempDir.js";
 
 // Windows has no such permission on a folder, and root is not held by it.
 const READ_ONLY = 0o555;
+// A file-name component, in bytes, on the file systems a workspace lives on.
+const LONGEST_NAME_BYTES = 255;
 // The shape a swap gives a set-aside copy; tests use a fixed id to stand in for one an interrupted swap left.
 const asideOf = (name: string): string => `.mulmoclaude-previous-${name}.0e0e0e0e-0000-4000-8000-000000000000`;
 const ignoresPermissions = process.platform === "win32" || process.getuid?.() === 0;
@@ -60,16 +62,6 @@ describe("replaceDir", () => {
     assertOnly("three");
   });
 
-  it("counts as set aside only a folder or a link at a name a swap gives, and only for its own folder", async () => {
-    mkdirSync(path.join(place.parent, ".mulmoclaude-previous-out"));
-    mkdirSync(path.join(place.parent, ".mulmoclaude-previous-out.not-an-id"));
-    mkdirSync(path.join(place.parent, asideOf("outer")));
-    writeFileSync(path.join(place.parent, asideOf("out").replace("0e0e0e0e", "1e1e1e1e")), "a file");
-    assert.deepEqual(setAsideBeside(place.dir), []);
-    mkdirSync(path.join(place.parent, asideOf("out")));
-    assert.deepEqual(setAsideBeside(place.dir), [path.join(place.parent, asideOf("out"))]);
-  });
-
   it("leaves what was beside the folder before it ran", async () => {
     mkdirSync(path.join(place.parent, ".mulmoclaude-replacing-out"));
     writeFileSync(path.join(place.parent, ".mulmoclaude-replacing-out", "half.txt"), "theirs");
@@ -104,18 +96,6 @@ describe("replaceDir", () => {
     assert.equal(readFileSync(path.join(place.dir, "a.txt"), "utf-8"), "one");
   });
 
-  it("neither moves nor removes a file at a set-aside name", async () => {
-    const aside = path.join(place.parent, asideOf("out"));
-    writeFileSync(aside, "unrelated");
-    await replaceDir(place.dir, write("one"), unexpected);
-    rmSync(place.dir, { recursive: true });
-    await restoreInterruptedSwap(place.dir);
-    await restoreInterruptedSwaps(place.parent, (name) => assert.fail(name));
-    assert.deepEqual(await setAsidesIn(place.parent), []);
-    assert.deepEqual(setAsideBeside(place.dir), []);
-    assert.equal(readFileSync(aside, "utf-8"), "unrelated");
-  });
-
   it("leaves nothing of its own behind when filling fails", async () => {
     await assert.rejects(replaceDir(place.dir, () => Promise.reject(new Error("no room")), unexpected));
     assert.deepEqual(readdirSync(place.parent), []);
@@ -126,17 +106,20 @@ describe("replaceDir", () => {
     writeFileSync(path.join(place.parent, name, "a.txt"), "only copy");
   };
 
-  it("moves none of several copies set aside from a missing folder, and keeps them all", async () => {
+  it("leaves every folder beside it as it was, a copy a crash left aside included, with the folder missing or present", async () => {
     interruptSwap();
-    interruptSwap(asideOf("out").replace("0e0e0e0e", "1e1e1e1e"));
-    await assert.rejects(replaceDir(place.dir, write("one"), unexpected), /several copies/);
-    assert.equal(readdirSync(place.parent).length, 2);
+    writeFileSync(path.join(place.parent, ".mulmoclaude-previous-out"), "a file");
+    await replaceDir(place.dir, write("one"), unexpected);
+    assert.deepEqual(readdirSync(place.parent).sort(), [".mulmoclaude-previous-out", asideOf("out"), "out"]);
+    assert.equal(readFileSync(path.join(place.parent, asideOf("out"), "a.txt"), "utf-8"), "only copy");
+    assert.equal(readFileSync(path.join(place.dir, "a.txt"), "utf-8"), "one");
   });
 
-  it("puts back the folder an interrupted swap left aside, and keeps it when the next run fails", async () => {
-    interruptSwap();
-    await assert.rejects(replaceDir(place.dir, () => Promise.reject(new Error("no room")), unexpected));
-    assertOnly("only copy");
+  it("replaces a folder whose name is as long as a name can be", async () => {
+    place.dir = path.join(place.parent, "x".repeat(LONGEST_NAME_BYTES));
+    await replaceDir(place.dir, write("one"), unexpected);
+    await replaceDir(place.dir, write("two"), unexpected);
+    assert.deepEqual(readdirSync(place.parent), [path.basename(place.dir)]);
   });
 
   it("keeps a copy set aside by an earlier swap whose replacement did go in, and replaces the folder", async () => {
@@ -183,13 +166,14 @@ describe("replaceDir", () => {
     assert.equal(readFileSync(path.join(dir, "a.txt"), "utf-8"), "mine");
   });
 
-  it("changes nothing when the folder is a link into a copy set aside beside it", async () => {
+  it("replaces only the link when the folder is a link into a copy beside it, and keeps the copy", async () => {
     const copy = path.join(place.parent, asideOf("out"));
     mkdirSync(copy);
     writeFileSync(path.join(copy, "a.txt"), "only copy");
     symlinkSync(copy, place.dir, "junction");
-    await assert.rejects(replaceDir(place.dir, write("new"), unexpected));
-    assert.equal(readFileSync(path.join(place.dir, "a.txt"), "utf-8"), "only copy");
+    await replaceDir(place.dir, write("new"), unexpected);
+    assert.equal(readFileSync(path.join(copy, "a.txt"), "utf-8"), "only copy");
+    assert.equal(readFileSync(path.join(place.dir, "a.txt"), "utf-8"), "new");
   });
 
   it("keeps a folder at the name an earlier version filled, even when the folder is a link into it", async () => {
@@ -199,15 +183,6 @@ describe("replaceDir", () => {
     symlinkSync(copy, place.dir, "junction");
     await replaceDir(place.dir, write("new"), unexpected);
     assert.equal(readFileSync(path.join(copy, "a.txt"), "utf-8"), "only copy");
-  });
-
-  it("lists only the set-aside folders that restoring would put back", async () => {
-    mkdirSync(path.join(place.parent, asideOf("gone")));
-    mkdirSync(path.join(place.parent, asideOf("here")));
-    mkdirSync(path.join(place.parent, "here"));
-    mkdirSync(path.join(place.parent, ".mulmoclaude-previous-other"));
-    mkdirSync(path.join(place.parent, ".mulmoclaude-replacing-gone"));
-    assert.deepEqual(await setAsidesIn(place.parent), [path.join(place.parent, asideOf("gone"))]);
   });
 
   it("creates a folder at a name that has to be new", async () => {
@@ -233,24 +208,5 @@ describe("replaceDir", () => {
       configureWorkspaceBoundary(null);
     }
     assert.deepEqual(readdirSync(outside).sort(), [".mulmoclaude-replacing-out", "out"]);
-  });
-
-  it("restoring puts back what is missing and removes nothing", async () => {
-    interruptSwap();
-    const present = path.join(place.parent, "notes");
-    writeFileSync(present, "theirs");
-    const beside = path.join(place.parent, asideOf("notes"));
-    mkdirSync(beside);
-    await restoreInterruptedSwaps(place.parent, (name) => assert.fail(name));
-    assert.deepEqual(readdirSync(place.parent).sort(), [asideOf("notes"), "notes", "out"]);
-    assert.equal(readFileSync(path.join(place.dir, "a.txt"), "utf-8"), "only copy");
-  });
-
-  it("restoring reports what cannot be put back and goes on with the rest", { skip: ignoresPermissions }, async () => {
-    ["one", "two"].forEach((name) => mkdirSync(path.join(place.parent, asideOf(name))));
-    chmodSync(place.parent, 0o555);
-    const failed: string[] = [];
-    await restoreInterruptedSwaps(place.parent, (name) => failed.push(name)).finally(() => chmodSync(place.parent, 0o755));
-    assert.deepEqual(failed.sort(), ["one", "two"]);
   });
 });

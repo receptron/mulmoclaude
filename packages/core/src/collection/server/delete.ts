@@ -24,7 +24,7 @@ import path from "node:path";
 import { collectionChangeCount, countedCollectionChange, withCollectionChange } from "./changeLock";
 import { loadCollection } from "./discovery";
 import { copyTreeAtPath } from "../../files/copyTree.js";
-import { removeTree, restoreInterruptedSwap, setAsideBeside } from "../../files/replaceDir.js";
+import { removeTree } from "../../files/replaceDir.js";
 import { isWithinRoot } from "../../files/containment.js";
 import { log, getWorkspaceRoot, isPresetSlug, projectSkillsDir, skillsStagingDir, stagingSkillDir, archiveDir as archiveRelDir } from "./host";
 import { writeFileAtPath } from "../../files/workspaceWrite.js";
@@ -285,8 +285,7 @@ function removalTargets(collection: LoadedCollection, workspaceRoot: string, arc
   // here instead of null would have this `rm -rf` delete the committed skill
   // under the name "staging" — see the `skillsStagingDir` contract.
   const staging = stagingSkillDir(workspaceRoot, collection.slug);
-  // Set-aside copies first: one that could not be removed must not outlive the live collection, and come back as it.
-  const trees = [...setAsideBeside(staging ?? collection.skillDir), ...(staging === null ? [] : [staging]), collection.skillDir, collection.dataDir];
+  const trees = [...(staging === null ? [] : [staging]), collection.skillDir, collection.dataDir];
   // The retrieval cursor lives in a SHARED dir (`data/ingest-state/<slug>.json`),
   // outside every per-collection location above, so nothing else would remove
   // it. Left behind, a collection recreated under the same slug inherits the old
@@ -316,20 +315,17 @@ async function removesWhatMustSurvive(collection: LoadedCollection, { archiveDir
   // Its own records go, archived first; every other collection's places, and its own data-source file, stay.
   const others = all.flatMap((places) => (isOwnSkill(places, self) ? places.userOwned : [...places.skills, ...places.records, ...places.userOwned]));
   const kept = [archiveDir, projectSkillsDir(workspaceRoot), ...(staging === null ? [] : [staging]), ...others];
-  // Putting back a copy left aside moves what it holds, before the archive is made.
-  const ownRecords = all.filter((places) => isOwnSkill(places, self)).flatMap((places) => places.records);
-  const own = ownRecords.length > 0 ? ownRecords : [collection.dataDir];
-  return holdsAny([...trees, ...files], kept) || holdsAny(setAsideBeside(stagingSkillDir(workspaceRoot, collection.slug) ?? collection.skillDir), own);
+  return holdsAny([...trees, ...files], kept);
 }
 
-/** Every place the archive may copy from: the installation and the copy an interrupted swap left aside (put back before
- *  the archive is made), the active copy when there is no installation to copy instead, the records and the database files. */
+/** Every place the archive may copy from: the installation, the active copy when there is no installation to copy instead,
+ *  the records and the database files. */
 function archiveSources(collection: LoadedCollection, workspaceRoot: string): string[] {
   const skill = stagingSkillDir(workspaceRoot, collection.slug) ?? collection.skillDir;
   const installed = skill !== collection.skillDir && lstatSync(skill, { throwIfNoEntry: false }) !== undefined;
   const { storageFile } = collection;
   const database = storageFile === undefined ? [] : ["", "-wal", "-journal", "-shm"].map((suffix) => `${storageFile}${suffix}`);
-  return [skill, ...setAsideBeside(skill), ...(installed ? [] : [collection.skillDir]), collection.dataDir, ...database];
+  return [skill, ...(installed ? [] : [collection.skillDir]), collection.dataDir, ...database];
 }
 
 /** The archive copies links as links: one that leads into what the delete removes would leave it pointing at nothing. */
@@ -371,8 +367,6 @@ async function archiveAndRemoveIfUnchanged(
 }
 
 async function archiveAndRemove(collection: LoadedCollection, targets: RemovalTargets, workspaceRoot: string): Promise<void> {
-  // Put back first, so that the archive holds the canonical copy and not only the mirror of it.
-  await restoreInterruptedSwap(stagingSkillDir(workspaceRoot, collection.slug) ?? collection.skillDir);
   await mkdir(workspaceEntryPath(targets.archiveDir), { recursive: true });
   await writeArchive(collection, targets.archiveDir, workspaceRoot);
   await removeLocations(targets);
