@@ -8,11 +8,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
+Ships `@mulmoclaude/accounting-plugin@6.2.0`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.16.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@9.0.0`, `@mulmoclaude/markdown-utils@4.0.2`, `@mulmoclaude/mulmoscript-plugin@8.2.0`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
+
 ### Changed
 
 #### MulmoScript reads and writes inside the workspace while the sandbox is on
 
-With the Docker sandbox on, generating images, audio, a movie or a PDF is refused, with nothing written, when the script's output folder leads outside the workspace or holds a link, or when the script refers to a file (`kind: "path"`) outside the workspace. A stories folder that is a link out of the workspace is refused too. With the sandbox off nothing changes. `@mulmoclaude/mulmoscript-plugin@8.2.0` adds an optional `refusesStory` backend hook for this; the launcher's range moves to `^8.2.0`.
+With the Docker sandbox on, generating images, audio, a movie or a PDF is refused before anything is generated when the script's output folder leads outside the workspace or holds a link, or when the script refers to a file (`kind: "path"`) outside the workspace. A stories folder that is a link out of the workspace is refused too. With the sandbox off nothing changes. `@mulmoclaude/mulmoscript-plugin@8.2.0` adds an optional `refusesStory` backend hook for this; the launcher's range moves to `^8.2.0`.
 
 ## [2.24.0] - 2026-12-21
 
