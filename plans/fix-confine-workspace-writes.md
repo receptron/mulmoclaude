@@ -45,6 +45,7 @@ sync did not.
 
 - Without the Docker sandbox the rule is off: the agent reaches the same files itself.
 - `unlink`, `rm`, `rename` and `mkdir` are check-then-use. Node has no `openat`.
+- A folder a replacement filled, left by a crash, is not removed by a later run: every run fills one of its own under a unique name and removes only that, so nothing another run or another collection keeps beside the folder is taken. They are left for the user.
 - A folder another writer moves or replaces while an operation fills, archives or publishes it is not detected: a tree copy, an
   export or import staging folder, a new skill, a preset copy or a collection's archive can then end up partial or elsewhere.
   Guarding that needs every step to work on an open folder rather than a path, which is the same missing `openat`.

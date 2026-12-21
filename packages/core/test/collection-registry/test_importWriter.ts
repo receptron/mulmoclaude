@@ -573,15 +573,14 @@ describe("writeImportedCollection", () => {
     assert.ok(existsSync(path.join(inside, "edited.json")));
   });
 
-  it("refuses an import whose records lead into the folder it fills, and keeps them", async () => {
+  it("keeps records that lead into the name an earlier version filled", async () => {
     const records = path.dirname(seedFile(wsRoot));
     const filling = path.join(path.dirname(sourceDir(wsRoot)), ".mulmoclaude-replacing-movies");
     mkdirSync(filling, { recursive: true });
     writeFileSync(path.join(filling, "edited.json"), "{}");
     mkdirSync(path.dirname(records), { recursive: true });
     symlinkSync(filling, records, "junction");
-    const result = await importBundle(makeBundle());
-    assert.equal(result.ok ? 0 : result.status, 409);
+    await importBundle(makeBundle());
     assert.ok(existsSync(path.join(filling, "edited.json")));
   });
 
@@ -678,7 +677,7 @@ describe("writeImportedCollection", () => {
     assert.ok(existsSync(path.join(sourceDir(wsRoot), "source.csv")));
   });
 
-  it("refuses an import that would replace a folder holding another collection's records", async () => {
+  it("keeps another collection's records at the name an earlier version filled", async () => {
     const books = path.join(path.dirname(mirrorDir(wsRoot)), "books");
     mkdirSync(books, { recursive: true });
     const schema = {
@@ -693,8 +692,7 @@ describe("writeImportedCollection", () => {
     const records = path.join(path.dirname(sourceDir(wsRoot)), ".mulmoclaude-replacing-movies");
     mkdirSync(records, { recursive: true });
     writeFileSync(path.join(records, "b.json"), "{}");
-    const result = await importBundle(makeBundle());
-    assert.equal(result.ok ? 0 : result.status, 409);
+    await importBundle(makeBundle());
     assert.ok(existsSync(path.join(records, "b.json")));
   });
 
@@ -736,12 +734,11 @@ describe("writeImportedCollection", () => {
     assert.ok(existsSync(path.join(active, "SKILL.md")));
   });
 
-  it("refuses, removing nothing, an import whose leftover copy holds a skill that is not a collection", async () => {
+  it("keeps a skill that is not a collection at the name an earlier version filled", async () => {
     const leftover = path.join(path.dirname(sourceDir(wsRoot)), ".mulmoclaude-replacing-movies", "notes");
     writeNotes(leftover);
     linkActive(leftover, "notes");
-    const result = await importBundle(makeBundle());
-    assert.equal(result.ok ? 0 : result.status, 409);
+    await importBundle(makeBundle());
     assert.ok(existsSync(path.join(leftover, "SKILL.md")));
   });
 
@@ -957,7 +954,7 @@ describe("writeImportedCollection", () => {
 
   const besideMovies = (prefix: string): string => path.join(path.dirname(sourceDir(wsRoot)), `.mulmoclaude-${prefix}-movies`);
 
-  it("puts back an install that an interrupted import left aside, and updates it", async () => {
+  it("puts back an install that an interrupted import left aside, updates it, and leaves what an earlier version filled", async () => {
     await importBundle(makeBundle());
     renameSync(sourceDir(wsRoot), besideMovies("previous"));
     mkdirSync(besideMovies("replacing"));
@@ -966,7 +963,8 @@ describe("writeImportedCollection", () => {
     assert.deepEqual(result.ok && [result.localSlug, result.updated], ["movies", true]);
     assert.equal(readFileSync(path.join(sourceDir(wsRoot), "SKILL.md"), "utf-8"), "newer");
     assert.ok(!existsSync(path.join(sourceDir(wsRoot), "junk.txt")));
-    assert.deepEqual(readdirSync(path.dirname(sourceDir(wsRoot))), ["movies"]);
+    assert.deepEqual(readdirSync(path.dirname(sourceDir(wsRoot))).sort(), [".mulmoclaude-replacing-movies", "movies"]);
+    assert.equal(readFileSync(path.join(besideMovies("replacing"), "junk.txt"), "utf-8"), "half");
   });
 });
 

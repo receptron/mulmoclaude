@@ -47,7 +47,7 @@ describe("performExport", () => {
   afterEach(() => rmSync(place.root, { recursive: true, force: true }));
 
   describe("while file descriptors run out", () => {
-    const besideExport = "data/registry-export/isamu/.mulmoclaude-replacing-movies/items";
+    const besideExport = "data/registry-export/isamu/.mulmoclaude-previous-movies/items";
     const exportMovies = () => performExport("movies", { author: "isamu", license: "MIT", includeSeed: false }, place.root);
     const outOfDescriptors = (): never => {
       throw Object.assign(new Error("too many open files"), { code: "EMFILE" });
@@ -94,7 +94,7 @@ describe("performExport", () => {
     it("refuses, keeping it, when the folder set aside for the export cannot be resolved", async () => {
       const resolve = nodeFs.realpathSync;
       const resolveNative = nodeFs.realpathSync.native;
-      const setAside = (target: unknown): boolean => String(target).endsWith(".mulmoclaude-replacing-movies");
+      const setAside = (target: unknown): boolean => String(target).endsWith(".mulmoclaude-previous-movies");
       const failing = Object.assign((...args: Parameters<typeof resolve>) => (setAside(args[0]) ? outOfDescriptors() : resolve(...args)), {
         native: (...args: Parameters<typeof resolveNative>) => (setAside(args[0]) ? outOfDescriptors() : resolveNative(...args)),
       });
@@ -199,15 +199,15 @@ describe("performExport", () => {
     assert.ok(existsSync(path.join(outDir, "items", "a.json")));
   });
 
-  it("refuses, keeping it, an export whose folder is a link into the copy a replacement clears", async () => {
+  it("keeps the folder an export's link leads into, at the name an earlier version filled", async () => {
     const outDir = path.join(place.root, "data", "registry-export", "isamu", "movies");
     const copy = path.join(path.dirname(outDir), ".mulmoclaude-replacing-movies");
     mkdirSync(copy, { recursive: true });
     writeFileSync(path.join(copy, "SKILL.md"), "only copy");
     symlinkSync(copy, outDir, "junction");
     const exported = await performExport("movies", { author: "isamu", license: "MIT", includeSeed: false }, place.root);
-    assert.equal(exported.ok ? 0 : exported.status, 409);
-    assert.equal(readFileSync(path.join(outDir, "SKILL.md"), "utf-8"), "only copy");
+    assert.equal(exported.ok, true, JSON.stringify(exported));
+    assert.equal(readFileSync(path.join(copy, "SKILL.md"), "utf-8"), "only copy");
   });
 
   it("reads the collection only once it holds the collection lock, so meta and schema agree", async () => {

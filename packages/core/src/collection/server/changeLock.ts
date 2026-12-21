@@ -1,7 +1,7 @@
-import { realpathSync } from "node:fs";
+import { lstatSync } from "node:fs";
 import path from "node:path";
 import { withKeyedLock } from "../../utils/keyedLock.js";
-import { isOutOfDescriptors } from "../../files/outOfDescriptors.js";
+import { realpathSyncOrNull } from "../../files/containment.js";
 
 interface ChangeState {
   changing: Map<string, Promise<unknown>>;
@@ -22,14 +22,13 @@ function changeState(): ChangeState {
   return created;
 }
 
-/** One key per workspace, however its root is spelled (a case-insensitive name, a link to it). */
+/** One key per workspace, however its root is spelled (a case-insensitive name, a link to it). Only a workspace that is not
+ *  there yet is keyed by its spelling: any other failure to resolve it would key one workspace twice, so it is thrown. */
 function workspaceKey(workspaceRoot: string): string {
-  try {
-    return realpathSync.native(workspaceRoot);
-  } catch (err) {
-    if (isOutOfDescriptors(err)) throw err;
-    return path.resolve(workspaceRoot);
-  }
+  const resolved = realpathSyncOrNull(workspaceRoot);
+  if (resolved !== null) return resolved;
+  if (lstatSync(workspaceRoot, { throwIfNoEntry: false }) !== undefined) throw new Error(`${workspaceRoot} cannot be resolved`);
+  return path.resolve(workspaceRoot);
 }
 
 const bump = (key: string): void => {

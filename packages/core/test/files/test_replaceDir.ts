@@ -65,15 +65,21 @@ describe("replaceDir", () => {
     await restoreInterruptedSwap(long);
     assert.deepEqual(
       setAsideBeside(place.dir).map((name) => path.basename(name)),
-      [".mulmoclaude-replacing-out", ".mulmoclaude-previous-out"],
+      [".mulmoclaude-previous-out"],
     );
   });
 
-  it("clears what a dead process left beside the folder", async () => {
+  it("leaves what was beside the folder before it ran", async () => {
     mkdirSync(path.join(place.parent, ".mulmoclaude-replacing-out"));
-    writeFileSync(path.join(place.parent, ".mulmoclaude-replacing-out", "half.txt"), "half");
+    writeFileSync(path.join(place.parent, ".mulmoclaude-replacing-out", "half.txt"), "theirs");
     assert.equal(await replaceDir(place.dir, write("one"), unexpected), "one");
-    assertOnly("one");
+    assert.deepEqual(readdirSync(place.parent).sort(), [".mulmoclaude-replacing-out", "out"]);
+    assert.equal(readFileSync(path.join(place.parent, ".mulmoclaude-replacing-out", "half.txt"), "utf-8"), "theirs");
+  });
+
+  it("leaves nothing of its own behind when filling fails", async () => {
+    await assert.rejects(replaceDir(place.dir, () => Promise.reject(new Error("no room")), unexpected));
+    assert.deepEqual(readdirSync(place.parent), []);
   });
 
   const interruptSwap = (): void => {
@@ -87,11 +93,13 @@ describe("replaceDir", () => {
     assertOnly("only copy");
   });
 
-  it("removes a set-aside folder whose replacement did go in", async () => {
+  it("keeps a set-aside folder whose replacement did go in, and changes nothing", async () => {
     await replaceDir(place.dir, write("one"), unexpected);
     interruptSwap();
-    await assert.rejects(replaceDir(place.dir, () => Promise.reject(new Error("no room")), unexpected));
-    assertOnly("one");
+    await assert.rejects(replaceDir(place.dir, write("two"), unexpected), /interrupted replacement/);
+    assert.deepEqual(readdirSync(place.parent).sort(), [".mulmoclaude-previous-out", "out"]);
+    assert.equal(readFileSync(path.join(place.dir, "a.txt"), "utf-8"), "one");
+    assert.equal(readFileSync(path.join(place.parent, ".mulmoclaude-previous-out", "a.txt"), "utf-8"), "only copy");
   });
 
   it("keeps a folder that appeared at a name that had to be new", async () => {
@@ -129,15 +137,22 @@ describe("replaceDir", () => {
     assert.equal(readFileSync(path.join(dir, "a.txt"), "utf-8"), "mine");
   });
 
-  [".mulmoclaude-previous-out", ".mulmoclaude-replacing-out"].forEach((name) => {
-    it(`changes nothing when the folder is a link into ${name}, which replacing it would clear`, async () => {
-      const copy = path.join(place.parent, name);
-      mkdirSync(copy);
-      writeFileSync(path.join(copy, "a.txt"), "only copy");
-      symlinkSync(copy, place.dir, "junction");
-      await assert.rejects(replaceDir(place.dir, write("new"), unexpected));
-      assert.equal(readFileSync(path.join(place.dir, "a.txt"), "utf-8"), "only copy");
-    });
+  it("changes nothing when the folder is a link into the set-aside name, which replacing it would clear", async () => {
+    const copy = path.join(place.parent, ".mulmoclaude-previous-out");
+    mkdirSync(copy);
+    writeFileSync(path.join(copy, "a.txt"), "only copy");
+    symlinkSync(copy, place.dir, "junction");
+    await assert.rejects(replaceDir(place.dir, write("new"), unexpected));
+    assert.equal(readFileSync(path.join(place.dir, "a.txt"), "utf-8"), "only copy");
+  });
+
+  it("keeps a folder at the name an earlier version filled, even when the folder is a link into it", async () => {
+    const copy = path.join(place.parent, ".mulmoclaude-replacing-out");
+    mkdirSync(copy);
+    writeFileSync(path.join(copy, "a.txt"), "only copy");
+    symlinkSync(copy, place.dir, "junction");
+    await replaceDir(place.dir, write("new"), unexpected);
+    assert.equal(readFileSync(path.join(copy, "a.txt"), "utf-8"), "only copy");
   });
 
   it("lists only the set-aside folders that restoring would put back", async () => {

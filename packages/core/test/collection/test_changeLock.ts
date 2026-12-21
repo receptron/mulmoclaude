@@ -41,6 +41,28 @@ describe("collection change lock", () => {
     }
   });
 
+  it("refuses a change, rather than queue it apart, when an existing workspace cannot be resolved at all", async () => {
+    const resolve = nodeFs.realpathSync;
+    const fails = (target: unknown): never => {
+      if (target === place.alias) throw Object.assign(new Error("i/o error"), { code: "EIO" });
+      throw new Error("not mocked");
+    };
+    const failing = Object.assign((...args: Parameters<typeof resolve>) => (args[0] === place.alias ? fails(args[0]) : resolve(...args)), {
+      native: (...args: Parameters<typeof resolve.native>) => (args[0] === place.alias ? fails(args[0]) : resolve.native(...args)),
+    });
+    Reflect.set(nodeFs, "realpathSync", failing);
+    syncBuiltinESMExports();
+    try {
+      await assert.rejects(
+        withCollectionChange(place.alias, async () => "ran"),
+        /cannot be resolved/,
+      );
+    } finally {
+      Reflect.set(nodeFs, "realpathSync", resolve);
+      syncBuiltinESMExports();
+    }
+  });
+
   it("counts a change when it starts and when it ends", async () => {
     const before = collectionChangeCount(place.workspace);
     const during = await countedCollectionChange(place.workspace, async () => collectionChangeCount(place.workspace));

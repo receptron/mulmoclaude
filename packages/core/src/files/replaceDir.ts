@@ -1,5 +1,6 @@
 import { chmod, lstat, mkdir, readdir, rename, rm } from "node:fs/promises";
 import { lstatSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { isErrorWithCode } from "@mulmoclaude/common";
 import { listFolderOrEmpty } from "./missing.js";
@@ -45,26 +46,30 @@ const beside = (dir: string, prefix: string): string => path.join(path.dirname(d
 
 const fits = (name: string): boolean => Buffer.byteLength(path.basename(name)) <= NAME_MAX_BYTES;
 
-/** What an interrupted swap can leave beside `dir`. Deleting `dir` for good has to delete these too, or it comes back. A name
- *  too long to exist is left out. */
-export const setAsideBeside = (dir: string): string[] => [beside(dir, REPLACING), beside(dir, PREVIOUS)].filter(fits);
+/** What an interrupted swap can leave beside `dir` under a name that brings it back. Deleting `dir` for good has to delete it
+ *  too, or it comes back. A name too long to exist is left out. */
+export const setAsideBeside = (dir: string): string[] => [beside(dir, PREVIOUS)].filter(fits);
+
+/** A folder beside `dir` no one else has: it is the only thing a replacement ever fills, and the only one it removes on failure. */
+const ownStaging = (dir: string): string => path.join(path.dirname(dir), `${REPLACING}${randomUUID()}`);
 
 /** True when `dir` really lies inside a copy beside it, which its replacement clears before anything new is built. */
 export const leadsIntoSetAside = (dir: string): boolean => setAsideBeside(dir).some((copy) => liesWithin(copy, dir));
 
 /** Fills a folder beside `dir` and swaps it in once it is complete; a rejection means the new one did not go in.
  *
- *  Of the two names beside `dir`, the `REPLACING` one is always disposable. The `PREVIOUS` one is there only during the swap, and while
- *  `dir` is missing it is the only copy, so a run that finds it so puts it back first.
+ *  It fills a folder of its own, under a name no one else has, and removes nothing it did not make: a folder left beside `dir`
+ *  by an earlier run, or put there by anyone, stays. The `PREVIOUS` name is there only during the swap, and while `dir` is
+ *  missing it is the only copy, so a run that finds it so puts it back first; while `dir` is there too, it refuses.
  *
- *  Both names are fixed: the caller must not run two at once on one folder, whatever case its name is in. */
+ *  The `PREVIOUS` name is fixed: the caller must not run two at once on one folder, whatever case its name is in. */
 export async function replaceDir<T>(dir: string, fill: (staging: string) => Promise<T>, { mustBeNew = false, onLeftover }: ReplaceDirOptions): Promise<T> {
-  const staging = beside(dir, REPLACING);
   const previous = beside(dir, PREVIOUS);
   if (leadsIntoSetAside(dir)) throw new Error(`${dir} leads into a copy beside it that replacing it would clear; nothing was changed`);
-  await removeTree(staging);
   await settleInterruptedSwap(dir, previous);
-  await mkdir(workspaceEntryPath(staging), { recursive: true });
+  await mkdir(workspaceEntryPath(path.dirname(dir)), { recursive: true });
+  const staging = ownStaging(dir);
+  await mkdir(workspaceEntryPath(staging));
   const filled = await fillAndSwap(dir, staging, previous, fill, mustBeNew).catch(async (err: unknown) => {
     await removeTree(staging).catch(() => undefined);
     throw err;
@@ -96,8 +101,11 @@ export async function restoreInterruptedSwaps(parent: string, onFailure: (name: 
 }
 
 async function settleInterruptedSwap(dir: string, previous: string): Promise<void> {
-  if (isPresent(dir)) await removeTree(previous);
-  else await renameIfPresent(previous, dir);
+  if (!isPresent(dir)) {
+    await renameIfPresent(previous, dir);
+    return;
+  }
+  if (isPresent(previous)) throw new Error(`${previous} was left beside ${dir} by an interrupted replacement; it is kept and nothing was changed`);
 }
 
 async function fillAndSwap<T>(dir: string, staging: string, previous: string, fill: (staging: string) => Promise<T>, mustBeNew: boolean): Promise<T> {
@@ -128,7 +136,8 @@ async function swapIn(staging: string, dir: string, previous: string): Promise<v
   }
 }
 
-/** Renamed to the disposable name before it is removed, so a half-removed folder is never taken for the only copy. */
+/** Renamed to this run's own name, free again once its folder went in, before it is removed, so a half-removed folder is never
+ *  taken for the only copy. */
 async function discard(previous: string, staging: string): Promise<void> {
   if (await renameIfPresent(previous, staging)) await removeTree(staging);
 }
