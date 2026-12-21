@@ -51,7 +51,7 @@ describe("refusesStory", () => {
     assert.equal(seen.length, 1);
     const places = seen[0];
     assert.ok(places);
-    const expected = [path.resolve("/elsewhere/bgm.mp3"), path.join(root, "pictures", "a.png"), path.join(storiesDir, "mulmo.config.json")];
+    const expected = [path.resolve(storiesDir, "/elsewhere/bgm.mp3"), path.join(root, "pictures", "a.png"), path.join(storiesDir, "mulmo.config.json")];
     assert.deepEqual(places.references.sort(), expected.sort());
     const outDir = path.join(storiesDir, "output", "deck");
     assert.equal(places.folders[0], outDir);
