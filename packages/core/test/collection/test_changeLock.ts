@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import nodeFs, { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { collectionChangeCount, countedCollectionChange, withCollectionChange } from "../../src/collection/server/changeLock.ts";
@@ -21,6 +22,24 @@ describe("collection change lock", () => {
     symlinkSync(place.workspace, place.alias, "junction");
   });
   afterEach(() => rmSync(place.root, { recursive: true, force: true }));
+
+  it("refuses a change, rather than queue it apart, when the workspace cannot be resolved for want of file descriptors", async () => {
+    const resolveNative = nodeFs.realpathSync.native;
+    Reflect.set(nodeFs.realpathSync, "native", (...args: Parameters<typeof resolveNative>) => {
+      if (args[0] === place.alias) throw Object.assign(new Error("too many open files"), { code: "EMFILE" });
+      return resolveNative(...args);
+    });
+    syncBuiltinESMExports();
+    try {
+      await assert.rejects(
+        withCollectionChange(place.alias, async () => "ran"),
+        /too many open files/,
+      );
+    } finally {
+      Reflect.set(nodeFs.realpathSync, "native", resolveNative);
+      syncBuiltinESMExports();
+    }
+  });
 
   it("counts a change when it starts and when it ends", async () => {
     const before = collectionChangeCount(place.workspace);

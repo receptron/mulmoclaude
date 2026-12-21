@@ -3,6 +3,7 @@
 
 import { realpathSync } from "node:fs";
 import path from "node:path";
+import { isOutOfDescriptors } from "./outOfDescriptors.js";
 
 // A case-preserving prefix test: `path.win32.relative` folds case, which on a case-sensitive Windows folder would take
 // `C:\root\x` as inside `C:\Root`. A root that already ends in a separator (`/`, `C:\`) is used as the prefix as is.
@@ -20,6 +21,7 @@ export function realpathSyncOrNull(absPath: string): string | null {
   try {
     return realpathSync.native(absPath);
   } catch (err) {
+    if (isOutOfDescriptors(err)) throw err;
     return isMissing(err) ? null : jsRealpathOrNull(absPath);
   }
 }
@@ -27,7 +29,8 @@ export function realpathSyncOrNull(absPath: string): string | null {
 function jsRealpathOrNull(absPath: string): string | null {
   try {
     return realpathSync(absPath);
-  } catch {
+  } catch (err) {
+    if (isOutOfDescriptors(err)) throw err;
     return null;
   }
 }

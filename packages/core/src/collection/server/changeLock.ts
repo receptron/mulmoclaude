@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import path from "node:path";
 import { withKeyedLock } from "../../utils/keyedLock.js";
+import { isOutOfDescriptors } from "../../files/outOfDescriptors.js";
 
 interface ChangeState {
   changing: Map<string, Promise<unknown>>;
@@ -25,7 +26,8 @@ function changeState(): ChangeState {
 function workspaceKey(workspaceRoot: string): string {
   try {
     return realpathSync.native(workspaceRoot);
-  } catch {
+  } catch (err) {
+    if (isOutOfDescriptors(err)) throw err;
     return path.resolve(workspaceRoot);
   }
 }
@@ -38,7 +40,7 @@ const bump = (key: string): void => {
 /** One at a time per workspace for whatever installs, exports or removes a whole collection: an import that picked a slug, an
  *  export reading one, or a delete that archives one, must not see another's half-written folders. Not reentrant: the public
  *  operations that change collections take it themselves, so awaiting one inside it for the same workspace never ends. */
-export function withCollectionChange<T>(workspaceRoot: string, run: () => Promise<T>): Promise<T> {
+export async function withCollectionChange<T>(workspaceRoot: string, run: () => Promise<T>): Promise<T> {
   return withKeyedLock(changeState().changing, workspaceKey(workspaceRoot), run);
 }
 

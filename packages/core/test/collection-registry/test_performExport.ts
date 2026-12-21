@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import nodeFs, { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import fsPromises from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
@@ -46,33 +46,68 @@ describe("performExport", () => {
   });
   afterEach(() => rmSync(place.root, { recursive: true, force: true }));
 
-  it("refuses, keeping it, an export while the feeds folder cannot be listed for want of file descriptors", async (ctx) => {
-    const feedsRoot = path.join(place.root, "data", "feeds");
+  describe("while file descriptors run out", () => {
     const besideExport = "data/registry-export/isamu/.mulmoclaude-replacing-movies/items";
-    const feedSchema = {
-      title: "News",
-      primaryKey: "id",
-      dataPath: besideExport,
-      fields: { id: { type: "string", label: "ID", primary: true } },
-      ingest: { kind: "rss", url: "https://example.com/feed.xml", schedule: "hourly", idFrom: "guid", map: { id: "guid" } },
+    const exportMovies = () => performExport("movies", { author: "isamu", license: "MIT", includeSeed: false }, place.root);
+    const outOfDescriptors = (): never => {
+      throw Object.assign(new Error("too many open files"), { code: "EMFILE" });
     };
-    mkdirSync(path.join(feedsRoot, "news"), { recursive: true });
-    writeFileSync(path.join(feedsRoot, "news", "schema.json"), JSON.stringify(feedSchema));
-    const record = path.join(place.root, besideExport, "only.json");
-    mkdirSync(path.dirname(record), { recursive: true });
-    writeFileSync(record, "{}");
-    const listFolder = fsPromises.readdir;
-    ctx.mock.method(fsPromises, "readdir", (...args: Parameters<typeof listFolder>) =>
-      args[0] === feedsRoot ? Promise.reject(Object.assign(new Error("too many open files"), { code: "EMFILE" })) : listFolder(...args),
-    );
-    syncBuiltinESMExports();
-    try {
-      await assert.rejects(performExport("movies", { author: "isamu", license: "MIT", includeSeed: false }, place.root), /too many open files/);
-    } finally {
-      ctx.mock.restoreAll();
+
+    beforeEach(async () => {
+      const booksDir = path.join(place.root, ".claude", "skills", "books");
+      mkdirSync(booksDir, { recursive: true });
+      writeFileSync(
+        path.join(booksDir, "schema.json"),
+        JSON.stringify({
+          title: "Books",
+          icon: "book",
+          primaryKey: "id",
+          dataPath: besideExport,
+          fields: { id: { type: "string", label: "Id", primary: true } },
+        }),
+      );
+      mkdirSync(path.join(place.root, besideExport), { recursive: true });
+      writeFileSync(path.join(place.root, besideExport, "only.json"), "{}");
+      const control = await exportMovies();
+      assert.equal(control.ok ? 0 : control.status, 409);
+    });
+
+    it("refuses, keeping it, when the active skills folder cannot be listed once", async (ctx) => {
+      const skillsRoot = path.join(place.root, ".claude", "skills");
+      const listFolder = fsPromises.readdir;
+      const failed: string[] = [];
+      ctx.mock.method(fsPromises, "readdir", async (...args: Parameters<typeof listFolder>) => {
+        if (args[0] !== skillsRoot || failed.length > 0) return listFolder(...args);
+        failed.push(skillsRoot);
+        return outOfDescriptors();
+      });
       syncBuiltinESMExports();
-    }
-    assert.equal(existsSync(record), true);
+      try {
+        await assert.rejects(exportMovies(), /too many open files/);
+      } finally {
+        ctx.mock.restoreAll();
+        syncBuiltinESMExports();
+      }
+      assert.equal(existsSync(path.join(place.root, besideExport, "only.json")), true);
+    });
+
+    it("refuses, keeping it, when the folder set aside for the export cannot be resolved", async () => {
+      const resolve = nodeFs.realpathSync;
+      const resolveNative = nodeFs.realpathSync.native;
+      const setAside = (target: unknown): boolean => String(target).endsWith(".mulmoclaude-replacing-movies");
+      const failing = Object.assign((...args: Parameters<typeof resolve>) => (setAside(args[0]) ? outOfDescriptors() : resolve(...args)), {
+        native: (...args: Parameters<typeof resolveNative>) => (setAside(args[0]) ? outOfDescriptors() : resolveNative(...args)),
+      });
+      Reflect.set(nodeFs, "realpathSync", failing);
+      syncBuiltinESMExports();
+      try {
+        await assert.rejects(exportMovies(), /too many open files/);
+      } finally {
+        Reflect.set(nodeFs, "realpathSync", resolve);
+        syncBuiltinESMExports();
+      }
+      assert.equal(existsSync(path.join(place.root, besideExport, "only.json")), true);
+    });
   });
 
   it("refuses, keeping it, an export whose folder holds the collection's database", async () => {

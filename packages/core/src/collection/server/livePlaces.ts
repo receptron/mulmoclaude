@@ -7,6 +7,7 @@ import type { LoadedCollection } from "./discoveredCollection";
 import { holdsLink, liesWithin } from "../../files/workspaceBoundary.js";
 import { listFolderOrEmpty } from "../../files/missing.js";
 import { realpathSyncOrNull } from "../../files/containment.js";
+import { isOutOfDescriptors } from "../../files/outOfDescriptors.js";
 import { projectSkillsDir, skillsStagingDir } from "./host";
 
 export interface CollectionPlaces {
@@ -43,8 +44,8 @@ const isReachableFolder = (dir: string): boolean => {
 async function skillNames(dir: string | null): Promise<string[]> {
   if (dir === null) return [];
   const names = await listFolderOrEmpty(dir).catch((err: unknown) => {
-    if (!isReachableFolder(dir)) return [];
-    throw err;
+    if (isOutOfDescriptors(err) || isReachableFolder(dir)) throw err;
+    return [];
   });
   return names.filter((name) => !name.startsWith("."));
 }
@@ -78,7 +79,8 @@ const activeEntryToKeep = (activeDir: string, slug: string, listing: Listing): s
   try {
     lstatSync(entry);
     return entry;
-  } catch {
+  } catch (err) {
+    if (isOutOfDescriptors(err)) throw err;
     if (listedAsFolderOrFile(listing, slug)) return activeDir;
     throw new Error(`${entry} cannot be looked at and may be a link to anywhere`);
   }
