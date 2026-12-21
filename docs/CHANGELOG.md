@@ -8,6 +8,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
+### Changed
+
+#### MulmoScript reads and writes inside the workspace while the sandbox is on
+
+With the Docker sandbox on, generating images, audio, a movie or a PDF is refused, with nothing written, when the script's output folder leads outside the workspace or holds a link, or when the script refers to a file (`kind: "path"`) outside the workspace. A stories folder that is a link out of the workspace is refused too. With the sandbox off nothing changes. `@mulmoclaude/mulmoscript-plugin@8.2.0` adds an optional `refusesStory` backend hook for this; the launcher's range moves to `^8.2.0`.
+
 ## [2.24.0] - 2026-12-21
 
 **Saving and deleting stay inside the workspace while the Docker sandbox is on.**

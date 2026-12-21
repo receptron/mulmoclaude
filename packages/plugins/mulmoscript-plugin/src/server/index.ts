@@ -13,6 +13,7 @@ export type {
   OpFailure,
   OpResult,
   PdfGenerationResult,
+  StoryPlaces,
 } from "./types";
 export {
   buildContext,

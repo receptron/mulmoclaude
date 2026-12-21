@@ -50,6 +50,7 @@ import type { MulmoScriptGenerationEvent } from "../core/contract";
 import { isAbsoluteStoryPath, normalizeStoryPath, STORY_TARGET_EXTENSIONS, storyRefWithin, storiesRelativePath } from "../core/paths";
 import { errorMessage } from "@mulmoclaude/common";
 import { isWithinRoot, resolveWithinRoot } from "@mulmoclaude/core/files";
+import { pathReferences } from "./pathReferences.js";
 import { fileToDataUri, stripDataUri } from "./support";
 import { beatMovieCandidates } from "./beatMovieCandidates";
 import { beatRendersWithoutFfmpeg } from "./beatRendersWithoutFfmpeg";
@@ -777,6 +778,13 @@ export function createMulmoScriptServerOps(backend: MulmoScriptServerBackend) {
 
   // ── Op scaffolding ────────────────────────────────────────────
 
+  function storyRefusal(context: StoryContext): string | null {
+    if (!backend.refusesStory) return null;
+    const { mulmoFileDirPath, outDirPath, imageDirPath, audioDirPath } = context.fileDirs;
+    const references = pathReferences(context.studio.script).map((reference) => path.resolve(mulmoFileDirPath, reference));
+    return backend.refusesStory({ folders: [outDirPath, imageDirPath, audioDirPath], references });
+  }
+
   /**
    * Shared scaffolding for mulmoScript ops. Resolves the wire filePath,
    * builds the mulmo context, and folds unexpected handler errors into a
@@ -799,6 +807,8 @@ export function createMulmoScriptServerOps(backend: MulmoScriptServerBackend) {
         if (options.onContextMissing) return options.onContextMissing();
         return opServerError("Failed to initialize mulmo context");
       }
+      const refusal = storyRefusal(context);
+      if (refusal !== null) return opBadRequest(refusal);
       // withMulmoErrorCapture appends the underlying provider error
       // (missing API key, quota, …) to any mulmocast failure, which
       // otherwise reaches the client as a generic "generate error".
@@ -1076,6 +1086,8 @@ export function createMulmoScriptServerOps(backend: MulmoScriptServerBackend) {
   async function runMoviePipeline(absoluteFilePath: string, onProgressEvent: (event: MovieProgressEvent) => void): Promise<MovieGenerationResult> {
     const context = await buildContext(absoluteFilePath);
     if (!context) return { ok: false, error: "Failed to initialize mulmo context" };
+    const refusal = storyRefusal(context);
+    if (refusal !== null) return { ok: false, error: refusal };
 
     return withBeatProgress(
       context.studio.script.beats as MulmoBeat[],
@@ -1240,6 +1252,8 @@ export function createMulmoScriptServerOps(backend: MulmoScriptServerBackend) {
   // structured failure when the pipeline completes but the output file is
   // missing.
   async function runPdfGeneration(context: StoryContext, onImageBeatDone: (beatIndex: number) => void): Promise<PdfGenerationResult> {
+    const refusal = storyRefusal(context);
+    if (refusal !== null) return { ok: false, error: refusal };
     return withMulmoErrorCapture(() => runPdfPipeline(context, onImageBeatDone));
   }
 

@@ -24,6 +24,9 @@ import type { ParsedStoryRoot } from "../api/routes/mulmoScriptWriteRoot.js";
 import { STORY_SCRIPT_EXTENSIONS } from "@mulmoclaude/mulmoscript-plugin";
 import { makeByPathFileOps, refusesTarget } from "../utils/files/by-path.js";
 import { WORKSPACE_PATHS } from "../workspace/paths.js";
+import { workspacePath } from "../workspace/workspace.js";
+import { agentRunsOnHost } from "../system/docker.js";
+import { foundInStoriesOutside, storyRefusal } from "./storyConfinement.js";
 import { writeFileAtomic } from "../utils/files/atomic.js";
 import { depStatus } from "../system/optionalDeps.js";
 import { log } from "../system/logger/index.js";
@@ -45,7 +48,9 @@ const rawOps = createMulmoScriptServerOps({
   // Lets `filePath` name a .json script outside `artifacts/stories/` — see
   // the `byPath` doc on MulmoScriptServerBackend.
   byPath: makeByPathFileOps(STORY_SCRIPT_EXTENSIONS),
-  refusesTarget,
+  // While the agent is sandboxed, mulmocast reads and writes only inside the workspace: it follows every link it meets.
+  refusesTarget: (target) => refusesTarget(target) || (!agentRunsOnHost() && foundInStoriesOutside(workspacePath, WORKSPACE_PATHS.stories, target)),
+  refusesStory: (places) => (agentRunsOnHost() ? null : storyRefusal(workspacePath, places)),
   writeFileAtomic: async (absolutePath, data) => {
     await writeFileAtomic(absolutePath, typeof data === "string" ? data : Buffer.from(data.buffer, data.byteOffset, data.byteLength));
   },
