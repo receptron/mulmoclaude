@@ -36,7 +36,8 @@ const bump = (key: string): void => {
 };
 
 /** One at a time per workspace for whatever installs, exports or removes a whole collection: an import that picked a slug, an
- *  export reading one, or a delete that archives one, must not see another's half-written folders. */
+ *  export reading one, or a delete that archives one, must not see another's half-written folders. Not reentrant: the public
+ *  operations that change collections take it themselves, so awaiting one inside it for the same workspace never ends. */
 export function withCollectionChange<T>(workspaceRoot: string, run: () => Promise<T>): Promise<T> {
   return withKeyedLock(changeState().changing, workspaceKey(workspaceRoot), run);
 }

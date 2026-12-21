@@ -146,6 +146,9 @@ function acceptStorageSchema(storage: NonNullable<CollectionSchema["storage"]>, 
   return { ok: true, dataDir, appId: manifest.manifest.aid };
 }
 
+/** Out of file descriptors: says nothing about the schema being read, so skipping it would hide a collection that is there. */
+const isOutOfDescriptors = (err: unknown): boolean => isErrorWithCode(err) && (err.code === "EMFILE" || err.code === "ENFILE");
+
 async function loadOneCollection(skillsRoot: string, slug: string, source: CollectionSource, workspaceRoot: string): Promise<LoadedCollection | null> {
   const safeName = safeSlugName(slug);
   if (safeName === null) return null;
@@ -156,6 +159,7 @@ async function loadOneCollection(skillsRoot: string, slug: string, source: Colle
     if (!fileStat.isFile()) return null;
     raw = await readFile(schemaPath, "utf-8");
   } catch (err) {
+    if (isOutOfDescriptors(err)) throw err;
     if (!isErrorWithCode(err) || err.code !== "ENOENT") {
       log.warn("collections", "failed to read schema.json, skipping", { slug: safeName, path: schemaPath, error: String(err) });
     }

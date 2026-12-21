@@ -1,6 +1,6 @@
 import { describe, it, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -14,6 +14,8 @@ import { createModelDownloader, isPartialOf, WHISPER_MODELS, modelFilePath, type
 const MODEL: WhisperModelName = "base";
 
 const originalFetch = globalThis.fetch;
+const LIST_ONLY = 0o444;
+const OWNER_ALL = 0o700;
 const tempDirs: string[] = [];
 
 function makeModelsDir(): string {
@@ -70,6 +72,20 @@ describe("createModelDownloader.ensure — download orchestration", () => {
     assert.equal(status.state, "error");
     assert.match(status.error ?? "", /HTTP 503/);
     assert.deepEqual(partialsIn(dir), []);
+  });
+
+  // Read-only folders stop neither Windows nor a root user.
+  it("reports the HTTP error when the models folder cannot be entered", { skip: process.platform === "win32" || process.getuid?.() === 0 }, async () => {
+    globalThis.fetch = async () => new Response(null, { status: 503 });
+    const dir = makeModelsDir();
+    chmodSync(dir, LIST_ONLY);
+    try {
+      const downloader = createModelDownloader(dir);
+      await downloader.ensure(MODEL);
+      assert.match(downloader.getStatus(MODEL).error ?? "", /HTTP 503/);
+    } finally {
+      chmodSync(dir, OWNER_ALL);
+    }
   });
 
   it("publishes fractional progress while streaming a known content length", { timeout: 10_000 }, async (ctx) => {

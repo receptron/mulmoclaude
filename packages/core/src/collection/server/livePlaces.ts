@@ -1,6 +1,7 @@
 // Where the collections of a workspace keep what an import, export or delete must not take with a folder it replaces.
 import { lstatSync, readdirSync, statSync, type Dirent } from "node:fs";
 import path from "node:path";
+import { mapWithConcurrency } from "@mulmoclaude/common";
 import { discoverCollections, loadStagedCollection } from "./discovery";
 import type { LoadedCollection } from "./discoveredCollection";
 import { holdsLink, liesWithin } from "../../files/workspaceBoundary.js";
@@ -47,6 +48,9 @@ async function skillNames(dir: string | null): Promise<string[]> {
   });
   return names.filter((name) => !name.startsWith("."));
 }
+
+// Installed schemas read at once by one inventory; reading every one at once ran out of file descriptors.
+const INVENTORY_READ_CONCURRENCY = 16;
 
 type Listing = () => Map<string, Dirent>;
 
@@ -103,7 +107,7 @@ export async function livePlaces(workspaceRoot: string): Promise<CollectionPlace
   const names = [...new Set([...active.keys(), ...fromDisk])];
   // An entry in the active skills folder is named only where its listing showed one.
   const activeFolder = { names: activeNames, listing: listingOnce(projectSkillsDir(workspaceRoot)) };
-  return Promise.all(names.map((slug) => placesNamed(slug, active, workspaceRoot, activeFolder)));
+  return mapWithConcurrency(names, INVENTORY_READ_CONCURRENCY, (slug) => placesNamed(slug, active, workspaceRoot, activeFolder));
 }
 
 /** The identity of a folder entry, never of what a link leads to; null for anything that is not a folder, a link included. */

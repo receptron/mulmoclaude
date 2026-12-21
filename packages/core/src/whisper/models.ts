@@ -139,6 +139,15 @@ function isAbandoned(file: string): boolean {
   return info !== undefined && !info.isDirectory() && Date.now() - info.mtimeMs > ABANDONED_PARTIAL_MS;
 }
 
+/** Removes what this download wrote; a failure is logged rather than thrown over the download's own error. */
+function removeOwnPartial(partial: string, logger: WhisperLogger): void {
+  try {
+    rmSync(partial, { force: true });
+  } catch (err) {
+    logger.warn("model download: a partial file could not be removed", { error: errorMessage(err) });
+  }
+}
+
 /** A process that died mid-download leaves its large file behind, and nothing else would remove it. */
 function removeAbandonedPartials(dest: string, logger: WhisperLogger): void {
   const dir = path.dirname(dest);
@@ -190,7 +199,7 @@ async function downloadModel(
   } finally {
     if (stallTimer) clearTimeout(stallTimer);
     controller.abort(); // a failed write leaves the response running otherwise
-    rmSync(partial, { force: true });
+    removeOwnPartial(partial, logger);
   }
 }
 
