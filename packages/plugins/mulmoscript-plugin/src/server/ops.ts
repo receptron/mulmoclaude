@@ -789,6 +789,20 @@ export function createMulmoScriptServerOps(backend: MulmoScriptServerBackend) {
     return backend.refusesStory({ folders: [outDirPath, imageDirPath, audioDirPath], references });
   }
 
+  // Building the context parses this file and puts its parse errors in the error message: ask about it first.
+  function configRefusal(absoluteFilePath: string): string | null {
+    const config = path.join(path.dirname(absoluteFilePath), MULMO_CONFIG_FILE_NAME);
+    return backend.refusesStory?.({ folders: [], references: [config] }) ?? null;
+  }
+
+  async function buildConfinedContext(absoluteFilePath: string): Promise<ConfinedStory> {
+    const refusal = configRefusal(absoluteFilePath);
+    if (refusal !== null) return { ok: false, error: refusal };
+    const context = await buildContext(absoluteFilePath);
+    if (!context) return { ok: false, error: "Failed to initialize mulmo context" };
+    return confineStory(context);
+  }
+
   function confineStory(context: StoryContext): ConfinedStory {
     const refusal = storyRefusal(context);
     if (refusal !== null) return { ok: false, error: refusal };
@@ -811,6 +825,8 @@ export function createMulmoScriptServerOps(backend: MulmoScriptServerBackend) {
     const build = deps.buildContext ?? buildContext;
     const resolved = resolver(filePath, options.root);
     if (!resolved.ok) return resolved;
+    const refusal = configRefusal(resolved.absolutePath);
+    if (refusal !== null) return opBadRequest(refusal);
     try {
       const context = await build(resolved.absolutePath, options.force ?? false);
       if (!context) {
@@ -1094,9 +1110,7 @@ export function createMulmoScriptServerOps(backend: MulmoScriptServerBackend) {
   }
 
   async function runMoviePipeline(absoluteFilePath: string, onProgressEvent: (event: MovieProgressEvent) => void): Promise<MovieGenerationResult> {
-    const built = await buildContext(absoluteFilePath);
-    if (!built) return { ok: false, error: "Failed to initialize mulmo context" };
-    const confined = confineStory(built);
+    const confined = await buildConfinedContext(absoluteFilePath);
     if (!confined.ok) return confined;
     const { context } = confined;
 
@@ -1300,12 +1314,12 @@ export function createMulmoScriptServerOps(backend: MulmoScriptServerBackend) {
     publishGeneration(chatSessionId, "pdf", filePath, "", false, { root });
     let genError: string | undefined;
     try {
-      const context = await buildContext(absoluteFilePath);
-      if (!context) {
-        genError = "Failed to initialize mulmo context";
+      const confined = await buildConfinedContext(absoluteFilePath);
+      if (!confined.ok) {
+        genError = confined.error;
         return opServerError(genError);
       }
-      const result = await runPdfGeneration(context, (beatIndex) => {
+      const result = await runPdfGeneration(confined.context, (beatIndex) => {
         publishGeneration(chatSessionId, "beatImage", filePath, String(beatIndex), true, { root });
       });
       if (!result.ok) {
@@ -1354,6 +1368,7 @@ export function createMulmoScriptServerOps(backend: MulmoScriptServerBackend) {
     inFlightPdfs,
     runMovieGeneration,
     runPdfGeneration,
+    buildConfinedContext,
     generateMovieOp,
     generatePdfOp,
     triggerAutoBackgroundMovie,

@@ -9,7 +9,6 @@ import {
 } from "@mulmoclaude/mulmoscript-plugin";
 import { makeArtifactsFileOps } from "../../plugins/runtime.js";
 import { makeByPathFileOps } from "../../utils/files/by-path.js";
-import { buildContext } from "@mulmoclaude/mulmoscript-plugin/server";
 import { mulmoScriptOps } from "../../plugins/mulmoscript-server.js";
 import { errorMessage } from "../../utils/errors.js";
 import { badRequest, notFound } from "../../utils/httpError.js";
@@ -543,13 +542,13 @@ async function handleGeneratePdf(req: Request<object, object, { filePath: string
   mulmoScriptOps.publishGeneration(chatSessionId, GENERATION_KINDS.pdf, filePath, "", false, { root });
   let genError: string | undefined;
   try {
-    const context = await buildContext(absoluteFilePath);
-    if (!context) {
-      genError = "Failed to initialize mulmo context";
+    const confined = await mulmoScriptOps.buildConfinedContext(absoluteFilePath);
+    if (!confined.ok) {
+      genError = confined.error;
       send({ type: "error", message: genError });
       return;
     }
-    const result = await mulmoScriptOps.runPdfGeneration(context, (beatIndex) => send({ type: "beat_image_done", beatIndex }));
+    const result = await mulmoScriptOps.runPdfGeneration(confined.context, (beatIndex) => send({ type: "beat_image_done", beatIndex }));
     if (!result.ok) {
       genError = result.error;
       send({ type: "error", message: genError });
