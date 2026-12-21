@@ -48,9 +48,11 @@ const rawOps = createMulmoScriptServerOps({
   // Lets `filePath` name a .json script outside `artifacts/stories/` — see
   // the `byPath` doc on MulmoScriptServerBackend.
   byPath: makeByPathFileOps(STORY_SCRIPT_EXTENSIONS),
-  // While the agent is sandboxed, mulmocast reads and writes only inside the workspace: it follows every link it meets.
+  // While the agent is sandboxed, mulmocast's own file reads and writes stay inside the workspace (it follows every
+  // link it meets), and HTML beats render in its strict network mode, whose browser could otherwise read any file.
   refusesTarget: (target) => refusesTarget(target) || (!agentRunsOnHost() && foundInStoriesOutside(workspacePath, WORKSPACE_PATHS.stories, target)),
   refusesStory: (places) => (agentRunsOnHost() ? null : storyRefusal(workspacePath, places)),
+  confinesRenders: () => !agentRunsOnHost(),
   writeFileAtomic: async (absolutePath, data) => {
     await writeFileAtomic(absolutePath, typeof data === "string" ? data : Buffer.from(data.buffer, data.byteOffset, data.byteLength));
   },

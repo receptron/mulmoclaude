@@ -14,7 +14,7 @@ Ships `@mulmoclaude/accounting-plugin@6.2.0`, `@mulmoclaude/chart-plugin@6.0.3`,
 
 #### MulmoScript reads and writes inside the workspace while the sandbox is on
 
-With the Docker sandbox on, generating images, audio, a movie or a PDF is refused before anything is generated when the script's output folder leads outside the workspace or holds a link, or when the script refers to a file (`kind: "path"`) outside the workspace. A stories folder that is a link out of the workspace is refused too. With the sandbox off nothing changes. `@mulmoclaude/mulmoscript-plugin@8.2.0` adds an optional `refusesStory` backend hook for this; the launcher's range moves to `^8.2.0`.
+With the Docker sandbox on, generating images, audio, a movie or a PDF is refused before anything is generated when the script's output folder leads outside the workspace or holds a link, or when the script, or the `mulmo.config.json` beside it, refers to a file (`kind: "path"`) outside the workspace. A stories folder that is a link out of the workspace is refused too. HTML, chart, mermaid and markdown beats render in mulmocast's strict network mode: the page may read files only from the script's folder and its output folders, and reach only the CDNs mulmocast's own templates load from. So while the sandbox is on, an HTML beat that loads an image from another site renders without it, and a `vision` beat cannot be rendered. With the sandbox off nothing changes. `@mulmoclaude/mulmoscript-plugin@8.2.0` adds the optional `refusesStory` and `confinesRenders` backend hooks for this; the launcher's range moves to `^8.2.0`.
 
 ## [2.24.0] - 2026-12-21
 

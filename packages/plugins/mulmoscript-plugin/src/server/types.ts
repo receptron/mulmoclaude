@@ -167,8 +167,12 @@ export interface MulmoScriptServerBackend {
   byPath?: FileOps;
   /** Files no `filePath` may reach, whichever form it takes; asked about the resolved file. */
   refusesTarget?: (absolutePath: string) => boolean;
-  /** Why a script may not be used, or null. Asked once its context is built, before mulmocast reads or writes anything. */
+  /** Why a script may not be used, or null. Asked once its context is built (which has read the script, its
+   *  mulmo.config.json and its translations), before mulmocast generates anything or reads a file the script names. */
   refusesStory?: (places: StoryPlaces) => string | null;
+  /** True to render HTML beats in mulmocast's strict network mode: files only from the script's and output folders,
+   *  network only to mulmocast's own CDNs, and no vision beats. */
+  confinesRenders?: () => boolean;
   /** Atomic file write (tmp alongside destination + rename; parent dirs
    *  created). Hosts inject their hardened implementation. */
   writeFileAtomic: (absolutePath: string, data: string | Uint8Array) => Promise<void>;

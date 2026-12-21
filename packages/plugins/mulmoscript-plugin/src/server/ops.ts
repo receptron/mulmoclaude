@@ -109,6 +109,9 @@ export async function buildContext(absoluteFilePath: string, force = false): Pro
 
 // Awaited context type used by every op that calls buildContext.
 export type StoryContext = NonNullable<Awaited<ReturnType<typeof buildContext>>>;
+type ConfinedStory = { ok: true; context: StoryContext } | { ok: false; error: string };
+// mulmocast merges this file from the script's folder into the script while it builds the context.
+const MULMO_CONFIG_FILE_NAME = "mulmo.config.json";
 
 export interface RunStoryOpDeps {
   resolveStory?: (filePath: string, root?: string) => { ok: true; absolutePath: string } | OpFailure;
@@ -780,9 +783,16 @@ export function createMulmoScriptServerOps(backend: MulmoScriptServerBackend) {
 
   function storyRefusal(context: StoryContext): string | null {
     if (!backend.refusesStory) return null;
-    const { mulmoFileDirPath, outDirPath, imageDirPath, audioDirPath } = context.fileDirs;
-    const references = pathReferences(context.studio.script).map((reference) => path.resolve(mulmoFileDirPath, reference));
+    const { baseDirPath, mulmoFileDirPath, outDirPath, imageDirPath, audioDirPath } = context.fileDirs;
+    const scriptReferences = pathReferences(context.studio.script).map((reference) => path.resolve(mulmoFileDirPath, reference));
+    const references = [path.resolve(baseDirPath, MULMO_CONFIG_FILE_NAME), ...scriptReferences];
     return backend.refusesStory({ folders: [outDirPath, imageDirPath, audioDirPath], references });
+  }
+
+  function confineStory(context: StoryContext): ConfinedStory {
+    const refusal = storyRefusal(context);
+    if (refusal !== null) return { ok: false, error: refusal };
+    return { ok: true, context: backend.confinesRenders?.() ? { ...context, strictNetwork: true } : context };
   }
 
   /**
@@ -807,12 +817,12 @@ export function createMulmoScriptServerOps(backend: MulmoScriptServerBackend) {
         if (options.onContextMissing) return options.onContextMissing();
         return opServerError("Failed to initialize mulmo context");
       }
-      const refusal = storyRefusal(context);
-      if (refusal !== null) return opBadRequest(refusal);
+      const confined = confineStory(context);
+      if (!confined.ok) return opBadRequest(confined.error);
       // withMulmoErrorCapture appends the underlying provider error
       // (missing API key, quota, …) to any mulmocast failure, which
       // otherwise reaches the client as a generic "generate error".
-      return await withMulmoErrorCapture(() => handler({ absoluteFilePath: resolved.absolutePath, context }));
+      return await withMulmoErrorCapture(() => handler({ absoluteFilePath: resolved.absolutePath, context: confined.context }));
     } catch (err) {
       // Log every op failure at warn so operators get a breadcrumb even
       // when the op doesn't wrap its own try/catch.
@@ -1084,10 +1094,11 @@ export function createMulmoScriptServerOps(backend: MulmoScriptServerBackend) {
   }
 
   async function runMoviePipeline(absoluteFilePath: string, onProgressEvent: (event: MovieProgressEvent) => void): Promise<MovieGenerationResult> {
-    const context = await buildContext(absoluteFilePath);
-    if (!context) return { ok: false, error: "Failed to initialize mulmo context" };
-    const refusal = storyRefusal(context);
-    if (refusal !== null) return { ok: false, error: refusal };
+    const built = await buildContext(absoluteFilePath);
+    if (!built) return { ok: false, error: "Failed to initialize mulmo context" };
+    const confined = confineStory(built);
+    if (!confined.ok) return confined;
+    const { context } = confined;
 
     return withBeatProgress(
       context.studio.script.beats as MulmoBeat[],
@@ -1252,9 +1263,9 @@ export function createMulmoScriptServerOps(backend: MulmoScriptServerBackend) {
   // structured failure when the pipeline completes but the output file is
   // missing.
   async function runPdfGeneration(context: StoryContext, onImageBeatDone: (beatIndex: number) => void): Promise<PdfGenerationResult> {
-    const refusal = storyRefusal(context);
-    if (refusal !== null) return { ok: false, error: refusal };
-    return withMulmoErrorCapture(() => runPdfPipeline(context, onImageBeatDone));
+    const confined = confineStory(context);
+    if (!confined.ok) return confined;
+    return withMulmoErrorCapture(() => runPdfPipeline(confined.context, onImageBeatDone));
   }
 
   async function runPdfPipeline(context: StoryContext, onImageBeatDone: (beatIndex: number) => void): Promise<PdfGenerationResult> {

@@ -48,7 +48,8 @@ describe("refusesStory", () => {
     assert.equal(seen.length, 1);
     const places = seen[0];
     assert.ok(places);
-    assert.deepEqual(places.references.sort(), ["/elsewhere/bgm.mp3", path.join(root, "pictures", "a.png")]);
+    const expected = ["/elsewhere/bgm.mp3", path.join(root, "pictures", "a.png"), path.join(storiesDir, "mulmo.config.json")];
+    assert.deepEqual(places.references.sort(), expected.sort());
     const outDir = path.join(storiesDir, "output", "deck");
     assert.equal(places.folders[0], outDir);
     places.folders.forEach((folder) => assert.ok(folder.startsWith(outDir), folder));
@@ -73,5 +74,28 @@ describe("refusesStory", () => {
     const ops = opsAnswering(null, []);
     const result = await ops.runStoryOp("stories/deck.json", {}, async () => ({ ok: true, value: 1 }));
     assert.deepEqual(result, { ok: true, value: 1 });
+  });
+});
+
+describe("confinesRenders", () => {
+  async function strictNetworkSeen(confinesRenders?: () => boolean): Promise<boolean | undefined> {
+    const ops = createMulmoScriptServerOps({
+      storiesDir,
+      artifacts: stubFileOps,
+      writeFileAtomic: async () => {},
+      ...(confinesRenders ? { confinesRenders } : {}),
+    });
+    const result = await ops.runStoryOp("stories/deck.json", {}, async ({ context }) => ({ ok: true, value: context.strictNetwork }));
+    assert.ok(result.ok);
+    return result.value;
+  }
+
+  it("hands the op a context in strict network mode when it answers true", async () => {
+    assert.equal(await strictNetworkSeen(() => true), true);
+  });
+
+  it("leaves the context as built when it answers false or is absent", async () => {
+    assert.notEqual(await strictNetworkSeen(() => false), true);
+    assert.notEqual(await strictNetworkSeen(), true);
   });
 });
