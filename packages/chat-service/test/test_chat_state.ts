@@ -6,7 +6,7 @@
 
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -29,6 +29,17 @@ describe("chat-state.connectSession — roleId propagation (issue #1888)", () =>
 
   afterEach(() => {
     rmSync(transportsDir, { recursive: true, force: true });
+  });
+
+  it("hands the state file to the host's writer when it gives one", async () => {
+    const written: string[] = [];
+    const writeStateFile = async (filePath: string): Promise<void> => {
+      written.push(path.relative(transportsDir, filePath));
+    };
+    const store = createChatStateStore({ transportsDir, logger: silentLogger, writeStateFile });
+    await store.resetChatState("telegram", "42", "general");
+    assert.deepEqual(written, [path.join("telegram", "chats", "42.json")]);
+    assert.deepEqual(readdirSync(transportsDir), []);
   });
 
   it("replaces roleId when the caller passes one (the /switch path)", async () => {

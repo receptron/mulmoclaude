@@ -92,6 +92,8 @@ export type GetSessionHistoryFn = (
   opts: { limit: number; offset: number },
 ) => Promise<{ messages: Array<{ source: string; text: string }>; total: number }>;
 
+export type WriteStateFileFn = (filePath: string, content: string) => Promise<void>;
+
 export interface ChatServiceDeps {
   /** Relay a user turn into the agent loop. */
   startChat: StartChatFn;
@@ -105,6 +107,12 @@ export interface ChatServiceDeps {
   defaultRoleId: string;
   /** Absolute path to the transports workspace dir (one subdir per transportId). */
   transportsDir: string;
+  /**
+   * Optional: writes a chat's state file atomically, creating its folder —
+   * for a host with its own rules about where a workspace file may land.
+   * Defaults to this package's own atomic write.
+   */
+  writeStateFile?: WriteStateFileFn | undefined;
   logger: Logger;
   /**
    * Returns the current bearer token the `/ws/chat` handshake must carry, or

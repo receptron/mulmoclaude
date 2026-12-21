@@ -1,6 +1,8 @@
 import { execSync } from "child_process";
 import { existsSync, mkdirSync } from "fs";
 import path from "path";
+import { isWorkspaceEscapeError, workspaceFolderPath } from "@mulmoclaude/core/files";
+import { errorMessage } from "../utils/errors.js";
 import { log } from "../system/logger/index.js";
 import { EAGER_WORKSPACE_DIRS, WORKSPACE_PATHS, workspacePath } from "./paths.js";
 import { readWorkspaceTextSync, writeWorkspaceTextSync } from "../utils/files/workspace-io.js";
@@ -18,19 +20,39 @@ export { workspacePath };
 // Must exist before downstream modules call realpathSync(workspacePath) at their own module-load time.
 mkdirSync(workspacePath, { recursive: true });
 
+/** A folder linked out of the workspace costs its own setup step, not the whole start. */
+function skipIfOutside(target: string, step: () => void): void {
+  try {
+    step();
+  } catch (err) {
+    if (!isWorkspaceEscapeError(err)) throw err;
+    log.error("workspace", "setup step skipped: a folder leads outside the workspace, which is refused while the agent is sandboxed", {
+      target,
+      error: errorMessage(err),
+    });
+  }
+}
+
+const makeDir = (dir: string): void =>
+  skipIfOutside(dir, () => {
+    mkdirSync(workspaceFolderPath(dir), { recursive: true });
+  });
+
 export function initWorkspace(): string {
   // Create directory structure if needed
   for (const key of EAGER_WORKSPACE_DIRS) {
-    mkdirSync(WORKSPACE_PATHS[key], { recursive: true });
+    makeDir(WORKSPACE_PATHS[key]);
   }
 
   // Ensure the memory directory exists. A workspace with no memory to lose starts directly in the
   // topic layout (#1070); one that has any goes through the boot-time migration chain instead.
-  mkdirSync(WORKSPACE_PATHS.memoryDir, { recursive: true });
-  if (seedTopicLayoutIfFresh(workspacePath)) log.info("memory", "new workspace: starting in the topic memory layout");
+  makeDir(WORKSPACE_PATHS.memoryDir);
+  skipIfOutside(WORKSPACE_PATHS.memoryDir, () => {
+    if (seedTopicLayoutIfFresh(workspacePath)) log.info("memory", "new workspace: starting in the topic memory layout");
+  });
 
   // Always sync the bundled help docs into workspace/helps/.
-  seedHelps({ destDir: WORKSPACE_PATHS.helps });
+  skipIfOutside(WORKSPACE_PATHS.helps, () => seedHelps({ destDir: WORKSPACE_PATHS.helps }));
 
   // Sync preset skills from `server/workspace/skills-preset/` into
   // the catalog (#1335 PR-A). Catalog entries are visible to UI /
@@ -40,13 +62,15 @@ export function initWorkspace(): string {
   // the catalog is reachable by file path only. The dest directory
   // is created here because it's outside `EAGER_WORKSPACE_DIRS`
   // (it lives several levels deep and is preset-specific).
-  mkdirSync(WORKSPACE_PATHS.skillsCatalogPreset, { recursive: true });
-  syncPresetSkills({
-    sourceDir: presetSkillsAssetDir(),
-    destDir: WORKSPACE_PATHS.skillsCatalogPreset,
-    onInfo: (message, data) => log.info("skills-preset", message, data),
-    onWarn: (message, data) => log.warn("skills-preset", message, data),
-  });
+  makeDir(WORKSPACE_PATHS.skillsCatalogPreset);
+  skipIfOutside(WORKSPACE_PATHS.skillsCatalogPreset, () =>
+    syncPresetSkills({
+      sourceDir: presetSkillsAssetDir(),
+      destDir: WORKSPACE_PATHS.skillsCatalogPreset,
+      onInfo: (message, data) => log.info("skills-preset", message, data),
+      onWarn: (message, data) => log.warn("skills-preset", message, data),
+    }),
+  );
 
   // Also refresh the ACTIVE copy of any already-starred mc-* preset.
   // The catalog sync above keeps factory defaults fresh, but a user
@@ -60,12 +84,14 @@ export function initWorkspace(): string {
   // slugs are touched (defensive prefix check); user-authored skills
   // are never modified. Slugs that aren't starred yet are skipped
   // (never auto-starred).
-  syncActivePresetSkills({
-    sourceDir: presetSkillsAssetDir(),
-    activeDir: WORKSPACE_PATHS.claudeSkills,
-    onInfo: (message, data) => log.info("skills-preset", message, data),
-    onWarn: (message, data) => log.warn("skills-preset", message, data),
-  });
+  skipIfOutside(WORKSPACE_PATHS.claudeSkills, () =>
+    syncActivePresetSkills({
+      sourceDir: presetSkillsAssetDir(),
+      activeDir: WORKSPACE_PATHS.claudeSkills,
+      onInfo: (message, data) => log.info("skills-preset", message, data),
+      onWarn: (message, data) => log.warn("skills-preset", message, data),
+    }),
+  );
 
   // Create .gitignore if missing. The workspace is a git repo for
   // version-tracking user data, but cloned dev repos under github/
@@ -77,7 +103,7 @@ export function initWorkspace(): string {
   // User-defined custom directories (#239)
   const customDirs = loadCustomDirs();
   if (customDirs.length > 0) {
-    ensureCustomDirs(customDirs);
+    customDirs.forEach((entry) => skipIfOutside(entry.path, () => ensureCustomDirs([entry])));
     log.info("workspace", "custom directories loaded", {
       count: customDirs.length,
     });
@@ -86,8 +112,11 @@ export function initWorkspace(): string {
   // Git init if not already a repo
   const gitDir = path.join(workspacePath, ".git");
   if (!existsSync(gitDir)) {
-    execSync("git init", { cwd: workspacePath });
-    log.info("workspace", "initialized git repository", { workspacePath });
+    skipIfOutside(gitDir, () => {
+      workspaceFolderPath(gitDir); // git follows a link to nothing and would create the repository at its target
+      execSync("git init", { cwd: workspacePath });
+      log.info("workspace", "initialized git repository", { workspacePath });
+    });
   }
 
   log.info("workspace", "ready", { workspacePath });

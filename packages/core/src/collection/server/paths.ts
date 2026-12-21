@@ -10,6 +10,7 @@ import { getWorkspaceRoot } from "./host";
 import { SAFE_SLUG_PATTERN, SAFE_RECORD_ID_PATTERN } from "../core/ids";
 import { isErrorWithCode } from "@mulmoclaude/common";
 import { isInsideRoot, isWithinRoot } from "../../files/containment.js";
+import { isOutOfDescriptors } from "../../files/outOfDescriptors.js";
 
 export const SCHEMA_FILE = "schema.json";
 
@@ -55,6 +56,7 @@ function realpathClosestAncestor(absPath: string): string | null {
         cursor = path.dirname(cursor);
         continue;
       }
+      if (isOutOfDescriptors(err)) throw err;
       return null;
     }
   }
@@ -74,7 +76,8 @@ export function isContainedInRoot(absPath: string, rootPath: string): boolean {
   let rootReal: string;
   try {
     rootReal = realpathSync(rootPath);
-  } catch {
+  } catch (err) {
+    if (isOutOfDescriptors(err)) throw err;
     return false;
   }
   const ancestorReal = realpathClosestAncestor(absPath);

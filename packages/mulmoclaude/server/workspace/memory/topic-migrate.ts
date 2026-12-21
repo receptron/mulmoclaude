@@ -14,6 +14,7 @@
 // chain goes.
 
 import { mkdir, readdir, rm } from "node:fs/promises";
+import { workspaceEntryPath, workspaceFolderPath } from "@mulmoclaude/core/files";
 import path from "node:path";
 
 import { writeFileAtomic } from "../../utils/files/atomic.js";
@@ -99,7 +100,7 @@ export async function clusterAtomicIntoStaging(workspaceRoot: string, clusterer:
   const bulletsLost = countBulletsLost(entries, map);
   if (bulletsLost > 0) {
     log.warn("memory", "topic-migrate: cluster dropped bullets, not staging it; the atomic layout stays", { bulletsLost });
-    await rm(stagingPath, { recursive: true, force: true });
+    await rm(workspaceEntryPath(stagingPath), { recursive: true, force: true });
     return { ...emptyResult(stagingPath), inputCount: entries.length, bulletsLost };
   }
 
@@ -109,7 +110,7 @@ export async function clusterAtomicIntoStaging(workspaceRoot: string, clusterer:
   if (written.length < topicsInCluster) {
     // The index marks a staging complete for the retry-swap path, so a partial tree must not get one.
     log.warn("memory", "topic-migrate: some topic files failed to stage, discarding the staging", { written: written.length, topicsInCluster });
-    await rm(stagingPath, { recursive: true, force: true });
+    await rm(workspaceEntryPath(stagingPath), { recursive: true, force: true });
     return { ...emptyResult(stagingPath), inputCount: entries.length };
   }
   await writeStagingIndex(stagingPath, written);
@@ -168,7 +169,7 @@ async function runClustererOrCleanup(entries: MemoryEntry[], stagingPath: string
     // misleads readers into thinking there were two distinct
     // failure modes (#1072 review).
     if (!clustererThrew) log.warn("memory", "topic-migrate: clusterer returned null");
-    await rm(stagingPath, { recursive: true, force: true });
+    await rm(workspaceEntryPath(stagingPath), { recursive: true, force: true });
     return null;
   }
   return map;
@@ -240,13 +241,13 @@ function emptyResult(stagingPath: string): TopicMigrationResult {
 async function resetStaging(stagingPath: string): Promise<void> {
   // Stale staging from a prior run is wiped — the user's review
   // signal is the diff, so we always emit a fresh tree.
-  await rm(stagingPath, { recursive: true, force: true });
-  await mkdir(stagingPath, { recursive: true });
+  await rm(workspaceEntryPath(stagingPath), { recursive: true, force: true });
+  await mkdir(workspaceFolderPath(stagingPath), { recursive: true });
 }
 
 async function writeTopicFileToStaging(stagingPath: string, type: MemoryType, topic: ClusterTopic, writtenSlug: string): Promise<void> {
   const dir = path.join(stagingPath, type);
-  await mkdir(dir, { recursive: true });
+  await mkdir(workspaceFolderPath(dir), { recursive: true });
   const absPath = path.join(dir, `${writtenSlug}.md`);
   const body = renderTopicBody(topic, writtenSlug);
   const content = `---\ntype: ${type}\ntopic: ${writtenSlug}\n---\n\n${body}`;

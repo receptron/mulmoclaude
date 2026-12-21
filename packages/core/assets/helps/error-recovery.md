@@ -1044,6 +1044,24 @@ fault, and retrying, `chmod` or `sudo` will not help. Use the path that goes thr
 
 `config/scheduler/` (user tasks, `tasks.json`) and `config/marp-themes/` stay writable.
 
+## Saving or deleting fails with "it leads outside the workspace"
+
+**Symptom**: a tool or a route fails with `refusing to change <path>: it leads outside the workspace`, or the server log
+says `setup step skipped: a folder leads outside the workspace`.
+
+**Cause**: a folder on that path is a link to a place outside the workspace, or to nothing. While the agent runs in the Docker sandbox,
+the server does not write, append, copy or delete through such a link.
+
+**Fix**: do not retry, and do not remove the link yourself. Tell the user which folder it is (`ls -ld` each folder of the
+path) and let them choose: replace the link with a real folder, or run without the sandbox (`DISABLE_SANDBOX=1`), where
+this refusal does not apply. Collection import, delete and export refuse some folder links on every host, with their
+own messages; running without the sandbox does not change those. Reference directories are the way to
+read a folder outside the workspace.
+
+The same refusal, worded `its path goes back through a name (`..`) or names no file`, means the path was spelled with a
+`..` after a folder name, or ends in `/`, `.` or `..`. Retry once with the path written out in full (no `..`, no trailing
+`/`); a link on the way can make `a/b/../c` land somewhere other than `a/c`.
+
 ## Fallback
 
 If none of the above matches the failing tool output:

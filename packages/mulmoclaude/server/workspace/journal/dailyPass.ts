@@ -2,9 +2,18 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { workspacePath as defaultWorkspacePath } from "../workspace.js";
 import { WORKSPACE_DIRS } from "../paths.js";
-import { writeDailySummary, readDailySummary, readTopicFile, writeTopicFile, appendOrCreateTopic, readAllTopicFiles } from "../../utils/files/journal-io.js";
+import {
+  writeDailySummary,
+  canWriteDay,
+  readDailySummary,
+  readTopicFile,
+  writeTopicFile,
+  appendOrCreateTopic,
+  readAllTopicFiles,
+} from "../../utils/files/journal-io.js";
 import { readSessionMeta as readSessionMetaIO, readSessionJsonl as readSessionJsonlIO } from "../../utils/files/session-io.js";
 import { statUnder } from "../../utils/files/workspace-io.js";
+import { excerptsWithoutDays } from "./excerptsWithoutDays.js";
 import {
   type SessionExcerpt,
   type SessionEventExcerpt,
@@ -28,6 +37,8 @@ import { EVENT_TYPES } from "../../../src/types/events.js";
 import { extractAndAppendMemory } from "./memoryExtractor.js";
 import { isRecord } from "../../utils/types.js";
 import { splitIsoDate } from "../../utils/date.js";
+
+const REFUSED_DAY = "summaries folder leads outside the workspace";
 
 // Truncate per-event content so an oversized tool result (e.g. base64 image) doesn't blow past the CLI's context window.
 const MAX_EVENT_CONTENT_CHARS = 600;
@@ -145,7 +156,9 @@ export async function runDailyPass(state: JournalState, deps: DailyPassDeps): Pr
     ({ nextState } = dayResult);
   }
 
-  await maybeExtractMemory(plan.perSessionExcerpts, plan.workspaceRoot, deps);
+  // A refused day stays unprocessed and comes back next run; extracting from it now would extract it again then.
+  const refusedDays = new Set(result.skipped.filter((skip) => skip.reason === REFUSED_DAY).map((skip) => skip.date));
+  await maybeExtractMemory(excerptsWithoutDays(plan.perSessionExcerpts, refusedDays), plan.workspaceRoot, deps);
 
   return { nextState, result };
 }
@@ -251,6 +264,10 @@ async function processOneDay(
   existingTopics: ExistingTopicSnapshot[],
   summarize: Summarize,
 ): Promise<DayOutcome> {
+  if (!canWriteDay(date, workspaceRoot)) {
+    log.warn("journal", "a summaries folder leads outside the workspace, skipping day", { date });
+    return { kind: "skipped", reason: REFUSED_DAY };
+  }
   const existingDaily = await readDailySummary(date, workspaceRoot);
   const input: DailyArchivistInput = {
     date,

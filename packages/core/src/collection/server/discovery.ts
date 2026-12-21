@@ -14,8 +14,9 @@
 
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { log, getWorkspaceRoot, userSkillsDir, projectSkillsDir, feedsRoot, hostSupportsSharedCollections } from "./host";
+import { log, getWorkspaceRoot, userSkillsDir, projectSkillsDir, feedsRoot, hostSupportsSharedCollections, skillsStagingDir } from "./host";
 import { CollectionSchemaZ } from "../core/schemaZ";
+import { isOutOfDescriptors } from "../../files/outOfDescriptors.js";
 import { SCHEMA_FILE, resolveDataDir, safeSlugName } from "./paths";
 import { appManifestReason, loadAppManifest } from "./appManifest";
 import type { LoadedCollection } from "./discoveredCollection";
@@ -156,6 +157,7 @@ async function loadOneCollection(skillsRoot: string, slug: string, source: Colle
     if (!fileStat.isFile()) return null;
     raw = await readFile(schemaPath, "utf-8");
   } catch (err) {
+    if (isOutOfDescriptors(err)) throw err;
     if (!isErrorWithCode(err) || err.code !== "ENOENT") {
       log.warn("collections", "failed to read schema.json, skipping", { slug: safeName, path: schemaPath, error: String(err) });
     }
@@ -201,29 +203,36 @@ async function loadOneCollection(skillsRoot: string, slug: string, source: Colle
   };
 }
 
-async function collectFromDir(skillsRoot: string, source: CollectionSource, workspaceRoot: string): Promise<LoadedCollection[]> {
-  let entries: string[];
+/** The entries of a skills folder; none when it is missing or cannot be listed, but running out of descriptors fails. */
+async function listSkillsRoot(skillsRoot: string): Promise<string[]> {
   try {
-    entries = await readdir(skillsRoot);
+    return await readdir(skillsRoot);
   } catch (err) {
+    if (isOutOfDescriptors(err)) throw err;
     if (isErrorWithCode(err) && err.code === "ENOENT") return [];
     log.warn("collections", "failed to list skills dir, returning empty", { root: skillsRoot, error: String(err) });
     return [];
   }
+}
 
+/** True when `dirPath` leads to a folder; false when it does not or cannot be looked at, but running out of descriptors fails. */
+async function leadsToFolder(dirPath: string): Promise<boolean> {
+  try {
+    return (await stat(dirPath)).isDirectory();
+  } catch (err) {
+    if (isOutOfDescriptors(err)) throw err;
+    return false;
+  }
+}
+
+async function collectFromDir(skillsRoot: string, source: CollectionSource, workspaceRoot: string): Promise<LoadedCollection[]> {
+  const entries = await listSkillsRoot(skillsRoot);
   const results: LoadedCollection[] = [];
   for (const name of entries) {
     if (name.startsWith(".")) continue;
     const safeName = safeSlugName(name);
     if (safeName === null) continue;
-    const dirPath = path.join(skillsRoot, safeName);
-    let dirStat;
-    try {
-      dirStat = await stat(dirPath);
-    } catch {
-      continue;
-    }
-    if (!dirStat.isDirectory()) continue;
+    if (!(await leadsToFolder(path.join(skillsRoot, safeName)))) continue;
     const collection = await loadOneCollection(skillsRoot, safeName, source, workspaceRoot);
     if (collection) results.push(collection);
   }
@@ -286,6 +295,20 @@ export async function discoverCollections(opts: DiscoveryOptions = {}): Promise<
   for (const entry of userCollections) merged.set(entry.slug, entry);
   for (const entry of projectCollections) merged.set(entry.slug, entry);
   return [...merged.values()].sort((left, right) => left.slug.localeCompare(right.slug));
+}
+
+/** The collection the project's active skills folder holds under `slug`, as discovery would load it; null when it would
+ *  not be found there, whatever a user or feed collection of the same slug holds. */
+export async function loadProjectCollection(slug: string, workspaceRoot: string): Promise<LoadedCollection | null> {
+  const safeName = safeSlugName(slug);
+  return safeName === null ? null : loadOneCollection(projectSkillsDir(workspaceRoot), safeName, "project", workspaceRoot);
+}
+
+/** The collection the project's installed-skills folder holds under `slug`; null when there is no such folder or it would not load. */
+export async function loadStagedCollection(slug: string, workspaceRoot: string): Promise<LoadedCollection | null> {
+  const safeName = safeSlugName(slug);
+  const staging = skillsStagingDir(workspaceRoot);
+  return safeName === null || staging === null ? null : loadOneCollection(staging, safeName, "project", workspaceRoot);
 }
 
 /** Load one collection by slug. Returns null if the slug is invalid,

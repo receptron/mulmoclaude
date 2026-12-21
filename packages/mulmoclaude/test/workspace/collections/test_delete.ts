@@ -5,12 +5,35 @@ import "../../../server/workspace/collections/configure.js"; // configure @mulmo
 
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  readlinkSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { deleteCollection, storeFor, type LoadedCollection } from "@mulmoclaude/core/collection/server";
+import { configureWorkspaceBoundary } from "@mulmoclaude/core/files";
+import {
+  collectionChangeCount,
+  deleteCollection,
+  loadCollection,
+  storeFor,
+  withCollectionChange,
+  type LoadedCollection,
+} from "@mulmoclaude/core/collection/server";
 import type { CollectionSchema, CollectionSource } from "../../../server/workspace/collections/types.js";
+
+const LONGER_THAN_A_DELETE_MS = 300;
 
 let workdir: string;
 
@@ -40,6 +63,15 @@ function seedCollection(slug: string, source: CollectionSource): LoadedCollectio
   writeFileSync(path.join(dataDir, "globex.json"), JSON.stringify({ id: "globex" }));
   return { slug, source, schema, dataDir, skillDir };
 }
+
+/** The collection `seedCollection` describes, without laying anything down again. */
+const seedLoaded = (slug: string): LoadedCollection => ({
+  slug,
+  source: "project",
+  schema: schemaFor(slug),
+  dataDir: path.join(workdir, "data", slug, "items"),
+  skillDir: path.join(workdir, ".claude", "skills", slug),
+});
 
 beforeEach(() => {
   workdir = mkdtempSync(path.join(tmpdir(), "collections-delete-"));
@@ -72,6 +104,353 @@ describe("deleteCollection", () => {
     const restore = readFileSync(path.join(archiveDir, "RESTORE.md"), "utf-8");
     assert.match(restore, /restaurants/);
     assert.match(restore, /data\/restaurants\/items/);
+  });
+
+  [path.join("data", "ingest-state"), "archive"].forEach((dir) => {
+    it(`removes nothing when ${dir} is a link to nothing`, async () => {
+      const collection = seedCollection("restaurants", "project");
+      symlinkSync(path.join(workdir, "..", "missing-folder"), path.join(workdir, dir), "junction");
+      configureWorkspaceBoundary({ root: workdir, enforced: () => true });
+      try {
+        assert.equal((await deleteCollection(collection, { workspaceRoot: workdir })).kind, "path-escape");
+      } finally {
+        configureWorkspaceBoundary(null);
+      }
+      assert.equal(existsSync(path.join(collection.skillDir, "SKILL.md")), true);
+      assert.equal(existsSync(path.join(collection.dataDir, "acme.json")), true);
+      assert.equal(existsSync(path.join(workdir, "archive")), false);
+    });
+  });
+
+  it("removes nothing outside when a folder comes to lead there while the delete runs", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const outside = mkdtempSync(path.join(tmpdir(), "collections-delete-outside-"));
+    mkdirSync(path.join(outside, "items"));
+    configureWorkspaceBoundary({ root: workdir, enforced: () => true });
+    try {
+      const removal = deleteCollection(collection, { workspaceRoot: workdir });
+      renameSync(path.join(workdir, "data", "restaurants"), path.join(workdir, "moved"));
+      symlinkSync(outside, path.join(workdir, "data", "restaurants"), "junction");
+      // Refused either where the records are looked up again, or where they are removed.
+      const outcome = await removal.then(
+        (result) => result.kind,
+        (err: unknown) => (err instanceof Error ? err.name : String(err)),
+      );
+      assert.ok(["changed", "WorkspaceEscapeError"].includes(outcome), outcome);
+      assert.ok(existsSync(path.join(outside, "items")));
+    } finally {
+      configureWorkspaceBoundary(null);
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps every folder beside the installation, whatever it is named", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const skills = path.join(workdir, "data", "skills");
+    [
+      ".mulmoclaude-previous-restaurants.0e0e0e0e-0000-4000-8000-000000000000",
+      ".mulmoclaude-replacing-restaurants",
+      ".mulmoclaude-previous-other.0e0e0e0e-0000-4000-8000-000000000000",
+    ].forEach((name) => mkdirSync(path.join(skills, name)));
+    writeFileSync(path.join(skills, ".mulmoclaude-replacing-restaurants", "keep.txt"), "theirs");
+    assert.equal((await deleteCollection(collection, { workspaceRoot: workdir })).kind, "ok");
+    assert.deepEqual(readdirSync(skills).sort(), [
+      ".mulmoclaude-previous-other.0e0e0e0e-0000-4000-8000-000000000000",
+      ".mulmoclaude-previous-restaurants.0e0e0e0e-0000-4000-8000-000000000000",
+      ".mulmoclaude-replacing-restaurants",
+    ]);
+    assert.equal(readFileSync(path.join(skills, ".mulmoclaude-replacing-restaurants", "keep.txt"), "utf-8"), "theirs");
+  });
+
+  it("archives the active skill, and keeps a folder at a name no swap gives", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const skills = path.join(workdir, "data", "skills");
+    rmSync(path.join(skills, "restaurants"), { recursive: true, force: true });
+    mkdirSync(path.join(skills, ".mulmoclaude-previous-restaurants"));
+    writeFileSync(path.join(skills, ".mulmoclaude-previous-restaurants", "junk.txt"), "junk");
+    const result = await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.equal(result.kind, "ok");
+    const archived = result.kind === "ok" ? path.join(workdir, result.archivePath, "skill", "SKILL.md") : "";
+    assert.ok(existsSync(archived), archived);
+    assert.equal(readFileSync(path.join(skills, ".mulmoclaude-previous-restaurants", "junk.txt"), "utf-8"), "junk");
+  });
+
+  it("archives the active skill, and keeps a file at a name no swap gives", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const skills = path.join(workdir, "data", "skills");
+    rmSync(path.join(skills, "restaurants"), { recursive: true, force: true });
+    const unrelated = path.join(skills, ".mulmoclaude-previous-restaurants");
+    writeFileSync(unrelated, "unrelated file");
+    const result = await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.equal(result.kind, "ok");
+    const archived = result.kind === "ok" ? path.join(workdir, result.archivePath, "skill", "SKILL.md") : "";
+    assert.ok(existsSync(archived), archived);
+    assert.equal(readFileSync(unrelated, "utf-8"), "unrelated file");
+  });
+
+  it("waits for an import or another delete in the same workspace", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const deletingRef: { promise?: ReturnType<typeof deleteCollection> } = {};
+    const whileHeld = await withCollectionChange(workdir, async () => {
+      deletingRef.promise = deleteCollection(collection, { workspaceRoot: workdir });
+      const waited = new Promise((resolve) => setTimeout(() => resolve("waited"), LONGER_THAN_A_DELETE_MS));
+      return Promise.race([deletingRef.promise.then(() => "deleted"), waited]);
+    });
+    assert.equal(whileHeld, "waited");
+    assert.equal((await deletingRef.promise)?.kind, "ok");
+    assert.equal(existsSync(collection.skillDir), false);
+  });
+
+  it("removes nothing when another collection took the name while the delete waited", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const moved = { ...collection, dataDir: path.join(workdir, "data", "collections", "restaurants", "items") };
+    const result = await deleteCollection(moved, { workspaceRoot: workdir });
+    assert.equal(result.kind, "changed");
+    assert.ok(existsSync(collection.skillDir));
+    assert.ok(existsSync(collection.dataDir));
+  });
+
+  it("removes nothing when another delete or an import ran after the collection was loaded", async () => {
+    const kept = seedCollection("restaurants", "project");
+    const other = seedCollection("cafes", "project");
+    const changesSeen = collectionChangeCount(workdir);
+    assert.equal((await deleteCollection(other, { workspaceRoot: workdir })).kind, "ok");
+    assert.equal((await deleteCollection(kept, { workspaceRoot: workdir, changesSeen })).kind, "changed");
+    assert.ok(existsSync(kept.skillDir));
+    assert.ok(existsSync(kept.dataDir));
+    assert.equal((await deleteCollection(kept, { workspaceRoot: workdir, changesSeen: collectionChangeCount(workdir) })).kind, "ok");
+  });
+
+  it("refuses, removing nothing, when the archive would sit inside a folder the delete removes", async () => {
+    const collection = seedCollection("restaurants", "project");
+    mkdirSync(path.join(collection.skillDir, "backup"));
+    symlinkSync(path.join(collection.skillDir, "backup"), path.join(workdir, "archive"), "junction");
+    const result = await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.equal(result.kind, "overlaps");
+    assert.ok(existsSync(path.join(collection.skillDir, "SKILL.md")));
+  });
+
+  it("refuses, removing nothing, when the active skills folder sits inside a folder the delete removes", async () => {
+    seedCollection("restaurants", "project");
+    const activeInside = path.join(workdir, "data", "skills", "restaurants", "active");
+    renameSync(path.join(workdir, ".claude", "skills"), activeInside);
+    mkdirSync(path.join(activeInside, "other"));
+    writeFileSync(path.join(activeInside, "other", "SKILL.md"), "other");
+    symlinkSync(activeInside, path.join(workdir, ".claude", "skills"), "junction");
+    const collection: LoadedCollection = { ...seedLoaded("restaurants"), skillDir: path.join(workdir, ".claude", "skills", "restaurants") };
+    const result = await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.equal(result.kind, "overlaps");
+    assert.equal(readFileSync(path.join(activeInside, "other", "SKILL.md"), "utf-8"), "other");
+  });
+
+  it("refuses, removing nothing, when the installed skills folder sits inside a folder the delete removes", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const skillsDir = path.join(workdir, "data", "skills");
+    const moved = path.join(collection.skillDir, "installed");
+    renameSync(skillsDir, moved);
+    symlinkSync(moved, skillsDir, "junction");
+    const result = await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.equal(result.kind, "overlaps");
+    assert.ok(existsSync(path.join(moved, "restaurants", "SKILL.md")));
+  });
+
+  it("deletes, archiving the installation, when the active copy is a link to it", async () => {
+    const collection = seedCollection("restaurants", "project");
+    rmSync(collection.skillDir, { recursive: true });
+    symlinkSync(path.join(workdir, "data", "skills", "restaurants"), collection.skillDir, "junction");
+    const result = await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.equal(result.kind, "ok");
+    const archived = path.join(workdir, result.kind === "ok" ? result.archivePath : "", "skill");
+    assert.ok(lstatSync(archived).isDirectory());
+    assert.equal(readFileSync(path.join(archived, "SKILL.md"), "utf-8"), "# restaurants");
+  });
+
+  it("refuses, removing nothing, when a skill that is not a collection lives in a folder it removes", async () => {
+    seedCollection("restaurants", "project");
+    const notes = path.join(workdir, "data", "skills", "restaurants", "notes");
+    mkdirSync(notes, { recursive: true });
+    writeFileSync(path.join(notes, "SKILL.md"), "# notes");
+    symlinkSync(notes, path.join(workdir, ".claude", "skills", "notes"), "junction");
+    const result = await deleteCollection(seedLoaded("restaurants"), { workspaceRoot: workdir });
+    assert.equal(result.kind, "overlaps");
+    assert.ok(existsSync(path.join(notes, "SKILL.md")));
+  });
+
+  it("deletes a collection whose installation is spelled in another case, on a volume that ignores case", async (ctx) => {
+    const collection = seedCollection("restaurants", "project");
+    const installed = path.join(workdir, "data", "skills", "restaurants");
+    if (!existsSync(path.join(workdir, "data", "skills", "RESTAURANTS"))) {
+      ctx.skip("this volume tells case apart");
+      return;
+    }
+    renameSync(installed, `${installed}-moving`);
+    renameSync(`${installed}-moving`, path.join(workdir, "data", "skills", "Restaurants"));
+    const result = await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.equal(result.kind, "ok");
+  });
+
+  it("removes nothing when its records are reached through a folder it removes first", async () => {
+    seedCollection("restaurants", "project");
+    const root = realpathSync.native(workdir);
+    const installed = path.join(root, "data", "skills", "restaurants");
+    rmSync(path.join(root, "data", "restaurants"), { recursive: true });
+    mkdirSync(path.join(installed, "items"));
+    writeFileSync(path.join(installed, "items", "acme.json"), "{}");
+    symlinkSync(installed, path.join(root, "data", "restaurants"), "junction");
+    const collection: LoadedCollection = {
+      ...seedLoaded("restaurants"),
+      skillDir: path.join(root, ".claude", "skills", "restaurants"),
+      dataDir: path.join(root, "data", "restaurants", "items"),
+    };
+    configureWorkspaceBoundary({ root, enforced: () => true });
+    try {
+      const result = await deleteCollection(collection, { workspaceRoot: root });
+      assert.equal(result.kind, "path-escape");
+    } finally {
+      configureWorkspaceBoundary(null);
+    }
+    assert.ok(existsSync(path.join(installed, "items", "acme.json")));
+    assert.ok(existsSync(path.join(collection.skillDir, "SKILL.md")));
+  });
+
+  it("refuses, removing nothing, a delete while another skill's installation is a link to this one", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const skills = path.join(workdir, "data", "skills");
+    symlinkSync(path.join(skills, "restaurants"), path.join(skills, "books"), "junction");
+    const notes = path.join(skills, ".mulmoclaude-previous-restaurants.0e0e0e0e-0000-4000-8000-000000000000", "notes");
+    mkdirSync(notes, { recursive: true });
+    writeFileSync(path.join(notes, "SKILL.md"), "# notes");
+    symlinkSync(notes, path.join(path.dirname(collection.skillDir), "books"), "junction");
+    const result = await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.equal(result.kind, "overlaps");
+    assert.ok(existsSync(path.join(notes, "SKILL.md")));
+  });
+
+  it("deletes a collection while another skill is a link to itself", { skip: process.platform === "win32" }, async () => {
+    const collection = seedCollection("restaurants", "project");
+    symlinkSync("loop", path.join(path.dirname(collection.skillDir), "loop"));
+    const result = await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.equal(result.kind, "ok");
+    assert.ok(lstatSync(path.join(path.dirname(collection.skillDir), "loop")).isSymbolicLink());
+  });
+
+  it("removes nothing when its records are reached through a link that leads through the folder it removes first", async () => {
+    seedCollection("restaurants", "project");
+    const root = realpathSync.native(workdir);
+    rmSync(path.join(root, "data", "restaurants"), { recursive: true });
+    mkdirSync(path.join(root, "data", "skills", "actual", "items"), { recursive: true });
+    writeFileSync(path.join(root, "data", "skills", "actual", "items", "acme.json"), "{}");
+    const throughInstallation = [root, "data", "skills", "restaurants", "..", "actual"].join(path.sep);
+    symlinkSync(throughInstallation, path.join(root, "data", "restaurants"), "junction");
+    if (process.platform !== "win32") assert.equal(readlinkSync(path.join(root, "data", "restaurants")), throughInstallation);
+    const collection: LoadedCollection = {
+      ...seedLoaded("restaurants"),
+      skillDir: path.join(root, ".claude", "skills", "restaurants"),
+      dataDir: path.join(root, "data", "restaurants", "items"),
+    };
+    configureWorkspaceBoundary({ root, enforced: () => true });
+    try {
+      const result = await deleteCollection(collection, { workspaceRoot: root });
+      assert.equal(result.kind, "path-escape");
+    } finally {
+      configureWorkspaceBoundary(null);
+    }
+    assert.ok(existsSync(path.join(root, "data", "skills", "actual", "items", "acme.json")));
+    assert.ok(existsSync(path.join(collection.skillDir, "SKILL.md")));
+  });
+
+  it("deletes a collection asked for by another case of its name, on a volume that ignores case", async (ctx) => {
+    seedCollection("Restaurants", "project");
+    if (!existsSync(path.join(workdir, ".claude", "skills", "restaurants"))) {
+      ctx.skip("this volume tells case apart");
+      return;
+    }
+    const lowerSchema = JSON.stringify(schemaFor("restaurants"));
+    ["skills", ".claude/skills"].forEach((parent) =>
+      writeFileSync(path.join(workdir, parent === "skills" ? "data" : "", parent, "Restaurants", "schema.json"), lowerSchema),
+    );
+    const requested = await loadCollection("restaurants", { workspaceRoot: workdir });
+    assert.ok(requested !== null);
+    const result = await deleteCollection(requested, { workspaceRoot: workdir });
+    assert.equal(result.kind, "ok");
+  });
+
+  it("refuses, removing nothing, a delete while another spelling's skill is a link to this one, on a volume that tells case apart", async (ctx) => {
+    const collection = seedCollection("restaurants", "project");
+    const skills = path.join(workdir, "data", "skills");
+    if (existsSync(path.join(skills, "RESTAURANTS"))) {
+      ctx.skip("this volume ignores case");
+      return;
+    }
+    symlinkSync(path.join(skills, "restaurants"), path.join(skills, "Restaurants"), "junction");
+    const notes = path.join(skills, ".mulmoclaude-previous-restaurants.0e0e0e0e-0000-4000-8000-000000000000", "notes");
+    mkdirSync(notes, { recursive: true });
+    writeFileSync(path.join(notes, "SKILL.md"), "# notes");
+    symlinkSync(notes, path.join(path.dirname(collection.skillDir), "Restaurants"), "junction");
+    const result = await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.equal(result.kind, "overlaps");
+    assert.ok(existsSync(path.join(notes, "SKILL.md")));
+  });
+
+  it("refuses, removing nothing, when the copy it would archive is a link into what it removes", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const staging = path.join(workdir, "data", "skills", "restaurants");
+    rmSync(staging, { recursive: true, force: true });
+    symlinkSync(collection.skillDir, staging, "junction");
+    const result = await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.equal(result.kind, "overlaps");
+    assert.ok(existsSync(path.join(collection.skillDir, "SKILL.md")));
+  });
+
+  it("deletes, keeping another collection's records that lie in a folder beside the installation", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const books = path.join(workdir, ".claude", "skills", "books");
+    mkdirSync(books, { recursive: true });
+    writeFileSync(
+      path.join(books, "schema.json"),
+      JSON.stringify({ ...schemaFor("books"), dataPath: "data/skills/.mulmoclaude-previous-restaurants.0e0e0e0e-0000-4000-8000-000000000000" }),
+    );
+    writeFileSync(path.join(books, "SKILL.md"), "# books");
+    const records = path.join(workdir, "data", "skills", ".mulmoclaude-previous-restaurants.0e0e0e0e-0000-4000-8000-000000000000");
+    mkdirSync(records, { recursive: true });
+    writeFileSync(path.join(records, "b.json"), "{}");
+    const result = await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.equal(result.kind, "ok");
+    assert.ok(existsSync(path.join(records, "b.json")));
+  });
+
+  it("refuses, removing nothing, when another collection keeps its records in the same database", async () => {
+    const collection = seedCollection("restaurants", "project");
+    const books = path.join(workdir, ".claude", "skills", "books");
+    mkdirSync(books, { recursive: true });
+    const { dataPath: __dropped, ...bookSchema } = schemaFor("books");
+    writeFileSync(path.join(books, "schema.json"), JSON.stringify({ ...bookSchema, storage: { type: "sqlite", path: "data/shared.db" } }));
+    writeFileSync(path.join(books, "SKILL.md"), "# books");
+    const storageFile = path.join(workdir, "data", "shared.db");
+    writeFileSync(storageFile, "rows");
+    const result = await deleteCollection({ ...collection, storageFile }, { workspaceRoot: workdir });
+    assert.equal(result.kind, "overlaps");
+    assert.equal(readFileSync(storageFile, "utf-8"), "rows");
+  });
+
+  it("refuses, removing nothing, when the database is a link into what it removes", { skip: process.platform === "win32" }, async () => {
+    const collection = seedCollection("restaurants", "project");
+    const database = path.join(collection.dataDir, "real.db");
+    writeFileSync(database, "rows");
+    const storageFile = path.join(workdir, "data", "restaurants.db");
+    symlinkSync(database, storageFile);
+    const result = await deleteCollection({ ...collection, storageFile }, { workspaceRoot: workdir });
+    assert.equal(result.kind, "overlaps");
+    assert.equal(readFileSync(database, "utf-8"), "rows");
+  });
+
+  it("refuses, removing nothing, when the records folder is a link to nothing", async () => {
+    const collection = seedCollection("restaurants", "project");
+    rmSync(collection.dataDir, { recursive: true, force: true });
+    symlinkSync(path.join(workdir, "nowhere"), collection.dataDir, "junction");
+    const result = await deleteCollection(collection, { workspaceRoot: workdir });
+    assert.equal(result.kind, "overlaps");
+    assert.ok(existsSync(path.join(collection.skillDir, "SKILL.md")));
   });
 
   it("refuses a user-scope collection (read-only) and leaves it intact", async () => {

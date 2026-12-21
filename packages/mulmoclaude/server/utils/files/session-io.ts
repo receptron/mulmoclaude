@@ -1,4 +1,5 @@
-import { appendFile, rm } from "fs/promises";
+import { rm } from "fs/promises";
+import { appendFileAtPath, workspaceEntryPath } from "@mulmoclaude/core/files";
 import path from "node:path";
 import { WORKSPACE_DIRS, workspacePath } from "../../workspace/paths.js";
 import { isChatModel, type ChatModel } from "../../../src/config/models.js";
@@ -264,8 +265,8 @@ export async function deleteSessionFiles(sessionId: string, rootOverride?: strin
     log.warn("session-io", "refused a session id that is not path-safe", { action: "delete session files", length: sessionId.length });
     return;
   }
-  await rm(jsonlPath, { force: true });
-  await rm(metaPath, { force: true });
+  await rm(workspaceEntryPath(jsonlPath), { force: true });
+  await rm(workspaceEntryPath(metaPath), { force: true });
 }
 
 /** Null for an id that is not path-safe, so a caller cannot come away holding a
@@ -304,5 +305,5 @@ export async function appendSessionLine(sessionId: string, line: string, rootOve
     return;
   }
   const normalized = line.endsWith("\n") ? line : `${line}\n`;
-  await appendFile(resolvePath(root(rootOverride), rel), normalized);
+  await appendFileAtPath(resolvePath(root(rootOverride), rel), normalized);
 }

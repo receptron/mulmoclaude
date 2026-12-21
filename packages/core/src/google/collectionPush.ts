@@ -2,8 +2,8 @@
 //
 // The mirror of `collectionSync.ts`, and deliberately NOT its automatic twin:
 // this runs only when the user clicks, because a push writes to a calendar other
-// people may be reading. v1 creates and updates; it never deletes (a Google
-// delete removes the event for every attendee and cannot be undone).
+// people may be reading. It creates and updates, and deletes only for a
+// collection that set `propagateDeletes` (a Google delete cannot be undone).
 //
 // Both directions share `withCalendarLock`, so a push can never interleave with
 // the pull whose baseline it depends on.
@@ -30,7 +30,10 @@ import {
   type CalendarEventTime,
   type UpdateCalendarEventInput,
 } from "./calendar.js";
-import { loadCalendarShadow, saveCalendarShadow, toShadowEvent, type ShadowEvent } from "./calendarPushState.js";
+import { lstatSync } from "node:fs";
+import { closestExistingReal } from "../files/workspaceBoundary.js";
+import { isContainedInRoot } from "../collection/server/paths.js";
+import { assertCalendarStateWritable, loadCalendarShadow, saveCalendarShadow, toShadowEvent, type ShadowEvent } from "./calendarPushState.js";
 import { withCalendarLock } from "./calendarLock.js";
 import { deleteRefusalMessage, planDelete } from "./deletePlan.js";
 import { errorMessage } from "./util.js";
@@ -559,6 +562,30 @@ export async function sweepDeletes(eventIds: readonly string[], propagate: boole
   return sweep;
 }
 
+/** A record missing from this list is deleted in Google, so a place whose records cannot be reached must stop the push: the
+ *  store reads one that leads outside the workspace, a link to nothing, and a database that is not a regular file, as empty. */
+function recordsAreReachable({ storageFile, dataDir }: LoadedCollection, workspaceRoot: string): boolean {
+  if (storageFile !== undefined && lstatSync(storageFile, { throwIfNoEntry: false })?.isFile() === false) return false;
+  const place = storageFile ?? dataDir;
+  return closestExistingReal(place) !== null && isContainedInRoot(place, workspaceRoot);
+}
+
+interface PushableRecords {
+  records: CollectionItem[];
+  /** A record that is stored but cannot be read is in here only, so that its event is not taken for deleted. */
+  presentIds: string[];
+}
+
+async function recordsToPush(collection: LoadedCollection, workspaceRoot: string): Promise<PushableRecords> {
+  if (!recordsAreReachable(collection, workspaceRoot)) {
+    throw new Error(`the records of '${collection.slug}' cannot be reached (a link in their path?); nothing was sent to Google`);
+  }
+  const store = storeFor(collection, { workspaceRoot });
+  const records = await store.list();
+  const listedIds = records.map((record) => fieldText(record[collection.schema.primaryKey]));
+  return { records, presentIds: [...listedIds, ...((await store.storedIds?.()) ?? [])] };
+}
+
 /** Push one collection WITHOUT taking the calendar lock.
  *
  *  The caller must already hold it. The scheduled push→pull cycle
@@ -568,13 +595,14 @@ export async function sweepDeletes(eventIds: readonly string[], propagate: boole
 export async function pushCollectionNow(collection: LoadedCollection, workspaceRoot: string, deps: CalendarPushDeps = liveDeps): Promise<CalendarPushOutcome> {
   const { schema, slug } = collection;
   const calendarId = schema.googleCalendar?.calendarId;
+  assertCalendarStateWritable(workspaceRoot);
   const accessToken = await deps.accessToken();
   const meta = await deps.calendarMeta(accessToken, calendarId);
   if (isDeniedAccessRole(meta.accessRole)) return { kind: "read-only", accessRole: meta.accessRole ?? "" };
 
   const map = pushableMap(schema.googleCalendar?.map ?? {});
   const shadow = await loadCalendarShadow(calendarId, workspaceRoot);
-  const records = await storeFor(collection, { workspaceRoot }).list();
+  const { records, presentIds } = await recordsToPush(collection, workspaceRoot);
   const ctx: PushContext = {
     accessToken,
     calendarId,
@@ -597,10 +625,7 @@ export async function pushCollectionNow(collection: LoadedCollection, workspaceR
     // 409. Costs nothing for a record that wrote nothing (empty batch).
     await saveCalendarShadow(calendarId, pushedShadow([outcome]), workspaceRoot);
   }
-  const deletedIds = locallyDeletedIds(
-    shadow,
-    records.map((record) => fieldText(record[schema.primaryKey])),
-  );
+  const deletedIds = locallyDeletedIds(shadow, presentIds);
   const deletes = await sweepDeletes(deletedIds, schema.googleCalendar?.propagateDeletes === true, {
     fetchEvent: (eventId) => (deps.fetchEvent ?? getCalendarEvent)(accessToken, { calendarId, eventId }),
     deleteEvent: (eventId, ifMatch) => (deps.deleteEvent ?? deleteCalendarEvent)(accessToken, { calendarId, eventId, ifMatch }),

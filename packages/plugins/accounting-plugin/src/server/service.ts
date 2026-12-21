@@ -22,6 +22,8 @@ import {
   appendJournalBatch,
   bookExists,
   ensureBookDir,
+  assertConfigWritable,
+  assertRecordable,
   invalidateAllSnapshots,
   invalidateSnapshotsFrom,
   isSafeBookId,
@@ -244,6 +246,7 @@ export async function createBook(
     fiscalYearEnd,
     createdAt: new Date().toISOString(),
   };
+  assertConfigWritable(workspaceRoot);
   await ensureBookDir(bookId, workspaceRoot);
   await writeAccounts(bookId, [...DEFAULT_ACCOUNTS], workspaceRoot);
   const nextConfig: AccountingConfig = { books: [...config.books, book] };
@@ -302,6 +305,7 @@ export async function deleteBook(
   // Stop any in-flight rebuild before removing the directory; otherwise
   // writeSnapshot could re-create the tree via mkdir-recursive after
   // we delete it, leaving an orphaned book folder on disk.
+  assertConfigWritable(workspaceRoot);
   cancelRebuild(input.bookId, workspaceRoot);
   await awaitRebuildIdle(input.bookId, workspaceRoot);
   await removeBookDir(input.bookId, workspaceRoot);
@@ -365,11 +369,13 @@ export async function upsertAccount(
   const bookId = resolveBookId(config, input.bookId);
   const account = parseUpsertAccount(input.account);
   const { next, previousType } = applyAccount(await readAccounts(bookId, workspaceRoot), account);
+  const typeChanged = previousType !== null && previousType !== account.type;
+  if (typeChanged) assertRecordable(bookId, [], workspaceRoot);
   await writeAccounts(bookId, next, workspaceRoot);
   // Type changes affect aggregation across periods — drop every
   // snapshot to be safe. Pure name / note changes don't, but
   // distinguishing isn't worth the complexity.
-  if (previousType !== null && previousType !== account.type) {
+  if (typeChanged) {
     scheduleRebuild(bookId, "0000-00", workspaceRoot);
     await invalidateAllSnapshots(bookId, workspaceRoot);
   }
@@ -431,10 +437,7 @@ export async function addEntries(
   const { failures, items } = parseBatchEntries(input.entries, accounts);
   if (failures.length > 0) throw new AccountingError(400, "invalid journal entries", failures);
   const built = buildBatchEntries(items);
-  // Two-phase batched write: stage every affected month's full new
-  // content, then commit all renames at the end. Same-period
-  // batches are fully atomic; multi-period failure window is
-  // narrowed to the rename phase only.
+  assertRecordable(bookId, built, workspaceRoot);
   await appendJournalBatch(bookId, built, workspaceRoot);
   const earliestPeriod = earliestPeriodOf(built);
   // scheduleRebuild first (sync, sets pendingFromPeriod) so any
@@ -468,6 +471,7 @@ export async function voidEntry(
   }
   const voidDate = input.voidDate ?? localDateString();
   const { reverse, marker } = makeVoidEntries(target, input.reason, voidDate);
+  assertRecordable(bookId, [reverse, marker], workspaceRoot);
   await appendJournal(bookId, reverse, workspaceRoot);
   await appendJournal(bookId, marker, workspaceRoot);
   // Period whose snapshot is now stale = the older of the
@@ -551,19 +555,16 @@ export async function setOpeningBalances(
   // is unambiguous. The marker is dated today (when the void
   // happened), not the original opening date.
   const existing = findActiveOpening(all);
-  if (existing) {
-    const today = localDateString();
-    const { reverse, marker } = makeVoidEntries(existing, "replaced via setOpeningBalances", today);
-    await appendJournal(bookId, reverse, workspaceRoot);
-    await appendJournal(bookId, marker, workspaceRoot);
-  }
+  const voided = existing ? makeVoidEntries(existing, "replaced via setOpeningBalances", localDateString()) : null;
   const opening = makeEntry({
     date: input.asOfDate,
     lines: parsed.lines,
     memo: input.memo ?? "Opening balances",
     kind: "opening",
   });
-  await appendJournal(bookId, opening, workspaceRoot);
+  const recorded = voided ? [voided.reverse, voided.marker, opening] : [opening];
+  assertRecordable(bookId, recorded, workspaceRoot);
+  for (const entry of recorded) await appendJournal(bookId, entry, workspaceRoot);
   scheduleRebuild(bookId, "0000-00", workspaceRoot);
   await invalidateAllSnapshots(bookId, workspaceRoot);
   publishBookChange(bookId, { kind: ACCOUNTING_BOOK_EVENT_KINDS.opening }, workspaceRoot);

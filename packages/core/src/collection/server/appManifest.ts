@@ -34,6 +34,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { isErrorWithCode, isRecord } from "@mulmoclaude/common";
 import { isValidCollectionName } from "../core/collectionKey";
+import { isOutOfDescriptors } from "../../files/outOfDescriptors.js";
 
 /** The app declaration's filename, at the repository root. */
 export const APP_MANIFEST_FILE = "app.json";
@@ -69,6 +70,7 @@ export function loadAppManifest(root: string): AppManifestResult {
   try {
     raw = readFileSync(path.join(root, APP_MANIFEST_FILE), "utf-8");
   } catch (err) {
+    if (isOutOfDescriptors(err)) throw err;
     if (isErrorWithCode(err) && err.code === "ENOENT") return { ok: false, kind: "missing" };
     return { ok: false, kind: "unreadable", detail: String(err) };
   }

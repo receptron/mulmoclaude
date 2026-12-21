@@ -4,9 +4,11 @@
 // this package assumes the binaries exist when called.
 
 import { mkdirSync } from "node:fs";
-import { rm, writeFile } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { workspaceEntryPath, workspaceFolderPath } from "../files/workspaceBoundary.js";
+import { writeFileAtPath } from "../files/workspaceWrite.js";
 import { NOOP_LOGGER, type WhisperLogger } from "./internal.ts";
 import { convertToWav16k } from "./ffmpeg.ts";
 import { createModelDownloader } from "./models.ts";
@@ -66,18 +68,19 @@ export function createWhisper(opts: WhisperOptions): Whisper {
   const scratchDir = path.join(modelsDir, ".scratch");
 
   async function transcribe(req: TranscribeRequest): Promise<{ text: string }> {
-    mkdirSync(scratchDir, { recursive: true });
+    mkdirSync(workspaceFolderPath(scratchDir), { recursive: true });
+    const clipDir = workspaceFolderPath(scratchDir);
     const clipId = randomUUID();
-    const inputPath = path.join(scratchDir, `utterance-${clipId}.webm`);
-    const wavPath = path.join(scratchDir, `utterance-${clipId}.wav`);
+    const inputPath = path.join(clipDir, `utterance-${clipId}.webm`);
+    const wavPath = path.join(clipDir, `utterance-${clipId}.wav`);
     try {
-      await writeFile(inputPath, Buffer.from(req.base64, "base64"));
-      await convertToWav16k(inputPath, wavPath, ffmpegBinary);
+      await writeFileAtPath(inputPath, Buffer.from(req.base64, "base64"));
+      await convertToWav16k(inputPath, workspaceEntryPath(wavPath), ffmpegBinary);
       const text = await sidecar.transcribeWav(wavPath, req.language, req.model);
       return { text: normalizeTranscript(text) };
     } finally {
-      await rm(inputPath, { force: true });
-      await rm(wavPath, { force: true });
+      await rm(workspaceEntryPath(inputPath), { force: true });
+      await rm(workspaceEntryPath(wavPath), { force: true });
     }
   }
 

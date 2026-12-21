@@ -19,6 +19,7 @@
 //   6. Rename source to `memory.md.backup` (never deleted).
 
 import { mkdir, rename } from "node:fs/promises";
+import { workspaceEntryPath } from "@mulmoclaude/core/files";
 import path from "node:path";
 
 import { writeFileAtomic } from "../../utils/files/atomic.js";
@@ -280,7 +281,7 @@ function uniqueSlug(base: string, used: Set<string>): string {
 async function renameToBackup(sourcePath: string): Promise<void> {
   const backupPath = `${sourcePath}.backup`;
   try {
-    await rename(sourcePath, backupPath);
+    await rename(workspaceEntryPath(sourcePath), workspaceEntryPath(backupPath));
   } catch (err) {
     log.warn("memory", "migration: backup rename failed", {
       sourcePath,

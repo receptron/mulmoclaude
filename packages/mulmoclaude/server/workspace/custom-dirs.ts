@@ -5,6 +5,7 @@
 // Claude sees these in the system prompt and routes saves accordingly.
 
 import { existsSync, mkdirSync, readFileSync } from "fs";
+import { leadsOutsideWorkspace, workspaceFolderPath } from "@mulmoclaude/core/files";
 import path from "path";
 import { workspacePath, WORKSPACE_DIRS } from "./paths.js";
 import { log } from "../system/logger/index.js";
@@ -140,7 +141,7 @@ export function loadCustomDirs(root?: string): CustomDirEntry[] {
 export function saveCustomDirs(entries: readonly CustomDirEntry[], root?: string): void {
   const base = root ?? workspacePath;
   const filePath = path.join(base, CONFIG_FILE);
-  mkdirSync(path.dirname(filePath), { recursive: true });
+  mkdirSync(workspaceFolderPath(path.dirname(filePath)), { recursive: true });
   writeJsonAtomicSync(filePath, entries);
   invalidateCache();
 }
@@ -175,11 +176,17 @@ function invalidateCache(): void {
 
 // ── Create directories ──────────────────────────────────────────
 
+/** The first folder that leads outside the workspace, or null. Asked before the list is saved. */
+export function refusedCustomDir(entries: readonly CustomDirEntry[], root?: string): CustomDirEntry | null {
+  const base = root ?? workspacePath;
+  return entries.find((entry) => leadsOutsideWorkspace(() => workspaceFolderPath(path.join(base, entry.path)))) ?? null;
+}
+
 export function ensureCustomDirs(entries: readonly CustomDirEntry[], root?: string): void {
   const base = root ?? workspacePath;
   for (const entry of entries) {
     const dirPath = path.join(base, entry.path);
-    mkdirSync(dirPath, { recursive: true });
+    mkdirSync(workspaceFolderPath(dirPath), { recursive: true });
   }
 }
 

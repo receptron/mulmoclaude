@@ -1,19 +1,21 @@
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync } from "node:fs";
 import path from "node:path";
 import { tmpdir } from "node:os";
+import { writeFileAtomic, writeFileAtomicSync } from "../../src/files/atomic.js";
 import {
-  writeFileAtomic,
-  writeFileAtomicSync,
   isTransientRenameError,
   renameWithWindowsRetry,
   renameSyncWithWindowsRetry,
   RENAME_RETRY_BUDGET_MS,
   RENAME_RETRY_BUDGET_SYNC_MS,
-} from "../../src/files/atomic.js";
+} from "../../src/files/rename.js";
 import { writeJsonAtomic } from "../../src/files/json.js";
 import { isEnoent } from "../../src/files/safe.js";
+
+const READ_ONLY_DIR_MODE = 0o555;
+const WRITABLE_DIR_MODE = 0o755;
 
 let tmpDir: string;
 
@@ -115,6 +117,72 @@ describe("writeFileAtomicSync", () => {
 
 // The safety-critical Windows decision, tested cross-platform via the injected
 // `isWindows` flag (retrying transient handle contention from AV / Search Indexer).
+describe("atomic writers — a path spelled through a linked folder and `..`", () => {
+  // The staging file must sit where the destination resolves to, as the filesystem follows the link, not where `..` folds lexically.
+  const makeLayout = (name: string): { target: string; readOnly: string } => {
+    const root = path.join(tmpDir, name);
+    const docs = path.join(root, "docs");
+    const readOnly = path.join(root, "refs");
+    mkdirSync(path.join(docs, "sub"), { recursive: true });
+    mkdirSync(readOnly);
+    symlinkSync(path.join(docs, "sub"), path.join(readOnly, "current"));
+    chmodSync(readOnly, READ_ONLY_DIR_MODE);
+    return { target: [readOnly, "current", "..", "out.txt"].join(path.sep), readOnly };
+  };
+
+  it("writeFileAtomic writes where the link leads", async (ctx) => {
+    if (process.platform === "win32" || process.getuid?.() === 0) {
+      ctx.skip("POSIX permissions, non-root");
+      return;
+    }
+    const { target, readOnly } = makeLayout("spelled-async");
+    try {
+      await writeFileAtomic(target, "x");
+      assert.equal(readFileSync(path.join(path.dirname(readOnly), "docs", "out.txt"), "utf-8"), "x");
+    } finally {
+      chmodSync(readOnly, WRITABLE_DIR_MODE);
+    }
+  });
+
+  it("writeFileAtomicSync writes where the link leads", (ctx) => {
+    if (process.platform === "win32" || process.getuid?.() === 0) {
+      ctx.skip("POSIX permissions, non-root");
+      return;
+    }
+    const { target, readOnly } = makeLayout("spelled-sync");
+    try {
+      writeFileAtomicSync(target, "y");
+      assert.equal(readFileSync(path.join(path.dirname(readOnly), "docs", "out.txt"), "utf-8"), "y");
+    } finally {
+      chmodSync(readOnly, WRITABLE_DIR_MODE);
+    }
+  });
+});
+
+describe("atomic writers — a destination that ends with a separator", () => {
+  // The staging file goes inside the named folder, as `${filePath}.<random>.tmp` always put it.
+  const writers: readonly [string, (filePath: string) => Promise<void>][] = [
+    ["writeFileAtomic", async (filePath) => writeFileAtomic(filePath, "x")],
+    ["writeFileAtomicSync", async (filePath) => writeFileAtomicSync(filePath, "x")],
+  ];
+  writers.forEach(([name, write]) => {
+    it(`${name} tries to stage inside the folder`, async (ctx) => {
+      if (process.platform === "win32" || process.getuid?.() === 0) {
+        ctx.skip("POSIX permissions, non-root");
+        return;
+      }
+      const dir = path.join(tmpDir, `trailing-${name}`);
+      mkdirSync(dir);
+      chmodSync(dir, READ_ONLY_DIR_MODE);
+      try {
+        await assert.rejects(write(`${dir}${path.sep}`), (err: unknown) => err instanceof Error && "code" in err && err.code === "EACCES");
+      } finally {
+        chmodSync(dir, WRITABLE_DIR_MODE);
+      }
+    });
+  });
+});
+
 describe("isTransientRenameError", () => {
   for (const code of ["EPERM", "EBUSY", "EACCES"]) {
     it(`is transient for ${code} on Windows`, () => {

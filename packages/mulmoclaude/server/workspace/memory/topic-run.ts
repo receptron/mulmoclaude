@@ -28,6 +28,7 @@
 
 import { existsSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
+import { workspaceEntryPath } from "@mulmoclaude/core/files";
 import path from "node:path";
 
 import { runClaudeCli, ClaudeCliNotFoundError, type Summarize } from "../journal/archivist-cli.js";
@@ -83,7 +84,7 @@ export async function runTopicMigrationOnce(workspaceRoot: string, deps: RunTopi
       return;
     }
     log.warn("memory", "topic-run: discarding an incomplete or lossy staging from an interrupted run", { stagingPath });
-    await rm(stagingPath, { recursive: true, force: true });
+    await rm(workspaceEntryPath(stagingPath), { recursive: true, force: true });
   }
   if (shouldDeferForLegacyMigration(workspaceRoot)) return;
 

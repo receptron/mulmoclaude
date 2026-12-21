@@ -16,6 +16,7 @@ import {
   computeCollectionIcon,
   discoverCollections,
   generateItemId,
+  collectionChangeCount,
   deleteCollection,
   deleteCollectionRefusalMessage,
   deleteCustomView,
@@ -337,10 +338,12 @@ router.get(API_ROUTES.collections.detail, async (req: Request<{ slug: string }>,
 // non-preset collections are deletable; see deleteCollection for the
 // scope rules and the archive layout.
 router.delete(API_ROUTES.collections.detail, async (req: Request<{ slug: string }>, res: ApiResponse<DeleteCollectionResponse>) => {
+  // Before loading: an import that runs after this, even one half done when loading, makes the delete refuse.
+  const changesSeen = collectionChangeCount(workspacePath);
   const collection = await loadCollectionOr404(req.params.slug, res);
   if (!collection) return;
   try {
-    const result = await deleteCollection(collection);
+    const result = await deleteCollection(collection, { changesSeen });
     if (result.kind !== "ok") {
       forbidden(res, deleteCollectionRefusalMessage(result));
       return;

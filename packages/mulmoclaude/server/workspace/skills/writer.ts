@@ -12,6 +12,7 @@
 // user for a different name.
 
 import { unlink, rmdir } from "node:fs/promises";
+import { workspaceEntryPath } from "@mulmoclaude/core/files";
 import { discoverSkills } from "./discovery.js";
 import { projectSkillDir, projectSkillPath } from "./paths.js";
 import { isValidSlug } from "../../utils/slug.js";
@@ -155,13 +156,13 @@ export async function deleteProjectSkill(input: DeleteSkillInput): Promise<Delet
   if (!skill) return { kind: "not-found", name };
   if (skill.source === "user") return { kind: "user-scope", name };
 
-  const dir = projectSkillDir(workspaceRoot, name);
+  const dir = workspaceEntryPath(projectSkillDir(workspaceRoot, name));
   // Remove SKILL.md, then try to remove the directory if it's empty.
   // If the user has dropped extra files alongside SKILL.md (e.g. a
   // README, assets), rmdir() fails and we leave the directory in
   // place — the skill itself (the SKILL.md) is gone either way.
   try {
-    await unlink(projectSkillPath(workspaceRoot, name));
+    await unlink(workspaceEntryPath(projectSkillPath(workspaceRoot, name)));
   } catch (err) {
     // ENOENT is fine — discovery may be stale. Anything else is
     // surfaced so the caller knows the delete didn't fully work.

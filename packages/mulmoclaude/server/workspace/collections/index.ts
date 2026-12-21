@@ -12,7 +12,7 @@ export { buildWorkspaceOntology, schemaRelations, type CollectionOntologyEntry, 
 export { applyMutateAction, firstMutateParamProblem, type MutateActionOutcome } from "@mulmoclaude/core/collection/server";
 export { enrichItems, computeCollectionIcon } from "@mulmoclaude/core/collection/server";
 export { storeFor, collectionWritable, readOnlyRefusal, type CollectionStore } from "@mulmoclaude/core/collection/server";
-export { deleteCollection, deleteCollectionRefusalMessage, type DeleteCollectionResult } from "@mulmoclaude/core/collection/server";
+export { collectionChangeCount, deleteCollection, deleteCollectionRefusalMessage, type DeleteCollectionResult } from "@mulmoclaude/core/collection/server";
 export { deleteCustomView, type DeleteViewResult } from "@mulmoclaude/core/collection/server";
 // NOTE (storage virtualization, plans/done/refactor-storage-virtualization.md):
 // the raw io functions (`listItems` / `readItem` / `writeItem` /

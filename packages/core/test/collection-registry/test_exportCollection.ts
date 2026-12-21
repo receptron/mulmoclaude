@@ -1,10 +1,11 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import path from "node:path";
 import { tmpdir } from "node:os";
 
-import { writeCollectionExport, type ExportMeta } from "../../src/collection/registry/server/exportCollection.ts";
+import { configureWorkspaceBoundary } from "../../src/files/workspaceBoundary.ts";
+import { copyBundle, writeCollectionExport, type ExportMeta } from "../../src/collection/registry/server/exportCollection.ts";
 
 const meta: ExportMeta = {
   author: "isamu",
@@ -47,6 +48,57 @@ describe("writeCollectionExport", () => {
   });
   afterEach(() => {
     rmSync(wsRoot, { recursive: true, force: true });
+  });
+
+  it("keeps the previous export when a record cannot be read", async () => {
+    const request = { workspaceRoot: wsRoot, skillDir: skillDir(), dataDir: dataDir(), meta, includeSeed: true };
+    assert.ok((await writeCollectionExport(request)).ok);
+    const before = readdirSync(outDir(), { recursive: true });
+    mkdirSync(path.join(dataDir(), "broken.json"));
+    configureWorkspaceBoundary({ root: wsRoot, enforced: () => true });
+    try {
+      await assert.rejects(writeCollectionExport(request), /broken\.json/);
+    } finally {
+      configureWorkspaceBoundary(null);
+    }
+    assert.deepEqual(readdirSync(outDir(), { recursive: true }), before);
+    assert.deepEqual(readdirSync(path.dirname(outDir())), ["movies"]);
+  });
+
+  it("keeps the previous export when the records folder cannot be listed", async () => {
+    const request = { workspaceRoot: wsRoot, skillDir: skillDir(), dataDir: dataDir(), meta, includeSeed: true };
+    await writeCollectionExport(request);
+    const before = readdirSync(outDir(), { recursive: true });
+    rmSync(dataDir(), { recursive: true });
+    writeFileSync(dataDir(), "not a folder");
+    await assert.rejects(writeCollectionExport(request));
+    assert.deepEqual(readdirSync(outDir(), { recursive: true }), before);
+    rmSync(dataDir());
+    symlinkSync(path.join(wsRoot, "nowhere"), dataDir(), "junction");
+    await assert.rejects(writeCollectionExport(request));
+    assert.deepEqual(readdirSync(outDir(), { recursive: true }), before);
+  });
+
+  it("refuses, keeping the previous export, when a folder of the bundle is a link", async () => {
+    const request = { workspaceRoot: wsRoot, skillDir: skillDir(), dataDir: dataDir(), meta, includeSeed: true };
+    await writeCollectionExport(request);
+    const before = readdirSync(outDir(), { recursive: true });
+    rmSync(path.join(skillDir(), "views"), { recursive: true });
+    symlinkSync(path.join(wsRoot, "nowhere"), path.join(skillDir(), "views"), "junction");
+    const result = await writeCollectionExport(request);
+    assert.equal(result.ok ? 0 : result.status, 409);
+    assert.deepEqual(readdirSync(outDir(), { recursive: true }), before);
+  });
+
+  it("completes exports started together, also for an author in another case", async () => {
+    const exportAs = (author: string) =>
+      writeCollectionExport({ workspaceRoot: wsRoot, skillDir: skillDir(), dataDir: dataDir(), meta: { ...meta, author }, includeSeed: true });
+    const results = await Promise.all(["isamu", "ISAMU", "isamu"].map(exportAs));
+    assert.deepEqual(
+      results.map((result) => result.ok),
+      [true, true, true],
+    );
+    assert.deepEqual(readdirSync(path.dirname(outDir())), ["movies"]);
   });
 
   it("writes the bundle + meta.json + seed, skipping secrets and warning on PII", async () => {
@@ -113,6 +165,20 @@ describe("writeCollectionExport", () => {
     assert.equal(writtenMeta.dataConsent, undefined);
   });
 
+  it("refuses, changing nothing, an export whose folder holds the collection's own records", async () => {
+    mkdirSync(path.join(outDir(), "items"), { recursive: true });
+    writeFileSync(path.join(outDir(), "items", "kept.json"), "{}");
+    const result = await writeCollectionExport({
+      workspaceRoot: wsRoot,
+      skillDir: skillDir(),
+      dataDir: path.join(outDir(), "items"),
+      meta,
+      includeSeed: false,
+    });
+    assert.equal(result.ok ? 0 : result.status, 409);
+    assert.ok(existsSync(path.join(outDir(), "items", "kept.json")));
+  });
+
   it("rejects an invalid author", async () => {
     const result = await writeCollectionExport({
       workspaceRoot: wsRoot,
@@ -135,6 +201,24 @@ describe("writeCollectionExport", () => {
     } finally {
       rmSync(outsideDir, { recursive: true, force: true });
     }
+  });
+
+  ["SKILL.md", "schema.json"].forEach((required) => {
+    it(`fails the bundle copy when ${required} is gone by then`, async () => {
+      const source = path.join(wsRoot, "source");
+      mkdirSync(source, { recursive: true });
+      ["SKILL.md", "schema.json", "screenshot.png"].filter((name) => name !== required).forEach((name) => writeFileSync(path.join(source, name), "x"));
+      mkdirSync(path.join(wsRoot, "staged"));
+      await assert.rejects(copyBundle(source, path.join(wsRoot, "staged")), new RegExp(required.replace(".", "\\.")));
+    });
+  });
+
+  it("copies a bundle without its optional files", async () => {
+    const source = path.join(wsRoot, "source");
+    mkdirSync(source, { recursive: true });
+    ["SKILL.md", "schema.json"].forEach((name) => writeFileSync(path.join(source, name), "x"));
+    mkdirSync(path.join(wsRoot, "staged"));
+    assert.equal(await copyBundle(source, path.join(wsRoot, "staged")), 2);
   });
 
   it("hard-fails when a required bundle file (schema.json) is missing", async () => {

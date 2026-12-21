@@ -20,7 +20,7 @@
 import path from "node:path";
 import { promises as fsp, constants as fsConstants, type Dirent } from "node:fs";
 import { resolveWriteWithinRoot } from "../../utils/files/safe.js";
-import { realpathIfPresent, resolveExistingWithinRoot, writeFileVerifiedInScope } from "@mulmoclaude/core/files";
+import { realpathIfPresent, resolveExistingWithinRoot, workspaceEntryPath, writeFileVerifiedInScope } from "@mulmoclaude/core/files";
 import { ONE_DAY_MS } from "../../utils/time.js";
 import { mergeFrontmatter, parseFrontmatter, serializeWithFrontmatter } from "@mulmoclaude/markdown-utils/markdown/frontmatter";
 import { shortId } from "../../utils/id.js";
@@ -240,6 +240,8 @@ async function writeSnapshotFile(slug: string, fileName: string, content: string
   await writeFileVerifiedInScope({ trustedReal: workspaceReal, scopeWithinTrusted: "" }, path.dirname(target), path.basename(target), content);
 }
 
+const removeSnapshot = async (filePath: string): Promise<void> => fsp.unlink(workspaceEntryPath(filePath));
+
 /** Walk `historyDir(slug)` and unlink every snapshot that fails
  *  BOTH retention rules: outside the newest `SNAPSHOT_RETAIN_COUNT`
  *  AND older than `SNAPSHOT_RETAIN_DAYS` from `now`. Idempotent —
@@ -268,7 +270,7 @@ export async function gcSnapshots(slug: string, now: Date, opts: SnapshotPathOpt
       const withinCount = index < SNAPSHOT_RETAIN_COUNT;
       const withinAge = entryMs >= cutoffMs;
       if (withinCount || withinAge) return;
-      await fsp.unlink(path.join(dir, entry.fileName)).catch(() => {});
+      await removeSnapshot(path.join(dir, entry.fileName)).catch(() => {});
     }),
   );
 }

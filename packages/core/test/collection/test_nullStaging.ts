@@ -188,6 +188,25 @@ test("an import into a null-staging root installs in the skill dir, with its vie
   assert.equal(await readCustomViewHtml(collection, "views/board.html", { workspaceRoot: root }), "<p>imported view</p>");
 });
 
+for (const [what, block] of [
+  ["the skills folder", [".claude", "skills"]],
+  ["the .claude folder", [".claude"]],
+] as const) {
+  test(`an import into a null-staging root refuses (409) when a file stands where ${what} would be`, async () => {
+    const root = makeTempDir("ns-import-blocked-");
+    mkdirSync(path.dirname(path.join(root, ...block)), { recursive: true });
+    writeFileSync(path.join(root, ...block), "not a folder");
+    const result = await writeImportedCollection({
+      registry: "https://example.test/registry.json",
+      entry: IMPORT_ENTRY,
+      bundle: bundleFor(),
+      workspaceRoot: root,
+      nowIso: "2026-01-01T00:00:00.000Z",
+    });
+    assert.equal(result.ok ? 0 : result.status, 409);
+  });
+}
+
 test("re-importing the same entry updates the install in place rather than renaming around it", async () => {
   const root = makeTempDir("ns-reimport-");
   const params = {

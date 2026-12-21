@@ -11,7 +11,7 @@ import { mergeIntoExisting } from "../../collection/core/project.js";
 import { log, requireFeedsHost } from "./host.js";
 import { getRetriever } from "./retrievers/index.js";
 import "./retrievers/registerAll.js";
-import { readFeedState, writeFeedState, type FeedState } from "./state.js";
+import { assertFeedStateWritable, readFeedState, writeFeedState, type FeedState } from "./state.js";
 import { DEFAULT_FEED_MAX_ITEMS, AGENT_INGEST_KIND, type FeedSchedule, type IngestSpec } from "../ingestTypes.js";
 import { refreshViaAgent } from "./agentIngest.js";
 import type { RefreshResult } from "./refreshResult.js";
@@ -96,6 +96,11 @@ async function readableRecord(store: { read: CollectionStore["read"] }, feed: Lo
   }
 }
 
+/** Every later record would be refused the same way. Thrown, so the cursor stays and the next refresh fetches them again. */
+function assertNotRefused(feed: LoadedCollection, result: { kind: string }): void {
+  if (result.kind === "path-escape") throw new Error(`the records folder of '${feed.slug}' leads outside the workspace`);
+}
+
 async function upsertItems(workspaceRoot: string, feed: LoadedCollection, items: CollectionItem[]): Promise<number> {
   const store = writableFeedStore(workspaceRoot, feed);
   if (!store) return 0;
@@ -109,6 +114,7 @@ async function upsertItems(workspaceRoot: string, feed: LoadedCollection, items:
     // Google Calendar pull learned this in #2620; the feeds ingest never did
     // (#2696).
     const result = await store.write(itemId, mergeIntoExisting(await readableRecord(store, feed, itemId), item));
+    assertNotRefused(feed, result);
     if (result.kind === "ok") written += 1;
     else log.warn("feeds", "feed item write skipped", { slug: feed.slug, itemId, kind: result.kind });
   }
@@ -162,7 +168,9 @@ async function pruneFeed(workspaceRoot: string, feed: LoadedCollection, fetched:
   for (const item of stale) {
     const itemId = item[feed.schema.primaryKey];
     if (typeof itemId !== "string" || itemId.length === 0) continue;
-    if ((await store.delete(itemId)).kind === "ok") removed += 1;
+    const result = await store.delete(itemId);
+    assertNotRefused(feed, result);
+    if (result.kind === "ok") removed += 1;
   }
   if (removed > 0) log.info("feeds", "pruned old feed records", { slug: feed.slug, removed, cap });
   return removed;
@@ -182,12 +190,13 @@ export async function refreshOne(workspaceRoot: string, feed: LoadedCollection, 
   if (ingest.kind === AGENT_INGEST_KIND) return refreshViaAgent(workspaceRoot, feed, opts);
   const retriever = getRetriever(ingest.kind);
   if (!retriever) return { slug, written: 0, removed: 0, errors: [`no retriever registered for kind '${ingest.kind}'`] };
+  assertFeedStateWritable(workspaceRoot, feed);
   const state = await readFeedState(workspaceRoot, feed);
   try {
     const result = await retriever(ingest, feed.schema, state);
     const written = await upsertItems(workspaceRoot, feed, result.items);
-    await writeFeedState(workspaceRoot, feed, { ...state, lastFetchedAt: new Date().toISOString(), cursor: result.cursor, consecutiveFailures: 0 });
     const removed = await pruneFeed(workspaceRoot, feed, result.items);
+    await writeFeedState(workspaceRoot, feed, { ...state, lastFetchedAt: new Date().toISOString(), cursor: result.cursor, consecutiveFailures: 0 });
     log.info("feeds", "feed refreshed", { slug, written, removed, fetched: result.items.length });
     return { slug, written, removed, errors: [] };
   } catch (error) {

@@ -16,7 +16,8 @@
 // star = fork, so users keep what they activated even after the
 // upstream repo is removed.
 
-import { copyFile, lstat, mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
+import { lstat, mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
+import { copyFileAtPath, workspaceEntryPath, workspaceFolderPath } from "@mulmoclaude/core/files";
 import path from "node:path";
 
 import { workspacePath } from "../../workspace.js";
@@ -184,7 +185,7 @@ async function copyIntoCatalog(skill: DiscoveredSkill, repoDir: string): Promise
  *  `/etc/passwd` (or a dir symlink) into the catalog / active layer.
  *  `node:fs cp` with `recursive` would dereference such links. */
 async function copyTreeNoSymlinks(srcDir: string, destDir: string, skip: readonly string[]): Promise<void> {
-  await mkdir(destDir, { recursive: true });
+  await mkdir(workspaceFolderPath(destDir), { recursive: true });
   const entries = await readdir(srcDir, { withFileTypes: true });
   for (const entry of entries) {
     if (skip.includes(entry.name)) continue;
@@ -193,7 +194,7 @@ async function copyTreeNoSymlinks(srcDir: string, destDir: string, skip: readonl
     if (entry.isDirectory()) {
       await copyTreeNoSymlinks(src, dst, skip);
     } else if (entry.isFile()) {
-      await copyFile(src, dst);
+      await copyFileAtPath(src, dst);
     }
     // Symlinks / sockets / FIFOs intentionally skipped.
   }
@@ -291,8 +292,8 @@ export async function installExternalRepo(opts: InstallRepoOptions, deps: Extern
   // Wipe the previous catalog tree for this repoId so a re-install
   // starts clean (removed skills don't linger). Cache dir is kept
   // because we still need the checked-out tree to copy from.
-  await rm(repoDir, { recursive: true, force: true });
-  await mkdir(repoDir, { recursive: true });
+  await rm(workspaceEntryPath(repoDir), { recursive: true, force: true });
+  await mkdir(workspaceFolderPath(repoDir), { recursive: true });
 
   for (const skill of skills) {
     await copyIntoCatalog(skill, repoDir);
@@ -341,7 +342,7 @@ export async function uninstallExternalRepo(repoIdRaw: string, deps: ExternalIns
   // catalog dir regardless.
   const url = await readSourceUrl(metadataPath);
 
-  await rm(repoDir, { recursive: true, force: true });
+  await rm(workspaceEntryPath(repoDir), { recursive: true, force: true });
   if (url) {
     const cacheRoot = deps.cacheRoot ?? defaultCacheRoot();
     const cacheDir = path.join(cacheRoot, urlCacheKey(url));

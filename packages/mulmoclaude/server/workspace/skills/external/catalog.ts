@@ -13,11 +13,13 @@
 // round-trip sanitiser the rest of the catalog uses, so CodeQL's
 // `js/path-injection` rule recognises the joined paths as safe.
 
-import { copyFile, mkdir, readFile, readdir, stat } from "node:fs/promises";
+import { mkdir, readFile, readdir, stat } from "node:fs/promises";
+import { copyFileAtPath, workspaceFolderPath } from "@mulmoclaude/core/files";
 import path from "node:path";
 
 import { workspacePath } from "../../workspace.js";
 import { WORKSPACE_DIRS } from "../../paths.js";
+import { createSkillDir } from "../newSkillDir.js";
 import { parseSkillFrontmatter } from "../parser.js";
 import { log } from "../../../system/logger/index.js";
 import { deriveActiveId, isSafeRepoId, safeSkillFolder } from "./id.js";
@@ -238,7 +240,7 @@ export async function readExternalCatalogDetail(
 }
 
 async function copyDirTree(srcDir: string, destDir: string): Promise<void> {
-  await mkdir(destDir, { recursive: true });
+  await mkdir(workspaceFolderPath(destDir), { recursive: true });
   const entries = await readdir(srcDir, { withFileTypes: true });
   for (const entry of entries) {
     // Skip the metadata sentinel and any hidden / dot-prefixed entry
@@ -255,7 +257,7 @@ async function copyDirTree(srcDir: string, destDir: string): Promise<void> {
     if (entry.isDirectory()) {
       await copyDirTree(srcPath, destPath);
     } else if (entry.isFile()) {
-      await copyFile(srcPath, destPath);
+      await copyFileAtPath(srcPath, destPath);
     }
   }
 }
@@ -275,7 +277,8 @@ export async function starExternalCatalogEntry(repoIdRaw: string, skillFolderRaw
   if (!activeId) return { kind: "invalid-id" };
   const activeSlugDir = path.join(activeDir(workspaceRoot), activeId);
   if (await isDirectory(activeSlugDir)) return { kind: "already-active", activeId };
-  await copyDirTree(resolved.sourceDir, activeSlugDir);
+  const created = await createSkillDir(activeSlugDir, (dir) => copyDirTree(resolved.sourceDir, dir));
+  if (!created) return { kind: "already-active", activeId };
   log.info("skills-external", "starred entry", { repoId: resolved.repoId, skillFolder: resolved.skillFolder, activeId });
   return { kind: "starred", activeId };
 }
