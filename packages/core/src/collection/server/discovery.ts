@@ -16,6 +16,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { log, getWorkspaceRoot, userSkillsDir, projectSkillsDir, feedsRoot, hostSupportsSharedCollections, skillsStagingDir } from "./host";
 import { CollectionSchemaZ } from "../core/schemaZ";
+import { isOutOfDescriptors } from "../../files/outOfDescriptors.js";
 import { SCHEMA_FILE, resolveDataDir, safeSlugName } from "./paths";
 import { appManifestReason, loadAppManifest } from "./appManifest";
 import type { LoadedCollection } from "./discoveredCollection";
@@ -146,9 +147,6 @@ function acceptStorageSchema(storage: NonNullable<CollectionSchema["storage"]>, 
   return { ok: true, dataDir, appId: manifest.manifest.aid };
 }
 
-/** Out of file descriptors: says nothing about the schema being read, so skipping it would hide a collection that is there. */
-const isOutOfDescriptors = (err: unknown): boolean => isErrorWithCode(err) && (err.code === "EMFILE" || err.code === "ENFILE");
-
 async function loadOneCollection(skillsRoot: string, slug: string, source: CollectionSource, workspaceRoot: string): Promise<LoadedCollection | null> {
   const safeName = safeSlugName(slug);
   if (safeName === null) return null;
@@ -205,29 +203,36 @@ async function loadOneCollection(skillsRoot: string, slug: string, source: Colle
   };
 }
 
-async function collectFromDir(skillsRoot: string, source: CollectionSource, workspaceRoot: string): Promise<LoadedCollection[]> {
-  let entries: string[];
+/** The entries of a skills folder; none when it is missing or cannot be listed, but running out of descriptors fails. */
+async function listSkillsRoot(skillsRoot: string): Promise<string[]> {
   try {
-    entries = await readdir(skillsRoot);
+    return await readdir(skillsRoot);
   } catch (err) {
+    if (isOutOfDescriptors(err)) throw err;
     if (isErrorWithCode(err) && err.code === "ENOENT") return [];
     log.warn("collections", "failed to list skills dir, returning empty", { root: skillsRoot, error: String(err) });
     return [];
   }
+}
 
+/** True when `dirPath` leads to a folder; false when it does not or cannot be looked at, but running out of descriptors fails. */
+async function leadsToFolder(dirPath: string): Promise<boolean> {
+  try {
+    return (await stat(dirPath)).isDirectory();
+  } catch (err) {
+    if (isOutOfDescriptors(err)) throw err;
+    return false;
+  }
+}
+
+async function collectFromDir(skillsRoot: string, source: CollectionSource, workspaceRoot: string): Promise<LoadedCollection[]> {
+  const entries = await listSkillsRoot(skillsRoot);
   const results: LoadedCollection[] = [];
   for (const name of entries) {
     if (name.startsWith(".")) continue;
     const safeName = safeSlugName(name);
     if (safeName === null) continue;
-    const dirPath = path.join(skillsRoot, safeName);
-    let dirStat;
-    try {
-      dirStat = await stat(dirPath);
-    } catch {
-      continue;
-    }
-    if (!dirStat.isDirectory()) continue;
+    if (!(await leadsToFolder(path.join(skillsRoot, safeName)))) continue;
     const collection = await loadOneCollection(skillsRoot, safeName, source, workspaceRoot);
     if (collection) results.push(collection);
   }

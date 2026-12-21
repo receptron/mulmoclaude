@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import fsPromises from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { configureCollectionHost, withCollectionChange } from "../../src/collection/server/index.ts";
@@ -43,6 +45,35 @@ describe("performExport", () => {
     writeFileSync(path.join(place.skillDir, "schema.json"), schemaTitled("First"));
   });
   afterEach(() => rmSync(place.root, { recursive: true, force: true }));
+
+  it("refuses, keeping it, an export while the feeds folder cannot be listed for want of file descriptors", async (ctx) => {
+    const feedsRoot = path.join(place.root, "data", "feeds");
+    const besideExport = "data/registry-export/isamu/.mulmoclaude-replacing-movies/items";
+    const feedSchema = {
+      title: "News",
+      primaryKey: "id",
+      dataPath: besideExport,
+      fields: { id: { type: "string", label: "ID", primary: true } },
+      ingest: { kind: "rss", url: "https://example.com/feed.xml", schedule: "hourly", idFrom: "guid", map: { id: "guid" } },
+    };
+    mkdirSync(path.join(feedsRoot, "news"), { recursive: true });
+    writeFileSync(path.join(feedsRoot, "news", "schema.json"), JSON.stringify(feedSchema));
+    const record = path.join(place.root, besideExport, "only.json");
+    mkdirSync(path.dirname(record), { recursive: true });
+    writeFileSync(record, "{}");
+    const listFolder = fsPromises.readdir;
+    ctx.mock.method(fsPromises, "readdir", (...args: Parameters<typeof listFolder>) =>
+      args[0] === feedsRoot ? Promise.reject(Object.assign(new Error("too many open files"), { code: "EMFILE" })) : listFolder(...args),
+    );
+    syncBuiltinESMExports();
+    try {
+      await assert.rejects(performExport("movies", { author: "isamu", license: "MIT", includeSeed: false }, place.root), /too many open files/);
+    } finally {
+      ctx.mock.restoreAll();
+      syncBuiltinESMExports();
+    }
+    assert.equal(existsSync(record), true);
+  });
 
   it("refuses, keeping it, an export whose folder holds the collection's database", async () => {
     const outDir = path.join(place.root, "data", "registry-export", "isamu", "movies");
