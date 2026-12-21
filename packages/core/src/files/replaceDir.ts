@@ -1,17 +1,16 @@
 import { chmod, lstat, mkdir, readdir, rename, rm } from "node:fs/promises";
-import { lstatSync } from "node:fs";
+import { lstatSync, readdirSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { isErrorWithCode } from "@mulmoclaude/common";
-import { listFolderOrEmpty } from "./missing.js";
 import { liesWithin, workspaceEntryPath } from "./workspaceBoundary.js";
 
 export interface ReplaceDirOptions {
   /** The folder was chosen because nothing was there: whatever has appeared since is kept, and the call rejects with `EEXIST`.
    *  An empty folder is the exception: it is taken. */
   mustBeNew?: boolean;
-  /** The new folder is in place, but the old one, set aside by this run, could not be removed. It stays under the set-aside
-   *  name, and the next run refuses until someone removes it. */
+  /** The new folder is in place, but the old one this run set aside could not be removed: it stays under its set-aside name
+   *  when it could not be moved, or under this run's filling name when it could not be emptied. Neither stops a later run. */
   onLeftover: (err: unknown) => void;
 }
 
@@ -19,8 +18,6 @@ const REPLACING = ".mulmoclaude-replacing-";
 const PREVIOUS = ".mulmoclaude-previous-";
 
 const OWNER_ALL = 0o700;
-// A file-name component, in bytes, on the file systems a workspace lives on.
-const NAME_MAX_BYTES = 255;
 
 /** Lets the owner remove what is inside: a folder copied read-only would otherwise stay, and block every later swap. */
 async function makeRemovable(target: string): Promise<void> {
@@ -43,37 +40,54 @@ export async function removeTree(target: string): Promise<void> {
 const move = async (from: string, dest: string): Promise<void> => rename(workspaceEntryPath(from), workspaceEntryPath(dest));
 const isPresent = (target: string): boolean => lstatSync(target, { throwIfNoEntry: false }) !== undefined;
 
-const beside = (dir: string, prefix: string): string => path.join(path.dirname(dir), `${prefix}${path.basename(dir)}`);
+// A set-aside copy is named `PREVIOUS<name>.<uuid>`: only a swap makes such a name, so a folder found at one is a copy a swap set
+// aside, and anything else beside `dir`, whatever it is called, is never moved or removed.
+const SET_ASIDE = /^\.mulmoclaude-previous-(.+)\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-const fits = (name: string): boolean => Buffer.byteLength(path.basename(name)) <= NAME_MAX_BYTES;
+/** The name the copy at `name` would be set aside under, or null when the entry is not one. */
+const setAsideOf = (name: string): string | null => SET_ASIDE.exec(name)?.[1] ?? null;
 
-/** True when nothing is at `target`, or a folder or a link is: a file there is no folder a swap set aside, and is never moved or removed. */
-const mayBeSetAside = (target: string): boolean => {
+const isFolderOrLink = (target: string): boolean => {
   const found = lstatSync(target, { throwIfNoEntry: false });
-  return found === undefined || found.isDirectory() || found.isSymbolicLink();
+  return found !== undefined && (found.isDirectory() || found.isSymbolicLink());
 };
 
-/** What an interrupted swap can leave beside `dir` under a name that brings it back. Deleting `dir` for good has to delete it
- *  too, or it comes back. A name too long to exist, or taken by a file, is left out. */
-export const setAsideBeside = (dir: string): string[] => [beside(dir, PREVIOUS)].filter(fits).filter(mayBeSetAside);
+const namesIn = (parent: string): string[] => {
+  try {
+    return readdirSync(workspaceEntryPath(parent));
+  } catch (err) {
+    // Missing, or under a file: no folder, so nothing was set aside there.
+    if (isErrorWithCode(err) && (err.code === "ENOENT" || err.code === "ENOTDIR")) return [];
+    throw err;
+  }
+};
+
+/** The copies swaps set aside from `dir` and did not remove. Deleting `dir` for good has to delete them too, or one comes back. */
+export const setAsideBeside = (dir: string): string[] =>
+  namesIn(path.dirname(dir))
+    .filter((name) => setAsideOf(name) === path.basename(dir))
+    .map((name) => path.join(path.dirname(dir), name))
+    .filter(isFolderOrLink);
+
+const newSetAside = (dir: string): string => path.join(path.dirname(dir), `${PREVIOUS}${path.basename(dir)}.${randomUUID()}`);
 
 /** A folder beside `dir` no one else has: it is the only thing a replacement ever fills, and the only one it removes on failure. */
 const ownStaging = (dir: string): string => path.join(path.dirname(dir), `${REPLACING}${randomUUID()}`);
 
-/** True when `dir` really lies inside the set-aside copy beside it, which the swap moves and then removes. */
+/** True when `dir` really lies inside a copy set aside beside it, which putting back moves. */
 export const leadsIntoSetAside = (dir: string): boolean => setAsideBeside(dir).some((copy) => liesWithin(copy, dir));
 
 /** Fills a folder beside `dir` and swaps it in once it is complete; a rejection means the new one did not go in.
  *
- *  It fills a folder of its own, under a name no one else has, and removes nothing it did not make: a folder left beside `dir`
- *  by an earlier run, or put there by anyone, stays. The `PREVIOUS` name is there only during the swap, and while `dir` is
- *  missing it is the only copy, so a run that finds it so puts it back first; while `dir` is there too, it refuses.
+ *  It moves and removes only `dir` and the names it made in this run (a filling folder and a set-aside copy, each with a unique
+ *  name): nothing else beside `dir` is touched. While `dir` is missing, a copy an interrupted swap set aside is the only one, so
+ *  it is put back first; with more than one, it refuses and keeps them all.
  *
- *  The `PREVIOUS` name is fixed: the caller must not run two at once on one folder, whatever case its name is in. */
+ *  The caller must not run two at once on one folder, whatever case its name is in. */
 export async function replaceDir<T>(dir: string, fill: (staging: string) => Promise<T>, { mustBeNew = false, onLeftover }: ReplaceDirOptions): Promise<T> {
-  const previous = beside(dir, PREVIOUS);
-  if (leadsIntoSetAside(dir)) throw new Error(`${dir} leads into the copy set aside beside it, which replacing it would remove; nothing was changed`);
-  await settleInterruptedSwap(dir, previous);
+  if (leadsIntoSetAside(dir)) throw new Error(`${dir} leads into a copy set aside beside it, which putting it back would move; nothing was changed`);
+  await restoreInterruptedSwap(dir);
+  const previous = newSetAside(dir);
   await mkdir(workspaceEntryPath(path.dirname(dir)), { recursive: true });
   const staging = ownStaging(dir);
   await mkdir(workspaceEntryPath(staging));
@@ -85,39 +99,35 @@ export async function replaceDir<T>(dir: string, fill: (staging: string) => Prom
   return filled;
 }
 
-/** Puts back `dir` when an interrupted swap left it aside, and removes nothing. */
+/** Puts back `dir` when an interrupted swap left it aside, and removes nothing. With more than one copy, which is the latest
+ *  cannot be told, so it refuses and moves none. */
 export async function restoreInterruptedSwap(dir: string): Promise<void> {
-  const previous = beside(dir, PREVIOUS);
-  if (fits(previous) && !isPresent(dir) && isPresent(previous) && mayBeSetAside(previous)) await renameIfPresent(previous, dir);
+  if (isPresent(dir)) return;
+  const [only, ...more] = setAsideBeside(dir);
+  if (more.length > 0) throw new Error(`${dir} is missing and several copies of it were set aside; they are kept and nothing was moved`);
+  if (only !== undefined) await renameIfPresent(only, dir);
 }
 
-/** The folders of `parent` that `restoreInterruptedSwaps` would move: left aside by an interrupted swap, with nothing at their own name. */
+/** The copies in `parent` that an interrupted swap set aside, with nothing at their own name. */
 export async function setAsidesIn(parent: string): Promise<string[]> {
-  const names = (await listFolderOrEmpty(parent)).filter((name) => name.startsWith(PREVIOUS));
-  const restorable = names.filter((name) => mayBeSetAside(path.join(parent, name)));
-  return restorable.filter((name) => !isPresent(path.join(parent, name.slice(PREVIOUS.length)))).map((name) => path.join(parent, name));
+  const missing = namesIn(parent).filter((name) => {
+    const own = setAsideOf(name);
+    return own !== null && !isPresent(path.join(parent, own)) && isFolderOrLink(path.join(parent, name));
+  });
+  return missing.map((name) => path.join(parent, name));
 }
 
 /** Puts back every folder of `parent` that an interrupted swap left aside, and removes nothing. For a caller that looks through
  *  `parent` to decide which folder to replace: one left aside is still there, under its own name. One that cannot be put back is reported and
  *  does not stop the others. */
 export async function restoreInterruptedSwaps(parent: string, onFailure: (name: string, err: unknown) => void): Promise<void> {
-  const aside = (await listFolderOrEmpty(parent)).filter((name) => name.startsWith(PREVIOUS));
-  for (const name of aside) {
-    await restoreInterruptedSwap(path.join(parent, name.slice(PREVIOUS.length))).catch((err: unknown) => onFailure(name, err));
+  const owners = [...new Set((await setAsidesIn(parent)).map((copy) => setAsideOf(path.basename(copy)) ?? ""))];
+  for (const own of owners) {
+    await restoreInterruptedSwap(path.join(parent, own)).catch((err: unknown) => onFailure(own, err));
   }
 }
 
-async function settleInterruptedSwap(dir: string, previous: string): Promise<void> {
-  if (!mayBeSetAside(previous)) throw new Error(`${previous} is a file, not a folder set aside by a replacement; it is kept and nothing was changed`);
-  if (!isPresent(dir)) {
-    await renameIfPresent(previous, dir);
-    return;
-  }
-  if (isPresent(previous)) throw new Error(`${previous} was left beside ${dir} by an interrupted replacement; it is kept and nothing was changed`);
-}
-
-/** `displaced`: this run set the folder that was at `dir` aside, so the set-aside name holds what it moved and nothing else. */
+/** `displaced`: this run set the folder that was at `dir` aside, under a name of its own. */
 async function fillAndSwap<T>(
   dir: string,
   staging: string,

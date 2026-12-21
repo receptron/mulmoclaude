@@ -47,7 +47,7 @@ describe("performExport", () => {
   afterEach(() => rmSync(place.root, { recursive: true, force: true }));
 
   describe("while file descriptors run out", () => {
-    const besideExport = "data/registry-export/isamu/.mulmoclaude-previous-movies/items";
+    const besideExport = "data/registry-export/isamu/.mulmoclaude-previous-movies.0e0e0e0e-0000-4000-8000-000000000000/items";
     const exportMovies = () => performExport("movies", { author: "isamu", license: "MIT", includeSeed: false }, place.root);
     const outOfDescriptors = (): never => {
       throw Object.assign(new Error("too many open files"), { code: "EMFILE" });
@@ -94,7 +94,7 @@ describe("performExport", () => {
     it("refuses, keeping it, when the folder set aside for the export cannot be resolved", async () => {
       const resolve = nodeFs.realpathSync;
       const resolveNative = nodeFs.realpathSync.native;
-      const setAside = (target: unknown): boolean => String(target).endsWith(".mulmoclaude-previous-movies");
+      const setAside = (target: unknown): boolean => String(target).endsWith(".mulmoclaude-previous-movies.0e0e0e0e-0000-4000-8000-000000000000");
       const failing = Object.assign((...args: Parameters<typeof resolve>) => (setAside(args[0]) ? outOfDescriptors() : resolve(...args)), {
         native: (...args: Parameters<typeof resolveNative>) => (setAside(args[0]) ? outOfDescriptors() : resolveNative(...args)),
       });
@@ -208,6 +208,15 @@ describe("performExport", () => {
     const exported = await performExport("movies", { author: "isamu", license: "MIT", includeSeed: false }, place.root);
     assert.equal(exported.ok, true, JSON.stringify(exported));
     assert.equal(readFileSync(path.join(copy, "SKILL.md"), "utf-8"), "only copy");
+  });
+
+  it("keeps a folder beside the export at a name no swap gives, and publishes", async () => {
+    const beside = path.join(place.root, "data", "registry-export", "isamu", ".mulmoclaude-previous-movies");
+    mkdirSync(beside, { recursive: true });
+    writeFileSync(path.join(beside, "draft.txt"), "draft");
+    const exported = await performExport("movies", { author: "isamu", license: "MIT", includeSeed: false }, place.root);
+    assert.equal(exported.ok, true, JSON.stringify(exported));
+    assert.equal(readFileSync(path.join(beside, "draft.txt"), "utf-8"), "draft");
   });
 
   it("reads the collection only once it holds the collection lock, so meta and schema agree", async () => {
