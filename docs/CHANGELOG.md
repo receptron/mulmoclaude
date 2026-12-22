@@ -8,11 +8,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
+## [2.26.0] - 2026-12-22
+
+**Relative images of a markdown document at the filesystem root resolve next to it.**
+
 Ships `@mulmoclaude/accounting-plugin@6.2.0`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.16.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@9.0.1`, `@mulmoclaude/markdown-utils@4.1.0`, `@mulmoclaude/mulmoscript-plugin@8.2.0`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
+
+This release publishes `@mulmoclaude/markdown-utils@4.1.0` and `@mulmoclaude/markdown-plugin@9.0.1`.
 
 ### Fixed
 
-#### Relative images in a document at the filesystem root (#3898)
+#### Relative images in a document at the filesystem root (#3898, PR #3906)
 
 A markdown document directly under the filesystem root (`/page.md`) resolved its relative images (`./a.png`) against the workspace, so it showed the workspace's `a.png` instead of `/a.png`. The document's folder is now worked out by one shared helper, `documentDirOf` in `@mulmoclaude/markdown-utils@4.1.0`, which the markdown plugin's view (`@mulmoclaude/markdown-plugin@9.0.1`) and the host's file preview both use. The host preview also treats `\` as a folder separator now, as the plugin already did.
 
