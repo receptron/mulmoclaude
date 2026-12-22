@@ -8,6 +8,7 @@ export * from "./image/cacheBust.js";
 export * from "./image/htmlSrcAttrs.js";
 export * from "./dom/externalLink.js";
 export * from "./files/filename.js";
+export * from "./files/documentDir.js";
 export * from "./image/resolve.js";
 export * from "./image/rewriteMarkdownImageRefs.js";
 export * from "./markdown/mermaidRender.js";
