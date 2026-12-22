@@ -282,6 +282,7 @@ import { useMathRenderer } from "../../utils/markdown/useMath";
 import { usePdfExport } from "./usePdfExport";
 import { handleExternalLinkClick } from "@mulmoclaude/markdown-utils/dom/externalLink";
 import { buildPdfFilename } from "@mulmoclaude/markdown-utils/files/filename";
+import { documentDirOf } from "@mulmoclaude/markdown-utils/files/documentDir";
 import { isMarpDocument } from "@mulmoclaude/markdown-utils/markdown/marpDetect";
 import { useT } from "../../lang";
 import MarpView from "./MarpView.vue";
@@ -917,18 +918,6 @@ function cancelMarpSplitEdit(): void {
   editableMarkdown.value = markdownContent.value;
   saveError.value = null;
   marpSplitMode.value = false;
-}
-
-/** The document's directory, for resolving its relative `<img>` refs.
- *  Separators are normalised first: a `path` argument may arrive in Windows
- *  spelling (`docs\\guide\\notes.md`), and splitting on "/" alone would call
- *  that a root-level file and resolve its images against the wrong directory.
- *  Root-level files legitimately return "" — the server's inlineImages() then
- *  uses the workspace root rather than the legacy `markdowns/` sourceDir. */
-function documentDirOf(filePath: string): string {
-  const normalized = filePath.replace(/\\/g, "/");
-  const idx = normalized.lastIndexOf("/");
-  return idx < 0 ? "" : normalized.slice(0, idx);
 }
 
 const marpBaseDir = computed(() => {

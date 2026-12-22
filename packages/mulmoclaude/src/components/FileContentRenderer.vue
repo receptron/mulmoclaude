@@ -292,6 +292,7 @@ import { useRawFileDownload } from "../composables/useRawFileDownload";
 import { descriptorForPath, jsonEditableByPolicy } from "../config/systemFileDescriptors";
 import { isMarpDocument } from "@mulmoclaude/markdown-utils/markdown/marpDetect";
 import { buildPdfFilename } from "@mulmoclaude/markdown-utils/files/filename";
+import { documentDirOf } from "@mulmoclaude/markdown-utils/files/documentDir";
 import { MarpView as MarpViewRaw, MarpSplitEditor as MarpSplitEditorRaw } from "@mulmoclaude/markdown-plugin/vue";
 import { wrapWithScope } from "../plugins/scope";
 // MarpView / MarpSplitEditor call useRuntime() (for marpThemes + PDF
@@ -348,12 +349,9 @@ const marpMode = computed(() => Boolean(props.mdFrontmatter && isMarpDocument(pr
 
 const marpBaseDir = computed(() => {
   const path = props.selectedPath;
-  if (!path) return undefined;
-  const idx = path.lastIndexOf("/");
-  // Root-level markdown (no "/") → "" so server-side inlineImages()
-  // resolves relative `<img>` refs against the workspace root instead
-  // of falling back to the legacy `markdowns/` sourceDir (codex review).
-  return idx < 0 ? "" : path.slice(0, idx);
+  // A bare file name gives "" so the server's inlineImages() resolves against
+  // the workspace root, not the legacy `markdowns/` sourceDir.
+  return path ? documentDirOf(path) : undefined;
 });
 
 const marpPdfFilename = computed(() => {
@@ -451,9 +449,7 @@ function markdownResult(text: string): ToolResultComplete<TextResponseData> {
   // Rewrite `![alt](path)` refs BEFORE handing the markdown to
   // TextResponseView so workspace-relative image paths resolve via
   // /api/files/raw instead of 404-ing against the SPA page URL.
-  const current = props.selectedPath ?? "";
-  const slash = current.lastIndexOf("/");
-  const basePath = slash >= 0 ? current.slice(0, slash) : "";
+  const basePath = documentDirOf(props.selectedPath ?? "");
   const rewritten = rewriteMarkdownImageRefs(text, basePath);
   // The displayed text strips frontmatter (rendered separately as a
   // metadata bar above) — but the PDF source must keep the original
