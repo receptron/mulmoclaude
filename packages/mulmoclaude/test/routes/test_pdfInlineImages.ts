@@ -13,6 +13,7 @@ import path from "node:path";
 
 import { inlineImages, shouldSkipMediaForPdf } from "../../server/api/routes/pdf.js";
 import { makeTempDir } from "../helpers/tempDir.js";
+import { WORKSPACE_DIRS } from "../../server/workspace/paths.js";
 
 let workspaceRoot: string;
 let imagesDir: string;
@@ -104,14 +105,16 @@ describe("inlineImages — sourceDir parameter (Stage F: Wiki PDF)", () => {
     assert.match(out, /data:image\/png;base64/);
   });
 
-  // A refused sourceDir must not borrow the default folder: the document sits
-  // elsewhere, so a same-named file there is not its image (#3908).
+  // A refused sourceDir must not borrow another folder (the default one or the
+  // workspace root): the document sits elsewhere, so a same-named file there is
+  // not its image (#3908).
   ["/etc", "/", "/Users/me/docs", "../escape/me", "docs/../.."].forEach((refused) => {
     it(`leaves relative refs alone for the refused sourceDir ${JSON.stringify(refused)}`, async () => {
       const html = '<img src="../images/2026/04/foo.png"><img src="./foo.png">';
-      const defaultDocumentsDir = path.join(workspaceRoot, "artifacts", "documents");
+      const defaultDocumentsDir = path.join(workspaceRoot, WORKSPACE_DIRS.markdowns);
       mkdirSync(defaultDocumentsDir, { recursive: true });
       writeFileSync(path.join(defaultDocumentsDir, "foo.png"), PNG_BYTES);
+      writeFileSync(path.join(workspaceRoot, "foo.png"), PNG_BYTES);
       const out = await inlineImages(html, { workspaceRoot, sourceDir: refused });
       assert.equal(out, html);
     });
