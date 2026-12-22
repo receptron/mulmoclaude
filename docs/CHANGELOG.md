@@ -8,6 +8,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
+Ships `@mulmoclaude/accounting-plugin@6.2.0`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.16.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@9.0.2`, `@mulmoclaude/markdown-utils@4.1.0`, `@mulmoclaude/mulmoscript-plugin@8.2.0`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
+
+### Fixed
+
+#### PDF export no longer borrows the default folder for a document outside the workspace (#3908)
+
+Exporting a markdown document outside the workspace to PDF resolved its relative images (`./a.png`) against the default documents folder (`artifacts/documents`), so a same-named file there could end up in the PDF. The server refuses such a folder, as before, and now leaves the document's relative images unresolved instead of borrowing another folder. Images written from the workspace root (`/artifacts/images/a.png`) still go in. A folder with a `..` segment is treated the same way. The markdown plugin's PDF button (`@mulmoclaude/markdown-plugin@9.0.2`) also sent no folder at all, so its PDF used the default folder for every document; it now sends the document's folder, the same one its preview resolves images against.
+
 ## [2.26.0] - 2026-12-22
 
 **Relative images of a markdown document at the filesystem root resolve next to it.**

@@ -96,7 +96,7 @@ function isSafeSourceDir(dir: string): boolean {
 // to the workspace root, lexically inside it. Returns null (and logs) on
 // an escape attempt; whether the file exists and stays inside after links
 // is decided by the verified read in `loadImageAsDataUri`.
-function imageWorkspaceRelPath(src: string, workspaceRoot: string, baseDir: string): string | null {
+function imageWorkspaceRelPath(src: string, workspaceRoot: string, baseDir: string | null): string | null {
   // Strip query / fragment before any filesystem-level resolution —
   // a `<img src="foo.png?v=123">` cache-bust must still find the
   // file at `foo.png` on disk (codex review iter-2 #1028).
@@ -107,6 +107,7 @@ function imageWorkspaceRelPath(src: string, workspaceRoot: string, baseDir: stri
   // sees the slash as host-absolute and the check rejects it.
   const workspaceRooted = pathPart.startsWith("/");
   const resolveBase = workspaceRooted ? workspaceRoot : baseDir;
+  if (resolveBase === null) return null;
   const relSrc = workspaceRooted ? pathPart.slice(1) : pathPart;
   const relToWorkspace = path.relative(workspaceRoot, path.resolve(resolveBase, relSrc));
   if (relToWorkspace.startsWith("..") || path.isAbsolute(relToWorkspace)) {
@@ -170,6 +171,10 @@ export function shouldSkipMediaForPdf(url: string): boolean {
  * `../../../artifacts/images/foo.png` resolves to
  * `artifacts/images/foo.png`.
  *
+ * A refused `sourceDir` (absolute, or with a `..` segment) names no folder
+ * this can read, so relative values are left alone rather than resolved
+ * against some other folder; `/`-rooted values still resolve.
+ *
  * Handles double-quoted, single-quoted, and unquoted values. Skips
  * `data:` URIs and `http(s)` URLs. Refuses values that escape the
  * workspace root, regardless of `sourceDir`, and reads every image
@@ -181,7 +186,8 @@ export function shouldSkipMediaForPdf(url: string): boolean {
  */
 export async function inlineImages(html: string, options: InlineImagesOptions = {}): Promise<string> {
   const workspaceRoot = options.workspaceRoot ?? resolveWorkspacePath("");
-  const baseDir = path.join(workspaceRoot, inlineSourceDir(options.sourceDir));
+  const sourceDir = inlineSourceDir(options.sourceDir);
+  const baseDir = sourceDir === null ? null : path.join(workspaceRoot, sourceDir);
   const urls = collectInlinableUrls(html);
   const scope = urls.size === 0 ? null : await artifactScope(workspaceRoot, "").catch(() => null);
   const dataUris = new Map<string, string>();
@@ -218,7 +224,7 @@ function isInlinableUrl(url: string): boolean {
   return !shouldSkipMediaForPdf(url);
 }
 
-function inlineSourceDir(sourceDirOption: unknown): string {
+function inlineSourceDir(sourceDirOption: unknown): string | null {
   // Defensive type guard: a malformed request body could send
   // `baseDir: null` / `baseDir: 42` / etc. Coerce anything non-
   // string to undefined so the legacy default kicks in instead of
@@ -230,8 +236,8 @@ function inlineSourceDir(sourceDirOption: unknown): string {
   // every workspace-root file through the legacy default.
   if (requestedDir === undefined) return WORKSPACE_DIRS.markdowns;
   if (isSafeSourceDir(requestedDir)) return requestedDir;
-  log.warn("pdf", "rejecting unsafe sourceDir, falling back to default", { sourceDir: requestedDir });
-  return WORKSPACE_DIRS.markdowns;
+  log.warn("pdf", "rejecting unsafe sourceDir, leaving relative image paths unresolved", { sourceDir: requestedDir });
+  return null;
 }
 
 // This document is `marked.parse` output with NO sanitiser — unlike every

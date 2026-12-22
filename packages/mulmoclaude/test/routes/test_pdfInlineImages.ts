@@ -13,6 +13,7 @@ import path from "node:path";
 
 import { inlineImages, shouldSkipMediaForPdf } from "../../server/api/routes/pdf.js";
 import { makeTempDir } from "../helpers/tempDir.js";
+import { WORKSPACE_DIRS } from "../../server/workspace/paths.js";
 
 let workspaceRoot: string;
 let imagesDir: string;
@@ -104,19 +105,25 @@ describe("inlineImages — sourceDir parameter (Stage F: Wiki PDF)", () => {
     assert.match(out, /data:image\/png;base64/);
   });
 
-  it("rejects an absolute sourceDir, falls back to legacy default", async () => {
-    // path.isAbsolute("/etc") returns true. The function should
-    // defang and still try the markdowns/ fallback (which DOES
-    // contain ../images/foo.png because of the test's mkdirSync).
-    const html = '<img src="../images/2026/04/foo.png">';
-    const out = await inlineImages(html, { workspaceRoot, sourceDir: "/etc" });
-    assert.match(out, /data:image\/png;base64/);
-  });
+  // A refused sourceDir must not borrow another folder (the default one or the
+  // workspace root): the document sits elsewhere, so a same-named file there is
+  // not its image (#3908).
+  ["/etc", "/", "/Users/me/docs", "../escape/me", "docs/../.."].forEach((refused) => {
+    it(`leaves relative refs alone for the refused sourceDir ${JSON.stringify(refused)}`, async () => {
+      const html = '<img src="../images/2026/04/foo.png"><img src="./foo.png">';
+      const defaultDocumentsDir = path.join(workspaceRoot, WORKSPACE_DIRS.markdowns);
+      mkdirSync(defaultDocumentsDir, { recursive: true });
+      writeFileSync(path.join(defaultDocumentsDir, "foo.png"), PNG_BYTES);
+      writeFileSync(path.join(workspaceRoot, "foo.png"), PNG_BYTES);
+      const out = await inlineImages(html, { workspaceRoot, sourceDir: refused });
+      assert.equal(out, html);
+    });
 
-  it("rejects a sourceDir containing .. segments, falls back to default", async () => {
-    const html = '<img src="../images/2026/04/foo.png">';
-    const out = await inlineImages(html, { workspaceRoot, sourceDir: "../escape/me" });
-    assert.match(out, /data:image\/png;base64/);
+    it(`still inlines /-rooted refs for the refused sourceDir ${JSON.stringify(refused)}`, async () => {
+      const html = '<img src="/artifacts/images/2026/04/foo.png">';
+      const out = await inlineImages(html, { workspaceRoot, sourceDir: refused });
+      assert.match(out, /^<img src="data:image\/png;base64,[A-Za-z0-9+/=]+">$/);
+    });
   });
 
   it("treats sourceDir='' as workspace root (top-level files like README.md)", async () => {

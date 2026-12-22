@@ -22,7 +22,7 @@
         v-if="marpSplitMode"
         v-model="editableMarkdown"
         :pdf-filename="marpPdfFilename"
-        :base-dir="marpBaseDir"
+        :base-dir="documentBaseDir"
         :editor-label="t('pluginMarkdown.marpSplitEditorLabel')"
       >
         <template #actions>
@@ -49,7 +49,7 @@
       <template v-else>
         <div class="flex-1 min-h-0 overflow-y-auto flex flex-col">
           <div class="m-auto w-full">
-            <MarpView :markdown="markdownContent" :pdf-filename="marpPdfFilename" :base-dir="marpBaseDir">
+            <MarpView :markdown="markdownContent" :pdf-filename="marpPdfFilename" :base-dir="documentBaseDir">
               <template #toolbar>
                 <button
                   v-if="isFileBacked"
@@ -282,7 +282,7 @@ import { useMathRenderer } from "../../utils/markdown/useMath";
 import { usePdfExport } from "./usePdfExport";
 import { handleExternalLinkClick } from "@mulmoclaude/markdown-utils/dom/externalLink";
 import { buildPdfFilename } from "@mulmoclaude/markdown-utils/files/filename";
-import { documentDirOf } from "@mulmoclaude/markdown-utils/files/documentDir";
+import { documentBaseDirOf, documentPdfOptions } from "./documentExport";
 import { isMarpDocument } from "@mulmoclaude/markdown-utils/markdown/marpDetect";
 import { useT } from "../../lang";
 import MarpView from "./MarpView.vue";
@@ -920,10 +920,7 @@ function cancelMarpSplitEdit(): void {
   marpSplitMode.value = false;
 }
 
-const marpBaseDir = computed(() => {
-  const raw = documentPathOf(props.selectedResult.data);
-  return raw === null ? undefined : documentDirOf(raw);
-});
+const documentBaseDir = computed(() => documentBaseDirOf(props.selectedResult.data));
 
 const marpPdfFilename = computed(() => {
   const prefix = props.selectedResult.data?.filenamePrefix;
@@ -943,8 +940,7 @@ const renderedHtml = computed(() => {
   // so the basePath is the directory of the file; for inline legacy
   // content we have no path, so basePath is empty and only rooted
   // references get rewritten.
-  const raw = documentPathOf(props.selectedResult.data);
-  const basePath = raw !== null ? documentDirOf(raw) : "";
+  const basePath = documentBaseDir.value ?? "";
   const withImages = rewriteMarkdownImageRefs(previewDoc.value.body, basePath);
   // Strip the `disabled=""` attribute marked puts on GFM task
   // checkboxes and tag them so `onMarkdownClick` can find them
@@ -1038,7 +1034,7 @@ async function downloadPdf() {
     fallback: "document",
     timestampMs: Date.now(),
   });
-  await rawDownloadPdf({ markdown: markdownContent.value, filename });
+  await rawDownloadPdf(documentPdfOptions(props.selectedResult.data, markdownContent.value, filename));
 }
 
 // Shared write path for Apply and auto save. Returns false when nothing was
