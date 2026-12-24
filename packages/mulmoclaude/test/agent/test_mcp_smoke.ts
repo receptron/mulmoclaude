@@ -25,7 +25,7 @@ const PROJECT_ROOT = path.resolve(import.meta.dirname, "../../../..");
 const MCP_SERVER = path.resolve(import.meta.dirname, "../../server/agent/mcp-server.ts");
 // Use npx tsx so the shell resolves .cmd wrappers on Windows.
 const TSX = path.join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
-// tsx compiles the source broker on every spawn, which is slow on a loaded Windows runner.
+// Starting the source broker through tsx can be slow on a loaded Windows runner.
 const BROKER_EXIT_TIMEOUT_MS = 30 * ONE_SECOND_MS;
 
 interface JsonRpcResponse {
