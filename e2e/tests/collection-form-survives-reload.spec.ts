@@ -564,6 +564,12 @@ test.describe("a collection form open while its collection is reloaded", () => {
       else await expect(page.getByTestId("collections-record-modal")).toHaveCount(0);
     });
   }
+});
+
+test.describe("a collection view whose saves, reloads and failures overlap", () => {
+  test.beforeEach(async ({ page }) => {
+    await mockAllApis(page);
+  });
 
   test("a form in the day popup stays when an earlier reload is answered after a later one", async ({ page }) => {
     const stored: StoredCollection = { collection: CALENDAR, items: [FIRST_RECORD], reads: 0 };
@@ -594,6 +600,36 @@ test.describe("a collection form open while its collection is reloaded", () => {
     await nextPaint(page);
     await expectSameField();
   });
+
+  for (const isGone of [false, true]) {
+    test(`a record opened again by one reload ${isGone ? "closes when the next one no longer has it" : "shows what the next one brings"}`, async ({ page }) => {
+      const stored: StoredCollection = { collection: CALENDAR, items: [FIRST_RECORD, LATE_RECORD], reads: 0 };
+      await mockCollection(page, stored);
+      const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => PUSHED);
+      const sync = await holdRoute(page, `/api/collections/${SLUG}/refresh`, () => ({ refreshed: true, written: 0, removed: 0, errors: [] }));
+      await page.goto(`/collections/${SLUG}`);
+      await page.getByTestId("collections-push-calendar").click();
+      await page.getByTestId("collections-refresh-feed").click();
+      await Promise.all([push.asked, sync.asked]);
+      await page.getByText(FIRST_RECORD.title).click();
+      await page.getByTestId("collections-detail-edit").click();
+      await push.release();
+      await expect(page.getByTestId("collections-refresh-note")).toBeVisible();
+
+      const reads = await collectReads(page);
+      await page.getByTestId("collections-editor-cancel").click();
+      await expect.poll(() => reads.length).toBe(1);
+      await sync.release();
+      await expect.poll(() => reads.length).toBe(2);
+      await reads[0]?.fulfill({ json: { collection: stored.collection, items: stored.items } });
+      const detail = page.getByTestId("collections-record-modal");
+      await expect(detail.getByText(FIRST_RECORD.title)).toBeVisible();
+      const changed = { ...FIRST_RECORD, title: "Changed story" };
+      await reads[1]?.fulfill({ json: { collection: stored.collection, items: isGone ? [LATE_RECORD] : [changed, LATE_RECORD] } });
+      if (isGone) await expect(detail).toHaveCount(0);
+      else await expect(detail.getByText(changed.title)).toBeVisible();
+    });
+  }
 
   test("a failed save shows after the form that was opened meanwhile", async ({ page }) => {
     await mockCollection(page, { collection: CALENDAR, items: [FIRST_RECORD], reads: 0 });
@@ -752,7 +788,7 @@ test.describe("a collection form open while its collection is reloaded", () => {
     await expect(page.getByTestId("collections-detail-title")).toHaveText(FIRST_RECORD.id);
   });
 
-  test("a save follows an address that asks for another record meanwhile", async ({ page }) => {
+  test("the read after a save follows an address that asks for another record during it", async ({ page }) => {
     const stored: StoredCollection = { collection: CALENDAR, items: [FIRST_RECORD, LATE_RECORD], reads: 0 };
     await mockCollection(page, stored);
     await page.route(

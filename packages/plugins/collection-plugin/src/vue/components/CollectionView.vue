@@ -881,6 +881,7 @@ async function loadCollection(slug: string, openDetail: () => void = syncViewToS
   }
   collection.value = result.data.collection;
   items.value = result.data.items;
+  followOpenRecord(result.data.collection.schema.primaryKey); // opened from the answer to an earlier load
   dataIssues.value = result.data.issues ?? [];
   reconcileRunningActions(result.data.runningActions);
   enumOriginallyEmpty.value = snapshotEmptyEnums(result.data.collection.schema, result.data.items);
@@ -907,6 +908,12 @@ async function loadCollection(slug: string, openDetail: () => void = syncViewToS
   maybeAutoRefreshFeed(slug);
 }
 
+/** Keep an open detail modal pointed at the fresh record object (or close it
+ *  if the record is now gone) — `viewing` holds a stale reference otherwise. */
+function followOpenRecord(primaryKey: string): void {
+  if (viewing.value) viewing.value = findItemById(String(viewing.value[primaryKey] ?? "")) ?? null;
+}
+
 /** Refresh records + schema IN PLACE for a live (pub/sub-driven) update,
  *  preserving the user's browsing state — unlike `loadCollection`, which is the
  *  route-change path and resets it. Specifically: does NOT null `collection`
@@ -928,12 +935,7 @@ async function refreshItemsInPlace(slug: string): Promise<void> {
   enumOriginallyEmpty.value = snapshotEmptyEnums(result.data.collection.schema, result.data.items);
   await render.loadLinkedCollections(result.data.collection.schema, slug);
   if (activeSlug.value !== slug) return; // re-check after the await
-  // Keep an open detail modal pointed at the fresh record object (or close it
-  // if the record is now gone) — `viewing` holds a stale reference otherwise.
-  if (viewing.value) {
-    const openId = String(viewing.value[result.data.collection.schema.primaryKey] ?? "");
-    viewing.value = findItemById(openId) ?? null;
-  }
+  followOpenRecord(result.data.collection.schema.primaryKey);
 }
 
 // First-open auto-refresh: when a feed view opens with no records yet
