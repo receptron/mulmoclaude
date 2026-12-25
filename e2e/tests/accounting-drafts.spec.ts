@@ -884,6 +884,7 @@ test.describe("Accounting — opening balances being typed", () => {
     await page.getByTestId("accounting-new-book-name").fill("First");
     await page.getByTestId("accounting-new-book-submit").click();
     await expect.poll(created.asked).toBe(true);
+    await expect(page.getByTestId("accounting-new-book-submit")).toHaveJSProperty("disabled", true);
     state.books.push(book);
     state.accountsByBook.set(BOOK_ID, []);
     state.entriesByBook.set(BOOK_ID, []);

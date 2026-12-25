@@ -53,11 +53,12 @@
         >
           {{ t("pluginAccounting.common.cancel") }}
         </button>
-        <!-- Not `disabled`: that would put the keyboard outside the dialog. onSubmit refuses a second press. -->
+        <!-- Not `disabled` in the dialog: that would put the keyboard outside it. onSubmit refuses a second press. -->
         <button
           type="submit"
           class="h-8 px-2.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-sm"
-          :aria-disabled="creating"
+          :disabled="fullPage && creating"
+          :aria-disabled="fullPage ? undefined : creating"
           data-testid="accounting-new-book-submit"
         >
           {{ creating ? t("pluginAccounting.common.loading") : t("pluginAccounting.bookSwitcher.create") }}
