@@ -1,16 +1,16 @@
 <template>
-  <div v-if="shownLoadError" class="flex items-center gap-2 mb-3">
-    <p class="text-xs text-red-500" data-testid="accounting-opening-load-error">{{ t("pluginAccounting.common.error", { error: shownLoadError }) }}</p>
+  <div v-if="loadError" class="flex items-center gap-2 mb-3">
+    <p class="text-xs text-red-500" data-testid="accounting-opening-load-error">{{ t("pluginAccounting.common.error", { error: loadError }) }}</p>
     <button
       type="button"
       class="h-8 px-2.5 rounded border border-gray-300 text-sm text-gray-600 hover:bg-gray-50"
       data-testid="accounting-opening-retry"
-      @click="retryLoad"
+      @click="loadExisting"
     >
       {{ t("pluginAccounting.common.retry") }}
     </button>
   </div>
-  <form data-testid="accounting-opening-form" @submit.prevent="onSubmit">
+  <form data-testid="accounting-opening-form" @change="settleDraft" @submit.prevent="onSubmit">
     <fieldset class="flex flex-col gap-3 min-w-0" :disabled="!ready">
       <div class="flex items-center justify-between gap-2">
         <h3 class="text-base font-semibold">{{ t("pluginAccounting.openingForm.title") }}</h3>
@@ -124,11 +124,12 @@ const props = defineProps<{
   bookId: string;
   accounts: Account[];
   accountsLoaded: boolean;
-  accountsError?: string | null | undefined;
+  /** The chart is the one on file, as far as the page knows. */
+  accountsCurrent: boolean;
   currency: string;
   version: number;
 }>();
-const emit = defineEmits<{ submitted: []; reloadAccounts: [] }>();
+const emit = defineEmits<{ submitted: [] }>();
 
 const showAccountsModal = ref(false);
 
@@ -141,7 +142,6 @@ const successMessage = ref<string | null>(null);
 const { begin: beginLoad, isCurrent: isCurrentLoad } = useLatestRequest();
 const loadError = ref<string | null>(null);
 const loading = ref(false);
-const shownLoadError = computed(() => loadError.value ?? props.accountsError ?? null);
 
 interface OpeningOnFile {
   snapshot: string;
@@ -211,7 +211,12 @@ const imbalance = computed<number>(() => {
 const balanced = computed(() => Math.abs(imbalance.value) <= 0.005);
 // Not while the opening is being read again: it may be one nobody has seen.
 const upToDate = computed(() => ready.value && !loading.value && loadError.value === null);
-const canSubmit = computed(() => upToDate.value && props.accounts.length > 0 && balanced.value && !submitting.value);
+// A line whose account is missing from the chart is not shown, and would be lost.
+const allLinesKnown = computed(() => {
+  const known = new Set(props.accounts.map((account) => account.code));
+  return known.size > 0 && (existing.value?.lines ?? []).every((line) => known.has(line.accountCode));
+});
+const canSubmit = computed(() => upToDate.value && props.accountsCurrent && allLinesKnown.value && balanced.value && !submitting.value);
 const imbalanceText = computed(() => formatAmount(imbalance.value, props.currency));
 const step = computed(() => inputStepFor(props.currency));
 
@@ -272,6 +277,12 @@ function takeOpening(opening: JournalEntry | null): void {
     asOfDate.value = date;
     rows.value = next;
   }
+  settleDraft();
+}
+
+// A finished edit that says what is on file is not a draft any more. On
+// `change`, not on every key: 95 passes through 9.
+function settleDraft(): void {
   if (matchesLastRead.value) filledWith.value = lastRead.value;
 }
 
@@ -286,11 +297,6 @@ async function loadExisting(): Promise<void> {
   } finally {
     if (isCurrentLoad(token)) loading.value = false;
   }
-}
-
-function retryLoad(): void {
-  if (props.accountsError) emit("reloadAccounts");
-  void loadExisting();
 }
 
 async function onSubmit(): Promise<void> {

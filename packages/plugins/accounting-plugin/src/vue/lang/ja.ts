@@ -86,7 +86,8 @@ const jaMessages: AccountingMessages = {
       success: "起票しました。",
       editSuccess: "仕訳を更新しました。",
       editVoidReason: "編集",
-      voidedElsewhere: "編集中に、この仕訳が別の場所で取り消されたため、更新できません。変更を残すには、キャンセルして新しい仕訳として入力してください。",
+      voidedElsewhere:
+        "編集中に、この仕訳が別の場所で取り消されたため、更新できません。必要な変更はキャンセルする前に控えてください。新しい仕訳を追加する前に、置き換えの仕訳がすでにないか確認してください。",
       imbalance: "差額: {amount}",
       balanced: "バランス OK ✓",
     },

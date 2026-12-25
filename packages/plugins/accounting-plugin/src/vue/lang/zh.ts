@@ -85,7 +85,7 @@ const zhMessages: AccountingMessages = {
       success: "已登账。",
       editSuccess: "分录已更新。",
       editVoidReason: "已编辑",
-      voidedElsewhere: "您编辑期间，此分录已在别处被冲销，无法再更新。如需保留更改，请取消并作为新分录录入。",
+      voidedElsewhere: "您编辑期间，此分录已在别处被冲销，无法再更新。取消之前请先复制仍需要的更改；新增分录之前，请确认日记账中是否已有替换分录。",
       imbalance: "差额: {amount}",
       balanced: "已平衡 ✓",
     },

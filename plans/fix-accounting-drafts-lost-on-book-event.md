@@ -18,7 +18,9 @@ component reads the book again. Two forms lost what was being typed.
    - Update builds the replacement entry before it voids the original, so nothing typed or changed in between gets in;
    - the field being typed in keeps the keyboard when the row moves to the top;
    - Update is off, with a sentence saying why, once a refresh of the journal reports that the original was voided
-     elsewhere. It is also off while the journal is being read again and after that failed;
+     elsewhere. It is also off while the journal or the chart of accounts is being read again, after
+     that failed, and while a line of the original is on an account the page does not know: the form leaves such a line
+     out, so the replacement would be only a part of the entry;
    - both requests of one Update go to the project and book it was pressed in;
    - a book that loses its opening asks for one only after the form is closed.
 2. **Opening balances.** The form remembers what it last read from the book. When what is on screen differs from that,
@@ -27,11 +29,13 @@ component reads the book again. Two forms lost what was being typed.
    - An opening changed elsewhere during a draft is announced, also when its date is the same.
    - Nothing can be typed or saved until the opening has been read once. After a failed read the draft stays, and
      saving waits until a retry succeeds. Saving also waits while the opening is being read again.
-   - A chart of accounts that cannot be read is said, with the same retry.
+   - Saving waits for the chart of accounts in the same way, for the same reason: a line on an unknown account is not
+     shown and would be lost.
    - Another book starts a new form.
 3. **View.** Out-of-date answers about the books, the accounts and the opening are dropped; a late "no opening" used to send the
    user from the journal to the opening tab. A failed read of the list of books shows its error above the open book
-   instead of taking the book away. The accounts of one book are never handed to another. A view pointed at another
+   instead of taking the book away. Neither the accounts nor the opening status of one book are ever used for
+   another. A chart of accounts that cannot be read is said above the book, with a retry. A view pointed at another
    project starts over: the same book id can exist in both. The plugin supports that; MulmoClaude and MulmoTerminal
    give every card its own view today.
 

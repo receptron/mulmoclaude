@@ -88,7 +88,7 @@ const esMessages: AccountingMessages = {
       editSuccess: "Entrada actualizada.",
       editVoidReason: "editado",
       voidedElsewhere:
-        "Esta entrada se anuló en otro lugar mientras la editaba, por lo que ya no se puede actualizar. Para conservar los cambios, cancele y añádalos como una entrada nueva.",
+        "Esta entrada se anuló en otro lugar mientras la editaba, por lo que ya no se puede actualizar. Copie los cambios que aún necesite antes de cancelar y compruebe si el diario ya tiene una entrada que la sustituya antes de añadir una nueva.",
       imbalance: "Descuadre: {amount}",
       balanced: "Cuadrada ✓",
     },

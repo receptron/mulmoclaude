@@ -99,6 +99,8 @@ async function interceptAccounting(page: Page) {
       });
       return {
         waiting: () => waiting,
+        /** Lets the held requests go on and leaves the handler to the caller. */
+        letGo: () => release(),
         release: () => {
           handlers.delete(action);
           release();
@@ -314,21 +316,78 @@ test.describe("Accounting journal — an entry being edited", () => {
     expect(api.sent(ACCOUNTING_ACTIONS.addEntries)).toMatchObject([{ project: "project-a", bookId: BOOK_ID }]);
   });
 
-  test("stays while the book has no opening, which is asked for once the form is closed", async ({ page }) => {
-    const { state, publishChange } = await openBook(page, BOOKS, "journal");
-    await startEdit(page);
-
+  async function removeOpening({ state, publishChange }: Awaited<ReturnType<typeof openBook>>): Promise<void> {
     const entries = state.entriesByBook.get(BOOK_ID) ?? [];
     state.entriesByBook.set(
       BOOK_ID,
       entries.filter((saved) => saved.kind !== "opening"),
     );
     await publishChange();
+  }
 
+  for (const kind of ["edited", "new"]) {
+    test(`the form of ${kind === "new" ? "a new" : "an edited"} entry stays while the book has no opening, which is asked for once it is closed`, async ({
+      page,
+    }) => {
+      const book = await openBook(page, BOOKS, "journal");
+      if (kind === "edited") await startEdit(page);
+      else await page.getByTestId("accounting-journal-new-entry").click();
+      const field = page.getByTestId("accounting-entry-memo");
+      await field.fill("typed memo");
+
+      await removeOpening(book);
+
+      await expect(page.getByTestId("accounting-tab-opening")).toBeVisible();
+      await expect(field).toHaveValue("typed memo");
+      await page.getByTestId("accounting-entry-cancel-edit").click();
+      await expect(page.getByTestId("accounting-opening-form")).toBeVisible();
+    });
+  }
+
+  test("a book without an opening does not send the next one to its opening tab", async ({ page }) => {
+    const other = { id: OTHER_BOOK_ID, name: "Other", withEmptyOpening: true };
+    const book = await openBook(page, [...BOOKS, other], "journal");
+    await startEdit(page);
+    await removeOpening(book);
     await expect(page.getByTestId("accounting-tab-opening")).toBeVisible();
-    await expect(memo(page)).toHaveValue("typed memo");
+
+    const held = book.api.hold(ACCOUNTING_ACTIONS.getOpeningBalances);
+    await page.getByTestId("accounting-book-select").selectOption(OTHER_BOOK_ID);
+    await expect.poll(held.waiting).toBe(1);
+    await repainted(page);
+    await expect(page.getByTestId("accounting-journal-new-entry")).toBeVisible();
+    held.release();
+    await expect(page.getByTestId("accounting-tab-opening")).toHaveCount(0);
+    await expect(page.getByTestId("accounting-journal-new-entry")).toBeVisible();
+  });
+
+  test("an update never leaves out lines on accounts added elsewhere", async ({ page }) => {
+    const { state, api, publishChange } = await openBook(page, BOOKS, "journal");
+    await startEdit(page);
+    const update = page.getByTestId("accounting-entry-submit");
+    await expect(update).toBeEnabled();
     await page.getByTestId("accounting-entry-cancel-edit").click();
-    await expect(page.getByTestId("accounting-opening-form")).toBeVisible();
+
+    const held = api.hold(ACCOUNTING_ACTIONS.getAccounts);
+    const target = (state.entriesByBook.get(BOOK_ID) ?? []).find((saved) => saved.id === ENTRY_ID);
+    target?.lines.push({ accountCode: "1900", debit: 3 }, { accountCode: "3900", credit: 3 });
+    state.accountsByBook.set(BOOK_ID, [
+      ...(state.accountsByBook.get(BOOK_ID) ?? []),
+      { code: "1900", name: "Other cash", type: "asset" },
+      { code: "3900", name: "Other equity", type: "equity" },
+    ]);
+    await publishChange();
+    await expect(page.getByTestId("accounting-journal-table")).toContainText("1900");
+    await page.getByTestId(`accounting-edit-${ENTRY_ID}`).click();
+    await memo(page).fill("typed memo");
+    await expect(update).toBeDisabled();
+    held.release();
+
+    await expect(update).toBeEnabled();
+    await update.click();
+    await expect.poll(() => api.sent(ACCOUNTING_ACTIONS.addEntries).length).toBe(1);
+    const [sent] = api.sent(ACCOUNTING_ACTIONS.addEntries);
+    expect(sent).toMatchObject({ entries: [{ lines: [{ accountCode: "1000" }, { accountCode: "4000" }, { accountCode: "1900" }, { accountCode: "3900" }] }] });
   });
 
   test("an answer about the opening that is out of date does not open its tab", async ({ page }) => {
@@ -356,6 +415,18 @@ test.describe("Accounting — opening balances being typed", () => {
   const asOf = (page: Page) => page.getByTestId("accounting-opening-asof");
   const changed = (page: Page) => page.getByTestId("accounting-opening-changed-elsewhere");
   const save = (page: Page) => page.getByTestId("accounting-opening-submit");
+  const otherAccounts: FakeAccount[] = [
+    { code: "1900", name: "Other cash", type: "asset" },
+    { code: "3900", name: "Other equity", type: "equity" },
+  ];
+  const otherOpening = {
+    ...opening("opening-other", 21),
+    lines: [
+      { accountCode: "1900", debit: 21 },
+      { accountCode: "3900", credit: 21 },
+    ],
+  };
+  const otherDebit = (page: Page) => page.getByTestId("accounting-opening-debit-1900");
 
   test("an amount stays, and an opening saved elsewhere is announced", async ({ page }) => {
     const { add, publishChange } = await openBook(page, empty, "opening");
@@ -402,26 +473,63 @@ test.describe("Accounting — opening balances being typed", () => {
     await expect(save(page)).toBeEnabled();
   });
 
-  test("a draft the file catches up with is not a draft any more", async ({ page }) => {
-    const { replaceOpening, publishChange } = await openBook(page, saved, "opening");
-    await expect(debit(page)).toHaveValue("7");
+  for (const fileFirst of [false, true]) {
+    test(
+      fileFirst ? "a draft that catches up with the file is not a draft any more" : "a draft the file catches up with is not a draft any more",
+      async ({ page }) => {
+        const { api, replaceOpening, publishChange } = await openBook(page, saved, "opening");
+        await expect(debit(page)).toHaveValue("7");
+        await expect(save(page)).toBeEnabled();
+        await debit(page).fill("9");
+        if (!fileFirst) await credit(page).fill("9");
+
+        const held = api.hold(ACCOUNTING_ACTIONS.getOpeningBalances);
+        replaceOpening(opening("opening-same", 9));
+        await publishChange();
+        await expect.poll(held.waiting).toBeGreaterThanOrEqual(2);
+        held.release();
+        if (fileFirst) {
+          await expect(changed(page)).toBeVisible();
+          await credit(page).fill("9");
+        }
+        await expect(save(page)).toBeEnabled();
+        await expect(changed(page)).toHaveCount(0);
+
+        // Back to the amounts of before: a new draft, not an undo.
+        // The field still in use goes first where the file caught up: leaving it would settle the draft too.
+        const [first, second] = fileFirst ? [debit, credit] : [credit, debit];
+        await first(page).fill("7");
+        await second(page).fill("7");
+        const heldLater = api.hold(ACCOUNTING_ACTIONS.getOpeningBalances);
+        replaceOpening(opening("opening-later", 13));
+        await publishChange();
+        await expect.poll(heldLater.waiting).toBeGreaterThanOrEqual(2);
+        await expect(save(page)).toBeDisabled();
+        heldLater.release();
+        await expect(save(page)).toBeEnabled();
+        await expect(changed(page)).toBeVisible();
+        await expect(debit(page)).toHaveValue("7");
+      },
+    );
+  }
+
+  test("a form the file caught up with follows the next change", async ({ page }) => {
+    const { api, replaceOpening, publishChange } = await openBook(page, saved, "opening");
+    await expect(save(page)).toBeEnabled();
     await debit(page).fill("9");
     await credit(page).fill("9");
-
-    replaceOpening(opening("opening-same", 9, "2026-01-01"));
+    const held = api.hold(ACCOUNTING_ACTIONS.getOpeningBalances);
+    replaceOpening(opening("opening-same", 9));
     await publishChange();
+    await expect.poll(held.waiting).toBeGreaterThanOrEqual(2);
+    await expect(save(page)).toBeDisabled();
+    held.release();
     await expect(save(page)).toBeEnabled();
-    await expect(changed(page)).toHaveCount(0);
 
     replaceOpening(opening("opening-elsewhere", 11));
     await publishChange();
-    await expect(debit(page)).toHaveValue("11");
 
-    await debit(page).fill("7");
-    replaceOpening(opening("opening-later", 13));
-    await publishChange();
-    await expect(changed(page)).toBeVisible();
-    await expect(debit(page)).toHaveValue("7");
+    await expect(debit(page)).toHaveValue("11");
   });
 
   for (const undone of [false, true]) {
@@ -476,29 +584,39 @@ test.describe("Accounting — opening balances being typed", () => {
 
   test("a chart of accounts that cannot be read is said, and can be read again", async ({ page }) => {
     const { api } = await openBook(page, saved, "opening", (intercepted) => intercepted.fail(ACCOUNTING_ACTIONS.getAccounts, "accounts unreadable"));
-    await expect(page.getByTestId("accounting-opening-load-error")).toContainText("accounts unreadable");
+    await expect(page.getByTestId("accounting-accounts-error")).toContainText("accounts unreadable");
     await expect(save(page)).toBeDisabled();
 
     api.handlers.delete(ACCOUNTING_ACTIONS.getAccounts);
-    await page.getByTestId("accounting-opening-retry").click();
+    await page.getByTestId("accounting-accounts-retry").click();
 
     await expect(debit(page)).toHaveValue("7");
     await expect(save(page)).toBeEnabled();
-    await expect(page.getByTestId("accounting-opening-load-error")).toHaveCount(0);
+    await expect(page.getByTestId("accounting-accounts-error")).toHaveCount(0);
   });
 
-  const otherAccounts: FakeAccount[] = [
-    { code: "1900", name: "Other cash", type: "asset" },
-    { code: "3900", name: "Other equity", type: "equity" },
-  ];
-  const otherOpening = {
-    ...opening("opening-other", 21),
-    lines: [
-      { accountCode: "1900", debit: 21 },
-      { accountCode: "3900", credit: 21 },
-    ],
-  };
-  const otherDebit = (page: Page) => page.getByTestId("accounting-opening-debit-1900");
+  test("lines on accounts added elsewhere are never left out of a save", async ({ page }) => {
+    const { state, api, replaceOpening, publishChange } = await openBook(page, saved, "opening");
+    await expect(save(page)).toBeEnabled();
+    const held = api.hold(ACCOUNTING_ACTIONS.getAccounts);
+    state.accountsByBook.set(BOOK_ID, [...(state.accountsByBook.get(BOOK_ID) ?? []), ...otherAccounts]);
+    replaceOpening(otherOpening);
+    await publishChange();
+    await expect(debit(page)).toHaveValue("");
+    await expect(save(page)).toBeDisabled();
+
+    api.fail(ACCOUNTING_ACTIONS.getAccounts, "accounts unreadable");
+    held.letGo();
+    await publishChange();
+    await expect(page.getByTestId("accounting-accounts-error")).toBeVisible();
+    await expect(save(page)).toBeDisabled();
+
+    api.handlers.delete(ACCOUNTING_ACTIONS.getAccounts);
+    await page.getByTestId("accounting-accounts-retry").click();
+    await expect(otherDebit(page)).toHaveValue("21");
+    await save(page).click();
+    await expect.poll(() => api.sent(ACCOUNTING_ACTIONS.setOpeningBalances)).toMatchObject([{ lines: otherOpening.lines }]);
+  });
 
   test("a draft is neither shown nor saved in another book, nor found again on the way back", async ({ page }) => {
     const { api } = await openBook(page, [...empty, { id: OTHER_BOOK_ID, name: "Other" }], "opening");

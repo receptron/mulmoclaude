@@ -88,7 +88,7 @@ const ptBRMessages: AccountingMessages = {
       editSuccess: "Lançamento atualizado.",
       editVoidReason: "editado",
       voidedElsewhere:
-        "Este lançamento foi estornado em outro lugar enquanto você o editava e não pode mais ser atualizado. Para manter as alterações, cancele e adicione-as como um novo lançamento.",
+        "Este lançamento foi estornado em outro lugar enquanto você o editava e não pode mais ser atualizado. Copie as alterações de que ainda precisa antes de cancelar e verifique se o diário já tem um lançamento substituto antes de adicionar um novo.",
       imbalance: "Diferença: {amount}",
       balanced: "Equilibrado ✓",
     },

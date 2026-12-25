@@ -86,7 +86,8 @@ const koMessages: AccountingMessages = {
       success: "분개를 등록했습니다.",
       editSuccess: "분개가 업데이트되었습니다.",
       editVoidReason: "편집됨",
-      voidedElsewhere: "편집하는 동안 이 분개가 다른 곳에서 취소되어 더 이상 업데이트할 수 없습니다. 변경 내용을 유지하려면 취소한 뒤 새 분개로 입력하세요.",
+      voidedElsewhere:
+        "편집하는 동안 이 분개가 다른 곳에서 취소되어 더 이상 업데이트할 수 없습니다. 필요한 변경 내용은 취소하기 전에 복사해 두고, 새 분개를 추가하기 전에 대체 분개가 이미 있는지 확인하세요.",
       imbalance: "차액: {amount}",
       balanced: "균형 ✓",
     },

@@ -88,7 +88,7 @@ const frMessages: AccountingMessages = {
       editSuccess: "Écriture mise à jour.",
       editVoidReason: "modifiée",
       voidedElsewhere:
-        "Cette écriture a été contre-passée ailleurs pendant que vous la modifiiez et ne peut plus être mise à jour. Pour conserver vos modifications, annulez et saisissez-les dans une nouvelle écriture.",
+        "Cette écriture a été contre-passée ailleurs pendant que vous la modifiiez et ne peut plus être mise à jour. Copiez les modifications dont vous avez encore besoin avant d'annuler, et vérifiez si le journal contient déjà une écriture de remplacement avant d'en ajouter une nouvelle.",
       imbalance: "Déséquilibre : {amount}",
       balanced: "Équilibré ✓",
     },

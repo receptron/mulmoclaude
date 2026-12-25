@@ -44,6 +44,17 @@
         <p v-if="bookLoadError && initialLoadDone && deletedNoticeName === null" class="text-sm text-red-500 mb-2" data-testid="accounting-load-error">
           {{ t("pluginAccounting.common.error", { error: bookLoadError }) }}
         </p>
+        <div v-if="accountsError && activeBookId" class="flex items-center gap-2 mb-2">
+          <p class="text-sm text-red-500" data-testid="accounting-accounts-error">{{ t("pluginAccounting.common.error", { error: accountsError }) }}</p>
+          <button
+            type="button"
+            class="h-8 px-2.5 rounded border border-gray-300 text-sm text-gray-600 hover:bg-gray-50"
+            data-testid="accounting-accounts-retry"
+            @click="refetchAccounts"
+          >
+            {{ t("pluginAccounting.common.retry") }}
+          </button>
+        </div>
         <div
           v-if="deletedNoticeName !== null"
           class="text-center text-sm text-gray-600 flex flex-col gap-2 items-center justify-center h-full"
@@ -65,6 +76,7 @@
             v-if="currentTab === 'journal'"
             :book-id="activeBookId"
             :accounts="accounts"
+            :accounts-current="accountsCurrent"
             :currency="activeCurrency"
             :country="activeCountry"
             :version="bookVersion"
@@ -81,11 +93,10 @@
             :book-id="activeBookId"
             :accounts="accounts"
             :accounts-loaded="accountsLoaded"
-            :accounts-error="accountsError"
+            :accounts-current="accountsCurrent"
             :currency="activeCurrency"
             :version="bookVersion"
             @submitted="onEntrySubmitted"
-            @reload-accounts="refetchAccounts"
           />
           <AccountsList v-else-if="currentTab === 'accounts'" :book-id="activeBookId" :accounts="accounts" @select-account="onAccountSelected" />
           <Ledger
@@ -231,6 +242,8 @@ const books = ref<BookSummary[]>([]);
 const activeBookId = ref<string | null>(null);
 const accounts = ref<Account[]>([]);
 const accountsLoaded = ref(false);
+// False from the start of a read until it succeeds.
+const accountsCurrent = ref(false);
 const accountsError = ref<string | null>(null);
 const booksRequest = useLatestRequest();
 const accountsRequest = useLatestRequest();
@@ -418,19 +431,24 @@ async function onBookCreated(book: BookSummary): Promise<void> {
 async function refetchAccounts(): Promise<void> {
   if (!activeBookId.value) return;
   const token = accountsRequest.begin();
+  accountsCurrent.value = false;
   const result = await api.getAccounts(activeBookId.value);
   if (!accountsRequest.isCurrent(token)) return;
   accountsError.value = result.ok ? null : result.error;
   if (!result.ok) return;
   accounts.value = result.data.accounts;
   accountsLoaded.value = true;
+  accountsCurrent.value = true;
 }
 
-// One book's chart is never another's, not even while the next one loads.
-function forgetAccounts(): void {
+// What was read for one book is never another's, not even while the next one loads.
+function forgetBook(): void {
+  hasOpening.value = null;
+  activeOpeningDate.value = undefined;
   accountsRequest.begin();
   accounts.value = [];
   accountsLoaded.value = false;
+  accountsCurrent.value = false;
   accountsError.value = null;
 }
 
@@ -529,7 +547,7 @@ async function onBookDeleted(deletedName: string): Promise<void> {
 // upsert in another tab). The list is small JSON; the cost of
 // over-fetching on entry / void / opening events is negligible
 // against the staleness bug it removes.
-watch(activeBookId, forgetAccounts);
+watch(activeBookId, forgetBook);
 watch(
   () => [activeBookId.value, bookVersion.value],
   () => void refetchAccounts(),

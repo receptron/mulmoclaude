@@ -89,7 +89,7 @@ const deMessages: AccountingMessages = {
       editSuccess: "Eintrag aktualisiert.",
       editVoidReason: "bearbeitet",
       voidedElsewhere:
-        "Dieser Eintrag wurde während der Bearbeitung an anderer Stelle storniert und kann nicht mehr aktualisiert werden. Um Ihre Änderungen zu behalten, brechen Sie ab und erfassen Sie sie als neuen Eintrag.",
+        "Dieser Eintrag wurde während der Bearbeitung an anderer Stelle storniert und kann nicht mehr aktualisiert werden. Kopieren Sie die Änderungen, die Sie noch brauchen, bevor Sie abbrechen, und prüfen Sie, ob das Journal bereits einen Ersatz enthält, bevor Sie einen neuen Eintrag anlegen.",
       imbalance: "Differenz: {amount}",
       balanced: "Ausgeglichen ✓",
     },

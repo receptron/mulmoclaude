@@ -196,8 +196,8 @@ const props = defineProps<{
   country?: SupportedCountryCode | undefined;
   entryToEdit?: JournalEntry | null | undefined;
   originalVoided?: boolean | undefined;
-  /** The journal is being read again, or that failed: whether the
-   *  original still stands is not known. */
+  /** The journal or the chart of accounts is being read again, or that
+   *  failed: the original may be gone, or have lines this form cannot show. */
   originalUnverified?: boolean | undefined;
 }>();
 const emit = defineEmits<{ submitted: []; cancel: [] }>();

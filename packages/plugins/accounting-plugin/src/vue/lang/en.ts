@@ -76,7 +76,7 @@ const enMessages = {
       editSuccess: "Entry updated.",
       editVoidReason: "edited",
       voidedElsewhere:
-        "This entry was voided elsewhere while you were editing it, so it can no longer be updated. To keep your changes, cancel and add them as a new entry.",
+        "This entry was voided elsewhere while you were editing it, so it can no longer be updated. Copy the changes you still need before you cancel, and check whether the journal already has a replacement before you add a new entry.",
       imbalance: "Imbalance: {amount}",
       balanced: "Balanced ✓",
     },
