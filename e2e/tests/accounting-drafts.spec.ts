@@ -537,23 +537,74 @@ test.describe("Accounting — opening balances being typed", () => {
     await expect(credit(page)).toHaveValue("13");
   });
 
-  test("amounts on accounts that are not balance sheet accounts any more are never left out of a save", async ({ page }) => {
-    const { state, publishChange } = await openBook(page, saved, "opening");
+  const noLongerOffered: Record<string, Partial<FakeAccount>> = { deactivated: { active: false }, "of another type": { type: "expense" } };
+  for (const [kind, change] of Object.entries(noLongerOffered)) {
+    test(`amounts on accounts that are ${kind} now stay on screen and in the save`, async ({ page }) => {
+      const { state, api, publishChange } = await openBook(page, empty, "opening");
+      await expect(save(page)).toBeEnabled();
+      await enter(debit(page), "9");
+      await enter(credit(page), "9");
+      const chart = state.accountsByBook.get(BOOK_ID) ?? [];
+      const changedCodes = ["1000", "3000"];
+      const chartNow = chart.map((account) => (changedCodes.includes(account.code) ? { ...account, ...change } : account));
+      state.accountsByBook.set(BOOK_ID, [...chartNow, { code: "1901", name: "Never used", type: "asset", active: false }]);
+      const read = page.waitForResponse((response) => response.request().postDataJSON?.()?.action === ACCOUNTING_ACTIONS.getAccounts);
+      await publishChange();
+      await (await read).finished();
+      await repainted(page);
+      await expect(debit(page)).toHaveValue("9");
+      await expect(page.getByTestId("accounting-opening-debit-1901")).toHaveCount(0);
+      await save(page).click();
+      await expect.poll(() => api.sent(ACCOUNTING_ACTIONS.setOpeningBalances)).toMatchObject([{ lines: opening("sent", 9).lines }]);
+    });
+  }
+
+  test("balances on accounts the page still takes for deactivated are shown and saved", async ({ page }) => {
+    const { state, api, replaceOpening, publishChange } = await openBook(page, saved, "opening");
     await expect(save(page)).toBeEnabled();
     const chart = state.accountsByBook.get(BOOK_ID) ?? [];
-    const retyped = (account: FakeAccount): FakeAccount => {
-      if (account.code === "1000") return { ...account, type: "expense" };
-      return account.code === "3000" ? { ...account, type: "income" } : account;
-    };
-    state.accountsByBook.set(BOOK_ID, chart.map(retyped));
+    state.accountsByBook.set(BOOK_ID, [...chart, ...otherAccounts.map((account) => ({ ...account, active: false }))]);
+    const read = page.waitForResponse((response) => response.request().postDataJSON?.()?.action === ACCOUNTING_ACTIONS.getAccounts);
     await publishChange();
-    await expect(debit(page)).toHaveCount(0);
+    await (await read).finished();
+    await repainted(page);
+    await expect(otherDebit(page)).toHaveCount(0);
+
+    api.fail(ACCOUNTING_ACTIONS.getAccounts, "accounts unreadable");
+    replaceOpening(otherOpening);
+    await publishChange();
+    await expect(otherDebit(page)).toHaveValue("21");
+    await otherDebit(page).fill("");
     await expect(save(page)).toBeDisabled();
-    state.accountsByBook.set(BOOK_ID, chart);
-    await publishChange();
-    await expect(debit(page)).toHaveValue("7");
+    await otherDebit(page).fill("21");
     await expect(save(page)).toBeEnabled();
+    await save(page).click();
+    await expect.poll(() => api.sent(ACCOUNTING_ACTIONS.setOpeningBalances)).toMatchObject([{ lines: otherOpening.lines }]);
   });
+
+  for (const eventFirst of [true, false]) {
+    test(`a first opening unlocks the journal though it cannot be read back, ${eventFirst ? "event" : "answer"} first`, async ({ page }) => {
+      const { api, publishChange } = await openBook(page, empty, "opening");
+      await expect(save(page)).toBeEnabled();
+      api.fail(ACCOUNTING_ACTIONS.getOpeningBalances, "opening unreadable");
+      api.handlers.set(ACCOUNTING_ACTIONS.setOpeningBalances, async (route) => {
+        if (eventFirst) await publishChange();
+        if (eventFirst) await expect(page.getByTestId("accounting-opening-load-error")).toBeVisible();
+        await route.fallback();
+      });
+      await save(page).click();
+      await expect(page.getByTestId("accounting-tab-journal")).toBeVisible();
+      if (!eventFirst) await publishChange();
+      await repainted(page);
+
+      await page.getByTestId("accounting-journal-new-entry").click();
+      await page.getByTestId("accounting-entry-cancel-edit").click();
+      await repainted(page);
+
+      await expect(page.getByTestId("accounting-journal-new-entry")).toBeVisible();
+      await expect(page.getByTestId("accounting-opening-form")).toHaveCount(0);
+    });
+  }
 
   test("an amount half typed is not taken for the one the form was filled with", async ({ page }) => {
     const book = await openBook(page, saved, "opening");

@@ -30,11 +30,13 @@ component reads the book again. Two forms lost what was being typed.
    - An opening changed elsewhere during a draft is announced, also when its date is the same.
    - Nothing can be typed or saved until the opening has been read once. After a failed read the draft stays, and
      saving waits until a retry succeeds. Saving also waits while the opening is being read again.
-   - Saving is off while an amount is on an account the form has no row for (not in the chart yet, or not a balance
-     sheet account any more): it is not shown and would be lost. A deactivated account is the exception, see below.
+   - What is saved is what is on screen. An account that is not offered any more (deactivated, or of another type) keeps
+     its row while it has an amount, typed or on file. Saving is off while an amount is on an account that is not in the
+     chart yet: it has no row and would be lost.
    - While a field is being typed in, nothing is decided: 9 may be on its way to 95. `reconcileDraft` holds the rule.
    - Several lines on one account are shown and compared as their sum.
    - Another book starts a new form.
+   - A save unlocks the other tabs by itself, also when the opening cannot be read back afterwards.
 3. **View.** Out-of-date answers about the books, the accounts and the opening are dropped; a late "no opening" used to send the
    user from the journal to the opening tab. A failed read of the list of books shows its error above the open book
    instead of taking the book away. Neither the accounts nor the opening status of one book are ever used for
@@ -57,5 +59,6 @@ The new-entry form is above the table and never had the problem.
   clients at the same moment, or an agent, still can.
 - In the same way, an opening saved in the moment before the page hears of another one replaces that one. Only the server
   can refuse it, by being told which opening the save is meant to replace.
-- An account deactivated elsewhere disappears from both forms together with the amount typed for it, and is not saved.
+- In the entry form, an account deactivated elsewhere is cleared from its line. The amount stays, and Update waits until
+  the line has an account again; a new entry can be posted without that line.
 - Book settings and an account whose type changes elsewhere still lose what is being typed.

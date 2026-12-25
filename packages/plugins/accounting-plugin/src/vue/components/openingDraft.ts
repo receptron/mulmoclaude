@@ -51,10 +51,14 @@ export function openingRows(lines: readonly JournalLine[]): Record<string, Openi
   return Object.fromEntries([...sides].map(([code, { debits, credits }]) => [code, { debit: sumOf(debits), credit: sumOf(credits) }]));
 }
 
+export function hasAmount(row: OpeningRow | undefined): boolean {
+  return amountKey(row?.debit) !== 0 || amountKey(row?.credit) !== 0;
+}
+
 /** Whether every amount in the form is on one of these accounts. The others
  *  have no row on screen and would be left out of a save. */
 export function everyAmountHasAccount(rows: Readonly<Record<string, OpeningRow>>, codes: ReadonlySet<string>): boolean {
-  return Object.entries(rows).every(([code, row]) => codes.has(code) || (amountKey(row.debit) === 0 && amountKey(row.credit) === 0));
+  return Object.entries(rows).every(([code, row]) => codes.has(code) || !hasAmount(row));
 }
 
 export interface DraftState {

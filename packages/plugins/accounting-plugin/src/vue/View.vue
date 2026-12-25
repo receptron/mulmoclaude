@@ -94,7 +94,7 @@
             :accounts-loaded="accountsLoaded"
             :currency="activeCurrency"
             :version="bookVersion"
-            @submitted="onEntrySubmitted"
+            @submitted="onOpeningSubmitted"
           />
           <AccountsList v-else-if="currentTab === 'accounts'" :book-id="activeBookId" :accounts="accounts" @select-account="onAccountSelected" />
           <Ledger
@@ -508,18 +508,13 @@ function onAccountSelected(code: string): void {
   currentTab.value = "ledger";
 }
 
-function onEntrySubmitted(): void {
-  // After saving an opening, switch to the journal so the user
-  // immediately sees the unlocked tabs. The server-side
-  // publishBookChange triggers the bookVersion watcher over SSE,
-  // which refetches hasOpening, so the gate auto-lifts shortly after
-  // the tab switch — no manual unlock needed here. Normal entries
-  // are now posted from the inline form inside JournalList; that
-  // form drives its own dismissal and the journal repaints in
-  // place.
-  if (currentTab.value === "opening") {
-    currentTab.value = "journal";
-  }
+// The save itself says that there is an opening now. The read after it only
+// matters when it has been voided since, and may fail without locking the tabs.
+function onOpeningSubmitted(asOfDate: string): void {
+  hasOpening.value = true;
+  activeOpeningDate.value = asOfDate;
+  currentTab.value = "journal";
+  void refetchOpening();
 }
 
 async function onBookDeleted(deletedName: string): Promise<void> {

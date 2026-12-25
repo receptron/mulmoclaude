@@ -112,7 +112,7 @@ import { useAccountingI18n } from "../lang";
 import { useAccountingApi, type Account, type JournalEntry, type JournalLine } from "../api";
 import { formatAmount, inputStepFor, localDateString } from "../../shared";
 import { useLatestRequest } from "./useLatestRequest";
-import { everyAmountHasAccount, openingRows, openingSnapshot, reconcileDraft, type OpeningRow } from "./openingDraft";
+import { everyAmountHasAccount, hasAmount, openingRows, openingSnapshot, reconcileDraft, type OpeningRow } from "./openingDraft";
 import AccountsModal from "./AccountsModal.vue";
 import { errorMessage } from "../../shared/errors";
 
@@ -127,7 +127,7 @@ const props = defineProps<{
   currency: string;
   version: number;
 }>();
-const emit = defineEmits<{ submitted: [] }>();
+const emit = defineEmits<{ submitted: [asOfDate: string] }>();
 
 const showAccountsModal = ref(false);
 
@@ -157,12 +157,19 @@ const matchesLastRead = computed(() => formSnapshot.value === lastRead.value?.sn
 const typing = ref(false);
 const changedElsewhere = computed(() => !submitting.value && filledWith.value?.openingId !== lastRead.value?.openingId && !matchesLastRead.value);
 
-const bsAccounts = computed(() =>
-  props.accounts.filter((account) => (account.type === "asset" || account.type === "liability" || account.type === "equity") && account.active !== false),
-);
+function isOffered(account: Account): boolean {
+  return (account.type === "asset" || account.type === "liability" || account.type === "equity") && account.active !== false;
+}
+
+// An account that is not offered any more keeps its row while it has an amount,
+// typed or on file: what is saved is what is on screen, no less.
+const shownAccounts = computed(() => {
+  const onFile = new Set((existing.value?.lines ?? []).map((line) => line.accountCode));
+  return props.accounts.filter((account) => isOffered(account) || onFile.has(account.code) || hasAmount(rows.value[account.code]));
+});
 
 function ensureRows(): void {
-  for (const account of bsAccounts.value) {
+  for (const account of shownAccounts.value) {
     if (!rows.value[account.code]) rows.value[account.code] = { debit: null, credit: null };
   }
 }
@@ -172,7 +179,7 @@ function ensureRows(): void {
 // still writes through; a missing row is skipped, matching the
 // `if (!row) continue` the rest of this file already uses.
 const accountRows = computed(() =>
-  bsAccounts.value.flatMap((account) => {
+  shownAccounts.value.flatMap((account) => {
     const row = rows.value[account.code];
     return row ? [{ account, row }] : [];
   }),
@@ -190,12 +197,10 @@ function onCreditInput(code: string): void {
 }
 
 const imbalance = computed<number>(() => {
-  // Iterate the live bsAccounts (already active-filtered) rather
-  // than rows.value keys so a row for a now-inactive account
-  // doesn't tilt `balanced` against what `toApiLines` will
-  // actually post.
+  // The same accounts as in `toApiLines`, so that `balanced` is about
+  // what will actually be posted.
   let sum = 0;
-  for (const account of bsAccounts.value) {
+  for (const account of shownAccounts.value) {
     const row = rows.value[account.code];
     if (!row) continue;
     if (typeof row.debit === "number") sum += row.debit;
@@ -209,11 +214,8 @@ const imbalance = computed<number>(() => {
 const balanced = computed(() => Math.abs(imbalance.value) <= 0.005);
 // Not while the opening is being read again: it may be one nobody has seen.
 const upToDate = computed(() => ready.value && !loading.value && loadError.value === null);
-// Deactivating an account takes its amount out on purpose, so that is no obstacle.
-const nothingLeftOut = computed(() => {
-  const deactivated = props.accounts.filter((account) => account.active === false);
-  return everyAmountHasAccount(rows.value, new Set([...bsAccounts.value, ...deactivated].map((account) => account.code)));
-});
+// False for an amount on an account the chart does not have (yet).
+const nothingLeftOut = computed(() => everyAmountHasAccount(rows.value, new Set(shownAccounts.value.map((account) => account.code))));
 const canSubmit = computed(() => upToDate.value && nothingLeftOut.value && balanced.value && !submitting.value);
 const imbalanceText = computed(() => formatAmount(imbalance.value, props.currency));
 const step = computed(() => inputStepFor(props.currency));
@@ -229,14 +231,7 @@ function isPositiveAmount(value: unknown): value is number {
 
 function toApiLines(): JournalLine[] {
   const out: JournalLine[] = [];
-  // Iterate the visible bsAccounts list (which already filters
-  // out inactive accounts) rather than `rows.value` keys. A row
-  // for an account that was active when the user typed amounts
-  // and then got deactivated mid-edit would otherwise still post —
-  // the row stays in the map even after the v-for stops rendering
-  // it, so iterating keys would silently land entries on a
-  // soft-deleted account.
-  for (const account of bsAccounts.value) {
+  for (const account of shownAccounts.value) {
     const row = rows.value[account.code];
     if (!row) continue;
     const { debit, credit } = row;
@@ -253,7 +248,7 @@ function toApiLines(): JournalLine[] {
 
 function freshRows(): Record<string, OpeningRow> {
   const out: Record<string, OpeningRow> = {};
-  for (const account of bsAccounts.value) out[account.code] = { debit: null, credit: null };
+  for (const account of props.accounts.filter(isOffered)) out[account.code] = { debit: null, credit: null };
   return out;
 }
 
@@ -303,13 +298,14 @@ async function onSubmit(): Promise<void> {
   error.value = null;
   successMessage.value = null;
   try {
-    const result = await api.setOpeningBalances({ bookId: props.bookId, asOfDate: asOfDate.value, lines: toApiLines() });
+    const savedDate = asOfDate.value;
+    const result = await api.setOpeningBalances({ bookId: props.bookId, asOfDate: savedDate, lines: toApiLines() });
     if (!result.ok) {
       error.value = result.error;
       return;
     }
     successMessage.value = t("pluginAccounting.openingForm.success");
-    emit("submitted");
+    emit("submitted", savedDate);
   } catch (err) {
     error.value = errorMessage(err);
   } finally {
