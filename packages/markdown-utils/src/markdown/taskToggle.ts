@@ -16,7 +16,7 @@ export interface TaskClick {
 }
 
 /** - `toggled` — the edited source to persist.
- *  - `mismatch` — no edit changes the clicked checkbox and nothing else;
+ *  - `mismatch` — no edit is known to change the clicked checkbox and nothing else;
  *    the caller surfaces the error and reverts the checkbox.
  *  - `skip` — the target is not one of the rendered tasks. */
 export type TaskToggleResult = { readonly status: "toggled"; readonly content: string } | { readonly status: "mismatch" } | { readonly status: "skip" };
@@ -27,6 +27,10 @@ const tasksIn = (root: ParentNode): HTMLInputElement[] => [...root.querySelector
 const marksOf = (tasks: HTMLInputElement[]): boolean[] => tasks.map((task) => task.hasAttribute("checked"));
 
 const sameMarks = (left: boolean[], right: boolean[]): boolean => left.length === right.length && left.every((mark, index) => mark === right[index]);
+
+// The page parses the inside of `<noscript>` as text, the document `renderApart`
+// uses parses it as markup, so the two can hold different checkboxes.
+const PARSED_DIFFERENTLY = /<noscript/i;
 
 interface Rendering {
   /** Which checkboxes are marked, in document order. */
@@ -54,12 +58,14 @@ export function toggleClickedTask({ target, root, source, render }: TaskClick): 
   const taskIndex = tasks.indexOf(target);
   if (taskIndex < 0) return { status: "skip" };
 
-  const rendered = (markdown: string): Rendering => renderApart(render(markdown), taskIndex, root.ownerDocument);
-  const before = rendered(source);
+  const html = render(source);
+  if (PARSED_DIFFERENTLY.test(html)) return { status: "mismatch" };
+
+  const before = renderApart(html, taskIndex, root.ownerDocument);
   if (!sameMarks(marksOf(tasks), before.marks)) return { status: "mismatch" };
 
   const content = toggleCandidates(source, taskIndex, tasks.length).find((edited) => {
-    const after = rendered(edited);
+    const after = renderApart(render(edited), taskIndex, root.ownerDocument);
     return after.marks[taskIndex] !== before.marks[taskIndex] && after.rest === before.rest;
   });
   return content === undefined ? { status: "mismatch" } : { status: "toggled", content };

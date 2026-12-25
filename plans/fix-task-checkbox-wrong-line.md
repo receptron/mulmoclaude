@@ -17,7 +17,8 @@
 
 - A checkbox whose source line cannot be found that way (for example `- - [ ] x`) is still refused. In the document view the message shows only while the source editor is open, as before.
 - A task between two task-shaped code examples is still refused, as before: neither end of the list leads to it.
-- Clicking a checkbox while another wiki page is loading saves the old page's text under the new page's name. This happens on `main` too and is a separate defect in the wiki's navigation.
+- A page with a raw `<noscript>` element is now refused as a whole. The page and the document used for the check parse it differently, so a checkbox in one cannot be matched to the other. Some of these pages worked before.
+- Clicking a checkbox while another wiki page is loading saves the old page's text under the new page's name. This happens on `main` too and is a separate defect, #3924.
 
 ## Tests
 

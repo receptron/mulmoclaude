@@ -344,6 +344,19 @@ describe("computeToggledContent", () => {
     assert.deepEqual(computeToggledContent(taskInput(inputs, 0), root, content, BASE_DIR), { status: "mismatch" });
   });
 
+  it("refuses a page with a noscript element, whose checkboxes cannot be told apart", () => {
+    const content = "<noscript>\n\n- [ ] fallback\n\n<template>\n</noscript>\n\n- [ ] visible\n\n</template>";
+    const { root, inputs } = taskRoot(content);
+    assert.equal(inputs.length, 1);
+    assert.deepEqual(computeToggledContent(taskInput(inputs, 0), root, content, BASE_DIR), { status: "mismatch" });
+  });
+
+  it("saves a task on a page that only writes about noscript", () => {
+    const content = "Use `<noscript>` here.\n\n- [ ] first";
+    const { root, inputs } = taskRoot(content);
+    assert.deepEqual(computeToggledContent(taskInput(inputs, 0), root, content, BASE_DIR), { status: "toggled", content: content.replace("[ ]", "[x]") });
+  });
+
   it("does not break a link definition to put another task in the clicked one's place", () => {
     const content = "- [x]: https://example.org\n\n![<textarea>][x]\n\n- - [x] A\n\n<template>\n</textarea>\n\n- [ ] B";
     const { root, inputs } = taskRoot(content);
