@@ -18,6 +18,8 @@ deletion, and a custom view's deletion.
   things the full one does. Afterwards the record and the calendar day the form was opened from are open again.
 - Every full reload opens the record it has to open as soon as the records are in, and no longer after the linked
   collections are read too. By then the user may have opened another one, or a form.
+- A form can therefore be opened before the linked records are there. A text field for a linked record that the user has gone
+  into stays one for that draft, instead of being replaced by the list when they arrive.
 - A save reads everything itself, so it drops a held reload.
 - The error of a failed request waits for the form too. It takes the place of the whole view, and a form in the calendar's day popup
   is part of that view. It shows whether the form is saved or cancelled.
@@ -36,8 +38,8 @@ deletion, and a custom view's deletion.
 
 These were there before and need their own change:
 
+- a chat action started on a record or collection still leaves for its chat when a form was opened meanwhile;
 - saving a form for a record that was deleted or rewritten meanwhile writes the whole record back;
 - two reads of one collection under way together: the older answer can come last and win;
-- a linked collection that gets its first records while a form is open turns a text field into a list;
 - text typed in the chat boxes of a collection or record is lost on a reload;
 - closing the view settings during a deletion loses the news of it, so the deleted view stays in the list.

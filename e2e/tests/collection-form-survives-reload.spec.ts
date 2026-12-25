@@ -31,13 +31,14 @@ const CALENDAR = {
   schema: { ...schema, googleCalendar: { calendarId: "primary", map: { title: "summary" } } },
 };
 
+const AUTHOR = { type: "ref", to: "people", label: "Author" };
 /** Has a field whose records are read from another collection, after its own. */
-const LINKED = { ...CALENDAR, schema: { ...CALENDAR.schema, fields: { ...schema.fields, author: { type: "ref", to: "people", label: "Author" } } } };
+const LINKED = { ...CALENDAR, schema: { ...CALENDAR.schema, fields: { ...schema.fields, author: AUTHOR } } };
 const PUSHED = { pushed: true, created: 0, updated: 1, conflicts: 0, localDeletes: 0, skipped: [], errors: [] };
 
 interface StoredCollection {
   collection: unknown;
-  items: { id: string; title: string; day?: string }[];
+  items: { id: string; title: string; day?: string; authors?: { author: string }[] }[];
   reads: number;
   readsFail?: boolean;
 }
@@ -75,10 +76,13 @@ async function holdRoute(
   };
 }
 
-/** Types into the title field and returns a check that this very element is
- *  still in the page, holding the keyboard. */
 async function typeTitle(page: Page, text: string): Promise<() => Promise<void>> {
-  const field: Locator = page.getByTestId("collections-input-title");
+  return typeInto(page, page.getByTestId("collections-input-title"), text);
+}
+
+/** Types into a field and returns a check that this very element is still in the
+ *  page, holding the keyboard. */
+async function typeInto(page: Page, field: Locator, text: string): Promise<() => Promise<void>> {
   await field.fill(text);
   const element = await field.elementHandle();
   return async () => {
@@ -94,7 +98,7 @@ async function nextPaint(page: Page): Promise<void> {
 }
 
 async function holdLinkedRecords(page: Page): ReturnType<typeof holdRoute> {
-  return holdRoute(page, "/api/collections/people", () => ({ collection: { ...CALENDAR, slug: "people" }, items: [] }));
+  return holdRoute(page, "/api/collections/people", () => ({ collection: { ...CALENDAR, slug: "people" }, items: [{ id: "ann", title: "Ann" }] }));
 }
 
 /** Lets the linked records in and waits until they are drawn. */
@@ -532,6 +536,37 @@ test.describe("a collection form open while its collection is reloaded", () => {
     await expect(page.getByTestId("collections-detail-title")).toHaveText(LATE_RECORD.id);
     await releaseLinkedRecords(page, second);
   });
+
+  const LINKED_FIELDS = [
+    { name: "a linked record's id", fields: { author: AUTHOR }, locator: (page: Page) => page.getByTestId("collections-input-author") },
+    {
+      name: "an embedded record's id",
+      fields: { authorId: { type: "string", label: "Author ID" }, author: { type: "embed", to: "people", idField: "authorId", label: "Author" } },
+      locator: (page: Page) => page.getByTestId("collections-input-author"),
+    },
+    {
+      name: "a linked record's id in a table row",
+      fields: { authors: { type: "table", label: "Authors", of: { author: AUTHOR } } },
+      locator: (page: Page) => page.getByTestId("collections-table-authors").locator("tbody input"),
+    },
+  ];
+  for (const { name, fields, locator } of LINKED_FIELDS) {
+    test(`the field for ${name} stays while it is typed in, and is a list in the next form`, async ({ page }) => {
+      const collection = { ...CALENDAR, schema: { ...CALENDAR.schema, fields: { ...schema.fields, ...fields } } };
+      await mockCollection(page, { collection, items: [{ ...FIRST_RECORD, authors: [{ author: "" }] }], reads: 0 });
+      const people = await holdLinkedRecords(page);
+      await page.goto(`/collections/${SLUG}?selected=${FIRST_RECORD.id}`);
+      await people.asked;
+      await page.getByTestId("collections-detail-edit").click();
+      const expectSameField = await typeInto(page, locator(page), "an");
+      await releaseLinkedRecords(page, people);
+      await expectSameField();
+
+      await page.getByTestId("collections-editor-cancel").click();
+      await page.getByTestId("collections-detail-edit").click();
+      await expect(page.locator("select").filter({ hasText: "Ann" })).toBeVisible();
+    });
+  }
 
   test("a problem the push reports shows after the form, also with a search that matches nothing", async ({ page }) => {
     await mockCollection(page, { collection: CALENDAR, items: [FIRST_RECORD], reads: 0 });

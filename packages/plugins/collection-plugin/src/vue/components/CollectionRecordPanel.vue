@@ -124,7 +124,7 @@
                records whose selection is stored in the embed's `idField`. The
                read-only block renders below (in view mode) from that value. -->
           <select
-            v-if="editing && field.type === 'embed' && field.idField && render.embedOptions(field.to ?? '').length > 0"
+            v-if="editing && field.type === 'embed' && field.idField && showsPicker(field.to, render.embedOptions(field.to ?? ''))"
             :id="`collections-field-${key}`"
             v-model="editing.text[field.idField]"
             :required="embedPickerRequired(field)"
@@ -147,6 +147,7 @@
             :placeholder="t('collectionsView.selectPlaceholder')"
             class="w-full rounded-xl border border-[var(--border,var(--color-slate-200))] px-3 py-2 text-xs focus:border-[var(--accent,var(--color-indigo-500))] focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:outline-none font-medium text-[var(--text-secondary,var(--color-slate-700))] transition-all"
             :data-testid="`collections-input-${key}`"
+            @focus="keepAsText(field)"
           />
 
           <!-- ===== EDIT CONTROLS (editable field types only) ===== -->
@@ -174,7 +175,7 @@
 
             <!-- Ref selector -->
             <select
-              v-else-if="field.type === 'ref' && field.to && render.refOptions(field.to).length > 0"
+              v-else-if="field.type === 'ref' && field.to && showsPicker(field.to, render.refOptions(field.to))"
               :id="`collections-field-${key}`"
               v-model="editing.text[key]"
               :required="isFieldRequiredInUi(field)"
@@ -238,7 +239,7 @@
                           <option v-for="value in subField.values" :key="value" :value="value">{{ value }}</option>
                         </select>
                         <select
-                          v-else-if="subField.type === 'ref' && subField.to && render.refOptions(subField.to).length > 0"
+                          v-else-if="subField.type === 'ref' && subField.to && showsPicker(subField.to, render.refOptions(subField.to))"
                           v-model="row.text[subKey]"
                           :required="subField.required"
                           class="w-full rounded-lg border border-[var(--border,var(--color-slate-200))] px-2 py-1 text-xs focus:border-[var(--accent,var(--color-indigo-500))] focus:outline-none cursor-pointer bg-[var(--bg-subtle,var(--color-slate-50))] font-medium"
@@ -266,6 +267,7 @@
                           :step="render.stepFor(subField.type)"
                           :required="subField.required"
                           class="w-full rounded-lg border border-[var(--border,var(--color-slate-200))] px-2 py-1 text-xs focus:border-[var(--accent,var(--color-indigo-500))] focus:outline-none font-medium text-[var(--text-secondary,var(--color-slate-700))]"
+                          @focus="keepAsText(subField)"
                         />
                       </td>
                       <td class="text-center px-1">
@@ -364,6 +366,7 @@
               "
               class="w-full rounded-xl border border-[var(--border,var(--color-slate-200))] px-3 py-2 text-xs focus:border-[var(--accent,var(--color-indigo-500))] focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:outline-none disabled:bg-[var(--bg-elevated,var(--color-slate-100))] disabled:text-[var(--text-dim,var(--color-slate-400))] font-medium text-[var(--text-secondary,var(--color-slate-700))] transition-all"
               :data-testid="`collections-input-${key}`"
+              @focus="keepAsText(field)"
             />
 
             <!-- Markdown or long text -->
@@ -696,6 +699,22 @@ const allDayKeys = ref(new Set<string>());
 watch(editing, () => {
   allDayKeys.value = new Set();
 });
+
+// Collections whose records were not there yet when the user went into a text
+// field for one of their ids. The list that would replace the field once they
+// arrive takes the keyboard with it, so the text field stays for this draft.
+const textTargets = ref(new Set<string>());
+watch(editing, () => {
+  textTargets.value = new Set();
+});
+
+function keepAsText(field: FieldSpec): void {
+  if ("to" in field && field.to) textTargets.value.add(field.to);
+}
+
+function showsPicker(target: string | undefined, options: readonly unknown[]): boolean {
+  return options.length > 0 && !textTargets.value.has(target ?? "");
+}
 
 function isAllDay(key: string): boolean {
   return allDayKeys.value.has(key) || isAllDayValue(editing.value?.text[key]);
