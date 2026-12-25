@@ -25,6 +25,8 @@ const PROJECT_ROOT = path.resolve(import.meta.dirname, "../../../..");
 const MCP_SERVER = path.resolve(import.meta.dirname, "../../server/agent/mcp-server.ts");
 // Use npx tsx so the shell resolves .cmd wrappers on Windows.
 const TSX = path.join(PROJECT_ROOT, "node_modules", ".bin", "tsx");
+// Starting the source broker through tsx can be slow on a loaded Windows runner.
+const BROKER_EXIT_TIMEOUT_MS = 30 * ONE_SECOND_MS;
 
 interface JsonRpcResponse {
   jsonrpc: string;
@@ -103,7 +105,7 @@ function runBroker(lines: string[], env: Record<string, string>, command = `"${T
     const timer = setTimeout(() => {
       child.kill("SIGTERM");
       reject(new Error(`MCP server timed out. stderr: ${captured.text.stderr}`));
-    }, 15 * ONE_SECOND_MS);
+    }, BROKER_EXIT_TIMEOUT_MS);
 
     child.on("close", (code) => {
       clearTimeout(timer);
