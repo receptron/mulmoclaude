@@ -4,6 +4,7 @@ import { useI18n } from "vue-i18n";
 import { formatSmartTime } from "../../../utils/format/date";
 import { fetchHistorySnapshot, restoreHistorySnapshot, type SnapshotContent, type SnapshotSummary } from "./api";
 import { DIFF_LINE_KIND, joinFrontmatterAndBody, renderUnifiedDiff, stripAutoStampKeys, type DiffHunk, type DiffLineKind } from "./diff";
+import type { PageText } from "./currentPage";
 import RestoreConfirm from "./RestoreConfirm.vue";
 
 const props = defineProps<{
@@ -15,10 +16,9 @@ const props = defineProps<{
    *  null when this is the oldest entry. Used for the "compare with previous"
    *  toggle. */
   previousSummary: SnapshotSummary | null;
-  /** Live page body + frontmatter, supplied by the parent so we don't
-   *  re-fetch on tab switches. */
-  currentBody: string;
-  currentMeta: Record<string, unknown>;
+  /** The live page, supplied by the parent so we don't re-fetch on tab
+   *  switches. Null when `slug` is not loaded. */
+  current: PageText | null;
 }>();
 
 const emit = defineEmits<{
@@ -149,8 +149,9 @@ const hunks = computed<DiffHunk[]>(() => {
   const right = joinFrontmatterAndBody(rightMeta, snapshot.value.body);
 
   if (compareTarget.value === COMPARE_TARGET.current) {
-    const leftMeta = stripAutoStampKeys(props.currentMeta);
-    const left = joinFrontmatterAndBody(leftMeta, props.currentBody);
+    if (props.current === null) return [];
+    const leftMeta = stripAutoStampKeys(props.current.meta);
+    const left = joinFrontmatterAndBody(leftMeta, props.current.body);
     return renderUnifiedDiff(left, right, 3);
   }
   // compare with previous
@@ -160,6 +161,7 @@ const hunks = computed<DiffHunk[]>(() => {
   return renderUnifiedDiff(left, right, 3);
 });
 
+const showNoCurrentMessage = computed(() => compareTarget.value === COMPARE_TARGET.current && props.current === null);
 const showNoPreviousMessage = computed(() => compareTarget.value === COMPARE_TARGET.previous && props.previousSummary === null);
 const showPreviousFetchError = computed(() => compareTarget.value === COMPARE_TARGET.previous && previousFetchError.value !== null);
 const showNoChangesMessage = computed(() => {
@@ -283,6 +285,7 @@ async function performRestore(): Promise<void> {
         {{ t("pluginWiki.history.loading") }}
       </div>
       <div v-else-if="fetchError" class="text-red-600">{{ fetchError }}</div>
+      <div v-else-if="showNoCurrentMessage" class="text-gray-500" data-testid="wiki-history-no-current">{{ t("pluginWiki.history.diffNoCurrent") }}</div>
       <div v-else-if="showNoPreviousMessage" class="text-gray-500">{{ t("pluginWiki.history.diffNoPrevious") }}</div>
       <div v-else-if="showPreviousFetchError" class="text-red-600">{{ previousFetchError }}</div>
       <div v-else-if="showNoChangesMessage" class="text-gray-500">{{ t("pluginWiki.history.diffNoChanges") }}</div>

@@ -996,6 +996,7 @@ const zhMessages = {
       compareCurrent: "与当前页面比较",
       comparePrevious: "与上一版本比较",
       diffNoPrevious: "没有可比较的上一版本。",
+      diffNoCurrent: "当前版本尚未加载，无法比较。",
       diffNoChanges: "此版本与比较对象之间没有内容差异。",
       editorBadgeUser: "用户",
       editorBadgeLLM: "LLM",

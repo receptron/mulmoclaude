@@ -60,6 +60,9 @@ const SNAPSHOT_NEWER_CONTENT = {
 
 const hasAction = (body: unknown, action: string): boolean => typeof body === "object" && body !== null && "action" in body && body.action === action;
 
+const isPageLoad = (body: unknown, slug: string): boolean =>
+  typeof body === "object" && body !== null && "action" in body && body.action === "page" && "pageName" in body && body.pageName === slug;
+
 interface WikiState {
   livePageBody: string;
   restoreCalls: number;
@@ -169,6 +172,37 @@ test.describe("wiki history UI (#763 PR 3 / #944)", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Restored heading" })).toBeVisible();
 
     expect(state.restoreCalls).toBe(1);
+  });
+
+  test("a version is not compared with the page left behind while its own page loads", async ({ page }) => {
+    await mockAllApis(page);
+    await setupRoutes(page, { livePageBody: ORIGINAL_BODY, restoreCalls: 0 });
+    const held: Route[] = [];
+    await page.route(
+      (url) => url.pathname === "/api/wiki",
+      async (route) => {
+        const body: unknown = route.request().method() === "POST" ? route.request().postDataJSON() : null;
+        if (isPageLoad(body, SLUG)) held.push(route);
+        else if (isPageLoad(body, "another-page")) {
+          const content = `# Another heading\n\n[[${SLUG}]]\n`;
+          await route.fulfill({ json: { data: { action: "page", title: "Another", pageName: "another-page", pageExists: true, content } } });
+        } else await route.fallback();
+      },
+    );
+
+    await page.goto("/wiki/pages/another-page");
+    await page.locator(".wiki-content .wiki-link").click();
+    await expect.poll(() => held.length).toBe(1);
+    await page.getByTestId("wiki-page-tab-history").click();
+    await page.getByTestId(`wiki-history-row-${SNAPSHOT_NEWER.stamp}`).click();
+    await expect(page.getByTestId("wiki-history-no-current")).toBeVisible();
+    await expect(page.getByTestId("wiki-history-detail")).not.toContainText("Another heading");
+
+    await page.getByTestId("wiki-history-compare-previous").click();
+    await expect(page.getByTestId("wiki-history-diff-line-del").first()).toContainText("Older heading");
+    await page.getByTestId("wiki-history-compare-current").click();
+    await Promise.all(held.splice(0).map((route) => route.fallback()));
+    await expect(page.getByTestId("wiki-history-diff-line-del").first()).toContainText("Original heading");
   });
 
   test("the text from before a restore can no longer be saved over it", async ({ page }) => {
