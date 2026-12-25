@@ -104,8 +104,6 @@ async function interceptAccounting(page: Page) {
       });
       return {
         waiting: () => waiting,
-        /** Lets the held requests go on and leaves the handler to the caller. */
-        letGo: () => release(),
         release: () => {
           handlers.delete(action);
           release();
@@ -373,8 +371,8 @@ test.describe("Accounting journal — an entry being edited", () => {
     await expect(update).toBeEnabled();
     await page.getByTestId("accounting-entry-cancel-edit").click();
 
-    const held = api.hold(ACCOUNTING_ACTIONS.getAccounts);
     const before = state.accountsByBook.get(BOOK_ID) ?? [];
+    const old = api.late(ACCOUNTING_ACTIONS.getAccounts, { bookId: BOOK_ID, accounts: before });
     const target = (state.entriesByBook.get(BOOK_ID) ?? []).find((saved) => saved.id === ENTRY_ID);
     target?.lines.push({ accountCode: "1900", debit: 3 }, { accountCode: "3900", credit: 3 });
     state.accountsByBook.set(BOOK_ID, [...before, { code: "1900", name: "Other cash", type: "asset" }, { code: "3900", name: "Other equity", type: "equity" }]);
@@ -384,15 +382,10 @@ test.describe("Accounting journal — an entry being edited", () => {
     await memo(page).fill("typed memo");
     await expect(update).toBeDisabled();
 
+    await expect.poll(old.asked).toBe(true);
     // First an answer from before the accounts were added, then the full one.
-    api.handlers.set(ACCOUNTING_ACTIONS.getAccounts, (route) => route.fulfill({ json: { bookId: BOOK_ID, accounts: before } }));
-    held.letGo();
-    const read = api.answered(ACCOUNTING_ACTIONS.getAccounts);
-    await publishChange();
-    await expect.poll(() => api.answered(ACCOUNTING_ACTIONS.getAccounts)).toBeGreaterThan(read);
-    await repainted(page);
+    await old.answer();
     await expect(update).toBeDisabled();
-    api.handlers.delete(ACCOUNTING_ACTIONS.getAccounts);
     await publishChange();
 
     await expect(update).toBeEnabled();
@@ -659,15 +652,18 @@ test.describe("Accounting — opening balances being typed", () => {
   test("lines on accounts added elsewhere are never left out of a save", async ({ page }) => {
     const { state, api, replaceOpening, publishChange } = await openBook(page, saved, "opening");
     await expect(save(page)).toBeEnabled();
-    const held = api.hold(ACCOUNTING_ACTIONS.getAccounts);
-    state.accountsByBook.set(BOOK_ID, [...(state.accountsByBook.get(BOOK_ID) ?? []), ...otherAccounts]);
+    const before = state.accountsByBook.get(BOOK_ID) ?? [];
+    const old = api.late(ACCOUNTING_ACTIONS.getAccounts, { bookId: BOOK_ID, accounts: before });
+    state.accountsByBook.set(BOOK_ID, [...before, ...otherAccounts]);
     replaceOpening(otherOpening);
     await publishChange();
     await expect(debit(page)).toHaveValue("");
     await expect(save(page)).toBeDisabled();
 
+    await expect.poll(old.asked).toBe(true);
     api.fail(ACCOUNTING_ACTIONS.getAccounts, "accounts unreadable");
-    held.letGo();
+    await old.answer();
+    await expect(save(page)).toBeDisabled();
     await publishChange();
     await expect(page.getByTestId("accounting-accounts-error")).toBeVisible();
     await expect(save(page)).toBeDisabled();

@@ -20,20 +20,24 @@ export function openingSnapshot(asOfDate: string, rows: Readonly<Record<string, 
   return JSON.stringify([asOfDate, amounts]);
 }
 
-const AMOUNT_DECIMALS = 6;
+// What a double holds for certain: enough to turn 0.1 + 0.2 back into 0.3
+// without rounding an amount anyone can have entered.
+const SUM_SIGNIFICANT_DIGITS = 15;
 
 function addAmount(total: number | null, amount: number | undefined): number | null {
   if (amount === undefined) return total;
-  return Number(((total ?? 0) + amount).toFixed(AMOUNT_DECIMALS));
+  return total === null ? amount : Number((total + amount).toPrecision(SUM_SIGNIFICANT_DIGITS));
 }
 
 /** An opening may name an account on several lines; the form has one row for
  *  each, so the row holds their sum. */
 export function openingRows(lines: readonly JournalLine[]): Record<string, OpeningRow> {
-  return lines.reduce<Record<string, OpeningRow>>((rows, { accountCode, debit, credit }) => {
-    const row = rows[accountCode] ?? { debit: null, credit: null };
-    return { ...rows, [accountCode]: { debit: addAmount(row.debit, debit), credit: addAmount(row.credit, credit) } };
-  }, {});
+  const rows = new Map<string, OpeningRow>();
+  lines.forEach(({ accountCode, debit, credit }) => {
+    const row = rows.get(accountCode);
+    rows.set(accountCode, { debit: addAmount(row?.debit ?? null, debit), credit: addAmount(row?.credit ?? null, credit) });
+  });
+  return Object.fromEntries(rows);
 }
 
 /** Whether every amount in the form is on one of these accounts. The others
