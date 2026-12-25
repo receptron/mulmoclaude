@@ -828,7 +828,7 @@ async function loadCollection(slug: string, openDetail: () => void = syncViewToS
   if (activeSlug.value !== slug) return; // the collection switched to loads itself
   loading.value = false;
   if (!result.ok) {
-    loadError.value = result.status === 404 ? "not-found" : result.error;
+    reportError(result.status === 404 ? "not-found" : result.error);
     // Dead-click safety net: a pinned shortcut for a collection/feed
     // deleted out-of-band (e.g. via chat) lands here. Self-prune it so
     // the launcher doesn't keep a button that 404s. Standalone only

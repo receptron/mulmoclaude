@@ -105,6 +105,18 @@ async function releaseLinkedRecords(page: Page, people: Awaited<ReturnType<typeo
   await nextPaint(page);
 }
 
+/** Collects the reads of the collection from here on, for the test to answer. */
+async function collectReads(page: Page): Promise<Route[]> {
+  const reads: Route[] = [];
+  await page.route(
+    (url) => url.pathname === `/api/collections/${SLUG}`,
+    (route) => {
+      reads.push(route);
+    },
+  );
+  return reads;
+}
+
 async function openTodaysForm(page: Page): Promise<void> {
   const day = page.getByTestId(`collection-calendar-day-${TODAY}`);
   await day.focus();
@@ -466,6 +478,59 @@ test.describe("a collection form open while its collection is reloaded", () => {
     await page.getByText(LATE_RECORD.title).click();
     await releaseLinkedRecords(page, people);
     await expect(page.getByTestId("collections-detail-title")).toHaveText(LATE_RECORD.id);
+  });
+
+  test("a form in the day popup stays when another operation's reload fails", async ({ page }) => {
+    const stored: StoredCollection = { collection: CALENDAR, items: [FIRST_RECORD], reads: 0 };
+    await mockCollection(page, stored);
+    const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => PUSHED);
+    const sync = await holdRoute(page, `/api/collections/${SLUG}/refresh`, () => ({ refreshed: true, written: 0, removed: 0, errors: [] }));
+    await page.goto(`/collections/${SLUG}`);
+    await page.getByTestId("collection-view-toggle-calendar").click();
+    await page.getByTestId("collections-push-calendar").click();
+    await page.getByTestId("collections-refresh-feed").click();
+    await Promise.all([push.asked, sync.asked]);
+    await openTodaysForm(page);
+    await push.release();
+    await expect(page.getByTestId("collections-refresh-note")).toBeVisible();
+
+    const reads = await collectReads(page);
+    await page.getByTestId("collections-editor-cancel").click();
+    await expect.poll(() => reads.length).toBe(1);
+    await sync.release();
+    await expect.poll(() => reads.length).toBe(2);
+    await reads[0]?.fulfill({ json: { collection: stored.collection, items: stored.items } });
+    await page.getByTestId("collection-day-view-create").click();
+    const expectSameField = await typeTitle(page, "My own");
+    const failed = page.waitForResponse((response) => response.status() === 500);
+    await reads[1]?.fulfill({ status: 500, json: { error: "cannot read" } });
+    await (await failed).finished();
+    await nextPaint(page);
+    await expectSameField();
+    await page.getByTestId("collections-editor-cancel").click();
+    await expect(page.getByText(/cannot read/)).toBeVisible();
+  });
+
+  test("a saved record and the one the address asks for open before linked records are read", async ({ page }) => {
+    await mockCollection(page, { collection: LINKED, items: [FIRST_RECORD, LATE_RECORD], reads: 0 });
+    await page.route(
+      (url) => url.pathname === `/api/collections/${SLUG}/items/${LATE_RECORD.id}`,
+      (route) => route.fulfill({ json: { itemId: LATE_RECORD.id, item: LATE_RECORD } }),
+    );
+    const first = await holdLinkedRecords(page);
+    await page.goto(`/collections/${SLUG}?selected=${FIRST_RECORD.id}`);
+    await first.asked;
+    await expect(page.getByTestId("collections-detail-title")).toHaveText(FIRST_RECORD.id);
+    await releaseLinkedRecords(page, first);
+    await page.getByTestId("collections-detail-close").click();
+
+    await page.getByText(LATE_RECORD.title).click();
+    await page.getByTestId("collections-detail-edit").click();
+    const second = await holdLinkedRecords(page);
+    await page.getByTestId("collections-editor-save").click();
+    await second.asked;
+    await expect(page.getByTestId("collections-detail-title")).toHaveText(LATE_RECORD.id);
+    await releaseLinkedRecords(page, second);
   });
 
   test("a problem the push reports shows after the form, also with a search that matches nothing", async ({ page }) => {
