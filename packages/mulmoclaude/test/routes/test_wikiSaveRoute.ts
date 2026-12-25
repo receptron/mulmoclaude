@@ -113,6 +113,21 @@ describe("POST /api/wiki — action: save", () => {
     __resetPageIndexCache();
   });
 
+  it("refuses a name that only resolves to a similar page, and leaves that page alone", async () => {
+    const filePath = path.join(pagesDir, "project-notes.md");
+    const original = "# Notes\n\n- [ ] task\n";
+    await writeFile(filePath, original, "utf-8");
+
+    const read = mockRes();
+    await postWikiHandler(req({ action: "page", pageName: "project" }), read.res);
+    assert.match(JSON.stringify(read.state.body), /project-notes/, "the read has to resolve to the similar page");
+
+    const { state, res } = mockRes();
+    await postWikiHandler(req({ action: "save", pageName: "project", content: "# Other\n" }), res);
+    assert.equal(state.status, 404);
+    assert.equal(await readFile(filePath, "utf-8"), original);
+  });
+
   it("overwrites an existing page atomically (with auto-stamped frontmatter)", async () => {
     // Post-#895-PR-B: even body-only saves get a frontmatter
     // envelope stamped with created / updated / editor. The body

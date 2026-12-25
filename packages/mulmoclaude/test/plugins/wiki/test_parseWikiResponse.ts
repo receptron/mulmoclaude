@@ -9,8 +9,10 @@ const pageEntry = { title: "Home", slug: "home", description: "Landing page", ta
 
 describe("extractWikiData", () => {
   it("keeps the fields the views render", () => {
-    const parsed = extractWikiData({ data: { action: "page", title: "Home", content: "# Home", pageEntries: [pageEntry], pageExists: true } });
-    assert.deepEqual(parsed, { action: "page", title: "Home", content: "# Home", pageEntries: [pageEntry], pageExists: true });
+    const parsed = extractWikiData({
+      data: { action: "page", title: "Home", content: "# Home", pageEntries: [pageEntry], pageName: "home", pageExists: true },
+    });
+    assert.deepEqual(parsed, { action: "page", title: "Home", content: "# Home", pageEntries: [pageEntry], pageName: "home", pageExists: true });
   });
 
   it("defaults a missing tags list to empty rather than dropping the entry", () => {
@@ -24,6 +26,7 @@ describe("extractWikiData", () => {
       title: undefined,
       content: undefined,
       pageEntries: undefined,
+      pageName: undefined,
       pageExists: undefined,
     });
   });
@@ -36,6 +39,7 @@ describe("extractWikiData", () => {
     assert.equal(extractWikiData({ data: { action: 1 } }), null);
     assert.equal(extractWikiData({ data: { title: null } }), null);
     assert.equal(extractWikiData({ data: { content: [] } }), null);
+    assert.equal(extractWikiData({ data: { pageName: 1 } }), null);
     assert.equal(extractWikiData({ data: { pageExists: "yes" } }), null);
   });
 

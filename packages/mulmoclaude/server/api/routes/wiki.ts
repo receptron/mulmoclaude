@@ -211,7 +211,9 @@ type SaveOutcome = { ok: true; absPath: string } | { ok: false; reason: "not-fou
 
 async function saveExistingPage(pageName: string, content: string): Promise<SaveOutcome> {
   const absPath = await resolvePagePath(workspacePath, pageName);
-  if (!absPath) return { ok: false, reason: "not-found" };
+  // The resolver also finds pages by a similar name or title. A save replaces
+  // the whole file, so it must not land on a file other than the one named.
+  if (!absPath || path.basename(absPath, ".md") !== pageName) return { ok: false, reason: "not-found" };
   // Funnel through the wiki-page write helper. Atomic write is
   // guaranteed inside; the helper also routes the (old, new) pair
   // to the snapshot pipeline (#763 PR 2 — currently a no-op stub).

@@ -30,9 +30,10 @@ const parsePageEntries = (value: unknown): WikiPageEntry[] | null => {
  *  `undefined`, which is what the views' own `?? default` is there for. */
 export const extractWikiData = (json: unknown): WikiDataPatch | null => {
   if (!isRecord(json) || !isRecord(json.data)) return null;
-  const { action, title, content, pageEntries, pageExists } = json.data;
-  if (!isOptionalString(action) || !isOptionalString(title) || !isOptionalString(content) || !isOptionalBoolean(pageExists)) return null;
+  const { action, title, content, pageEntries, pageName, pageExists } = json.data;
+  if (!isOptionalString(action) || !isOptionalString(title) || !isOptionalString(content)) return null;
+  if (!isOptionalString(pageName) || !isOptionalBoolean(pageExists)) return null;
   const entries = pageEntries === undefined ? undefined : parsePageEntries(pageEntries);
   if (entries === null) return null;
-  return { action, title, content, pageEntries: entries, pageExists };
+  return { action, title, content, pageEntries: entries, pageName, pageExists };
 };

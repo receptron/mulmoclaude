@@ -3,16 +3,15 @@ import { useI18n } from "vue-i18n";
 import { WIKI_ACTION } from "@mulmoclaude/core/wiki";
 import { apiPost } from "../../../utils/api";
 import { errorMessage } from "../../../utils/errors";
-import { editablePage } from "../editablePage";
 import { computeToggledContent } from "../helpers";
+import type { LoadedPage } from "../loadedPage";
 import { createTaskSaveQueue, type SaveResult } from "../taskSaveQueue";
 
 interface WikiPageSaveDeps {
   action: Ref<string>;
   content: Ref<string>;
-  contentSlug: Readonly<Ref<string | null>>;
+  loadedPage: Readonly<Ref<LoadedPage | null>>;
   navError: Ref<string | null>;
-  currentSlug: () => string | null;
   endpointBase: string;
   refresh: () => Promise<boolean>;
 }
@@ -26,8 +25,7 @@ function revert(target: HTMLInputElement): void {
 }
 
 // Thin DOM/optimistic-update glue over the pure `createTaskSaveQueue`, which
-// owns the serialisation + generation-invalidation + page-switch rules
-// (#775). This composable only wires the wiki API, i18n, and the checkbox
+// owns the serialisation + reload + page-switch rules (#775). This composable only wires the wiki API, i18n, and the checkbox
 // event into that queue.
 export function useWikiPageSave(deps: WikiPageSaveDeps): WikiPageSave {
   const { t } = useI18n();
@@ -48,7 +46,7 @@ export function useWikiPageSave(deps: WikiPageSaveDeps): WikiPageSave {
       }
     },
     refresh: () => deps.refresh(),
-    getCurrentSlug: deps.currentSlug,
+    isLoaded: (page) => deps.loadedPage.value === page,
     onError: (message) => {
       deps.navError.value = message;
     },
@@ -59,9 +57,9 @@ export function useWikiPageSave(deps: WikiPageSaveDeps): WikiPageSave {
 
   function onTaskCheckboxClick(event: MouseEvent, target: HTMLInputElement): void {
     const root = event.currentTarget;
-    const pageName = editablePage({ action: deps.action.value, contentSlug: deps.contentSlug.value, currentSlug: deps.currentSlug() });
+    const page = deps.loadedPage.value;
     // Only the live page view persists toggles; everything else is read-only.
-    if (!pageName || !(root instanceof HTMLElement)) {
+    if (deps.action.value !== WIKI_ACTION.page || !page || !(root instanceof HTMLElement)) {
       revert(target);
       return;
     }
@@ -78,7 +76,7 @@ export function useWikiPageSave(deps: WikiPageSaveDeps): WikiPageSave {
     // Optimistic local update — re-render is driven by content's watcher.
     deps.content.value = result.content;
     deps.navError.value = null;
-    queue.queueSave(pageName, result.content);
+    queue.queueSave(page, result.content);
   }
 
   return { onTaskCheckboxClick };

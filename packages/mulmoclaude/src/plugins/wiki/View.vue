@@ -260,7 +260,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import type { ToolResultComplete } from "gui-chat-protocol/vue";
@@ -288,6 +288,7 @@ import { PAGE_TAB, type PageTab } from "./pageTab";
 import { useWikiNavigation } from "./composables/useWikiNavigation";
 import { useTagFilter } from "./composables/useTagFilter";
 import { useWikiGraph } from "./composables/useWikiGraph";
+import { loadedPageOf, type LoadedPage } from "./loadedPage";
 import { useWikiPageSave } from "./composables/useWikiPageSave";
 import { useWikiPageEdit } from "./composables/useWikiPageEdit";
 
@@ -316,9 +317,9 @@ const emit = defineEmits<{ updateResult: [result: ToolResultComplete] }>();
 const action = ref(props.selectedResult?.data?.action ?? "index");
 const title = ref(props.selectedResult?.data?.title ?? "Wiki");
 const content = ref(props.selectedResult?.data?.content ?? "");
-// The page `content` was read from. The URL changes before the next page's
-// text arrives, so the two can name different pages.
-const contentSlug = ref<string | null>(props.selectedResult?.data?.pageName ?? null);
+// The page `content` belongs to; null while another page is on its way, so
+// that an edit can never be saved under that page's name.
+const loadedPage = shallowRef<LoadedPage | null>(loadedPageOf(props.selectedResult?.data, null));
 // Frontmatter view of the loaded page content. Drives the
 // metadata bar (Created / Updated / Editor / Tags) above the
 // rendered body. `useMarkdownDoc` is reactive so editing or
@@ -425,15 +426,43 @@ async function downloadZipFile() {
   await rawDownloadZip(content.value, filename, { baseDir: "data/wiki/pages", stripFrontmatter: true });
 }
 
-function applyWikiResult(data: WikiDataPatch | undefined, slug: string | null): void {
+function applyWikiResult(data: WikiDataPatch | undefined, requested: string | null): void {
   action.value = data?.action ?? "index";
   title.value = data?.title ?? "Wiki";
   content.value = data?.content ?? "";
-  contentSlug.value = slug;
+  loadedPage.value = loadedPageOf(data, requested);
   pageEntries.value = data?.pageEntries ?? [];
   pageExists.value = data?.pageExists ?? true;
   syncGraphFromResult(data);
 }
+
+const { refresh, abort: abortFreshFetch } = useFreshPluginData<WikiDataPatch>({
+  // Slug-aware: when the view is currently showing a specific page,
+  // fetch that page by slug; otherwise fetch the index. Reads the
+  // slug via `currentSlug()` so both mount paths are covered —
+  // standalone /wiki/<slug> via route params, embedded WikiView via
+  // selectedResult. Reading only from selectedResult would make a
+  // failed-save `refresh()` reload the index instead of the page
+  // and clobber the user's view (#775 / codex iter 2).
+  endpoint: () => {
+    const slug = action.value === "page" ? currentSlug() : null;
+    return slug ? `${wikiEndpoints.base}?slug=${encodeURIComponent(slug)}` : wikiEndpoints.base;
+  },
+  extract: extractWikiData,
+  apply: (data) => {
+    // The endpoint only fetches the correct payload for index / page
+    // views; for log / lint_report / page-edit it returns the bare index,
+    // which would clobber the embedded result. Skip those (mirrors the
+    // guard Preview.vue carries — CodeRabbit V1 #6).
+    if (action.value !== WIKI_ACTION.index && action.value !== WIKI_ACTION.page) return;
+    action.value = data.action ?? "index";
+    title.value = data.title ?? "Wiki";
+    content.value = data.content ?? "";
+    loadedPage.value = loadedPageOf(data, currentSlug());
+    pageEntries.value = data.pageEntries ?? [];
+    pageExists.value = data.pageExists ?? true;
+  },
+});
 
 // Monotonic token so a slow POST for one navigation can't apply after the
 // user has already navigated somewhere else (rapid page ↔ tab switching):
@@ -443,6 +472,9 @@ let callApiSeq = 0;
 
 async function callApi(body: { action: string; pageName?: string }) {
   const seq = ++callApiSeq;
+  // A reload still on its way would put older text back over this response.
+  abortFreshFetch();
+  loadedPage.value = null;
   navError.value = null;
   const response = await apiPost<{ data?: Partial<WikiData> }>(wikiEndpoints.base, body);
   if (seq !== callApiSeq) return;
@@ -462,45 +494,11 @@ async function callApi(body: { action: string; pageName?: string }) {
   }
 }
 
-const slugToFetch = (): string | null => (action.value === "page" ? currentSlug() : null);
-let refreshSlug: string | null = null;
-
-const { refresh, abort: abortFreshFetch } = useFreshPluginData<WikiDataPatch>({
-  // Slug-aware: when the view is currently showing a specific page,
-  // fetch that page by slug; otherwise fetch the index. Reads the
-  // slug via `currentSlug()` so both mount paths are covered —
-  // standalone /wiki/<slug> via route params, embedded WikiView via
-  // selectedResult. Reading only from selectedResult would make a
-  // failed-save `refresh()` reload the index instead of the page
-  // and clobber the user's view (#775 / codex iter 2).
-  endpoint: () => {
-    refreshSlug = slugToFetch();
-    return refreshSlug ? `${wikiEndpoints.base}?slug=${encodeURIComponent(refreshSlug)}` : wikiEndpoints.base;
-  },
-  extract: extractWikiData,
-  apply: (data) => {
-    // The endpoint only fetches the correct payload for index / page
-    // views; for log / lint_report / page-edit it returns the bare index,
-    // which would clobber the embedded result. Skip those (mirrors the
-    // guard Preview.vue carries — CodeRabbit V1 #6).
-    if (action.value !== WIKI_ACTION.index && action.value !== WIKI_ACTION.page) return;
-    // The user opened another page while this response was on its way.
-    if (refreshSlug !== slugToFetch()) return;
-    action.value = data.action ?? "index";
-    title.value = data.title ?? "Wiki";
-    content.value = data.content ?? "";
-    contentSlug.value = refreshSlug;
-    pageEntries.value = data.pageEntries ?? [];
-    pageExists.value = data.pageExists ?? true;
-  },
-});
-
 const { onTaskCheckboxClick } = useWikiPageSave({
   action,
   content,
-  contentSlug,
+  loadedPage,
   navError,
-  currentSlug,
   endpointBase: wikiEndpoints.base,
   refresh,
 });
@@ -520,7 +518,10 @@ function handleRestored(): void {
   // Refresh the page content so the restored body shows up. Reload
   // the graph too — a restored version may add or drop `[[links]]`,
   // which changes this page's "Linked references".
-  void refresh();
+  if (!loadRoute()) {
+    loadedPage.value = null;
+    void refresh();
+  }
   void loadGraph();
 }
 
@@ -554,7 +555,7 @@ watch(
       action.value = data.action ?? "index";
       title.value = data.title ?? data.slug ?? "Wiki";
       content.value = data.content ?? "";
-      contentSlug.value = data.pageName ?? null;
+      loadedPage.value = loadedPageOf(data, null);
       pageEntries.value = data.pageEntries ?? [];
       pageExists.value = data.pageExists ?? true;
     }
@@ -581,19 +582,19 @@ watch(
 // and redirected to `/wiki`; by the time the watcher fires, the
 // params are known-safe. `readWikiRouteTarget` returning `null` here
 // therefore means an unexpected shape — fall back to the index view.
-watch(
-  () => (route.name === PAGE_WIKI ? [route.params.section, route.params.slug] : null),
-  (params) => {
-    if (!params) return;
-    const target = readWikiRouteTarget({ section: params[0], slug: params[1] }) ?? { kind: "index" };
-    if (target.kind === "page") {
-      callApi({ action: WIKI_ACTION.page, pageName: target.slug });
-    } else {
-      callApi({ action: wikiActionFor(target) });
-    }
-  },
-  { immediate: true },
-);
+watch(() => (route.name === PAGE_WIKI ? [route.params.section, route.params.slug] : null), loadRoute, { immediate: true });
+
+/** Loads what the URL names. False when the view is not the /wiki page. */
+function loadRoute(): boolean {
+  if (route.name !== PAGE_WIKI) return false;
+  const target = readWikiRouteTarget({ section: route.params.section, slug: route.params.slug }) ?? { kind: "index" };
+  if (target.kind === "page") {
+    void callApi({ action: WIKI_ACTION.page, pageName: target.slug });
+  } else {
+    void callApi({ action: wikiActionFor(target) });
+  }
+  return true;
+}
 
 /** Base directory for wiki content, adjusted by the current view. */
 const WIKI_BASE_DIR = computed(() => (action.value === "page" || action.value === "page-edit" ? WIKI_PAGES_DIR : WIKI_DATA_DIR));
