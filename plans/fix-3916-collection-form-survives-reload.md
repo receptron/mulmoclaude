@@ -20,7 +20,7 @@ deletion, and a custom view's deletion.
   leaves alone what was opened or closed since its read began, and follows an address that has changed since then. A record
   that is open when the answer comes in shows the new contents, or closes if it is gone.
 - What is to be opened is kept once for the view, not per load. A load that starts before another is done takes it over,
-  the newest one opens it, and an address that changes meanwhile replaces it.
+  the newest one opens it, and an address that asks for another record meanwhile replaces it.
 - Opening the record before the linked collections are read was tried: it let the user into a form before the linked records
   were there, and the form changes shape when they arrive.
 - A save reads everything itself, so it drops a held reload.

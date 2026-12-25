@@ -819,15 +819,18 @@ const { chatOpen, openChat, closeChat, submitChat, onItemChat } = useCollectionC
 // point it always did.
 const collectionHeaderRef = ref<InstanceType<typeof CollectionHeader> | null>(null);
 
-interface PendingDetail {
-  slug: string;
+interface DetailToOpen {
+  recordId: string | null;
   open: () => void;
+}
+interface PendingDetail extends DetailToOpen {
+  slug: string;
 }
 
 /** What the view opens once its newest load is done. There is one for the view,
  *  not one per load: a load that starts before another is done takes it over.
  *  Whatever is opened or closed meanwhile, by the user or the view, ends it, and
- *  a changed address replaces it. */
+ *  an address that asks for another record replaces it. */
 let pendingDetail: PendingDetail | null = null;
 let newestLoad: symbol | null = null;
 watch(
@@ -838,9 +841,13 @@ watch(
   { flush: "sync" },
 );
 
-function nextPendingDetail(slug: string, open?: () => void): PendingDetail {
-  if (!open && pendingDetail?.slug === slug) return pendingDetail;
-  return { slug, open: open ?? syncViewToSelected };
+function pendingFromAddress(slug: string): PendingDetail {
+  return { slug, recordId: activeSelected.value ?? null, open: syncViewToSelected };
+}
+
+function nextPendingDetail(slug: string, detail?: DetailToOpen): PendingDetail {
+  if (detail) return { slug, ...detail };
+  return pendingDetail?.slug === slug ? pendingDetail : pendingFromAddress(slug);
 }
 
 /** Whether `load` is the newest one, which is over with this. */
@@ -857,15 +864,15 @@ function openPendingDetail(load: symbol): void {
   open();
 }
 
-/** `openDetail` opens what is to be open once everything is read. Without one, it
+/** `detailToOpen` is what is to be open once everything is read. Without one, it
  *  is what an unfinished load was to open, or else what the address asks for. */
-async function loadCollection(slug: string, openDetail?: () => void): Promise<void> {
+async function loadCollection(slug: string, detailToOpen?: DetailToOpen): Promise<void> {
   // Snapshot the shortcut kind BEFORE the await — if the user navigates
   // between /feeds/:slug and /collections/:slug while the fetch is in
   // flight, reading route.name in the 404 branch could unpin the wrong
   // (kind, slug) pair.
   const requestedKind = !embedded.value && cui.isFeedRoute() ? "feed" : "collection";
-  const detail = nextPendingDetail(slug, openDetail);
+  const detail = nextPendingDetail(slug, detailToOpen);
   loading.value = true;
   loadErrors.value = [];
   collection.value = null;
@@ -1773,7 +1780,7 @@ async function reloadKeepingOpen(slug: string): Promise<void> {
     openDay.value = day;
   };
   const isOpen = shownId !== null || day !== null;
-  await loadCollection(slug, pendingDetail?.slug === slug && !isOpen ? undefined : reopen);
+  await loadCollection(slug, pendingDetail?.slug === slug && !isOpen ? undefined : { recordId: shownId, open: reopen });
 }
 
 /** Close the form and return to the saved record's read-only detail (for
@@ -1781,11 +1788,12 @@ async function reloadKeepingOpen(slug: string): Promise<void> {
 async function showSaved(slug: string, savedId: string): Promise<void> {
   closeEditor();
   dropHeldRefetch();
-  await loadCollection(slug, () => {
+  const openSaved = (): void => {
     const saved = findItemById(savedId);
     if (saved) showDetail(saved);
     else syncViewToSelected();
-  });
+  };
+  await loadCollection(slug, { recordId: savedId, open: openSaved });
 }
 
 onUnmounted(() => {
@@ -1840,9 +1848,12 @@ function followSelected(): void {
 }
 
 watch(activeSelected, () => {
+  // A click on a record also puts it in the address, a moment after a reload has
+  // noted it together with its day.
+  if (pendingDetail && pendingDetail.recordId === activeSelected.value) return;
   const isUnfinished = newestLoad !== null || pendingDetail !== null;
   followSelected();
   // The records on screen may not have it yet, or not be there at all.
-  if (isUnfinished && !editing.value && activeSlug.value) pendingDetail = { slug: activeSlug.value, open: syncViewToSelected };
+  if (isUnfinished && !editing.value && activeSlug.value) pendingDetail = pendingFromAddress(activeSlug.value);
 });
 </script>

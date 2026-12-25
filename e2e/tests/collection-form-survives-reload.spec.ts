@@ -4,6 +4,7 @@
 
 import { test, expect, type Locator, type Page, type Route } from "@playwright/test";
 import { mockAllApis } from "../fixtures/api";
+import { ONE_HOUR_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 
 const SLUG = "news";
 const FIRST_RECORD = { id: "first", title: "First story" };
@@ -811,6 +812,61 @@ test.describe("a collection view whose saves, reloads and failures overlap", () 
     await reads[0]?.fulfill({ json: { collection: LINKED, items: [{ ...FIRST_RECORD, day: TODAY }, LATE_RECORD] } });
     await expect(page.getByTestId("collection-day-view-detail")).toBeVisible();
   });
+});
+
+test.describe("what a collection view shows once a reload is done", () => {
+  test.beforeEach(async ({ page }) => {
+    await mockAllApis(page);
+  });
+
+  test("a record picked in the day popup over a form stays there after the held reload", async ({ page }) => {
+    const dated = { ...FIRST_RECORD, day: TODAY };
+    await mockCollection(page, { collection: CALENDAR, items: [dated], reads: 0 });
+    const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => PUSHED);
+    await page.goto(`/collections/${SLUG}`);
+    await page.getByTestId("collection-view-toggle-calendar").click();
+    await page.getByTestId("collections-push-calendar").click();
+    await push.asked;
+    await openTodaysForm(page);
+    await push.release();
+    await expect(page.getByTestId("collections-refresh-note")).toBeVisible();
+    const reads = await collectReads(page);
+    await page.getByTestId(`collection-day-view-allday-${dated.id}`).click();
+    await expect.poll(() => reads.length).toBe(1);
+    await expect(page).toHaveURL(/selected=first/);
+    await reads[0]?.fulfill({ json: { collection: CALENDAR, items: [dated] } });
+    await expect(page.getByTestId("collection-day-view-detail")).toBeVisible();
+    await expect(page.getByTestId("collections-record-modal")).toHaveCount(0);
+  });
+
+  for (const opensForm of [false, true]) {
+    test(`an agent refresh ${opensForm ? "stays with a form opened" : "leaves for its chat without a form"} while linked records are read`, async ({
+      page,
+    }) => {
+      const agentFed = { ...LINKED, schema: { ...LINKED.schema, googleCalendar: undefined, ingest: { kind: "agent" } } };
+      await mockCollection(page, { collection: agentFed, items: [FIRST_RECORD], reads: 0 });
+      await page.route(
+        (url) => url.pathname === `/api/collections/${SLUG}/refresh`,
+        (route) => route.fulfill({ json: { refreshed: true, written: 0, errors: [], dispatched: true, chatId: "agent-chat" } }),
+      );
+      await page.goto(`/collections/${SLUG}`);
+      await expect(page.getByText(FIRST_RECORD.title)).toBeVisible();
+      const people = await holdLinkedRecords(page);
+      await page.getByTestId("collections-refresh-feed").click();
+      await people.asked;
+      if (!opensForm) {
+        await people.release();
+        await expect(page).toHaveURL(/\/chat\/agent-chat/);
+        return;
+      }
+      await page.getByTestId("collections-add-item").click();
+      const expectSameField = await typeTitle(page, "My own");
+      await releaseLinkedRecords(page, people);
+      await expect(page.getByTestId("collections-refresh-note")).toBeVisible();
+      await expectSameField();
+      await expect(page).toHaveURL(new RegExp(`/collections/${SLUG}`));
+    });
+  }
 
   test("a new form cancelled in the day popup leaves the day open after a held reload", async ({ page }) => {
     await mockCollection(page, { collection: CALENDAR, items: [{ ...FIRST_RECORD, day: TODAY }], reads: 0 });
@@ -865,7 +921,8 @@ test.describe("a collection view whose saves, reloads and failures overlap", () 
     await mockCollection(page, { collection: { ...CALENDAR, schema: { ...CALENDAR.schema, views: [view] } }, items: [FIRST_RECORD], reads: 0 });
     await page.route(
       (url) => url.pathname === `/api/collections/${SLUG}/view-token`,
-      (route) => route.fulfill({ json: { token: "tok", exp: Date.now() + 3_600_000, dataUrl: `/api/collections/${SLUG}/view-data`, capabilities: ["read"] } }),
+      (route) =>
+        route.fulfill({ json: { token: "tok", exp: Date.now() + ONE_HOUR_MS, dataUrl: `/api/collections/${SLUG}/view-data`, capabilities: ["read"] } }),
     );
     let framesLoaded = 0;
     await page.route(
