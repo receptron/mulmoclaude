@@ -665,7 +665,7 @@ async function refreshFeed(): Promise<void> {
     loadError.value = result.error;
     return;
   }
-  await loadCollection(current.slug);
+  await reloadAfterOperation(current.slug);
   // refreshOne reports retriever failures via `errors` even on HTTP 200, so
   // surface them — otherwise a failed refresh looks like success.
   if (result.data.errors.length > 0) {
@@ -698,7 +698,7 @@ async function pushCalendar(): Promise<void> {
     loadError.value = result.error;
     return;
   }
-  await loadCollection(current.slug);
+  await reloadAfterOperation(current.slug);
   reportPush(result.data);
 }
 
@@ -1073,7 +1073,7 @@ const canConfigureViews = computed<boolean>(() => !embedded.value && hasCustomVi
  *  row + the modal's own list reflect the removal. */
 async function onViewsChanged(): Promise<void> {
   const current = collection.value;
-  if (current) await loadCollection(current.slug);
+  if (current) await reloadAfterOperation(current.slug);
 }
 
 // In-view override for which enum field groups the board; null ⇒ the schema
@@ -1427,7 +1427,7 @@ async function confirmDelete(item: CollectionItem): Promise<void> {
     loadError.value = result.error;
     return;
   }
-  await loadCollection(slug);
+  await reloadAfterOperation(slug);
 }
 
 // Delete the whole collection (skill + records), not just one item.
@@ -1649,7 +1649,15 @@ watch(
 // clobbers the user's draft. A change that lands mid-edit sets a pending flag
 // that the `editing` watch below flushes once the edit ends — whether it ends
 // by save or cancel — so a cancelled edit doesn't leave the view stale.
-useLiveCollectionRefresh({ activeSlug, editing, cui, refreshItemsInPlace });
+const { reloadUnlessEditing } = useLiveCollectionRefresh({ activeSlug, editing, cui, refreshItemsInPlace });
+
+/** Reload after an operation the user started on `slug` has succeeded. A form
+ *  opened meanwhile holds the reload back: `loadCollection` would take it down. */
+async function reloadAfterOperation(slug: string): Promise<void> {
+  // A held reload is done in place, which leaves an earlier error on screen.
+  if (activeSlug.value === slug) loadError.value = null;
+  await reloadUnlessEditing(slug, loadCollection);
+}
 
 onUnmounted(() => {
   if (refreshNoteTimer !== undefined) clearTimeout(refreshNoteTimer);

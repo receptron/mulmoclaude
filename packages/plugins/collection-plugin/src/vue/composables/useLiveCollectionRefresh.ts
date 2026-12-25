@@ -14,7 +14,7 @@
 import { onUnmounted, watch, type Ref } from "vue";
 import type { EditState } from "@mulmoclaude/core/collection";
 import type { CollectionUi } from "../uiContext";
-import { LIVE_REFRESH_DEBOUNCE_MS, debouncedChangeAction, shouldFlushDeferredRefresh } from "../liveRefresh";
+import { LIVE_REFRESH_DEBOUNCE_MS, dueRefetchAction, shouldFlushDeferredRefresh } from "../liveRefresh";
 
 interface UseLiveCollectionRefreshParams {
   activeSlug: Readonly<Ref<string | undefined>>;
@@ -27,10 +27,17 @@ interface UseLiveCollectionRefreshParams {
   refreshItemsInPlace: (slug: string) => Promise<void>;
 }
 
-export function useLiveCollectionRefresh({ activeSlug, editing, cui, refreshItemsInPlace }: UseLiveCollectionRefreshParams): void {
+interface LiveCollectionRefresh {
+  /** Run `reload` for the collection an operation was started on, or hold a
+   *  refetch until the form closes when one is open. Nothing to do once the view
+   *  has moved to another collection. */
+  reloadUnlessEditing: (slug: string, reload: (slug: string) => Promise<void>) => Promise<void>;
+}
+
+export function useLiveCollectionRefresh({ activeSlug, editing, cui, refreshItemsInPlace }: UseLiveCollectionRefreshParams): LiveCollectionRefresh {
   let changeUnsub: (() => void) | null = null;
   let liveRefreshTimer: ReturnType<typeof setTimeout> | undefined;
-  let pendingRemoteRefresh = false;
+  let pendingRefresh = false;
 
   function clearLiveRefreshTimer(): void {
     if (liveRefreshTimer !== undefined) {
@@ -39,25 +46,29 @@ export function useLiveCollectionRefresh({ activeSlug, editing, cui, refreshItem
     }
   }
 
+  async function reloadUnlessEditing(slug: string, reload: (slug: string) => Promise<void>): Promise<void> {
+    const action = dueRefetchAction(editing.value !== null, activeSlug.value, slug);
+    if (action === "defer") {
+      pendingRefresh = true; // defer past the edit, don't drop it
+      return;
+    }
+    if (action === "refresh") await reload(slug);
+  }
+
   function onRemoteChange(slug: string): void {
     clearLiveRefreshTimer();
     liveRefreshTimer = setTimeout(() => {
       liveRefreshTimer = undefined;
-      const action = debouncedChangeAction(editing.value !== null, activeSlug.value, slug);
-      if (action === "defer") {
-        pendingRemoteRefresh = true; // defer past the edit, don't drop it
-        return;
-      }
-      if (action === "refresh") void refreshItemsInPlace(slug);
+      void reloadUnlessEditing(slug, refreshItemsInPlace);
     }, LIVE_REFRESH_DEBOUNCE_MS);
   }
 
-  // Flush a remote change that arrived mid-edit once the edit ends (save or
+  // Flush a refetch that came due mid-edit once the edit ends (save or
   // cancel). The save path refetches on its own, but cancel has no other refresh
   // path — without this, a cancelled edit would strand the deferred update.
   watch(editing, (current) => {
-    if (!shouldFlushDeferredRefresh(current !== null, pendingRemoteRefresh)) return;
-    pendingRemoteRefresh = false;
+    if (!shouldFlushDeferredRefresh(current !== null, pendingRefresh)) return;
+    pendingRefresh = false;
     if (activeSlug.value) void refreshItemsInPlace(activeSlug.value);
   });
 
@@ -79,4 +90,6 @@ export function useLiveCollectionRefresh({ activeSlug, editing, cui, refreshItem
     changeUnsub = null;
     clearLiveRefreshTimer();
   });
+
+  return { reloadUnlessEditing };
 }

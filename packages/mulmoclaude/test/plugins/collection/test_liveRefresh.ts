@@ -9,7 +9,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { LIVE_REFRESH_DEBOUNCE_MS, debouncedChangeAction, shouldFlushDeferredRefresh } from "../../../../plugins/collection-plugin/src/vue/liveRefresh";
+import { LIVE_REFRESH_DEBOUNCE_MS, dueRefetchAction, shouldFlushDeferredRefresh } from "../../../../plugins/collection-plugin/src/vue/liveRefresh";
 
 describe("LIVE_REFRESH_DEBOUNCE_MS", () => {
   it("is a small positive window so a bulk write collapses to one refetch", () => {
@@ -17,24 +17,24 @@ describe("LIVE_REFRESH_DEBOUNCE_MS", () => {
   });
 });
 
-describe("debouncedChangeAction", () => {
+describe("dueRefetchAction", () => {
   // The guard: while an edit is open the change is DEFERRED regardless of slug —
   // never refreshed, so the user's draft is never clobbered.
   it("defers while an edit is unsaved (even on the fired slug)", () => {
-    assert.equal(debouncedChangeAction(true, "todos", "todos"), "defer");
-    assert.equal(debouncedChangeAction(true, "other", "todos"), "defer");
-    assert.equal(debouncedChangeAction(true, undefined, "todos"), "defer");
+    assert.equal(dueRefetchAction(true, "todos", "todos"), "defer");
+    assert.equal(dueRefetchAction(true, "other", "todos"), "defer");
+    assert.equal(dueRefetchAction(true, undefined, "todos"), "defer");
   });
 
   it("refreshes when not editing and still on the collection that fired", () => {
-    assert.equal(debouncedChangeAction(false, "todos", "todos"), "refresh");
+    assert.equal(dueRefetchAction(false, "todos", "todos"), "refresh");
   });
 
   // The user switched collections mid-flight — the change was for a collection
   // we're no longer viewing, so drop it.
   it("skips when not editing but the active slug moved away", () => {
-    assert.equal(debouncedChangeAction(false, "other", "todos"), "skip");
-    assert.equal(debouncedChangeAction(false, undefined, "todos"), "skip");
+    assert.equal(dueRefetchAction(false, "other", "todos"), "skip");
+    assert.equal(dueRefetchAction(false, undefined, "todos"), "skip");
   });
 });
 
