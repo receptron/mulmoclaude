@@ -4,6 +4,7 @@ import { useI18n } from "vue-i18n";
 import { formatSmartTime } from "../../../utils/format/date";
 import { fetchHistorySnapshot, restoreHistorySnapshot, type SnapshotContent, type SnapshotSummary } from "./api";
 import { DIFF_LINE_KIND, joinFrontmatterAndBody, renderUnifiedDiff, stripAutoStampKeys, type DiffHunk, type DiffLineKind } from "./diff";
+import type { PageText } from "./currentPage";
 import RestoreConfirm from "./RestoreConfirm.vue";
 
 const props = defineProps<{
@@ -15,10 +16,9 @@ const props = defineProps<{
    *  null when this is the oldest entry. Used for the "compare with previous"
    *  toggle. */
   previousSummary: SnapshotSummary | null;
-  /** Live page body + frontmatter, supplied by the parent so we don't
-   *  re-fetch on tab switches. */
-  currentBody: string;
-  currentMeta: Record<string, unknown>;
+  /** The live page, supplied by the parent so we don't re-fetch on tab
+   *  switches. Null when `slug` is not loaded. */
+  current: PageText | null;
 }>();
 
 const emit = defineEmits<{
@@ -149,8 +149,10 @@ const hunks = computed<DiffHunk[]>(() => {
   const right = joinFrontmatterAndBody(rightMeta, snapshot.value.body);
 
   if (compareTarget.value === COMPARE_TARGET.current) {
-    const leftMeta = stripAutoStampKeys(props.currentMeta);
-    const left = joinFrontmatterAndBody(leftMeta, props.currentBody);
+    // Every line shows as added, as for a deleted page: it is the only way to read the version before restoring it.
+    if (props.current === null) return renderUnifiedDiff("", right, 3);
+    const leftMeta = stripAutoStampKeys(props.current.meta);
+    const left = joinFrontmatterAndBody(leftMeta, props.current.body);
     return renderUnifiedDiff(left, right, 3);
   }
   // compare with previous
@@ -160,11 +162,13 @@ const hunks = computed<DiffHunk[]>(() => {
   return renderUnifiedDiff(left, right, 3);
 });
 
+const showNoCurrentMessage = computed(() => compareTarget.value === COMPARE_TARGET.current && props.current === null);
 const showNoPreviousMessage = computed(() => compareTarget.value === COMPARE_TARGET.previous && props.previousSummary === null);
 const showPreviousFetchError = computed(() => compareTarget.value === COMPARE_TARGET.previous && previousFetchError.value !== null);
 const showNoChangesMessage = computed(() => {
   if (loading.value) return false;
   if (snapshot.value === null) return false;
+  if (showNoCurrentMessage.value) return false;
   if (compareTarget.value === COMPARE_TARGET.previous && (props.previousSummary === null || previousSnapshot.value === null)) return false;
   return hunks.value.length === 0;
 });
@@ -287,6 +291,7 @@ async function performRestore(): Promise<void> {
       <div v-else-if="showPreviousFetchError" class="text-red-600">{{ previousFetchError }}</div>
       <div v-else-if="showNoChangesMessage" class="text-gray-500">{{ t("pluginWiki.history.diffNoChanges") }}</div>
       <div v-else>
+        <div v-if="showNoCurrentMessage" class="mb-2 text-gray-500" data-testid="wiki-history-no-current">{{ t("pluginWiki.history.diffNoCurrent") }}</div>
         <template v-for="(hunk, hunkIdx) in hunks" :key="hunkIdx">
           <div v-if="hunk.hiddenBefore > 0" class="text-gray-400 italic px-2 py-1 border-y border-gray-100 bg-gray-50">
             {{ t("pluginWiki.history.hiddenLines", { count: hunk.hiddenBefore }) }}

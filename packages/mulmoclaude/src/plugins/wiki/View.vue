@@ -236,8 +236,7 @@
         v-if="action === 'page' && currentSlugReactive !== null"
         v-show="pageTab === PAGE_TAB.history"
         :slug="currentSlugReactive"
-        :current-body="mdDoc.body"
-        :current-meta="mdDoc.meta"
+        :current="historyCurrent"
         @restored="handleRestored"
       />
     </template>
@@ -279,6 +278,7 @@ import { apiPost } from "../../utils/api";
 import { WIKI_ACTION, readWikiRouteTarget, wikiActionFor } from "@mulmoclaude/core/wiki";
 import FilterChip from "../../components/FilterChip.vue";
 import HistoryTab from "./history/HistoryTab.vue";
+import { currentTextOf } from "./history/currentPage";
 import WikiPageBody from "./components/WikiPageBody.vue";
 import WikiGraphTab from "./components/WikiGraphTab.vue";
 import WikiHeader from "./components/WikiHeader.vue";
@@ -350,6 +350,8 @@ const { currentSlugReactive, currentSlug, isStandaloneWikiRoute, navigate, navig
   pageWikiRoute: PAGE_WIKI,
   pageNameFromResult: () => props.selectedResult?.data?.pageName ?? null,
 });
+
+const historyCurrent = computed(() => currentTextOf(currentSlugReactive.value, loadedPage.value, mdDoc.value));
 
 const { selectedTag, tagCounts, allTags, visibleEntries, toggleTagFilter, setTagFilter } = useTagFilter(pageEntries, action);
 

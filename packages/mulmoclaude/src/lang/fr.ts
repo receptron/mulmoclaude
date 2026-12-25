@@ -1025,6 +1025,7 @@ const frMessages = {
       compareCurrent: "Comparer avec la page actuelle",
       comparePrevious: "Comparer avec la version précédente",
       diffNoPrevious: "Aucune version précédente à comparer.",
+      diffNoCurrent: "La version actuelle n'est pas chargée, la comparaison est donc impossible. Voici la version enregistrée complète.",
       diffNoChanges: "Aucune différence de contenu entre cette version et l'élément de comparaison.",
       editorBadgeUser: "Utilisateur",
       editorBadgeLLM: "LLM",

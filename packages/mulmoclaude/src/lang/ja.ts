@@ -1014,6 +1014,7 @@ const jaMessages = {
       compareCurrent: "現在のページと比較",
       comparePrevious: "1つ前のバージョンと比較",
       diffNoPrevious: "比較できる過去バージョンがありません。",
+      diffNoCurrent: "現在のバージョンが読み込まれていないため、比較できません。保存された版の全文を表示しています。",
       diffNoChanges: "このバージョンと比較対象の間に内容差分はありません。",
       editorBadgeUser: "ユーザー",
       editorBadgeLLM: "LLM",
