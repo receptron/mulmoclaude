@@ -8,8 +8,9 @@
 
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import { createSSRApp } from "vue";
 
-import { createAccountingApi } from "../src/vue/api";
+import { createAccountingApi, useAccountingApi } from "../src/vue/api";
 import { configureAccountingHost, type ApiResult } from "../src/vue/hostContext";
 import { ACCOUNTING_PROJECT_FIELD } from "../src/shared";
 
@@ -37,6 +38,20 @@ describe("client project scope", () => {
     hostScope = "project-b";
     await api.getBooks();
     assert.equal(bodies[0]?.[ACCOUNTING_PROJECT_FIELD], "project-a");
+  });
+
+  it("calls held to the current project end where they began", async () => {
+    hostScope = "project-a";
+    const api = createSSRApp({}).runWithContext(() => useAccountingApi());
+    const held = api.heldToCurrentProject();
+    await held.voidEntry({ bookId: "main", entryId: "entry" });
+    hostScope = "project-b";
+    await held.addEntries({ bookId: "main", entries: [] });
+    await api.getBooks();
+    assert.deepEqual(
+      bodies.map((body) => body[ACCOUNTING_PROJECT_FIELD]),
+      ["project-a", "project-a", "project-b"],
+    );
   });
 
   it("a client pinned to the default root never names a project", async () => {

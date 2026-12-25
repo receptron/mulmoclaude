@@ -133,6 +133,9 @@
         {{ balanced ? t("pluginAccounting.entryForm.balanced") : t("pluginAccounting.entryForm.imbalance", { amount: imbalanceText }) }}
       </span>
     </div>
+    <p v-if="voidedElsewhere" class="text-xs text-amber-600" role="status" data-testid="accounting-entry-voided-elsewhere">
+      {{ t("pluginAccounting.entryForm.voidedElsewhere") }}
+    </p>
     <p v-if="error" class="text-xs text-red-500" data-testid="accounting-entry-error">{{ error }}</p>
     <p v-if="successMessage" class="text-xs text-green-600" data-testid="accounting-entry-success">{{ successMessage }}</p>
     <div class="flex items-center justify-between gap-2">
@@ -157,7 +160,7 @@
         <button
           type="submit"
           class="h-8 px-3 rounded bg-blue-600 hover:bg-blue-700 text-white text-sm disabled:opacity-50"
-          :disabled="!balanced || submitting || editLocked"
+          :disabled="!canSubmit"
           data-testid="accounting-entry-submit"
         >
           {{ submitButtonLabel }}
@@ -192,6 +195,10 @@ const props = defineProps<{
   currency: string;
   country?: SupportedCountryCode | undefined;
   entryToEdit?: JournalEntry | null | undefined;
+  originalVoided?: boolean | undefined;
+  /** The journal is being read again, or that failed: whether the
+   *  original still stands is not known. */
+  originalUnverified?: boolean | undefined;
 }>();
 const emit = defineEmits<{ submitted: []; cancel: [] }>();
 
@@ -277,6 +284,8 @@ const submitButtonLabel = computed<string>(() => {
 // cancels out and re-enters manually.
 const editAttempted = ref(false);
 const editLocked = computed(() => isEditing.value && editAttempted.value);
+// Our own Update voids the original too, which is not "elsewhere".
+const voidedElsewhere = computed(() => isEditing.value && props.originalVoided && !editAttempted.value);
 
 function addLine(): void {
   lines.value.push(blankLine());
@@ -322,6 +331,17 @@ const hasAtLeastTwoPostableLines = computed(() => {
 const anyTaxLine = computed(() => lines.value.some(isTaxLine));
 const hasTaxRegistrationIdError = computed(() => lines.value.some(isTaxRegistrationIdInvalid));
 const balanced = computed(() => Math.abs(imbalance.value) <= 0.005 && hasAtLeastTwoPostableLines.value && !hasTaxRegistrationIdError.value);
+// An update replaces the whole original, so an amount without a usable
+// account must not just be dropped from it.
+const leavesAmountsOut = computed(() => lines.value.some((line) => (isPositiveAmount(line.debit) || isPositiveAmount(line.credit)) && !isPostable(line)));
+const canSubmit = computed(
+  () =>
+    balanced.value &&
+    !submitting.value &&
+    !editLocked.value &&
+    !voidedElsewhere.value &&
+    !(isEditing.value && (props.originalUnverified || leavesAmountsOut.value)),
+);
 const imbalanceText = computed(() => formatAmount(imbalance.value, props.currency));
 const step = computed(() => inputStepFor(props.currency));
 
@@ -369,7 +389,7 @@ function toApiLines(): JournalLine[] {
 }
 
 async function onSubmit(): Promise<void> {
-  if (submitting.value || !balanced.value || editLocked.value) return;
+  if (!canSubmit.value) return;
   submitting.value = true;
   error.value = null;
   successMessage.value = null;
@@ -383,10 +403,21 @@ async function onSubmit(): Promise<void> {
     // original. On any error: show the message, user must Cancel
     // and re-enter manually.
     const editingId = props.entryToEdit?.id;
+    // The card can be pointed at another project or book between the two requests.
+    const { bookId } = props;
+    const heldApi = api.heldToCurrentProject();
+    // Built before the void: the fields stay editable while it is under way,
+    // and the account list can change with it.
+    const replacement = {
+      date: date.value,
+      memo: memo.value.trim() || undefined,
+      lines: toApiLines(),
+      ...(editingId ? { replacesEntryId: editingId } : {}),
+    };
     if (editingId) {
       editAttempted.value = true;
-      const voidResult = await api.voidEntry({
-        bookId: props.bookId,
+      const voidResult = await heldApi.voidEntry({
+        bookId,
         entryId: editingId,
         reason: t("pluginAccounting.entryForm.editVoidReason"),
       });
@@ -395,16 +426,9 @@ async function onSubmit(): Promise<void> {
         return;
       }
     }
-    const result = await api.addEntries({
-      bookId: props.bookId,
-      entries: [
-        {
-          date: date.value,
-          memo: memo.value.trim() || undefined,
-          lines: toApiLines(),
-          ...(editingId ? { replacesEntryId: editingId } : {}),
-        },
-      ],
+    const result = await heldApi.addEntries({
+      bookId,
+      entries: [replacement],
     });
     if (!result.ok) {
       error.value = result.error;
@@ -487,9 +511,12 @@ watch(
 // which (a) leaves the user staring at a blank-looking select and
 // (b) used to slip through to submit before the isPostable guard
 // landed. Belt + suspenders.
-watch(selectableAccountCodes, (codes) => {
+// Only an account that was deactivated. One that is missing may be newer than
+// the chart, and its line is right again with the next one.
+watch(selectableAccountCodes, () => {
+  const deactivated = new Set(props.accounts.filter((account) => account.active === false).map((account) => account.code));
   for (const line of lines.value) {
-    if (line.accountCode && !codes.has(line.accountCode)) line.accountCode = "";
+    if (deactivated.has(line.accountCode)) line.accountCode = "";
   }
 });
 </script>
