@@ -13,6 +13,8 @@ interface WikiPageSaveDeps {
   loadedPage: Readonly<Ref<LoadedPage | null>>;
   navError: Ref<string | null>;
   endpointBase: string;
+  /** The base dir the page body is rendered with. */
+  baseDir: Readonly<Ref<string>>;
   refresh: () => Promise<boolean>;
   onSaved: () => void;
 }
@@ -68,10 +70,10 @@ export function useWikiPageSave(deps: WikiPageSaveDeps): WikiPageSave {
       return;
     }
 
-    const result = computeToggledContent(target, root, deps.content.value);
+    const result = computeToggledContent(target, root, deps.content.value, deps.baseDir.value);
     if (result.status !== "toggled") {
-      // `mismatch` = source/DOM task-count drift; surface it. `skip` reverts
-      // silently (target not among the tasks, or an out-of-range toggle).
+      // `mismatch` = the click cannot be traced to a source line; surface it.
+      // `skip` reverts silently (target not among the tasks).
       if (result.status === "mismatch") deps.navError.value = t("pluginWiki.taskCountMismatch");
       revert(target);
       return;

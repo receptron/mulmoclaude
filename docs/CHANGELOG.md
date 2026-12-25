@@ -8,6 +8,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
+Ships `@mulmoclaude/accounting-plugin@6.2.0`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.16.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@9.0.3`, `@mulmoclaude/markdown-utils@4.2.0`, `@mulmoclaude/mulmoscript-plugin@8.2.0`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
+
 ### Fixed
 
 #### Accounting keeps what is being typed when the book changes elsewhere (#3917)
@@ -25,6 +27,10 @@ After a checkbox click, or an edit by an agent, the new version was missing from
 #### The wiki's History tab could compare a version with another page (#3926)
 
 While the next wiki page was loading, or after it had failed to load, the History tab compared an old version of that page with the page still on screen. The same happened when the address named a deleted page and a similar one was shown instead. The tab now says that the current version is not loaded, and shows the difference once it is.
+
+#### A task checkbox click could edit another line (#3920, PR #3922)
+
+In a markdown document or wiki page, clicking a task checkbox could check a different line of the file, for example one inside an indented code block. The edit is now rendered and compared with the page before it is saved, and is refused unless the clicked checkbox is the only thing that changes. Checkboxes also work in documents with an empty `- [ ]`, a tab or wide space inside the brackets, or a task-shaped line in a code block before or after the tasks, which used to refuse every click. Needs `@mulmoclaude/markdown-utils@4.2.0` and `@mulmoclaude/markdown-plugin@9.0.3`.
 
 ## [2.27.0] - 2026-12-22
 

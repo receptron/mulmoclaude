@@ -20,8 +20,7 @@ const de: Messages = {
   copiedLabel: "Kopiert!",
   codeCopyLabel: "Code kopieren",
   codeCopiedLabel: "Kopiert",
-  taskCountMismatch:
-    "Die Anzahl der Aufgaben in der Markdown-Quelle und im gerenderten Ergebnis stimmt nicht überein. Das Umschalten wurde abgelehnt, um eine Beschädigung der Datei zu vermeiden.",
+  taskCountMismatch: "Dieses Kontrollkästchen konnte keiner Zeile der Markdown-Quelle zugeordnet werden. Es wurde nichts geändert.",
   marpSlidesMode: "Marp-Folien · {count}",
   marpExportPdf: "Als PDF exportieren",
   marpRenderFailed: "⚠ Rendern der Marp-Folien fehlgeschlagen: {error}",

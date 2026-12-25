@@ -1010,8 +1010,7 @@ const deMessages = {
     tagFilterAll: "Alle",
     noMatches: "Keine Seiten mit dem Tag #{tag}",
     lintChat: "Wiki prüfen",
-    taskCountMismatch:
-      "Wiki-Quelle und gerendertes Ergebnis stimmen in der Anzahl der Aufgaben nicht überein. Die Umschaltung wurde abgelehnt, um eine Beschädigung der Datei zu vermeiden.",
+    taskCountMismatch: "Dieses Kontrollkästchen konnte keiner Zeile der Wiki-Quelle zugeordnet werden. Es wurde nichts geändert.",
     metadataCreated: "Erstellt",
     metadataUpdated: "Aktualisiert",
     metadataEditor: "Bearbeiter",
