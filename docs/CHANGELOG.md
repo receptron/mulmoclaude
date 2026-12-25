@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 An entry being edited in the journal went back to its saved text, and opening balances being typed were cleared, whenever another tab or an agent changed the same book. Changing the journal's account or date filter during an edit did the same. Both drafts now stay. The opening form says when the opening on file was changed elsewhere, and cannot be typed in or saved before that opening has been read. While an entry is being edited, Update is disabled once a refresh of the journal reports that the entry was voided elsewhere, and until that refresh has succeeded. Opening balances on an account that has been deactivated since are now shown and saved with the others; their rows used to disappear and saving dropped them.
 
+#### A task checkbox click could edit another line (#3920, PR #3922)
+
+In a markdown document or wiki page, clicking a task checkbox could check a different line of the file, for example one inside an indented code block. The edit is now rendered and compared with the page before it is saved, and is refused if the clicked checkbox is not the one that changed. Checkboxes also work in documents with an empty `- [ ]`, a tab or wide space inside the brackets, or a task-shaped line in a code block, which used to refuse every click. Needs `@mulmoclaude/markdown-utils@4.2.0` and `@mulmoclaude/markdown-plugin@9.0.3`.
+
 ## [2.27.0] - 2026-12-22
 
 **PDF export no longer puts another folder's image into a document outside the workspace.**

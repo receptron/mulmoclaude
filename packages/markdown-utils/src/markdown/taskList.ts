@@ -11,12 +11,7 @@
 //    that marked puts on rendered task checkboxes and tag them with
 //    `class="md-task"` so the click handler can find them via DOM
 //    delegation. We post-process the HTML rather than override
-//    marked's renderer to avoid mutating the global `marked` instance
-//    (which is also used by wiki/View.vue, where this PR doesn't yet
-//    enable interactive tasks).
-
-import { marked } from "marked";
-import type { Token, Tokens } from "marked";
+//    marked's renderer to avoid mutating the global `marked` instance.
 
 // Matches a GFM task-list marker at the start of a list line. The
 // `prefix` group absorbs leading whitespace plus any blockquote
@@ -122,12 +117,9 @@ function flipMark(line: string, match: RegExpMatchArray): string {
  *  order, skipping content inside fenced code blocks. Returned array
  *  length is the total task count the source-side walker sees.
  *
- *  Exported so callers can cross-check the count against marked's
- *  rendered DOM (`input.md-task` element count). When the two
- *  disagree the source has tasks that marked is treating as code
- *  (e.g. content of a 4-space indented code block) — the only safe
- *  reaction is to refuse the click, never blindly toggle the
- *  source-side n-th line.
+ *  Not necessarily the tasks `marked` renders: a task-shaped line in an
+ *  indented code block or an HTML block counts here, and `- - [ ] foo`
+ *  does not.
  */
 export function findTaskLines(source: string): number[] {
   const fence: FenceState = { inFence: false, marker: null };
@@ -140,47 +132,12 @@ export function findTaskLines(source: string): number[] {
   return taskLines;
 }
 
-const isList = (token: Token): token is Tokens.List => token.type === "list";
-const isBlockquote = (token: Token): token is Tokens.Blockquote => token.type === "blockquote";
-
-// Checked state of every task `marked` renders, in document order. Only lists
-// and blockquotes can hold a list.
-function renderedTaskStates(tokens: Token[]): boolean[] {
-  return tokens.flatMap((token) => {
-    if (isBlockquote(token)) return renderedTaskStates(token.tokens);
-    if (!isList(token)) return [];
-    return token.items.flatMap((item) => [...(item.task ? [item.checked === true] : []), ...renderedTaskStates(item.tokens)]);
-  });
-}
-
-// Equal task counts do not prove that the n-th source line is the n-th rendered
-// task: a line only the walker counts can cancel out one only `marked` renders.
-// Uses the shared `marked` instance so the host's extensions apply as on screen.
-function changesOnlyTask(before: string, after: string, taskIndex: number): boolean {
-  const statesBefore = renderedTaskStates(marked.lexer(before));
-  const statesAfter = renderedTaskStates(marked.lexer(after));
-  if (taskIndex >= statesBefore.length || statesBefore.length !== statesAfter.length) return false;
-  return statesBefore.every((checked, index) => (checked !== statesAfter[index]) === (index === taskIndex));
-}
-
-/** Toggle the n-th task-list checkbox in `source`. Returns the new
- *  markdown, or `null` if the index is out of range or the edit would
- *  not change exactly the n-th task that `marked` renders (source/DOM
- *  drift). Indexing matches `marked`'s render order: top-down,
- *  document order, skipping content inside fenced code blocks.
+/** Toggle the n-th line `findTaskLines` finds. Returns the new markdown,
+ *  or `null` if the index is out of range.
  *
- *  Known limitation: 4-space *indented* code blocks (the alternative
- *  to fenced) aren't tracked, so a `    - [ ] foo` line written as
- *  literal code inside an indented block would be counted as a task
- *  even though `marked` renders it verbatim. Full CommonMark indented-
- *  code-block detection is context-dependent (needs blank-line
- *  history, list-continuation column, etc.); the practical workaround
- *  is twofold: (1) prefer fenced code for samples that contain task
- *  syntax, and (2) the caller cross-checks `findTaskLines(source).length`
- *  against the rendered DOM's `input.md-task` count and refuses to
- *  write when they disagree. When the counts agree by coincidence, the
- *  check on the edited document returns `null`. The worst case is a
- *  no-op click — not data corruption.
+ *  The n-th line is not always the n-th rendered checkbox, even when the
+ *  two counts agree. To act on a click, use `toggleClickedTask`
+ *  (`./taskToggle`), which checks the edit against the rendering.
  */
 export function toggleTaskAt(source: string, taskIndex: number): string | null {
   if (!Number.isInteger(taskIndex) || taskIndex < 0) return null;
@@ -192,8 +149,7 @@ export function toggleTaskAt(source: string, taskIndex: number): string | null {
   const taskMatch = line.match(TASK_LINE);
   if (!taskMatch) return null;
   lines[lineIdx] = flipMark(line, taskMatch);
-  const toggled = lines.join("\n");
-  return changesOnlyTask(source, toggled, taskIndex) ? toggled : null;
+  return lines.join("\n");
 }
 
 /** Strip `disabled=""` from rendered GFM task checkboxes and tag them

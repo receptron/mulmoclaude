@@ -287,13 +287,9 @@ describe("makeTasksInteractive — marked output compatibility lock", () => {
   });
 });
 
-// View.vue cross-checks `findTaskLines(source).length` against the
-// rendered `input.md-task` count and refuses to toggle on mismatch
-// (locked-in pluginMarkdown.taskCountMismatch error). These tests
-// prove the hazard scenarios are real and detectable purely from
-// `findTaskLines` + marked output — i.e. the cross-check has
-// something to actually catch.
-describe("findTaskLines vs marked render — cross-check justification", () => {
+// The source walker and `marked` can disagree on what a task is, which is why
+// `toggleClickedTask` checks its edit against the rendering.
+describe("findTaskLines vs marked render", () => {
   it("an indented-code-block task line counts in source but renders as code (no input)", () => {
     // 4-space indent makes this content of an indented code block.
     // Source walker still sees a task line (documented limitation);
@@ -303,13 +299,9 @@ describe("findTaskLines vs marked render — cross-check justification", () => {
     const inputCount = (marked(markdown) as string).match(/<input[^>]*type="checkbox">/g)?.length ?? 0;
     assert.equal(sourceCount, 2, "source walker should count both lines");
     assert.equal(inputCount, 1, "marked should render only the un-indented task as a checkbox");
-    // 2 vs 1 → mismatch → View.vue refuses click → no corruption.
   });
 
   it("counts agree on a clean document (no false-positive refuses)", () => {
-    // The cross-check must not fire for the common case — otherwise
-    // every click would refuse. Verify a normal mixed task / non-task
-    // / blockquote / fence / ordered-list document agrees.
     const markdown = ["# Heading", "- [ ] a", "- [x] b", "Some prose.", "1. [ ] ordered", "> - [ ] quoted", "```", "- [ ] inside-fence", "```"].join("\n");
     const sourceCount = findTaskLines(markdown).length;
     const inputCount = (marked(markdown) as string).match(/<input[^>]*type="checkbox">/g)?.length ?? 0;
@@ -351,70 +343,5 @@ describe("task-shaped lines marked renders without a checkbox", () => {
       assert.deepEqual(findTaskLines(line), []);
       assert.equal(toggleTaskAt(`${line}\n- [ ] real\n`, 0), `${line}\n- [x] real\n`);
     });
-  });
-});
-
-describe("toggleTaskAt — equal counts from cancelling disagreements", () => {
-  // Counted in the source but not rendered as a task.
-  const onlyInSource = ["    - [ ] indented code", "<div>\n- [ ] inside html\n</div>"];
-  // Rendered as a task but not counted in the source.
-  const onlyRendered = "- - [ ] nested on one line";
-
-  onlyInSource.forEach((line) => {
-    it(`refuses to edit ${JSON.stringify(line)} in place of the clicked task`, () => {
-      const markdown = `# Tasks\n\n${line}\n\ntext\n\n${onlyRendered}\n`;
-      assert.equal(findTaskLines(markdown).length, renderedChecks(markdown).length, "the counts must agree for this case to mean anything");
-      assert.equal(toggleTaskAt(markdown, 0), null);
-    });
-  });
-});
-
-describe("toggleTaskAt — generated documents", () => {
-  const SEED = 3920;
-  const DOCUMENT_COUNT = 1500;
-  const MAX_BLOCKS = 6;
-  const BLOCKS = [
-    "- [ ] open",
-    "- [x] done",
-    `- [${TAB}] tab`,
-    `- [${NO_BREAK_SPACE}] no-break`,
-    "  - [ ] nested",
-    "    - [ ] deep",
-    "- - [ ] one line",
-    "- [ ]",
-    "- [ ]tight",
-    "> - [X] quoted",
-    "1. [ ] ordered",
-    "- plain",
-    "text",
-    "",
-    "```\n- [ ] fenced\n```",
-    "<div>\n- [ ] html\n</div>",
-  ];
-
-  const nextRandom = (state: number): number => (Math.imul(state, 1664525) + 1013904223) >>> 0;
-
-  function generateDocuments(): string[] {
-    const cursor = { state: SEED };
-    const pick = (limit: number): number => {
-      cursor.state = nextRandom(cursor.state);
-      return Math.floor((cursor.state / 2 ** 32) * limit);
-    };
-    return Array.from({ length: DOCUMENT_COUNT }, () => Array.from({ length: 1 + pick(MAX_BLOCKS) }, () => BLOCKS[pick(BLOCKS.length)] ?? "").join("\n"));
-  }
-
-  it(`changes the clicked task and no other, or refuses (seed ${SEED})`, () => {
-    const outcomes = { toggled: 0, refused: 0 };
-    generateDocuments().forEach((markdown) => {
-      const before = renderedChecks(markdown);
-      before.forEach((_, taskIndex) => {
-        const after = toggleTaskAt(markdown, taskIndex);
-        outcomes[after === null ? "refused" : "toggled"] += 1;
-        if (after === null) return;
-        const expected = before.map((checked, index) => (index === taskIndex ? !checked : checked));
-        assert.deepEqual(renderedChecks(after), expected, `task ${taskIndex} of ${JSON.stringify(markdown)}`);
-      });
-    });
-    assert.ok(outcomes.toggled > 0 && outcomes.refused > 0, `the documents must reach both outcomes: ${JSON.stringify(outcomes)}`);
   });
 });

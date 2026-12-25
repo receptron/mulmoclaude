@@ -66,8 +66,8 @@ export function useWikiPageSave(deps: WikiPageSaveDeps): WikiPageSave {
 
     const result = computeToggledContent(target, root, deps.content.value);
     if (result.status !== "toggled") {
-      // `mismatch` = source/DOM task-count drift; surface it. `skip` reverts
-      // silently (target not among the tasks, or an out-of-range toggle).
+      // `mismatch` = the click cannot be traced to a source line; surface it.
+      // `skip` reverts silently (target not among the tasks).
       if (result.status === "mismatch") deps.navError.value = t("pluginWiki.taskCountMismatch");
       revert(target);
       return;

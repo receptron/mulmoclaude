@@ -24,11 +24,10 @@ process.env.TZ = "UTC";
 
 const { document } = new JSDOM("<!doctype html><body></body>").window;
 
-/** Build a container holding `count` rendered task checkboxes so
- *  `computeToggledContent` can index into them like the live DOM. */
-function taskRoot(count: number): { root: HTMLElement; inputs: HTMLInputElement[] } {
+/** Build a container holding a rendered page body, like the live DOM. */
+function taskRoot(body: string): { root: HTMLElement; inputs: HTMLInputElement[] } {
   const root = document.createElement("div");
-  root.innerHTML = Array.from({ length: count }, () => '<input class="md-task" type="checkbox">').join("");
+  root.innerHTML = renderWikiPageHtml(body, "data/wiki/pages");
   return { root, inputs: [...root.querySelectorAll<HTMLInputElement>("input.md-task")] };
 }
 
@@ -288,42 +287,42 @@ describe("shouldLazyLoadGraph", () => {
 describe("computeToggledContent", () => {
   it("toggles an unchecked task on", () => {
     const content = "- [ ] first\n- [x] second";
-    const { root, inputs } = taskRoot(2);
+    const { root, inputs } = taskRoot(content);
     const result = computeToggledContent(taskInput(inputs, 0), root, content);
     assert.deepEqual(result, { status: "toggled", content: "- [x] first\n- [x] second" });
   });
 
   it("toggles a checked task off", () => {
     const content = "- [ ] first\n- [x] second";
-    const { root, inputs } = taskRoot(2);
+    const { root, inputs } = taskRoot(content);
     const result = computeToggledContent(taskInput(inputs, 1), root, content);
     assert.deepEqual(result, { status: "toggled", content: "- [ ] first\n- [ ] second" });
   });
 
   it("leaves non-task lines and untoggled tasks untouched", () => {
     const content = "intro\n- [ ] a\nmiddle\n- [ ] b\noutro";
-    const { root, inputs } = taskRoot(2);
+    const { root, inputs } = taskRoot(content);
     const result = computeToggledContent(taskInput(inputs, 0), root, content);
     assert.deepEqual(result, { status: "toggled", content: "intro\n- [x] a\nmiddle\n- [ ] b\noutro" });
   });
 
   it("preserves the frontmatter prefix when toggling the body", () => {
     const content = "---\ntitle: T\n---\n\n- [ ] task";
-    const { root, inputs } = taskRoot(1);
+    const { root, inputs } = taskRoot("- [ ] task");
     const result = computeToggledContent(taskInput(inputs, 0), root, content);
     assert.deepEqual(result, { status: "toggled", content: "---\ntitle: T\n---\n\n- [x] task" });
   });
 
   it("reports a mismatch when the DOM task count differs from the source", () => {
     const content = "- [ ] a\n- [ ] b";
-    const { root, inputs } = taskRoot(1);
+    const { root, inputs } = taskRoot("- [ ] a");
     const result = computeToggledContent(taskInput(inputs, 0), root, content);
     assert.deepEqual(result, { status: "mismatch" });
   });
 
   it("skips when the clicked input is not among the rendered tasks", () => {
     const content = "- [ ] a";
-    const { root } = taskRoot(1);
+    const { root } = taskRoot(content);
     const stray = document.createElement("input");
     const result = computeToggledContent(stray, root, content);
     assert.deepEqual(result, { status: "skip" });

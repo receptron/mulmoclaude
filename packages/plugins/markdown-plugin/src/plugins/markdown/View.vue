@@ -271,7 +271,8 @@ import { buildChatDraft, leadSafePath } from "./chatDraft";
 import { pageBaselineStore } from "./pageBaselineStore";
 import { toLf } from "./lineEndings";
 import { rewriteMarkdownImageRefs } from "@mulmoclaude/markdown-utils/image/rewriteMarkdownImageRefs";
-import { findTaskLines, makeTasksInteractive, toggleTaskAt } from "@mulmoclaude/markdown-utils/markdown/taskList";
+import { makeTasksInteractive } from "@mulmoclaude/markdown-utils/markdown/taskList";
+import { toggleClickedTask } from "@mulmoclaude/markdown-utils/markdown/taskToggle";
 import { mermaidExtension } from "@mulmoclaude/markdown-utils/markdown/mermaidExtension";
 import { codeCopyExtension, setCodeCopyLabelProvider } from "@mulmoclaude/markdown-utils/markdown/codeCopyExtension";
 import { installCodeCopyHandler } from "@mulmoclaude/markdown-utils/markdown/codeCopyClipboard";
@@ -932,8 +933,7 @@ const marpPdfFilename = computed(() => {
   });
 });
 
-const renderedHtml = computed(() => {
-  if (!previewSource.value) return "";
+function renderBody(body: string): string {
   // Rewrite workspace-relative image refs BEFORE marked parses them —
   // same approach as wiki/View.vue and FilesView.vue. Markdown files
   // under `markdowns/<year>/foo.md` typically use `../images/x.png`,
@@ -941,7 +941,7 @@ const renderedHtml = computed(() => {
   // content we have no path, so basePath is empty and only rooted
   // references get rewritten.
   const basePath = documentBaseDir.value ?? "";
-  const withImages = rewriteMarkdownImageRefs(previewDoc.value.body, basePath);
+  const withImages = rewriteMarkdownImageRefs(body, basePath);
   // Strip the `disabled=""` attribute marked puts on GFM task
   // checkboxes and tag them so `onMarkdownClick` can find them
   // (#775). Inline content (no file backing) gets the same
@@ -952,7 +952,9 @@ const renderedHtml = computed(() => {
   // `.md` on disk now (presentDocument's `path`), including a file that came
   // with a cloned repo, so raw HTML in it is untrusted input to this origin.
   return makeTasksInteractive(sanitizeMarkdownHtml(marked(withImages) as string));
-});
+}
+
+const renderedHtml = computed(() => (previewSource.value ? renderBody(previewDoc.value.body) : ""));
 
 const markdownContainerRef = ref<HTMLElement | null>(null);
 useMermaidRenderer(markdownContainerRef, renderedHtml);
@@ -1167,7 +1169,7 @@ async function applyMarkdown() {
 //
 // Click delegation handler bound to the rendered viewer. When the
 // user clicks a GFM task checkbox we:
-//   1. compute the new source via `toggleTaskAt`
+//   1. compute the new source via `toggleClickedTask`
 //   2. update local state optimistically (v-html re-renders to match)
 //   3. for file-backed docs, queue a PUT through the existing
 //      `/api/markdowns/update` route
@@ -1232,38 +1234,20 @@ function onMarkdownClick(event: MouseEvent): void {
   }
 
   const root = event.currentTarget as HTMLElement;
-  const taskInputs = root.querySelectorAll<HTMLInputElement>("input.md-task");
-  const taskIndex = Array.from(taskInputs).indexOf(target);
-  if (taskIndex < 0) return;
-
-  // Cross-check: if the source-side walker sees a different number
-  // of tasks than `marked` rendered into the DOM, the index map
-  // can't be trusted. The most common cause is a `- [ ]`-shaped line
-  // inside a 4-space indented code block (the source walker treats
-  // it as a task; marked treats it as code) — toggling source by
-  // index would corrupt the file. Refuse all clicks when this
-  // happens.
   // Walk only the body (the same source `marked` rendered) so
   // frontmatter contents containing `- [ ]`-shaped YAML never
   // collide with task counting (#895 PR A). The prefix is
   // preserved byte-for-byte and re-attached after the toggle.
   const { body } = mdDoc.value;
   const prefix = markdownContent.value.slice(0, markdownContent.value.length - body.length);
-  const sourceTasks = findTaskLines(body);
-  if (sourceTasks.length !== taskInputs.length) {
+  const result = toggleClickedTask({ target, root, source: body, render: renderBody });
+  if (result.status !== "toggled") {
     target.checked = !target.checked;
-    saveError.value = t("pluginMarkdown.taskCountMismatch");
+    if (result.status === "mismatch") saveError.value = t("pluginMarkdown.taskCountMismatch");
     return;
   }
 
-  const updatedBody = toggleTaskAt(body, taskIndex);
-  if (updatedBody === null) {
-    // Source/DOM drift — refuse to write something we can't trace.
-    target.checked = !target.checked;
-    return;
-  }
-
-  const updated = prefix + updatedBody;
+  const updated = prefix + result.content;
   // Optimistic local update — v-html will re-render and the
   // editor (if anyone opens it next) sees the same content.
   markdownContent.value = updated;

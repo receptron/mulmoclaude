@@ -1,6 +1,6 @@
 {
   "name": "@mulmoclaude/markdown-plugin",
-  "version": "9.0.2",
+  "version": "9.0.3",
   "description": "Full-fidelity markdown document plugin (presentDocument) — Marp slides, PDF export, AI image-fill — shared gui-chat-protocol plugin for MulmoClaude and MulmoTerminal.",
   "type": "module",
   "main": "./dist/index.js",
@@ -36,7 +36,7 @@
   },
   "dependencies": {
     "@marp-team/marp-core": "^4.4.0",
-    "@mulmoclaude/markdown-utils": "^4.1.0",
+    "@mulmoclaude/markdown-utils": "^4.2.0",
     "js-yaml": "^5.5.1",
     "marked": "^18.4.4",
     "mathjax-full": "^3.2.2",
