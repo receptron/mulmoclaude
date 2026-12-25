@@ -117,12 +117,8 @@ function flipMark(line: string, match: RegExpMatchArray): string {
  *  order, skipping content inside fenced code blocks. Returned array
  *  length is the total task count the source-side walker sees.
  *
- *  Exported so callers can cross-check the count against marked's
- *  rendered DOM (`input.md-task` element count). When the two
- *  disagree the source has tasks that marked is treating as code
- *  (e.g. content of a 4-space indented code block) — the only safe
- *  reaction is to refuse the click, never blindly toggle the
- *  source-side n-th line.
+ *  It can differ from the number of checkboxes `marked` renders, for
+ *  example when a 4-space indented code block holds a task-shaped line.
  */
 export function findTaskLines(source: string): number[] {
   return linesMatching(source, TASK_LINE);
@@ -150,16 +146,12 @@ function linesMatching(source: string, pattern: RegExp): number[] {
  *  literal code inside an indented block would be counted as a task
  *  even though `marked` renders it verbatim. Full CommonMark indented-
  *  code-block detection is context-dependent (needs blank-line
- *  history, list-continuation column, etc.); the practical workaround
- *  is twofold: (1) prefer fenced code for samples that contain task
- *  syntax, and (2) the caller cross-checks `findTaskLines(source).length`
- *  against the rendered DOM's `input.md-task` count and refuses to
- *  write when they disagree.
+ *  history, list-continuation column, etc.); prefer fenced code for
+ *  samples that contain task syntax.
  *
- *  Equal counts do not prove that the n-th source line is the n-th
- *  checkbox: opposite disagreements cancel out. To act on a click, use
- *  `toggleClickedTask` (`./taskToggle`), which checks the edit against
- *  the rendering.
+ *  So the n-th source line is not always the n-th checkbox, even when the
+ *  counts agree. To act on a click, use `toggleClickedTask`
+ *  (`./taskToggle`), which checks the edit against the rendering.
  */
 export function toggleTaskAt(source: string, taskIndex: number): string | null {
   if (!Number.isInteger(taskIndex) || taskIndex < 0) return null;

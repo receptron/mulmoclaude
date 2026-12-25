@@ -36,6 +36,8 @@ function click(source: string, taskIndex: number, render: Render = renderPlain):
 
 const checks = (source: string, render: Render): boolean[] => renderedTasks(source, render).inputs.map((input) => input.checked);
 
+const pageWithoutMarks = (source: string): string => renderPlain(source).replaceAll('checked="" ', "");
+
 describe("toggleClickedTask", () => {
   it("toggles the clicked task on and off", () => {
     assert.deepEqual(click("- [ ] a\n- [x] b\n", 0), { status: "toggled", content: "- [x] a\n- [x] b\n" });
@@ -111,6 +113,14 @@ describe("toggleClickedTask — checkboxes on screen that are not the source's t
     assert.notDeepEqual(result, { status: "toggled", content: source.replace("- [ ] hidden", "- [x] hidden") });
   });
 
+  it("does not break a link definition to put another checkbox in the clicked one's place", () => {
+    const swap = "- [x]: https://example.org\n\n![<textarea>][x]\n\n- - [x] A\n\n<template>\n</textarea>\n\n- [ ] B";
+    assert.equal(renderedTasks(swap, renderPlain).inputs.length, 1);
+    assert.deepEqual(click(swap, 0), { status: "mismatch" });
+    const inverse = swap.replace("- - [x] A", "- - [ ] A").replace("- [ ] B", "- [x] B");
+    assert.deepEqual(click(inverse, 0), { status: "mismatch" });
+  });
+
   it("refuses a click on a checkbox written as raw html", () => {
     assert.deepEqual(click(source, 1), { status: "mismatch" });
   });
@@ -145,6 +155,9 @@ describe("toggleClickedTask — generated documents", () => {
     "<div>\n- [ ] html\n</div>",
     "<template>\n\n- [ ] hidden\n\n</template>\n",
     '<input disabled="" type="checkbox">',
+    "- [x]: https://example.org\n",
+    "![<textarea>][x]\n",
+    "</textarea>\n",
   ];
 
   const nextRandom = (state: number): number => (Math.imul(state, 1664525) + 1013904223) >>> 0;
@@ -168,6 +181,7 @@ describe("toggleClickedTask — generated documents", () => {
         if (result.status !== "toggled") return;
         const expected = before.map((checked, index) => (index === taskIndex ? !checked : checked));
         assert.deepEqual(checks(result.content, renderPlain), expected, `task ${taskIndex} of ${JSON.stringify(source)}`);
+        assert.equal(pageWithoutMarks(result.content), pageWithoutMarks(source), `task ${taskIndex} of ${JSON.stringify(source)}`);
       });
     });
     assert.ok(outcomes.toggled > 0 && outcomes.mismatch > 0, `the documents must reach both outcomes: ${JSON.stringify(outcomes)}`);

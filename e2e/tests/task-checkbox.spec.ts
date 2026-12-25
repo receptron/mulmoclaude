@@ -7,7 +7,9 @@ import { mockPresentDocument, openSession, PRESENT_DOCUMENT_TITLE } from "../fix
 const HEADING = `# ${PRESENT_DOCUMENT_TITLE}\n\n`;
 const REFUSED = "could not be matched to a line";
 
-const TOGGLED = `${HEADING}    - [ ] example\n\n- [\t] first\n- [ ] second\n`;
+// Every kind of block an extension renders, so a check that is not repeatable refuses here.
+const RICH = "```js\nconst a = 1;\n```\n\n```mermaid\ngraph TD; A-->B\n```\n\n$x^2$ and [a link](https://example.org) and ![](./a.png)\n\n$$\ny\n$$\n\n";
+const TOGGLED = `${HEADING}${RICH}    - [ ] example\n\n- [\t] first\n- [ ] second\n`;
 const TOGGLED_SAVED = TOGGLED.replace("- [\t] first", "- [x] first");
 // One checkbox on the page and one line the source walker finds: not the same task.
 const MISALIGNED = `${HEADING}    - [ ] example\n\ntext\n\n- - [ ] real\n`;

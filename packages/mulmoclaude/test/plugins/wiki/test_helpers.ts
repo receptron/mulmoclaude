@@ -337,6 +337,13 @@ describe("computeToggledContent", () => {
     assert.deepEqual(computeToggledContent(taskInput(inputs, 0), root, content, BASE_DIR), { status: "mismatch" });
   });
 
+  it("does not break a link definition to put another task in the clicked one's place", () => {
+    const content = "- [x]: https://example.org\n\n![<textarea>][x]\n\n- - [x] A\n\n<template>\n</textarea>\n\n- [ ] B";
+    const { root, inputs } = taskRoot(content);
+    assert.equal(inputs.length, 1);
+    assert.deepEqual(computeToggledContent(taskInput(inputs, 0), root, content, BASE_DIR), { status: "mismatch" });
+  });
+
   it("judges by the rendering on screen when an image path decides which task shows", () => {
     const content = '<div title="<img src=../a> <textarea>">\n\n- [ ] hidden\n\n<template>\n</textarea>\n\n- [ ] visible';
     const { root, inputs } = taskRoot(content);

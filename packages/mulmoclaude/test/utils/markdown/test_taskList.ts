@@ -195,9 +195,7 @@ describe("findTaskLines", () => {
 
   // Documents the known limitation called out in the docstring: a
   // `- [ ] foo` line buried in a 4-space indented code block is still
-  // counted by the source walker. The View layer cross-checks this
-  // count against the rendered DOM and refuses to toggle on
-  // disagreement, so the corruption never reaches disk.
+  // counted by the source walker.
   it("currently counts indented-code-block lines that LOOK like tasks (limitation)", () => {
     // Note this test pins existing behaviour, not desired behaviour.
     const markdown = "    - [ ] looks-like-task\n- [ ] real\n";
@@ -287,13 +285,9 @@ describe("makeTasksInteractive — marked output compatibility lock", () => {
   });
 });
 
-// View.vue cross-checks `findTaskLines(source).length` against the
-// rendered `input.md-task` count and refuses to toggle on mismatch
-// (locked-in pluginMarkdown.taskCountMismatch error). These tests
-// prove the hazard scenarios are real and detectable purely from
-// `findTaskLines` + marked output — i.e. the cross-check has
-// something to actually catch.
-describe("findTaskLines vs marked render — cross-check justification", () => {
+// The source walker and `marked` can disagree on what a task is, which is why
+// `toggleClickedTask` checks its edit against the rendering.
+describe("findTaskLines vs marked render", () => {
   it("an indented-code-block task line counts in source but renders as code (no input)", () => {
     // 4-space indent makes this content of an indented code block.
     // Source walker still sees a task line (documented limitation);
@@ -303,13 +297,9 @@ describe("findTaskLines vs marked render — cross-check justification", () => {
     const inputCount = (marked(markdown) as string).match(/<input[^>]*type="checkbox">/g)?.length ?? 0;
     assert.equal(sourceCount, 2, "source walker should count both lines");
     assert.equal(inputCount, 1, "marked should render only the un-indented task as a checkbox");
-    // 2 vs 1 → mismatch → View.vue refuses click → no corruption.
   });
 
-  it("counts agree on a clean document (no false-positive refuses)", () => {
-    // The cross-check must not fire for the common case — otherwise
-    // every click would refuse. Verify a normal mixed task / non-task
-    // / blockquote / fence / ordered-list document agrees.
+  it("counts agree on a clean document", () => {
     const markdown = ["# Heading", "- [ ] a", "- [x] b", "Some prose.", "1. [ ] ordered", "> - [ ] quoted", "```", "- [ ] inside-fence", "```"].join("\n");
     const sourceCount = findTaskLines(markdown).length;
     const inputCount = (marked(markdown) as string).match(/<input[^>]*type="checkbox">/g)?.length ?? 0;
