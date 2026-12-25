@@ -11,9 +11,7 @@
 //    that marked puts on rendered task checkboxes and tag them with
 //    `class="md-task"` so the click handler can find them via DOM
 //    delegation. We post-process the HTML rather than override
-//    marked's renderer to avoid mutating the global `marked` instance
-//    (which is also used by wiki/View.vue, where this PR doesn't yet
-//    enable interactive tasks).
+//    marked's renderer to avoid mutating the global `marked` instance.
 
 // Matches a GFM task-list marker at the start of a list line. The
 // `prefix` group absorbs leading whitespace plus any blockquote
@@ -34,6 +32,11 @@
 // eslint-disable-next-line security/detect-unsafe-regex -- markdown task-line parser, bounded captures with hard delimiters
 const TASK_LINE = /^(\s*(?:>\s*)*)([-*+]|\d+[.)])(\s+)\[([ xX])\]/;
 
+// The markers `marked` renders: any space inside the brackets, and text after
+// them. `TASK_LINE` stays narrower because hosts pair its count with an index.
+// eslint-disable-next-line security/detect-unsafe-regex -- same shape and bounds as TASK_LINE
+const RENDERED_TASK_LINE = /^(\s*(?:>\s*)*)([-*+]|\d+[.)])(\s+)\[([\t\fxX\p{Z}])\](?=[ \t]+\S)/u;
+
 // Fenced code block opener/closer. CommonMark allows fences to be
 // indented up to 3 spaces; ≥ 4 leading spaces makes the line literal
 // content of an indented code block, so we must NOT treat that as a
@@ -44,8 +47,7 @@ const TASK_LINE = /^(\s*(?:>\s*)*)([-*+]|\d+[.)])(\s+)\[([ xX])\]/;
 // this regex so blockquote-wrapped fences (`> ``` ... `> ``` `) are
 // recognised. Without that, content inside a quoted fence would
 // be walked at top level and any `> - [ ]`-shaped line inside would
-// be miscounted as a task — making the View's count-cross-check
-// refuse all toggles in the whole document.
+// be miscounted as a task.
 const FENCE_LINE = /^( {0,3})(`{3,}|~{3,})/;
 // eslint-disable-next-line security/detect-unsafe-regex -- bounded blockquote-prefix parser; `\s*` / `>\s?` / outer `+` operate on disjoint character classes (no overlap)
 const BLOCKQUOTE_PREFIX = /^(\s*(?:>\s?)+)/;
@@ -107,7 +109,7 @@ function stepFence(line: string, state: FenceState): boolean {
 // `> - [ ] foo` round-trip cleanly.
 function flipMark(line: string, match: RegExpMatchArray): string {
   const [whole, prefix, bullet, sep, mark] = match;
-  const flipped = mark === " " ? "x" : " ";
+  const flipped = mark === "x" || mark === "X" ? " " : "x";
   return `${prefix}${bullet}${sep}[${flipped}]${line.slice(whole.length)}`;
 }
 
@@ -115,20 +117,20 @@ function flipMark(line: string, match: RegExpMatchArray): string {
  *  order, skipping content inside fenced code blocks. Returned array
  *  length is the total task count the source-side walker sees.
  *
- *  Exported so callers can cross-check the count against marked's
- *  rendered DOM (`input.md-task` element count). When the two
- *  disagree the source has tasks that marked is treating as code
- *  (e.g. content of a 4-space indented code block) — the only safe
- *  reaction is to refuse the click, never blindly toggle the
- *  source-side n-th line.
+ *  It can differ from the number of checkboxes `marked` renders, for
+ *  example when a 4-space indented code block holds a task-shaped line.
  */
 export function findTaskLines(source: string): number[] {
+  return linesMatching(source, TASK_LINE);
+}
+
+function linesMatching(source: string, pattern: RegExp): number[] {
   const fence: FenceState = { inFence: false, marker: null };
   const taskLines: number[] = [];
 
   for (const [lineIdx, line] of source.split("\n").entries()) {
     if (stepFence(line, fence)) continue;
-    if (TASK_LINE.test(line)) taskLines.push(lineIdx);
+    if (pattern.test(line)) taskLines.push(lineIdx);
   }
   return taskLines;
 }
@@ -144,24 +146,42 @@ export function findTaskLines(source: string): number[] {
  *  literal code inside an indented block would be counted as a task
  *  even though `marked` renders it verbatim. Full CommonMark indented-
  *  code-block detection is context-dependent (needs blank-line
- *  history, list-continuation column, etc.); the practical workaround
- *  is twofold: (1) prefer fenced code for samples that contain task
- *  syntax, and (2) the caller cross-checks `findTaskLines(source).length`
- *  against the rendered DOM's `input.md-task` count and refuses to
- *  write when they disagree, so the worst case is a no-op click — not
- *  data corruption.
+ *  history, list-continuation column, etc.); prefer fenced code for
+ *  samples that contain task syntax.
+ *
+ *  So the n-th source line is not always the n-th checkbox, even when the
+ *  counts agree. To act on a click, use `toggleClickedTask`
+ *  (`./taskToggle`), which checks the edit against the rendering.
  */
 export function toggleTaskAt(source: string, taskIndex: number): string | null {
   if (!Number.isInteger(taskIndex) || taskIndex < 0) return null;
   const lineIdx = findTaskLines(source)[taskIndex];
-  if (lineIdx === undefined) return null;
+  return lineIdx === undefined ? null : flipLine(source, lineIdx, TASK_LINE);
+}
+
+function flipLine(source: string, lineIdx: number, pattern: RegExp): string | null {
   const lines = source.split("\n");
   const line = lines[lineIdx];
   if (line === undefined) return null;
-  const taskMatch = line.match(TASK_LINE);
+  const taskMatch = line.match(pattern);
   if (!taskMatch) return null;
   lines[lineIdx] = flipMark(line, taskMatch);
   return lines.join("\n");
+}
+
+/** Every edit worth trying for the `taskIndex`-th of `renderedCount` checkboxes,
+ *  best guess first. None is known to be right: check each against the rendering.
+ *
+ *  Lines that render no checkbox may precede or follow the clicked one, so the
+ *  position is counted from the top and from the bottom. */
+export function toggleCandidates(source: string, taskIndex: number, renderedCount: number): string[] {
+  const edits = [RENDERED_TASK_LINE, TASK_LINE].flatMap((pattern) => {
+    const taskLines = linesMatching(source, pattern);
+    return [taskLines[taskIndex], taskLines[taskLines.length - renderedCount + taskIndex]].map((lineIdx) =>
+      lineIdx === undefined ? null : flipLine(source, lineIdx, pattern),
+    );
+  });
+  return [...new Set(edits.filter((edit) => edit !== null))];
 }
 
 /** Strip `disabled=""` from rendered GFM task checkboxes and tag them

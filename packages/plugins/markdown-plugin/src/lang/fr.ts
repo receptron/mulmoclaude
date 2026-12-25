@@ -20,7 +20,7 @@ const fr: Messages = {
   copiedLabel: "Copié !",
   codeCopyLabel: "Copier le code",
   codeCopiedLabel: "Copié",
-  taskCountMismatch: "Le nombre de tâches diffère entre la source Markdown et le rendu. La modification a été refusée pour éviter de corrompre le fichier.",
+  taskCountMismatch: "Impossible d'associer cette case à une ligne de la source Markdown ; rien n'a été modifié.",
   marpSlidesMode: "Diapositives Marp · {count}",
   marpExportPdf: "Exporter en PDF",
   marpRenderFailed: "⚠ Échec du rendu des diapositives Marp : {error}",
