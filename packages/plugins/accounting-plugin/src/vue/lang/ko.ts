@@ -9,6 +9,7 @@ const koMessages: AccountingMessages = {
     common: {
       cancel: "취소",
       loading: "불러오는 중…",
+      retry: "다시 시도",
       error: "오류: {error}",
       empty: "아직 항목이 없습니다.",
     },
@@ -85,6 +86,7 @@ const koMessages: AccountingMessages = {
       success: "분개를 등록했습니다.",
       editSuccess: "분개가 업데이트되었습니다.",
       editVoidReason: "편집됨",
+      voidedElsewhere: "편집하는 동안 이 분개가 다른 곳에서 취소되어 더 이상 업데이트할 수 없습니다. 변경 내용을 유지하려면 취소한 뒤 새 분개로 입력하세요.",
       imbalance: "차액: {amount}",
       balanced: "균형 ✓",
     },
@@ -97,6 +99,7 @@ const koMessages: AccountingMessages = {
       explainer2: "재무상태표 계정만.",
       submit: "기초잔액 저장",
       replaceWarning: "저장 시 기존 기초잔액은 분개장에서 취소됩니다.",
+      changedElsewhere: "입력하는 동안 저장된 기초잔액이 다른 곳에서 변경되었습니다. 저장하면 여기에 표시된 내용으로 대체됩니다.",
       none: "기초잔액이 설정되지 않았습니다.",
       setBy: "{date} 기준 설정됨",
       success: "기초잔액을 저장했습니다.",

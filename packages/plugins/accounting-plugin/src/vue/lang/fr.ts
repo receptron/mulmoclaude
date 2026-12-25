@@ -9,6 +9,7 @@ const frMessages: AccountingMessages = {
     common: {
       cancel: "Annuler",
       loading: "Chargement…",
+      retry: "Réessayer",
       error: "Erreur : {error}",
       empty: "Aucune écriture pour l'instant.",
     },
@@ -86,6 +87,8 @@ const frMessages: AccountingMessages = {
       success: "Écriture comptabilisée.",
       editSuccess: "Écriture mise à jour.",
       editVoidReason: "modifiée",
+      voidedElsewhere:
+        "Cette écriture a été contre-passée ailleurs pendant que vous la modifiiez et ne peut plus être mise à jour. Pour conserver vos modifications, annulez et saisissez-les dans une nouvelle écriture.",
       imbalance: "Déséquilibre : {amount}",
       balanced: "Équilibré ✓",
     },
@@ -98,6 +101,7 @@ const frMessages: AccountingMessages = {
       explainer2: "Comptes de bilan uniquement.",
       submit: "Enregistrer les soldes d'ouverture",
       replaceWarning: "Enregistrer remplace l'ouverture existante (l'ancienne est contre-passée dans le journal).",
+      changedElsewhere: "L'ouverture enregistrée a été modifiée ailleurs pendant votre saisie. Enregistrer la remplace par ce qui est affiché ici.",
       none: "Aucun solde d'ouverture défini.",
       setBy: "Défini au {date}",
       success: "Soldes d'ouverture enregistrés.",

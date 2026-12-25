@@ -41,6 +41,9 @@
         </button>
       </nav>
       <main class="flex-1 overflow-auto p-4">
+        <p v-if="bookLoadError && initialLoadDone && deletedNoticeName === null" class="text-sm text-red-500 mb-2" data-testid="accounting-load-error">
+          {{ t("pluginAccounting.common.error", { error: bookLoadError }) }}
+        </p>
         <div
           v-if="deletedNoticeName !== null"
           class="text-center text-sm text-gray-600 flex flex-col gap-2 items-center justify-center h-full"
@@ -53,13 +56,14 @@
           <p class="text-xs text-gray-500">{{ t("pluginAccounting.deletedNotice.body") }}</p>
         </div>
         <p v-else-if="loadingBooks && !initialLoadDone" class="text-sm text-gray-400">{{ t("pluginAccounting.common.loading") }}</p>
-        <p v-else-if="bookLoadError" class="text-sm text-red-500" data-testid="accounting-load-error">
+        <p v-else-if="bookLoadError && !initialLoadDone" class="text-sm text-red-500" data-testid="accounting-load-error">
           {{ t("pluginAccounting.common.error", { error: bookLoadError }) }}
         </p>
         <p v-else-if="!activeBookId" class="text-sm text-gray-500" data-testid="accounting-no-book">{{ t("pluginAccounting.noBook") }}</p>
         <template v-else-if="activeBookId">
           <JournalList
             v-if="currentTab === 'journal'"
+            :key="cardScope ?? ''"
             :book-id="activeBookId"
             :accounts="accounts"
             :currency="activeCurrency"
@@ -73,8 +77,9 @@
           />
           <OpeningBalancesForm
             v-else-if="currentTab === 'opening'"
+            :key="`${cardScope ?? ''}:${activeBookId}`"
             :book-id="activeBookId"
-            :accounts="accounts"
+            :accounts="accountsBookId === activeBookId ? accounts : []"
             :currency="activeCurrency"
             :version="bookVersion"
             @submitted="onEntrySubmitted"
@@ -137,6 +142,7 @@ import ProfitLoss from "./components/ProfitLoss.vue";
 import BookSettings from "./components/BookSettings.vue";
 import { provideAccountingApi, type Account, type BookSummary } from "./api";
 import { useProjectScope } from "./treeHost";
+import { useLatestRequest } from "./components/useLatestRequest";
 import { ACCOUNTING_ACTIONS } from "../shared";
 import { useAccountingChannel, useAccountingBooksChannel } from "./useAccountingChannel";
 import { errorMessage } from "../shared/errors";
@@ -221,6 +227,9 @@ const currentTab = ref<TabKey>(initialTab.value);
 const books = ref<BookSummary[]>([]);
 const activeBookId = ref<string | null>(null);
 const accounts = ref<Account[]>([]);
+const accountsBookId = ref<string | null>(null);
+const accountsRequest = useLatestRequest();
+const openingRequest = useLatestRequest();
 const loadingBooks = ref(true);
 // Sticky once the first books fetch lands. Lets the BookSwitcher stay
 // mounted across subsequent refetches (delete, create, pubsub-driven)
@@ -401,8 +410,11 @@ async function refetchAccounts(): Promise<void> {
     accounts.value = [];
     return;
   }
-  const result = await api.getAccounts(activeBookId.value);
-  if (!result.ok) return;
+  const bookId = activeBookId.value;
+  const token = accountsRequest.begin();
+  const result = await api.getAccounts(bookId);
+  if (!accountsRequest.isCurrent(token) || !result.ok) return;
+  accountsBookId.value = bookId;
   accounts.value = result.data.accounts;
 }
 
@@ -412,8 +424,9 @@ async function refetchOpening(): Promise<void> {
     activeOpeningDate.value = undefined;
     return;
   }
+  const token = openingRequest.begin();
   const result = await api.getOpeningBalances(activeBookId.value);
-  if (!result.ok) return;
+  if (!openingRequest.isCurrent(token) || !result.ok) return;
   hasOpening.value = result.data.opening !== null;
   activeOpeningDate.value = result.data.opening?.date;
 }

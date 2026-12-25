@@ -51,7 +51,7 @@
       <p v-if="loading && !entryBeingEdited" class="text-xs text-gray-400">{{ t("pluginAccounting.common.loading") }}</p>
       <p v-else-if="error" class="text-xs text-red-500">{{ t("pluginAccounting.common.error", { error }) }}</p>
       <p v-else-if="visibleEntries.length === 0" class="text-xs text-gray-400">{{ t("pluginAccounting.common.empty") }}</p>
-      <table v-if="tableShown" class="w-full text-sm" data-testid="accounting-journal-table">
+      <table v-if="tableShown" ref="table" class="w-full text-sm" data-testid="accounting-journal-table">
         <thead>
           <tr class="text-xs text-gray-500 border-b border-gray-200">
             <!-- Per-<th> sticky (rather than `<thead class="sticky">`)
@@ -125,6 +125,7 @@
                     :currency="currency"
                     :country="country"
                     :entry-to-edit="entryBeingEdited"
+                    :original-voided="voidedEntryIds.has(entry.id)"
                     @submitted="onFormSubmitted"
                     @cancel="onFormCancel"
                   />
@@ -410,7 +411,6 @@ async function refresh(): Promise<void> {
     if (!result.ok) {
       error.value = result.error;
       entries.value = [];
-      serverVoidedIds.value = [];
       return;
     }
     entries.value = result.data.entries;
@@ -442,6 +442,23 @@ const visibleEntries = computed<JournalEntry[]>(() => {
     return [editing, ...list];
   }
   return list;
+});
+
+const table = ref<HTMLTableElement | null>(null);
+
+function focusedField(): HTMLElement | null {
+  // The view can be inside a shadow root, where `document.activeElement` is its host.
+  const root = table.value?.getRootNode();
+  if (!(root instanceof Document || root instanceof ShadowRoot)) return null;
+  const active = root.activeElement;
+  return active instanceof HTMLElement && table.value?.contains(active) ? active : null;
+}
+
+// Pinning can move the row of the edit form, and a moved element loses the keyboard.
+watch(visibleEntries, async () => {
+  const field = entryBeingEdited.value ? focusedField() : null;
+  await nextTick();
+  field?.focus({ preventScroll: true });
 });
 
 // The edit form lives in a row of the table, so taking the table away for

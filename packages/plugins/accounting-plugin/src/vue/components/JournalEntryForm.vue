@@ -133,6 +133,9 @@
         {{ balanced ? t("pluginAccounting.entryForm.balanced") : t("pluginAccounting.entryForm.imbalance", { amount: imbalanceText }) }}
       </span>
     </div>
+    <p v-if="voidedElsewhere" class="text-xs text-amber-600" role="status" data-testid="accounting-entry-voided-elsewhere">
+      {{ t("pluginAccounting.entryForm.voidedElsewhere") }}
+    </p>
     <p v-if="error" class="text-xs text-red-500" data-testid="accounting-entry-error">{{ error }}</p>
     <p v-if="successMessage" class="text-xs text-green-600" data-testid="accounting-entry-success">{{ successMessage }}</p>
     <div class="flex items-center justify-between gap-2">
@@ -157,7 +160,7 @@
         <button
           type="submit"
           class="h-8 px-3 rounded bg-blue-600 hover:bg-blue-700 text-white text-sm disabled:opacity-50"
-          :disabled="!balanced || submitting || editLocked"
+          :disabled="!balanced || submitting || editLocked || voidedElsewhere"
           data-testid="accounting-entry-submit"
         >
           {{ submitButtonLabel }}
@@ -192,6 +195,7 @@ const props = defineProps<{
   currency: string;
   country?: SupportedCountryCode | undefined;
   entryToEdit?: JournalEntry | null | undefined;
+  originalVoided?: boolean | undefined;
 }>();
 const emit = defineEmits<{ submitted: []; cancel: [] }>();
 
@@ -277,6 +281,8 @@ const submitButtonLabel = computed<string>(() => {
 // cancels out and re-enters manually.
 const editAttempted = ref(false);
 const editLocked = computed(() => isEditing.value && editAttempted.value);
+// Our own Update voids the original too, which is not "elsewhere".
+const voidedElsewhere = computed(() => isEditing.value && props.originalVoided && !editAttempted.value);
 
 function addLine(): void {
   lines.value.push(blankLine());
@@ -369,7 +375,7 @@ function toApiLines(): JournalLine[] {
 }
 
 async function onSubmit(): Promise<void> {
-  if (submitting.value || !balanced.value || editLocked.value) return;
+  if (submitting.value || !balanced.value || editLocked.value || voidedElsewhere.value) return;
   submitting.value = true;
   error.value = null;
   successMessage.value = null;
@@ -383,6 +389,14 @@ async function onSubmit(): Promise<void> {
     // original. On any error: show the message, user must Cancel
     // and re-enter manually.
     const editingId = props.entryToEdit?.id;
+    // Built before the void: the fields stay editable while it is under way,
+    // and the account list can change with it.
+    const replacement = {
+      date: date.value,
+      memo: memo.value.trim() || undefined,
+      lines: toApiLines(),
+      ...(editingId ? { replacesEntryId: editingId } : {}),
+    };
     if (editingId) {
       editAttempted.value = true;
       const voidResult = await api.voidEntry({
@@ -397,14 +411,7 @@ async function onSubmit(): Promise<void> {
     }
     const result = await api.addEntries({
       bookId: props.bookId,
-      entries: [
-        {
-          date: date.value,
-          memo: memo.value.trim() || undefined,
-          lines: toApiLines(),
-          ...(editingId ? { replacesEntryId: editingId } : {}),
-        },
-      ],
+      entries: [replacement],
     });
     if (!result.ok) {
       error.value = result.error;

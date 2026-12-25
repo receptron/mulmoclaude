@@ -9,6 +9,7 @@ const deMessages: AccountingMessages = {
     common: {
       cancel: "Abbrechen",
       loading: "Lädt…",
+      retry: "Erneut versuchen",
       error: "Fehler: {error}",
       empty: "Noch keine Einträge.",
     },
@@ -87,6 +88,8 @@ const deMessages: AccountingMessages = {
       success: "Eintrag gebucht.",
       editSuccess: "Eintrag aktualisiert.",
       editVoidReason: "bearbeitet",
+      voidedElsewhere:
+        "Dieser Eintrag wurde während der Bearbeitung an anderer Stelle storniert und kann nicht mehr aktualisiert werden. Um Ihre Änderungen zu behalten, brechen Sie ab und erfassen Sie sie als neuen Eintrag.",
       imbalance: "Differenz: {amount}",
       balanced: "Ausgeglichen ✓",
     },
@@ -99,6 +102,8 @@ const deMessages: AccountingMessages = {
       explainer2: "Nur Bilanzkonten.",
       submit: "Eröffnungsbilanz speichern",
       replaceWarning: "Beim Speichern wird die bestehende Eröffnung ersetzt (die alte wird im Journal storniert).",
+      changedElsewhere:
+        "Die gespeicherte Eröffnung wurde während Ihrer Eingabe an anderer Stelle geändert. Beim Speichern wird sie durch die hier angezeigten Werte ersetzt.",
       none: "Noch keine Eröffnungsbilanz.",
       setBy: "Per {date} festgelegt",
       success: "Eröffnungsbilanz gespeichert.",

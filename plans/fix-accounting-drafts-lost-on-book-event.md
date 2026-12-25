@@ -13,22 +13,33 @@ component reads the book again. Two forms lost what was being typed.
 
 ## Fix
 
-1. While an entry is edited the table stays, through loading and through a failed refetch (the error shows above it).
-   With no edit under way nothing changes.
-2. A refetch leaves the rows and the date alone once something has been typed. It still updates the note that an
-   opening is on file and will be replaced, so an opening saved elsewhere is announced. What is typed before the
-   book's first load is still replaced: saving it would replace an opening the user had not been shown. A change of
-   book starts afresh.
+1. **Journal.** While an entry is edited the table stays, through loading and through a failed refetch (the error shows
+   above it). With no edit under way nothing changes. Because the form now stays:
+   - Update builds the replacement entry before it voids the original, so nothing typed or changed in between gets in;
+   - the field being typed in keeps the keyboard when the row moves to the top;
+   - Update is off, with a sentence saying why, once the original has been voided elsewhere.
+2. **Opening balances.** The form remembers what it last read from the book. When what is on screen differs from that,
+   a refetch leaves it alone; when it does not (also after undoing), the form follows the book.
+   - An opening changed elsewhere during a draft is announced, also when its date is the same.
+   - Nothing can be typed or saved until the opening has been read once. After a failed read the draft stays, and
+     saving waits until a retry succeeds.
+   - Another book or another project starts a new form.
+3. **View.** Out-of-date answers about the accounts and the opening are dropped; a late "no opening" used to send the
+   user from the journal to the opening tab. A failed read of the list of books shows its error above the open book
+   instead of taking the book away.
 
 The new-entry form is above the table and never had the problem.
 
 ## Tests
 
-`e2e/tests/accounting-drafts.spec.ts` publishes a book event through the mocked socket (`mockPubSubPublisher`), in both
-directions: typed text stays, untouched opening balances follow the change, what is typed before the saved opening
-arrives gives way to it, and a draft does not cross books.
+- `e2e/tests/accounting-drafts.spec.ts` publishes book events through the mocked socket (`mockPubSubPublisher`), and
+  holds or fails single requests.
+- `packages/plugins/accounting-plugin/test/test_openingDraft.ts` covers when two states of the form count as the same.
 
 ## Left out
 
-- The server accepts voiding an entry that is already void. Saving an edit of an entry that was voided elsewhere in the
-  meantime voids it again. That was possible before this change too.
+- The server accepts voiding an entry that is already void. The form no longer asks for it once the page knows, but two
+  clients at the same moment, or an agent, still can.
+- An account deactivated elsewhere disappears from both forms together with the amount typed for it, and is not saved.
+- Book settings and an account whose type changes elsewhere still lose what is being typed.
+- A card pointed at another project does not read that project's list of books again.

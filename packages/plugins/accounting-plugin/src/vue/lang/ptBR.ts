@@ -9,6 +9,7 @@ const ptBRMessages: AccountingMessages = {
     common: {
       cancel: "Cancelar",
       loading: "Carregando…",
+      retry: "Tentar novamente",
       error: "Erro: {error}",
       empty: "Ainda não há lançamentos.",
     },
@@ -86,6 +87,8 @@ const ptBRMessages: AccountingMessages = {
       success: "Lançamento registrado.",
       editSuccess: "Lançamento atualizado.",
       editVoidReason: "editado",
+      voidedElsewhere:
+        "Este lançamento foi estornado em outro lugar enquanto você o editava e não pode mais ser atualizado. Para manter as alterações, cancele e adicione-as como um novo lançamento.",
       imbalance: "Diferença: {amount}",
       balanced: "Equilibrado ✓",
     },
@@ -98,6 +101,7 @@ const ptBRMessages: AccountingMessages = {
       explainer2: "Apenas contas de balanço.",
       submit: "Salvar saldos iniciais",
       replaceWarning: "Salvar substitui a abertura existente (a anterior é estornada no diário).",
+      changedElsewhere: "A abertura salva foi alterada em outro lugar enquanto você digitava. Salvar a substitui pelo que é mostrado aqui.",
       none: "Ainda não há saldo inicial.",
       setBy: "Definido em {date}",
       success: "Saldos iniciais salvos.",

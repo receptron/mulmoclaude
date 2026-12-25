@@ -1,86 +1,102 @@
 <template>
-  <form class="flex flex-col gap-3" data-testid="accounting-opening-form" @input="unsavedEdits += 1" @submit.prevent="onSubmit">
-    <div class="flex items-center justify-between gap-2">
-      <h3 class="text-base font-semibold">{{ t("pluginAccounting.openingForm.title") }}</h3>
-      <button
-        type="button"
-        class="h-8 px-2.5 flex items-center gap-1 rounded border border-gray-300 text-sm text-gray-600 hover:bg-gray-50"
-        data-testid="accounting-opening-manage-accounts"
-        @click="showAccountsModal = true"
-      >
-        <span class="material-icons text-base">tune</span>
-        <span>{{ t("pluginAccounting.accounts.manageButton") }}</span>
-      </button>
-    </div>
-    <p class="text-xs text-gray-500">{{ t("pluginAccounting.openingForm.explainer") }}</p>
-    <p class="text-xs text-blue-600" data-testid="accounting-opening-empty-hint">{{ t("pluginAccounting.openingForm.emptyHint") }}</p>
-    <div v-if="existing" class="text-xs text-gray-500" data-testid="accounting-opening-existing">
-      {{ t("pluginAccounting.openingForm.setBy", { date: existing.date }) }}
-      <span v-if="existing" class="text-amber-600 ml-2">{{ t("pluginAccounting.openingForm.replaceWarning") }}</span>
-    </div>
-    <p v-else class="text-xs text-gray-400" data-testid="accounting-opening-none">{{ t("pluginAccounting.openingForm.none") }}</p>
-    <label class="text-xs text-gray-500 flex flex-col gap-1 w-fit">
-      {{ t("pluginAccounting.openingForm.asOfLabel") }}
-      <input v-model="asOfDate" type="date" required class="h-8 px-2 rounded border border-gray-300 text-sm" data-testid="accounting-opening-asof" />
-    </label>
-    <table class="w-full text-sm">
-      <thead>
-        <tr class="text-xs text-gray-500 border-b border-gray-200">
-          <th class="text-left py-1 px-2">{{ t("pluginAccounting.entryForm.accountLabel") }}</th>
-          <th class="text-right py-1 px-2 w-32">{{ t("pluginAccounting.entryForm.debitLabel") }}</th>
-          <th class="text-right py-1 px-2 w-32">{{ t("pluginAccounting.entryForm.creditLabel") }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="{ account, row } in accountRows" :key="account.code" class="border-b border-gray-100">
-          <td class="py-1 px-2">
-            <span class="font-mono text-[10px] text-gray-400 mr-2">{{ account.code }}</span>
-            <span>{{ account.name }}</span>
-            <span class="ml-2 text-xs text-gray-400">{{ account.type }}</span>
-          </td>
-          <td class="py-1 px-2">
-            <input
-              v-model.number="row.debit"
-              type="number"
-              :step="step"
-              min="0"
-              class="h-8 px-2 w-full rounded border border-gray-300 text-sm text-right"
-              :data-testid="`accounting-opening-debit-${account.code}`"
-              @input="onDebitInput(account.code)"
-            />
-          </td>
-          <td class="py-1 px-2">
-            <input
-              v-model.number="row.credit"
-              type="number"
-              :step="step"
-              min="0"
-              class="h-8 px-2 w-full rounded border border-gray-300 text-sm text-right"
-              :data-testid="`accounting-opening-credit-${account.code}`"
-              @input="onCreditInput(account.code)"
-            />
-          </td>
-        </tr>
-      </tbody>
-    </table>
-    <div class="flex items-center justify-between">
-      <span class="text-xs text-gray-400">{{ t("pluginAccounting.openingForm.explainer2") }}</span>
-      <span :class="balanced ? 'text-green-600' : 'text-red-500'" class="text-xs" data-testid="accounting-opening-balance">
-        {{ balanced ? t("pluginAccounting.entryForm.balanced") : t("pluginAccounting.entryForm.imbalance", { amount: imbalanceText }) }}
-      </span>
-    </div>
-    <p v-if="error" class="text-xs text-red-500" data-testid="accounting-opening-error">{{ error }}</p>
-    <p v-if="successMessage" class="text-xs text-green-600" data-testid="accounting-opening-success">{{ successMessage }}</p>
-    <div class="flex justify-end">
-      <button
-        type="submit"
-        class="h-8 px-3 rounded bg-blue-600 hover:bg-blue-700 text-white text-sm disabled:opacity-50"
-        :disabled="!balanced || submitting"
-        data-testid="accounting-opening-submit"
-      >
-        {{ submitting ? t("pluginAccounting.entryForm.submitting") : t("pluginAccounting.openingForm.submit") }}
-      </button>
-    </div>
+  <div v-if="loadError" class="flex items-center gap-2 mb-3">
+    <p class="text-xs text-red-500" data-testid="accounting-opening-load-error">{{ t("pluginAccounting.common.error", { error: loadError }) }}</p>
+    <button
+      type="button"
+      class="h-8 px-2.5 rounded border border-gray-300 text-sm text-gray-600 hover:bg-gray-50"
+      data-testid="accounting-opening-retry"
+      @click="loadExisting"
+    >
+      {{ t("pluginAccounting.common.retry") }}
+    </button>
+  </div>
+  <form data-testid="accounting-opening-form" @submit.prevent="onSubmit">
+    <fieldset class="flex flex-col gap-3 min-w-0" :disabled="!ready">
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="text-base font-semibold">{{ t("pluginAccounting.openingForm.title") }}</h3>
+        <button
+          type="button"
+          class="h-8 px-2.5 flex items-center gap-1 rounded border border-gray-300 text-sm text-gray-600 hover:bg-gray-50"
+          data-testid="accounting-opening-manage-accounts"
+          @click="showAccountsModal = true"
+        >
+          <span class="material-icons text-base">tune</span>
+          <span>{{ t("pluginAccounting.accounts.manageButton") }}</span>
+        </button>
+      </div>
+      <p class="text-xs text-gray-500">{{ t("pluginAccounting.openingForm.explainer") }}</p>
+      <p class="text-xs text-blue-600" data-testid="accounting-opening-empty-hint">{{ t("pluginAccounting.openingForm.emptyHint") }}</p>
+      <div v-if="existing" class="text-xs text-gray-500" data-testid="accounting-opening-existing">
+        {{ t("pluginAccounting.openingForm.setBy", { date: existing.date }) }}
+        <span v-if="existing" class="text-amber-600 ml-2">{{ t("pluginAccounting.openingForm.replaceWarning") }}</span>
+      </div>
+      <p v-else-if="ready" class="text-xs text-gray-400" data-testid="accounting-opening-none">{{ t("pluginAccounting.openingForm.none") }}</p>
+      <p v-if="changedElsewhere" class="text-xs text-amber-600" role="status" data-testid="accounting-opening-changed-elsewhere">
+        {{ t("pluginAccounting.openingForm.changedElsewhere") }}
+      </p>
+      <label class="text-xs text-gray-500 flex flex-col gap-1 w-fit">
+        {{ t("pluginAccounting.openingForm.asOfLabel") }}
+        <input v-model="asOfDate" type="date" required class="h-8 px-2 rounded border border-gray-300 text-sm" data-testid="accounting-opening-asof" />
+      </label>
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="text-xs text-gray-500 border-b border-gray-200">
+            <th class="text-left py-1 px-2">{{ t("pluginAccounting.entryForm.accountLabel") }}</th>
+            <th class="text-right py-1 px-2 w-32">{{ t("pluginAccounting.entryForm.debitLabel") }}</th>
+            <th class="text-right py-1 px-2 w-32">{{ t("pluginAccounting.entryForm.creditLabel") }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="{ account, row } in accountRows" :key="account.code" class="border-b border-gray-100">
+            <td class="py-1 px-2">
+              <span class="font-mono text-[10px] text-gray-400 mr-2">{{ account.code }}</span>
+              <span>{{ account.name }}</span>
+              <span class="ml-2 text-xs text-gray-400">{{ account.type }}</span>
+            </td>
+            <td class="py-1 px-2">
+              <input
+                v-model.number="row.debit"
+                type="number"
+                :step="step"
+                min="0"
+                class="h-8 px-2 w-full rounded border border-gray-300 text-sm text-right"
+                :data-testid="`accounting-opening-debit-${account.code}`"
+                @input="onDebitInput(account.code)"
+              />
+            </td>
+            <td class="py-1 px-2">
+              <input
+                v-model.number="row.credit"
+                type="number"
+                :step="step"
+                min="0"
+                class="h-8 px-2 w-full rounded border border-gray-300 text-sm text-right"
+                :data-testid="`accounting-opening-credit-${account.code}`"
+                @input="onCreditInput(account.code)"
+              />
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="flex items-center justify-between">
+        <span class="text-xs text-gray-400">{{ t("pluginAccounting.openingForm.explainer2") }}</span>
+        <span :class="balanced ? 'text-green-600' : 'text-red-500'" class="text-xs" data-testid="accounting-opening-balance">
+          {{ balanced ? t("pluginAccounting.entryForm.balanced") : t("pluginAccounting.entryForm.imbalance", { amount: imbalanceText }) }}
+        </span>
+      </div>
+      <p v-if="error" class="text-xs text-red-500" data-testid="accounting-opening-error">{{ error }}</p>
+      <p v-if="successMessage" class="text-xs text-green-600" data-testid="accounting-opening-success">{{ successMessage }}</p>
+      <div class="flex justify-end">
+        <button
+          type="submit"
+          class="h-8 px-3 rounded bg-blue-600 hover:bg-blue-700 text-white text-sm disabled:opacity-50"
+          :disabled="!canSubmit"
+          data-testid="accounting-opening-submit"
+        >
+          {{ submitting ? t("pluginAccounting.entryForm.submitting") : t("pluginAccounting.openingForm.submit") }}
+        </button>
+      </div>
+    </fieldset>
   </form>
   <!-- Sibling of the parent <form> on purpose: the modal renders
        its own <form @submit.prevent> for the inline editor, and
@@ -96,6 +112,7 @@ import { useAccountingI18n } from "../lang";
 import { useAccountingApi, type Account, type JournalEntry, type JournalLine } from "../api";
 import { formatAmount, inputStepFor, localDateString } from "../../shared";
 import { useLatestRequest } from "./useLatestRequest";
+import { openingSnapshot, type OpeningRow } from "./openingDraft";
 import AccountsModal from "./AccountsModal.vue";
 import { errorMessage } from "../../shared/errors";
 
@@ -108,11 +125,6 @@ const emit = defineEmits<{ submitted: [] }>();
 
 const showAccountsModal = ref(false);
 
-interface OpeningRow {
-  debit: number | null;
-  credit: number | null;
-}
-
 const asOfDate = ref(localDateString());
 const rows = ref<Record<string, OpeningRow>>({});
 const existing = ref<JournalEntry | null>(null);
@@ -120,8 +132,14 @@ const submitting = ref(false);
 const error = ref<string | null>(null);
 const successMessage = ref<string | null>(null);
 const { begin: beginLoad, isCurrent: isCurrentLoad } = useLatestRequest();
-const unsavedEdits = ref(0);
-const loadedBookId = ref<string | null>(null);
+const loadError = ref<string | null>(null);
+
+// What was last read from the book, null until a read succeeded. Until then
+// the form is disabled: saving would replace an opening nobody has seen.
+const baseline = ref<{ snapshot: string; openingId: string | null } | null>(null);
+const ready = computed(() => baseline.value !== null && props.accounts.length > 0);
+const dirty = computed(() => baseline.value !== null && openingSnapshot(asOfDate.value, rows.value) !== baseline.value.snapshot);
+const changedElsewhere = computed(() => !submitting.value && baseline.value !== null && (existing.value?.id ?? null) !== baseline.value.openingId);
 
 const bsAccounts = computed(() =>
   props.accounts.filter((account) => (account.type === "asset" || account.type === "liability" || account.type === "equity") && account.active !== false),
@@ -173,6 +191,7 @@ const imbalance = computed<number>(() => {
 // marker so the user can unlock the rest of the UI without
 // committing to specific balances on day one.
 const balanced = computed(() => Math.abs(imbalance.value) <= 0.005);
+const canSubmit = computed(() => ready.value && loadError.value === null && balanced.value && !submitting.value);
 const imbalanceText = computed(() => formatAmount(imbalance.value, props.currency));
 const step = computed(() => inputStepFor(props.currency));
 
@@ -215,47 +234,31 @@ function freshRows(): Record<string, OpeningRow> {
   return out;
 }
 
-// What is typed before the book's first load is not kept: saving it would
-// replace an opening the user has not been shown.
-function hasDraft(): boolean {
-  return unsavedEdits.value > 0 && loadedBookId.value === props.bookId;
+function showOpening(opening: JournalEntry | null): void {
+  const next = freshRows();
+  for (const line of opening?.lines ?? []) {
+    next[line.accountCode] = { debit: line.debit ?? null, credit: line.credit ?? null };
+  }
+  asOfDate.value = opening?.date ?? localDateString();
+  rows.value = next;
+  baseline.value = { snapshot: openingSnapshot(asOfDate.value, next), openingId: opening?.id ?? null };
 }
 
 async function loadExisting(): Promise<void> {
-  // Always start from a fresh row map so a book without an
-  // opening doesn't inherit the previous book's draft values.
   const token = beginLoad();
-  const next = freshRows();
   const result = await api.getOpeningBalances(props.bookId);
-  // Drop the result if the user has switched books since this
-  // call started — otherwise stale rows would land on the new
-  // book's form.
   if (!isCurrentLoad(token)) return;
-  if (hasDraft()) {
-    if (result.ok) existing.value = result.data.opening;
-    return;
-  }
-  unsavedEdits.value = 0;
-  loadedBookId.value = props.bookId;
   if (!result.ok) {
-    existing.value = null;
-    rows.value = next;
+    loadError.value = result.error;
     return;
   }
+  loadError.value = null;
   existing.value = result.data.opening;
-  if (result.data.opening) {
-    asOfDate.value = result.data.opening.date;
-    for (const line of result.data.opening.lines) {
-      next[line.accountCode] = { debit: line.debit ?? null, credit: line.credit ?? null };
-    }
-  } else {
-    asOfDate.value = localDateString();
-  }
-  rows.value = next;
+  if (!dirty.value) showOpening(result.data.opening);
 }
 
 async function onSubmit(): Promise<void> {
-  if (submitting.value || !balanced.value) return;
+  if (!canSubmit.value) return;
   submitting.value = true;
   error.value = null;
   successMessage.value = null;
@@ -276,8 +279,7 @@ async function onSubmit(): Promise<void> {
 
 watch(
   () => [props.bookId, props.version, props.accounts.length],
-  ([bookId], previous) => {
-    if (previous?.[0] !== bookId) loadedBookId.value = null;
+  () => {
     ensureRows();
     void loadExisting();
   },

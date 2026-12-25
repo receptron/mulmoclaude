@@ -179,7 +179,12 @@ export async function mockPubSubPublisher(page: Page): Promise<PubSubPublisher> 
         const text = String(msg);
         if (ackSocketIoConnect(text, webSocket)) return;
         const event = parseEventPacket(text);
-        if (event?.name === "subscribe" && typeof event.arg === "string") subscribers.set(event.arg, webSocket);
+        if (typeof event?.arg !== "string") return;
+        if (event.name === "subscribe") subscribers.set(event.arg, webSocket);
+        if (event.name === "unsubscribe" && subscribers.get(event.arg) === webSocket) subscribers.delete(event.arg);
+      });
+      webSocket.onClose(() => {
+        [...subscribers].filter(([, socket]) => socket === webSocket).forEach(([channel]) => subscribers.delete(channel));
       });
     },
   );
