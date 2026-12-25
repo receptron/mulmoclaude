@@ -7,7 +7,7 @@
 // the success toast appears, and the live page is re-fetched
 // (visible because we serve a different body the second time).
 
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, type Route } from "@playwright/test";
 import { mockAllApis } from "../fixtures/api";
 
 const SLUG = "history-demo";
@@ -57,6 +57,8 @@ const SNAPSHOT_NEWER_CONTENT = {
   },
   body: "# Restored heading\n\nRestored body line.\n",
 };
+
+const hasAction = (body: unknown, action: string): boolean => typeof body === "object" && body !== null && "action" in body && body.action === action;
 
 interface WikiState {
   livePageBody: string;
@@ -167,6 +169,41 @@ test.describe("wiki history UI (#763 PR 3 / #944)", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Restored heading" })).toBeVisible();
 
     expect(state.restoreCalls).toBe(1);
+  });
+
+  test("the text from before a restore can no longer be saved over it", async ({ page }) => {
+    const state: WikiState = { livePageBody: `${ORIGINAL_BODY}\n- [ ] old task\n`, restoreCalls: 0 };
+    await mockAllApis(page);
+    await setupRoutes(page, state);
+    const saves: unknown[] = [];
+    const held: Route[] = [];
+    await page.route(
+      (url) => url.pathname === "/api/wiki",
+      async (route) => {
+        if (state.restoreCalls === 0) {
+          await route.fallback();
+          return;
+        }
+        const body: unknown = route.request().method() === "POST" ? route.request().postDataJSON() : null;
+        if (hasAction(body, "save")) saves.push(body);
+        if (hasAction(body, "page")) held.push(route);
+        else await route.fallback();
+      },
+    );
+
+    await page.goto(`/wiki/pages/${SLUG}`);
+    await page.getByTestId("wiki-page-tab-history").click();
+    await page.getByTestId(`wiki-history-row-${SNAPSHOT_NEWER.stamp}`).click();
+    await page.getByTestId("wiki-history-restore-button").click();
+    await page.getByTestId("wiki-history-restore-confirm-action").click();
+    await expect.poll(() => held.length).toBe(1);
+
+    const oldTask = page.locator(".wiki-content input.md-task");
+    await oldTask.click();
+    await expect(oldTask).not.toBeChecked();
+    await Promise.all(held.splice(0).map((route) => route.fallback()));
+    await expect(page.getByRole("heading", { name: "Restored heading" })).toBeVisible();
+    expect(saves).toEqual([]);
   });
 
   test("restore-success toast does NOT bleed onto a different page (#946 iter-1)", async ({ page }) => {

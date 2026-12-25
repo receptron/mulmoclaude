@@ -4,13 +4,14 @@ import { WIKI_ACTION } from "@mulmoclaude/core/wiki";
 import { apiPost } from "../../../utils/api";
 import { errorMessage } from "../../../utils/errors";
 import { computeToggledContent } from "../helpers";
+import type { LoadedPage } from "../loadedPage";
 import { createTaskSaveQueue, type SaveResult } from "../taskSaveQueue";
 
 interface WikiPageSaveDeps {
   action: Ref<string>;
   content: Ref<string>;
+  loadedPage: Readonly<Ref<LoadedPage | null>>;
   navError: Ref<string | null>;
-  currentSlug: () => string | null;
   endpointBase: string;
   /** The base dir the page body is rendered with. */
   baseDir: Readonly<Ref<string>>;
@@ -26,29 +27,30 @@ function revert(target: HTMLInputElement): void {
 }
 
 // Thin DOM/optimistic-update glue over the pure `createTaskSaveQueue`, which
-// owns the serialisation + generation-invalidation + page-switch rules
-// (#775). This composable only wires the wiki API, i18n, and the checkbox
-// event into that queue.
+// owns the serialisation + reload + page-switch rules (#775). This composable
+// only wires the wiki API, i18n, and the checkbox event into that queue.
 export function useWikiPageSave(deps: WikiPageSaveDeps): WikiPageSave {
   const { t } = useI18n();
 
   const queue = createTaskSaveQueue({
-    persist: async (pageName, content): Promise<SaveResult> => {
+    persist: async (page, content): Promise<SaveResult> => {
       // apiPost already encodes network failures as { ok:false, status:0 },
       // but guard the fetch call anyway (repo rule: handle throws too).
       try {
         const response = await apiPost<{ data?: { content?: string } }>(deps.endpointBase, {
           action: WIKI_ACTION.save,
-          pageName,
+          pageName: page.pageName,
           content,
+          baseContent: page.fileText,
         });
-        return { ok: response.ok, status: response.ok ? 200 : response.status, error: response.ok ? "" : response.error };
+        if (!response.ok) return { ok: false, status: response.status, error: response.error };
+        return { ok: true, status: 200, error: "", fileText: response.data.data?.content };
       } catch (err) {
         return { ok: false, status: 0, error: errorMessage(err) };
       }
     },
     refresh: () => deps.refresh(),
-    getCurrentSlug: deps.currentSlug,
+    isLoaded: (page) => deps.loadedPage.value === page,
     onError: (message) => {
       deps.navError.value = message;
     },
@@ -59,9 +61,9 @@ export function useWikiPageSave(deps: WikiPageSaveDeps): WikiPageSave {
 
   function onTaskCheckboxClick(event: MouseEvent, target: HTMLInputElement): void {
     const root = event.currentTarget;
-    const pageName = deps.currentSlug();
+    const page = deps.loadedPage.value;
     // Only the live page view persists toggles; everything else is read-only.
-    if (deps.action.value !== WIKI_ACTION.page || !pageName || !(root instanceof HTMLElement)) {
+    if (deps.action.value !== WIKI_ACTION.page || !page || !(root instanceof HTMLElement)) {
       revert(target);
       return;
     }
@@ -78,7 +80,7 @@ export function useWikiPageSave(deps: WikiPageSaveDeps): WikiPageSave {
     // Optimistic local update — re-render is driven by content's watcher.
     deps.content.value = result.content;
     deps.navError.value = null;
-    queue.queueSave(pageName, result.content);
+    queue.queueSave(page, result.content);
   }
 
   return { onTaskCheckboxClick };
