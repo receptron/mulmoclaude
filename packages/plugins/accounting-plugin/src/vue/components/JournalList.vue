@@ -126,7 +126,7 @@
                     :country="country"
                     :entry-to-edit="entryBeingEdited"
                     :original-voided="voidedEntryIds.has(entry.id)"
-                    :original-unverified="!canReplace(entry)"
+                    :original-unverified="!journalIsCurrent"
                     @submitted="onFormSubmitted"
                     @cancel="onFormCancel"
                   />
@@ -216,8 +216,6 @@ const { t } = useAccountingI18n();
 const props = defineProps<{
   bookId: string;
   accounts: Account[];
-  /** The chart is the one on file, as far as the page knows. */
-  accountsCurrent: boolean;
   currency: string;
   country?: SupportedCountryCode | undefined;
   version: number;
@@ -356,11 +354,6 @@ const accountNameByCode = computed(() => {
   for (const account of props.accounts) map.set(account.code, account.name);
   return map;
 });
-// The edit form leaves out a line whose account it does not know, so with an
-// old chart it would replace the entry with only a part of it.
-function canReplace(entry: JournalEntry): boolean {
-  return journalIsCurrent.value && props.accountsCurrent && entry.lines.every((line) => accountNameByCode.value.has(line.accountCode));
-}
 function accountNameFor(code: string): string | null {
   return accountNameByCode.value.get(code) ?? null;
 }

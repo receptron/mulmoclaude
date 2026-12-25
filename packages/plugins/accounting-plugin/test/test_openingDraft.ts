@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { openingSnapshot, type OpeningRow } from "../src/vue/components/openingDraft";
+import { everyAmountHasAccount, openingRows, openingSnapshot, reconcileDraft, type OpeningRow } from "../src/vue/components/openingDraft";
 
 const DATE = "2026-01-01";
 const CASH: OpeningRow = { debit: 7, credit: null };
@@ -28,5 +28,48 @@ describe("openingSnapshot", () => {
     [{ debit: null, credit: null }, { debit: 0, credit: 0 }, { debit: Number.NaN, credit: null }, CLEARED].forEach((row) => {
       assert.equal(openingSnapshot(DATE, { ...SAVED, "2000": row }), saved);
     });
+  });
+});
+
+describe("openingRows", () => {
+  it("adds up the lines of one account, each side by itself", () => {
+    const rows = openingRows([
+      { accountCode: "1000", debit: 0.1 },
+      { accountCode: "3000", credit: 9 },
+      { accountCode: "1000", debit: 0.2 },
+      { accountCode: "1000", credit: 4 },
+    ]);
+    assert.deepEqual(rows, { "1000": { debit: 0.3, credit: 4 }, "3000": { debit: null, credit: 9 } });
+  });
+
+  it("has no rows for an opening without lines", () => {
+    assert.deepEqual(openingRows([]), {});
+  });
+});
+
+describe("everyAmountHasAccount", () => {
+  it("is false only when an amount is on an account the chart does not have", () => {
+    assert.equal(everyAmountHasAccount(SAVED, new Set(["1000", "3000"])), true);
+    assert.equal(everyAmountHasAccount(SAVED, new Set(["1000"])), false);
+    assert.equal(everyAmountHasAccount(SAVED, new Set()), false);
+    assert.equal(everyAmountHasAccount({ ...SAVED, "2000": CLEARED }, new Set(["1000", "3000"])), true);
+    assert.equal(everyAmountHasAccount({}, new Set()), true);
+  });
+});
+
+describe("reconcileDraft", () => {
+  it("leaves the form alone while a field is being typed in", () => {
+    ["seven", "nine", "other"].forEach((form) => {
+      assert.equal(reconcileDraft({ form, filledWith: "seven", lastRead: "nine", typing: true }), "keep");
+    });
+  });
+
+  it("fills an untouched form, settles one that says the same, and keeps a draft", () => {
+    const decide = (form: string, filledWith: string | null) => reconcileDraft({ form, filledWith, lastRead: "nine", typing: false });
+    assert.equal(decide("seven", "seven"), "fill");
+    assert.equal(decide("empty", null), "fill");
+    assert.equal(decide("nine", "seven"), "settle");
+    assert.equal(decide("nine", null), "settle");
+    assert.equal(decide("other", "seven"), "keep");
   });
 });

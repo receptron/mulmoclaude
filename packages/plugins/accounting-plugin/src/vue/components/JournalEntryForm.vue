@@ -196,8 +196,8 @@ const props = defineProps<{
   country?: SupportedCountryCode | undefined;
   entryToEdit?: JournalEntry | null | undefined;
   originalVoided?: boolean | undefined;
-  /** The journal or the chart of accounts is being read again, or that
-   *  failed: the original may be gone, or have lines this form cannot show. */
+  /** The journal is being read again, or that failed: whether the
+   *  original still stands is not known. */
   originalUnverified?: boolean | undefined;
 }>();
 const emit = defineEmits<{ submitted: []; cancel: [] }>();
@@ -331,8 +331,16 @@ const hasAtLeastTwoPostableLines = computed(() => {
 const anyTaxLine = computed(() => lines.value.some(isTaxLine));
 const hasTaxRegistrationIdError = computed(() => lines.value.some(isTaxRegistrationIdInvalid));
 const balanced = computed(() => Math.abs(imbalance.value) <= 0.005 && hasAtLeastTwoPostableLines.value && !hasTaxRegistrationIdError.value);
+// An update replaces the whole original, so an amount without a usable
+// account must not just be dropped from it.
+const leavesAmountsOut = computed(() => lines.value.some((line) => (isPositiveAmount(line.debit) || isPositiveAmount(line.credit)) && !isPostable(line)));
 const canSubmit = computed(
-  () => balanced.value && !submitting.value && !editLocked.value && !voidedElsewhere.value && !(isEditing.value && props.originalUnverified),
+  () =>
+    balanced.value &&
+    !submitting.value &&
+    !editLocked.value &&
+    !voidedElsewhere.value &&
+    !(isEditing.value && (props.originalUnverified || leavesAmountsOut.value)),
 );
 const imbalanceText = computed(() => formatAmount(imbalance.value, props.currency));
 const step = computed(() => inputStepFor(props.currency));
@@ -503,9 +511,12 @@ watch(
 // which (a) leaves the user staring at a blank-looking select and
 // (b) used to slip through to submit before the isPostable guard
 // landed. Belt + suspenders.
-watch(selectableAccountCodes, (codes) => {
+// Only an account that was deactivated. One that is missing may be newer than
+// the chart, and its line is right again with the next one.
+watch(selectableAccountCodes, () => {
+  const deactivated = new Set(props.accounts.filter((account) => account.active === false).map((account) => account.code));
   for (const line of lines.value) {
-    if (line.accountCode && !codes.has(line.accountCode)) line.accountCode = "";
+    if (deactivated.has(line.accountCode)) line.accountCode = "";
   }
 });
 </script>

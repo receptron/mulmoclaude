@@ -76,7 +76,6 @@
             v-if="currentTab === 'journal'"
             :book-id="activeBookId"
             :accounts="accounts"
-            :accounts-current="accountsCurrent"
             :currency="activeCurrency"
             :country="activeCountry"
             :version="bookVersion"
@@ -93,7 +92,6 @@
             :book-id="activeBookId"
             :accounts="accounts"
             :accounts-loaded="accountsLoaded"
-            :accounts-current="accountsCurrent"
             :currency="activeCurrency"
             :version="bookVersion"
             @submitted="onEntrySubmitted"
@@ -242,8 +240,6 @@ const books = ref<BookSummary[]>([]);
 const activeBookId = ref<string | null>(null);
 const accounts = ref<Account[]>([]);
 const accountsLoaded = ref(false);
-// False from the start of a read until it succeeds.
-const accountsCurrent = ref(false);
 const accountsError = ref<string | null>(null);
 const booksRequest = useLatestRequest();
 const accountsRequest = useLatestRequest();
@@ -431,14 +427,12 @@ async function onBookCreated(book: BookSummary): Promise<void> {
 async function refetchAccounts(): Promise<void> {
   if (!activeBookId.value) return;
   const token = accountsRequest.begin();
-  accountsCurrent.value = false;
   const result = await api.getAccounts(activeBookId.value);
   if (!accountsRequest.isCurrent(token)) return;
   accountsError.value = result.ok ? null : result.error;
   if (!result.ok) return;
   accounts.value = result.data.accounts;
   accountsLoaded.value = true;
-  accountsCurrent.value = true;
 }
 
 // What was read for one book is never another's, not even while the next one loads.
@@ -448,7 +442,6 @@ function forgetBook(): void {
   accountsRequest.begin();
   accounts.value = [];
   accountsLoaded.value = false;
-  accountsCurrent.value = false;
   accountsError.value = null;
 }
 

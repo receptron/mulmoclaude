@@ -18,9 +18,10 @@ component reads the book again. Two forms lost what was being typed.
    - Update builds the replacement entry before it voids the original, so nothing typed or changed in between gets in;
    - the field being typed in keeps the keyboard when the row moves to the top;
    - Update is off, with a sentence saying why, once a refresh of the journal reports that the original was voided
-     elsewhere. It is also off while the journal or the chart of accounts is being read again, after
-     that failed, and while a line of the original is on an account the page does not know: the form leaves such a line
-     out, so the replacement would be only a part of the entry;
+     elsewhere. It is also off while the journal is being read again, after that failed, and while a line
+     with an amount has no usable account: the form leaves such a line out, so the replacement would be only a part of
+     the entry. A line keeps its account while a chart of accounts arrives without it, and loses it only when the
+     account is deactivated;
    - both requests of one Update go to the project and book it was pressed in;
    - a book that loses its opening asks for one only after the form is closed.
 2. **Opening balances.** The form remembers what it last read from the book. When what is on screen differs from that,
@@ -29,8 +30,10 @@ component reads the book again. Two forms lost what was being typed.
    - An opening changed elsewhere during a draft is announced, also when its date is the same.
    - Nothing can be typed or saved until the opening has been read once. After a failed read the draft stays, and
      saving waits until a retry succeeds. Saving also waits while the opening is being read again.
-   - Saving waits for the chart of accounts in the same way, for the same reason: a line on an unknown account is not
-     shown and would be lost.
+   - Saving is off while an amount is on an account the form has no row for (not in the chart yet, or not a balance
+     sheet account any more): it is not shown and would be lost. A deactivated account is the exception, see below.
+   - While a field is being typed in, nothing is decided: 9 may be on its way to 95. `reconcileDraft` holds the rule.
+   - Several lines on one account are shown and compared as their sum.
    - Another book starts a new form.
 3. **View.** Out-of-date answers about the books, the accounts and the opening are dropped; a late "no opening" used to send the
    user from the journal to the opening tab. A failed read of the list of books shows its error above the open book
@@ -45,11 +48,14 @@ The new-entry form is above the table and never had the problem.
 
 - `e2e/tests/accounting-drafts.spec.ts` publishes book events through the mocked socket (`mockPubSubPublisher`), and
   holds or fails single requests.
-- `packages/plugins/accounting-plugin/test/test_openingDraft.ts` covers when two states of the form count as the same.
+- `packages/plugins/accounting-plugin/test/test_openingDraft.ts` covers when two states of the form count as the same,
+  and when the form is filled, settled or left alone.
 
 ## Left out
 
 - The server accepts voiding an entry that is already void. The form no longer asks for it once the page knows, but two
   clients at the same moment, or an agent, still can.
+- In the same way, an opening saved in the moment before the page hears of another one replaces that one. Only the server
+  can refuse it, by being told which opening the save is meant to replace.
 - An account deactivated elsewhere disappears from both forms together with the amount typed for it, and is not saved.
 - Book settings and an account whose type changes elsewhere still lose what is being typed.

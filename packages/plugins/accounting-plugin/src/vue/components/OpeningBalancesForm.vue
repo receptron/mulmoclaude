@@ -10,7 +10,7 @@
       {{ t("pluginAccounting.common.retry") }}
     </button>
   </div>
-  <form data-testid="accounting-opening-form" @change="settleDraft" @submit.prevent="onSubmit">
+  <form data-testid="accounting-opening-form" @input="typing = true" @change="finishTyping" @focusout="finishTyping" @submit.prevent="onSubmit">
     <fieldset class="flex flex-col gap-3 min-w-0" :disabled="!ready">
       <div class="flex items-center justify-between gap-2">
         <h3 class="text-base font-semibold">{{ t("pluginAccounting.openingForm.title") }}</h3>
@@ -112,7 +112,7 @@ import { useAccountingI18n } from "../lang";
 import { useAccountingApi, type Account, type JournalEntry, type JournalLine } from "../api";
 import { formatAmount, inputStepFor, localDateString } from "../../shared";
 import { useLatestRequest } from "./useLatestRequest";
-import { openingSnapshot, type OpeningRow } from "./openingDraft";
+import { everyAmountHasAccount, openingRows, openingSnapshot, reconcileDraft, type OpeningRow } from "./openingDraft";
 import AccountsModal from "./AccountsModal.vue";
 import { errorMessage } from "../../shared/errors";
 
@@ -124,8 +124,6 @@ const props = defineProps<{
   bookId: string;
   accounts: Account[];
   accountsLoaded: boolean;
-  /** The chart is the one on file, as far as the page knows. */
-  accountsCurrent: boolean;
   currency: string;
   version: number;
 }>();
@@ -156,7 +154,7 @@ const lastRead = ref<OpeningOnFile | null>(null);
 const ready = computed(() => filledWith.value !== null && props.accountsLoaded);
 const formSnapshot = computed(() => openingSnapshot(asOfDate.value, rows.value));
 const matchesLastRead = computed(() => formSnapshot.value === lastRead.value?.snapshot);
-const dirty = computed(() => filledWith.value !== null && formSnapshot.value !== filledWith.value.snapshot && !matchesLastRead.value);
+const typing = ref(false);
 const changedElsewhere = computed(() => !submitting.value && filledWith.value?.openingId !== lastRead.value?.openingId && !matchesLastRead.value);
 
 const bsAccounts = computed(() =>
@@ -211,12 +209,12 @@ const imbalance = computed<number>(() => {
 const balanced = computed(() => Math.abs(imbalance.value) <= 0.005);
 // Not while the opening is being read again: it may be one nobody has seen.
 const upToDate = computed(() => ready.value && !loading.value && loadError.value === null);
-// A line whose account is missing from the chart is not shown, and would be lost.
-const allLinesKnown = computed(() => {
-  const known = new Set(props.accounts.map((account) => account.code));
-  return known.size > 0 && (existing.value?.lines ?? []).every((line) => known.has(line.accountCode));
+// Deactivating an account takes its amount out on purpose, so that is no obstacle.
+const nothingLeftOut = computed(() => {
+  const deactivated = props.accounts.filter((account) => account.active === false);
+  return everyAmountHasAccount(rows.value, new Set([...bsAccounts.value, ...deactivated].map((account) => account.code)));
 });
-const canSubmit = computed(() => upToDate.value && props.accountsCurrent && allLinesKnown.value && balanced.value && !submitting.value);
+const canSubmit = computed(() => upToDate.value && nothingLeftOut.value && balanced.value && !submitting.value);
 const imbalanceText = computed(() => formatAmount(imbalance.value, props.currency));
 const step = computed(() => inputStepFor(props.currency));
 
@@ -259,31 +257,31 @@ function freshRows(): Record<string, OpeningRow> {
   return out;
 }
 
-function rowsOf(opening: JournalEntry | null): Record<string, OpeningRow> {
-  const next = freshRows();
-  for (const line of opening?.lines ?? []) {
-    next[line.accountCode] = { debit: line.debit ?? null, credit: line.credit ?? null };
-  }
-  return next;
+function reconcile(): void {
+  if (!lastRead.value) return;
+  const { snapshot } = lastRead.value;
+  const decision = reconcileDraft({ form: formSnapshot.value, filledWith: filledWith.value?.snapshot ?? null, lastRead: snapshot, typing: typing.value });
+  if (decision === "keep") return;
+  filledWith.value = lastRead.value;
+  if (decision === "settle") return;
+  asOfDate.value = openingDateOf(existing.value);
+  rows.value = { ...freshRows(), ...openingRows(existing.value?.lines ?? []) };
+}
+
+function openingDateOf(opening: JournalEntry | null): string {
+  return opening?.date ?? localDateString();
 }
 
 function takeOpening(opening: JournalEntry | null): void {
-  const wasDirty = dirty.value;
-  const date = opening?.date ?? localDateString();
-  const next = rowsOf(opening);
   existing.value = opening;
-  lastRead.value = { snapshot: openingSnapshot(date, next), openingId: opening?.id ?? null };
-  if (!wasDirty && !matchesLastRead.value) {
-    asOfDate.value = date;
-    rows.value = next;
-  }
-  settleDraft();
+  lastRead.value = { snapshot: openingSnapshot(openingDateOf(opening), openingRows(opening?.lines ?? [])), openingId: opening?.id ?? null };
+  reconcile();
 }
 
-// A finished edit that says what is on file is not a draft any more. On
-// `change`, not on every key: 95 passes through 9.
-function settleDraft(): void {
-  if (matchesLastRead.value) filledWith.value = lastRead.value;
+function finishTyping(): void {
+  if (!typing.value) return;
+  typing.value = false;
+  reconcile();
 }
 
 async function loadExisting(): Promise<void> {
