@@ -9,10 +9,11 @@
 
 import { after, before, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync } from "fs";
+import { mkdirSync, readFileSync, writeFileSync } from "fs";
 import { mkdtemp, readFile, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import path from "path";
+import { setImmediate as nextTurn } from "timers/promises";
 import type { Request, Response } from "express";
 import { isolateHome } from "../helpers/isolatedHome.js";
 
@@ -291,6 +292,25 @@ describe("POST /api/wiki — action: save", () => {
     await postWikiHandler(req({ action: "save", pageName: "twice", content: "- [x] a\n- [x] b\n", baseContent }), second.res);
     assert.equal(second.state.status, 200);
     assert.match(second.state.body?.data?.content ?? "", /- \[x\] a\n- \[x\] b\n$/);
+  });
+
+  // The other write lands as soon as the save is on disk, while the save is
+  // still recording its history.
+  it("returns its own text when the page changes before it has answered, so the next edit is refused", async () => {
+    const filePath = path.join(pagesDir, "overtaken.md");
+    const original = "- [ ] a\n- [ ] b\n";
+    writeFileSync(filePath, original);
+    const first = mockRes();
+    const saving = postWikiHandler(req({ action: "save", pageName: "overtaken", content: "- [x] a\n- [ ] b\n", baseContent: original }), first.res);
+    while (readFileSync(filePath, "utf-8") === original) await nextTurn();
+    writeFileSync(filePath, "restored\n");
+    await saving;
+    const baseContent = first.state.body?.data?.content;
+    assert.match(baseContent ?? "", /- \[x\] a\n- \[ \] b\n$/);
+    const second = mockRes();
+    await postWikiHandler(req({ action: "save", pageName: "overtaken", content: "- [x] a\n- [x] b\n", baseContent }), second.res);
+    assert.equal(second.state.status, 409);
+    assert.equal(readFileSync(filePath, "utf-8"), "restored\n");
   });
 
   it("rejects a request that does not say what the edit was made from", async () => {

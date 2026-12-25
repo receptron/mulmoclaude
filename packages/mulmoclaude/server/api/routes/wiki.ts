@@ -207,18 +207,18 @@ async function buildGraphResponse(action: string): Promise<WikiResponse> {
   };
 }
 
-type SaveOutcome = "saved" | "not-found" | "changed";
+type SaveOutcome = { kind: "saved"; fileText: string } | { kind: "not-found" } | { kind: "changed" };
 
 // The name has to match exactly: the reading side also finds pages by a similar
 // name or title, and a save replaces the whole file. For the same reason the
 // file must still hold the text the edit was made from.
 async function saveExistingPage(pageName: string, content: string, baseContent: string): Promise<SaveOutcome> {
-  if (!(await wikiPageExists(pageName))) return "not-found";
-  if ((await readPageByExactName(pageName)) !== baseContent) return "changed";
+  if (!(await wikiPageExists(pageName))) return { kind: "not-found" };
+  if ((await readPageByExactName(pageName)) !== baseContent) return { kind: "changed" };
   // Funnel through the wiki-page write helper: atomic write, frontmatter
   // stamps, and the edit-history snapshot.
-  await writeWikiPage(pageName, content, { editor: "user" });
-  return "saved";
+  const fileText = await writeWikiPage(pageName, content, { editor: "user" });
+  return { kind: "saved", fileText };
 }
 
 // Extracted from the POST switch to keep the route handler under
@@ -248,20 +248,18 @@ async function handleSaveAction(
     return;
   }
   const outcome = await saveExistingPage(pageName, content, baseContent);
-  if (outcome === "changed") {
+  if (outcome.kind === "changed") {
     log.warn("wiki", "POST save: page changed since it was read", { pageNamePreview: previewSnippet(pageName) });
     conflict(res, "The page has changed since it was loaded, so this edit was not saved.");
     return;
   }
-  if (outcome === "not-found") {
+  if (outcome.kind === "not-found") {
     log.warn("wiki", "POST save: page not found", { pageNamePreview: previewSnippet(pageName) });
     notFound(res, `Page not found: ${pageName}`);
     return;
   }
   log.info("wiki", "POST save: ok", { pageNamePreview: previewSnippet(pageName), bytes: content.length });
-  // Re-read so the response carries the canonical post-write state.
-  const saved = await readPageByExactName(pageName);
-  res.json(toPageResponse({ action: "page", pageName, filePath: wikiPagePath(pageName), content: saved ?? "" }));
+  res.json(toPageResponse({ action: "page", pageName, filePath: wikiPagePath(pageName), content: outcome.fileText }));
 }
 
 // Extracted from the POST switch (mirrors handleSaveAction) so the

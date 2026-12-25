@@ -119,9 +119,12 @@ async function readPageFile(absPath: string, opts: WikiPageWriteOptions): Promis
  *  A wiki folder that leads out of the workspace is refused (see
  *  `writePageFile`).
  *
+ *  Returns the text it wrote. Reading the file afterwards can return a
+ *  later writer's text instead.
+ *
  *  The (old, new) pair still flows into `appendSnapshot` — the
  *  no-op stub today, real history pipeline in #763 PR 2. */
-export async function writeWikiPage(slug: string, content: string, meta: WikiWriteMeta, opts: WikiPageWriteOptions = {}): Promise<void> {
+export async function writeWikiPage(slug: string, content: string, meta: WikiWriteMeta, opts: WikiPageWriteOptions = {}): Promise<string> {
   const absPath = wikiPagePath(slug, opts);
   // Exclusive mode: don't read first — the `wx` flag itself is what
   // closes the TOCTOU window. `oldContent` is null by definition
@@ -149,6 +152,7 @@ export async function writeWikiPage(slug: string, content: string, meta: WikiWri
       logBackgroundError("wiki-snapshot")(err);
     }
   }
+  return finalContent;
 }
 
 // `wikiPagePath` already enforces containment via `isSafeSlug` +
