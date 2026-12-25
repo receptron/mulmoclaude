@@ -20,7 +20,7 @@ const ptBR: Messages = {
   copiedLabel: "Copiado!",
   codeCopyLabel: "Copiar código",
   codeCopiedLabel: "Copiado",
-  taskCountMismatch: "O número de tarefas diverge entre a fonte Markdown e a saída renderizada. A alternância foi recusada para evitar corromper o arquivo.",
+  taskCountMismatch: "Não foi possível associar esta caixa a uma linha da fonte Markdown; nada foi alterado.",
   marpSlidesMode: "Slides Marp · {count}",
   marpExportPdf: "Exportar PDF",
   marpRenderFailed: "⚠ Falha ao renderizar os slides Marp: {error}",

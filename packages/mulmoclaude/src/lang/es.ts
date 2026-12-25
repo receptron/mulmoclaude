@@ -1004,7 +1004,7 @@ const esMessages = {
     tagFilterAll: "Todas",
     noMatches: "No hay páginas con la etiqueta #{tag}",
     lintChat: "Revisar mi wiki",
-    taskCountMismatch: "La fuente del wiki y la salida renderizada difieren en el número de tareas. Se rechazó el cambio para evitar dañar el archivo.",
+    taskCountMismatch: "No se pudo asociar esta casilla con una línea de la fuente del wiki, así que no se cambió nada.",
     metadataCreated: "Creado",
     metadataUpdated: "Actualizado",
     metadataEditor: "Editor",
