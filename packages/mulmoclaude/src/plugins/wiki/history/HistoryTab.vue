@@ -3,15 +3,14 @@ import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { formatRelativeTime, formatSmartTime } from "../../../utils/format/date";
 import { fetchHistoryList, type SnapshotSummary } from "./api";
+import type { PageText } from "./currentPage";
 import HistoryDetail from "./HistoryDetail.vue";
 
 const props = defineProps<{
   slug: string;
-  /** Live page body + frontmatter, supplied by the parent so the
-   *  detail view can diff against the current state without an
-   *  extra fetch. */
-  currentBody: string;
-  currentMeta: Record<string, unknown>;
+  /** The live page, supplied by the parent so the detail view can diff
+   *  against it without an extra fetch. Null when `slug` is not loaded. */
+  current: PageText | null;
 }>();
 
 const emit = defineEmits<{
@@ -129,8 +128,7 @@ function onRestored(): void {
       :slug="props.slug"
       :summary="selectedSummary"
       :previous-summary="previousSummary"
-      :current-body="props.currentBody"
-      :current-meta="props.currentMeta"
+      :current="props.current"
       @back="clearSelection"
       @restored="onRestored"
     />

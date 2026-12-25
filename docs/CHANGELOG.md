@@ -20,6 +20,10 @@ An entry being edited in the journal went back to its saved text, and opening ba
 
 After following a link in the wiki, the previous page stays on screen until the next one has loaded. Clicking a task checkbox in that time saved the previous page's text over the next page, and so did a click after the next page had failed to load. The same could happen right after restoring an old version, and when a page had been opened by a name that only roughly matches its file. A click now saves only to the file whose text is on screen. It is undone while another page is loading, and in a wiki page shown in a chat until the page's current text has been read. A click on a page that was changed elsewhere since it was loaded, for example by an agent or a restore, is refused and the current text is shown.
 
+#### The wiki's History tab could compare a version with another page (#3926)
+
+While the next wiki page was loading, or after it had failed to load, the History tab compared an old version of that page with the page still on screen. The same happened when the address named a deleted page and a similar one was shown instead. The tab now says that the current version is not loaded and shows the whole saved version, and shows the difference once it is.
+
 #### A task checkbox click could edit another line (#3920, PR #3922)
 
 In a markdown document or wiki page, clicking a task checkbox could check a different line of the file, for example one inside an indented code block. The edit is now rendered and compared with the page before it is saved, and is refused unless the clicked checkbox is the only thing that changes. Checkboxes also work in documents with an empty `- [ ]`, a tab or wide space inside the brackets, or a task-shaped line in a code block before or after the tasks, which used to refuse every click. Needs `@mulmoclaude/markdown-utils@4.2.0` and `@mulmoclaude/markdown-plugin@9.0.3`.

@@ -1034,6 +1034,7 @@ const deMessages = {
       compareCurrent: "Mit aktueller Seite vergleichen",
       comparePrevious: "Mit vorheriger Version vergleichen",
       diffNoPrevious: "Keine vorherige Version zum Vergleichen vorhanden.",
+      diffNoCurrent: "Die aktuelle Version ist nicht geladen, daher ist kein Vergleich möglich. Dies ist die vollständige gespeicherte Version.",
       diffNoChanges: "Zwischen dieser Version und dem Vergleichsobjekt gibt es keine inhaltlichen Unterschiede.",
       editorBadgeUser: "Benutzer",
       editorBadgeLLM: "LLM",

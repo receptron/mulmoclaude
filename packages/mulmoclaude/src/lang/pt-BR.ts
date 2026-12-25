@@ -1019,6 +1019,7 @@ const ptBRMessages = {
       compareCurrent: "Comparar com a página atual",
       comparePrevious: "Comparar com a versão anterior",
       diffNoPrevious: "Não há versão anterior para comparar.",
+      diffNoCurrent: "A versão atual não está carregada, portanto não é possível comparar. Esta é a versão salva completa.",
       diffNoChanges: "Sem diferenças de conteúdo entre esta versão e o objeto de comparação.",
       editorBadgeUser: "Usuário",
       editorBadgeLLM: "LLM",

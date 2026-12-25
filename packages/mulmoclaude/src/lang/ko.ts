@@ -1011,6 +1011,7 @@ const koMessages = {
       compareCurrent: "현재 페이지와 비교",
       comparePrevious: "이전 버전과 비교",
       diffNoPrevious: "비교할 이전 버전이 없습니다.",
+      diffNoCurrent: "현재 버전이 로드되지 않아 비교할 수 없습니다. 저장된 버전의 전체 내용입니다.",
       diffNoChanges: "이 버전과 비교 대상 사이에 내용 차이가 없습니다.",
       editorBadgeUser: "사용자",
       editorBadgeLLM: "LLM",
