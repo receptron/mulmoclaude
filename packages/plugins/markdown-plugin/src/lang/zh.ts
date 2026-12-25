@@ -20,7 +20,7 @@ const zh: Messages = {
   copiedLabel: "已复制!",
   codeCopyLabel: "复制代码",
   codeCopiedLabel: "已复制",
-  taskCountMismatch: "Markdown 源与渲染输出的任务数不一致，为避免文件损坏，已拒绝切换。",
+  taskCountMismatch: "无法在Markdown 源中确定此复选框对应的行，因此未做任何更改。",
   marpSlidesMode: "Marp 幻灯片 · {count}",
   marpExportPdf: "导出 PDF",
   marpRenderFailed: "⚠ Marp 幻灯片渲染失败: {error}",

@@ -972,7 +972,7 @@ const zhMessages = {
     tagFilterAll: "全部",
     noMatches: "没有带 #{tag} 标签的页面",
     lintChat: "检查 Wiki",
-    taskCountMismatch: "Wiki 源与渲染输出的任务数不一致，为避免文件损坏，已拒绝切换。",
+    taskCountMismatch: "无法在Wiki 源中确定此复选框对应的行，因此未做任何更改。",
     metadataCreated: "创建",
     metadataUpdated: "更新",
     metadataEditor: "编辑者",
