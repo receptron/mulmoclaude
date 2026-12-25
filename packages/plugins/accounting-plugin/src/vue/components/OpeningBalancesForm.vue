@@ -26,7 +26,7 @@
       </div>
       <p class="text-xs text-gray-500">{{ t("pluginAccounting.openingForm.explainer") }}</p>
       <p class="text-xs text-blue-600" data-testid="accounting-opening-empty-hint">{{ t("pluginAccounting.openingForm.emptyHint") }}</p>
-      <div v-if="existing" class="text-xs text-gray-500" data-testid="accounting-opening-existing">
+      <div v-if="existing" class="text-xs text-gray-500" data-testid="accounting-opening-existing" :data-entry-id="existing.id">
         {{ t("pluginAccounting.openingForm.setBy", { date: existing.date }) }}
         <span v-if="existing" class="text-amber-600 ml-2">{{ t("pluginAccounting.openingForm.replaceWarning") }}</span>
       </div>

@@ -411,6 +411,9 @@ async function onBookCreated(book: BookSummary): Promise<void> {
   if (!books.value.some((existing) => existing.id === book.id)) {
     books.value = [...books.value, book];
   }
+  // The event may have come first: the book is then selected already, and
+  // known to need an opening.
+  const alreadyGated = activeBookId.value === book.id && hasOpening.value === false;
   activeBookId.value = book.id;
   // Creating a new book is also the "exit" out of the deleted-notice
   // panel — the user explicitly chose the new book, so re-enable the
@@ -420,7 +423,7 @@ async function onBookCreated(book: BookSummary): Promise<void> {
   // modal from there) — reset to journal so the openingGateActive
   // watcher's "if (currentTab.value === 'opening') return" gate
   // doesn't strand the user on settings while the gate is active.
-  currentTab.value = "journal";
+  currentTab.value = alreadyGated ? "opening" : "journal";
   await refetchBooks();
 }
 

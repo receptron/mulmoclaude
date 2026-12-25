@@ -20,24 +20,35 @@ export function openingSnapshot(asOfDate: string, rows: Readonly<Record<string, 
   return JSON.stringify([asOfDate, amounts]);
 }
 
-// What a double holds for certain: enough to turn 0.1 + 0.2 back into 0.3
-// without rounding an amount anyone can have entered.
-const SUM_SIGNIFICANT_DIGITS = 15;
+/** A number as the decimal it is written as: `digits` / 10^`scale`. */
+function decimalOf(amount: number): { digits: bigint; scale: number } {
+  const [mantissa = "0", exponent = "0"] = String(amount).split("e");
+  const [whole = "0", fraction = ""] = mantissa.split(".");
+  const scale = fraction.length - Number(exponent);
+  const digits = BigInt(whole + fraction);
+  return scale >= 0 ? { digits, scale } : { digits: digits * 10n ** BigInt(-scale), scale: 0 };
+}
 
-function addAmount(total: number | null, amount: number | undefined): number | null {
-  if (amount === undefined) return total;
-  return total === null ? amount : Number((total + amount).toPrecision(SUM_SIGNIFICANT_DIGITS));
+/** Adds as on paper: 0.1 + 0.2 is 0.3, and nothing is rounded on the way. */
+function sumOf(amounts: readonly number[]): number | null {
+  if (amounts.length === 0) return null;
+  const decimals = amounts.map(decimalOf);
+  const scale = decimals.reduce((most, decimal) => Math.max(most, decimal.scale), 0);
+  const total = decimals.reduce((sum, decimal) => sum + decimal.digits * 10n ** BigInt(scale - decimal.scale), 0n);
+  return Number(`${total}e-${scale}`);
 }
 
 /** An opening may name an account on several lines; the form has one row for
  *  each, so the row holds their sum. */
 export function openingRows(lines: readonly JournalLine[]): Record<string, OpeningRow> {
-  const rows = new Map<string, OpeningRow>();
+  const sides = new Map<string, { debits: number[]; credits: number[] }>();
   lines.forEach(({ accountCode, debit, credit }) => {
-    const row = rows.get(accountCode);
-    rows.set(accountCode, { debit: addAmount(row?.debit ?? null, debit), credit: addAmount(row?.credit ?? null, credit) });
+    const side = sides.get(accountCode) ?? { debits: [], credits: [] };
+    if (debit !== undefined) side.debits.push(debit);
+    if (credit !== undefined) side.credits.push(credit);
+    sides.set(accountCode, side);
   });
-  return Object.fromEntries(rows);
+  return Object.fromEntries([...sides].map(([code, { debits, credits }]) => [code, { debit: sumOf(debits), credit: sumOf(credits) }]));
 }
 
 /** Whether every amount in the form is on one of these accounts. The others

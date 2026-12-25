@@ -57,13 +57,8 @@ async function interceptAccounting(page: Page) {
       await (handlers.get(body.action) ?? ((unhandled: Route) => unhandled.fallback()))(route);
     },
   );
-  const answers: string[] = [];
-  page.on("response", (response) => {
-    if (new URL(response.url()).pathname === "/api/accounting") answers.push(response.request().postDataJSON().action);
-  });
   return {
     handlers,
-    answered: (action: string) => answers.filter((answer) => answer === action).length,
     sent: (action: string) => bodies.filter((body) => body.action === action),
     fail: (action: string, message: string) => handlers.set(action, (route) => route.fulfill({ status: 500, json: { error: message } })),
     /** The next request for `action` is answered with `json`, but only once
@@ -291,6 +286,9 @@ test.describe("Accounting journal — an entry being edited", () => {
       await expect(page.getByTestId(`accounting-journal-row-voided-${ENTRY_ID}`)).toBeVisible();
       await expect(page.getByTestId("accounting-entry-voided-elsewhere")).toHaveCount(0);
       await memo(page).fill("typed too late");
+      await page.getByTestId("accounting-entry-date").fill("2026-04-28");
+      await page.getByTestId("accounting-entry-line-debit-0").fill("99");
+      await page.getByTestId("accounting-entry-line-credit-1").fill("99");
       await route.fulfill({ json: { bookId: BOOK_ID } });
     });
 
@@ -299,7 +297,8 @@ test.describe("Accounting journal — an entry being edited", () => {
     await expect(page.getByTestId("accounting-entry-error")).toContainText("add refused");
     await expect(page.getByTestId("accounting-entry-submit")).toBeDisabled();
     expect(api.sent(ACCOUNTING_ACTIONS.voidEntry)).toHaveLength(1);
-    expect(api.sent(ACCOUNTING_ACTIONS.addEntries)).toMatchObject([{ entries: [{ memo: "typed memo", replacesEntryId: ENTRY_ID }] }]);
+    const { date, lines } = entry(ENTRY_ID);
+    expect(api.sent(ACCOUNTING_ACTIONS.addEntries)).toMatchObject([{ entries: [{ memo: "typed memo", date, lines, replacesEntryId: ENTRY_ID }] }]);
   });
 
   test("sends both requests of one Update to the project it was pressed in", async ({ page }) => {
@@ -464,7 +463,7 @@ test.describe("Accounting — opening balances being typed", () => {
     await expect(debit(page)).toHaveValue("7");
     await expect(save(page)).toBeEnabled();
 
-    // The page reads the opening twice: for its tabs and for the form.
+    // The page reads the opening for its tabs and for the form.
     const held = api.hold(ACCOUNTING_ACTIONS.getOpeningBalances);
     replaceOpening(opening("opening-elsewhere", 9));
     await publishChange();
@@ -485,14 +484,10 @@ test.describe("Accounting — opening balances being typed", () => {
   }
 
   /** Replaces the opening elsewhere and waits until the form has read it. */
-  async function replacedElsewhere({ api, replaceOpening, publishChange }: Awaited<ReturnType<typeof openBook>>, seed: SeedJournalEntry): Promise<void> {
-    const held = api.hold(ACCOUNTING_ACTIONS.getOpeningBalances);
-    const read = api.sent(ACCOUNTING_ACTIONS.getOpeningBalances).length;
+  async function replacedElsewhere(page: Page, { replaceOpening, publishChange }: Awaited<ReturnType<typeof openBook>>, seed: SeedJournalEntry): Promise<void> {
     replaceOpening(seed);
     await publishChange();
-    await expect.poll(held.waiting).toBeGreaterThanOrEqual(2);
-    held.release();
-    await expect.poll(() => api.answered(ACCOUNTING_ACTIONS.getOpeningBalances)).toBeGreaterThanOrEqual(read + 2);
+    await expect(page.getByTestId("accounting-opening-existing")).toHaveAttribute("data-entry-id", seed.id);
   }
 
   for (const fileFirst of [false, true]) {
@@ -501,7 +496,7 @@ test.describe("Accounting — opening balances being typed", () => {
       await expect(save(page)).toBeEnabled();
       await enter(debit(page), "9");
       if (!fileFirst) await enter(credit(page), "9");
-      await replacedElsewhere(book, opening("opening-same", 9));
+      await replacedElsewhere(page, book, opening("opening-same", 9));
       if (fileFirst) {
         await expect(changed(page)).toBeVisible();
         await enter(credit(page), "9");
@@ -511,12 +506,12 @@ test.describe("Accounting — opening balances being typed", () => {
       // Back to the amounts of before: a new draft, not an undo.
       await enter(debit(page), "7");
       await enter(credit(page), "7");
-      await replacedElsewhere(book, opening("opening-later", 13));
+      await replacedElsewhere(page, book, opening("opening-later", 13));
       await expect(changed(page)).toBeVisible();
       await expect(debit(page)).toHaveValue("7");
       await enter(debit(page), "13");
       await enter(credit(page), "13");
-      await replacedElsewhere(book, opening("opening-last", 15));
+      await replacedElsewhere(page, book, opening("opening-last", 15));
       await expect(debit(page)).toHaveValue("15");
     });
   }
@@ -525,11 +520,11 @@ test.describe("Accounting — opening balances being typed", () => {
     const book = await openBook(page, saved, "opening");
     await expect(save(page)).toBeEnabled();
     await enter(debit(page), "9");
-    await replacedElsewhere(book, opening("opening-same", 9));
+    await replacedElsewhere(page, book, opening("opening-same", 9));
     await expect(changed(page)).toBeVisible();
     await credit(page).press("ControlOrMeta+a");
     await credit(page).pressSequentially("9");
-    await replacedElsewhere(book, opening("opening-later", 13));
+    await replacedElsewhere(page, book, opening("opening-later", 13));
     await expect(changed(page)).toBeVisible();
     await expect(credit(page)).toHaveValue("9");
     await credit(page).pressSequentially("5");
@@ -565,7 +560,7 @@ test.describe("Accounting — opening balances being typed", () => {
     await expect(save(page)).toBeEnabled();
     await credit(page).press("ControlOrMeta+a");
     await credit(page).pressSequentially("7");
-    await replacedElsewhere(book, opening("opening-later", 13));
+    await replacedElsewhere(page, book, opening("opening-later", 13));
     await expect(changed(page)).toBeVisible();
     await credit(page).pressSequentially("5");
     await credit(page).blur();
@@ -579,7 +574,7 @@ test.describe("Accounting — opening balances being typed", () => {
     await enter(debit(page), "9");
     await enter(credit(page), "9");
     const lines = [4, 9].flatMap((amount) => opening("part", amount).lines ?? []);
-    await replacedElsewhere(book, { ...opening("opening-split", 9), lines });
+    await replacedElsewhere(page, book, { ...opening("opening-split", 9), lines });
     await expect(changed(page)).toBeVisible();
     await enter(debit(page), "7");
     await enter(credit(page), "7");
@@ -751,6 +746,27 @@ test.describe("Accounting — opening balances being typed", () => {
     await repainted(page);
 
     await expect(page.getByTestId("accounting-book-select")).toHaveValue(BOOK_ID);
+  });
+
+  test("a first book the page has heard of before its creation ended still asks for its opening", async ({ page }) => {
+    const { state, api, publish } = await openBook(page, [], "journal");
+    const book = { id: BOOK_ID, name: "First", currency: "USD", createdAt: CREATED_AT };
+    const created = api.late(ACCOUNTING_ACTIONS.createBook, { book });
+    await page.getByTestId("accounting-new-book-name").fill("First");
+    await page.getByTestId("accounting-new-book-submit").click();
+    await expect.poll(created.asked).toBe(true);
+    state.books.push(book);
+    state.accountsByBook.set(BOOK_ID, []);
+    state.entriesByBook.set(BOOK_ID, []);
+    const openingRead = page.waitForResponse((response) => response.request().postDataJSON?.()?.action === ACCOUNTING_ACTIONS.getOpeningBalances);
+    await publish(ACCOUNTING_BOOKS_CHANNEL, {});
+    await (await openingRead).finished();
+    await repainted(page);
+
+    await created.answer();
+
+    await expect(page.getByTestId("accounting-opening-form")).toBeVisible();
+    await expect(page.getByTestId("accounting-journal-new-entry")).toHaveCount(0);
   });
 
   test("a save that ends after the book was left does not close the form of the next one", async ({ page }) => {

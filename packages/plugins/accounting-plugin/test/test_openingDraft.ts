@@ -42,11 +42,15 @@ describe("openingRows", () => {
     assert.deepEqual(rows, { "1000": { debit: 0.3, credit: 4 }, "3000": { debit: null, credit: 9 } });
   });
 
-  it("changes no amount beyond the noise of adding", () => {
+  it("adds exactly, whatever the size of the amounts", () => {
     const debits = (...amounts: number[]) => openingRows(amounts.map((debit) => ({ accountCode: "1000", debit })))["1000"]?.debit;
     assert.equal(debits(1.0000004), 1.0000004);
     assert.equal(debits(0.0033333, 0.0033333, 0.0033334), 0.01);
     assert.equal(debits(123456789012.34, 0.01), 123456789012.35);
+    assert.equal(debits(1000000000000000, 1), 1000000000000001);
+    assert.equal(debits(1e21, 1e21), 2e21);
+    assert.equal(debits(1e-7, 2e-7), 3e-7);
+    assert.equal(debits(0), 0);
   });
 
   it("has no rows for an opening without lines", () => {
