@@ -126,6 +126,19 @@ describe("useLiveCollectionRefresh", () => {
     view.unmount();
   });
 
+  it("a reload held for the collection left does not stand in for the next one's change", async () => {
+    const view = start();
+    view.editing.value = draft();
+    await view.reload("todos");
+    view.activeSlug.value = "other";
+    await nextTick();
+    await view.remoteChange();
+    view.editing.value = null;
+    await nextTick();
+    assert.deepEqual(view.calls, ["live other"]);
+    view.unmount();
+  });
+
   it("forgets a held reload when told to", async () => {
     const view = start();
     view.editing.value = draft();

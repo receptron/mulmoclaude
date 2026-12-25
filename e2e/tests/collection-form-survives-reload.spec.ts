@@ -36,16 +36,13 @@ interface StoredCollection {
   items: { id: string; title: string; day?: string }[];
   reads: number;
   readsFail?: boolean;
-  /** Reads wait for this. */
-  gate?: Promise<void>;
 }
 
 async function mockCollection(page: Page, stored: StoredCollection): Promise<void> {
   await page.route(
     (url) => url.pathname === `/api/collections/${SLUG}`,
-    async (route) => {
+    (route) => {
       stored.reads += 1;
-      await stored.gate;
       if (stored.readsFail) return route.fulfill({ status: 500, json: { error: "cannot read" } });
       return route.fulfill({ json: { collection: stored.collection, items: stored.items } });
     },
@@ -85,6 +82,11 @@ async function typeTitle(page: Page, text: string): Promise<() => Promise<void>>
     await page.keyboard.type("!");
     await expect(field).toHaveValue(`${text}!`);
   };
+}
+
+/** Until what has already arrived is drawn. */
+async function nextPaint(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 }
 
 async function openTodaysForm(page: Page): Promise<void> {
@@ -357,31 +359,129 @@ test.describe("a collection form open while its collection is reloaded", () => {
     await save.release();
   });
 
-  test("the record the address asks for opens after a second form too", async ({ page }) => {
-    const stored: StoredCollection = { collection: FEED, items: [], reads: 0 };
+  test("cancelling the edit of a record deleted meanwhile does not bring it back", async ({ page }) => {
+    const stored: StoredCollection = { collection: CALENDAR, items: [FIRST_RECORD, LATE_RECORD], reads: 0 };
     await mockCollection(page, stored);
-    let openGate: () => void = () => {};
-    const refresh = await holdRoute(page, `/api/collections/${SLUG}/refresh`, () => {
-      stored.items = [LATE_RECORD];
-      stored.gate = new Promise((resolve) => {
-        openGate = resolve;
-      });
-      return { refreshed: true, written: 1, removed: 0, errors: [] };
+    const deletion = await holdRoute(page, `/api/collections/${SLUG}/items/${FIRST_RECORD.id}`, () => {
+      stored.readsFail = true;
+      return { deleted: true, itemId: FIRST_RECORD.id };
     });
-    await page.goto(`/feeds/${SLUG}?selected=${LATE_RECORD.id}`);
-    await refresh.asked;
-    await page.getByTestId("collections-add-item").click();
-    await refresh.release();
-    await expect(page.getByTestId("collections-refresh-feed")).toBeEnabled();
-    await page.getByTestId("collections-editor-cancel").click();
-    await expect.poll(() => stored.reads).toBe(2);
-    await page.getByTestId("collections-add-item").click();
-    const expectSameField = await typeTitle(page, "My own");
-    openGate();
-    await expect(page.getByText(LATE_RECORD.title)).toBeVisible();
+    await page.goto(`/collections/${SLUG}`);
+    await page.getByText(FIRST_RECORD.title).click();
+    await page.getByTestId("collections-detail-remove").click();
+    await page.getByTestId("host-confirm-ok").click();
+    await deletion.asked;
+    await page.getByTestId("collections-detail-edit").click();
+    const expectSameField = await typeTitle(page, "Edited");
+    const answered = page.waitForResponse((response) => response.request().method() === "DELETE");
+    await deletion.release();
+    await answered;
     await expectSameField();
     await page.getByTestId("collections-editor-cancel").click();
-    await expect(page.getByTestId("collections-detail-title")).toHaveText(LATE_RECORD.id);
+    await expect(page.getByText(/cannot read/)).toBeVisible();
+    await expect(page.getByTestId("collections-record-modal")).toHaveCount(0);
+  });
+
+  test("the record and the day an edit was started from are open again after a held reload", async ({ page }) => {
+    const stored: StoredCollection = { collection: CALENDAR, items: [{ ...FIRST_RECORD, day: TODAY }], reads: 0 };
+    await mockCollection(page, stored);
+    const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => {
+      stored.items = [{ ...FIRST_RECORD, title: "Pushed story", day: TODAY }];
+      return { pushed: true, created: 1, updated: 0, conflicts: 0, localDeletes: 0, skipped: [], errors: [] };
+    });
+    await page.goto(`/collections/${SLUG}`);
+    await page.getByTestId("collection-view-toggle-calendar").click();
+    await page.getByTestId("collections-push-calendar").click();
+    await push.asked;
+    await page.getByTestId(`collection-calendar-chip-${FIRST_RECORD.id}`).click();
+    await page.getByTestId("collections-detail-edit").click();
+    await push.release();
+    await expect(page.getByTestId("collections-refresh-note")).toBeVisible();
+    await page.getByTestId("collections-editor-cancel").click();
+    await expect(page.getByTestId("collection-day-view-detail")).toBeVisible();
+    await expect(page.getByTestId("collections-detail-value-title")).toHaveText("Pushed story");
+    expect(stored.reads).toBe(2);
+  });
+
+  test("a form opened while linked records are still being read stays where it is", async ({ page }) => {
+    const linked = { ...CALENDAR, schema: { ...CALENDAR.schema, fields: { ...schema.fields, author: { type: "ref", to: "people", label: "Author" } } } };
+    const stored: StoredCollection = { collection: linked, items: [{ ...FIRST_RECORD, day: TODAY }, LATE_RECORD], reads: 0 };
+    await mockCollection(page, stored);
+    const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => ({
+      pushed: true,
+      created: 0,
+      updated: 1,
+      conflicts: 0,
+      localDeletes: 0,
+      skipped: [],
+      errors: [],
+    }));
+    await page.goto(`/collections/${SLUG}`);
+    await page.getByTestId("collection-view-toggle-calendar").click();
+    await page.getByTestId("collections-push-calendar").click();
+    await push.asked;
+    await page.getByTestId(`collection-calendar-chip-${FIRST_RECORD.id}`).click();
+    await page.getByTestId("collections-detail-edit").click();
+    await push.release();
+    await expect(page.getByTestId("collections-refresh-note")).toBeVisible();
+
+    const people = await holdRoute(page, "/api/collections/people", () => ({ collection: { ...CALENDAR, slug: "people" }, items: [] }));
+    await page.getByTestId("collections-editor-cancel").click();
+    await people.asked;
+    await page.getByTestId(`collection-calendar-undated-${LATE_RECORD.id}`).click();
+    await page.getByTestId("collections-detail-edit").click();
+    const expectSameField = await typeTitle(page, "Edited");
+    const answered = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/collections/people");
+    await people.release();
+    await (await answered).finished();
+    await nextPaint(page);
+    await expectSameField();
+    await expect(page.getByTestId("collections-record-modal")).toBeVisible();
+  });
+
+  test("a problem the push reports shows after the form, also with a search that matches nothing", async ({ page }) => {
+    await mockCollection(page, { collection: CALENDAR, items: [FIRST_RECORD], reads: 0 });
+    const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => ({
+      pushed: false,
+      created: 0,
+      updated: 0,
+      conflicts: 0,
+      localDeletes: 0,
+      skipped: [],
+      errors: ["account not linked"],
+    }));
+    await page.goto(`/collections/${SLUG}`);
+    await page.getByRole("textbox", { name: /Search records/ }).fill("nothing like this");
+    await page.getByTestId("collections-push-calendar").click();
+    await push.asked;
+    await page.getByTestId("collections-add-item").click();
+    await push.release();
+    await expect(page.getByTestId("collections-push-calendar")).toBeEnabled();
+    await page.getByTestId("collections-editor-cancel").click();
+    await expect(page.getByTestId("collections-inline-error")).toContainText("account not linked");
+  });
+
+  test("another operation's error is still shown after the held reload", async ({ page }) => {
+    const stored: StoredCollection = { collection: CALENDAR, items: [FIRST_RECORD, LATE_RECORD], reads: 0 };
+    await mockCollection(page, stored);
+    const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => ({ error: "google is down" }), 500);
+    const deletion = await holdRoute(page, `/api/collections/${SLUG}/items/${FIRST_RECORD.id}`, () => ({ deleted: true, itemId: FIRST_RECORD.id }));
+    await page.goto(`/collections/${SLUG}`);
+    await page.getByTestId("collections-push-calendar").click();
+    await push.asked;
+    await page.getByText(FIRST_RECORD.title).click();
+    await page.getByTestId("collections-detail-remove").click();
+    await page.getByTestId("host-confirm-ok").click();
+    await deletion.asked;
+    await page.getByTestId("collections-detail-edit").click();
+    const answered = page.waitForResponse((response) => response.request().method() === "DELETE");
+    await deletion.release();
+    await answered;
+    await push.release();
+    await expect(page.getByTestId("collections-push-calendar")).toBeEnabled();
+    await page.getByTestId("collections-editor-cancel").click();
+    await expect.poll(() => stored.reads).toBe(2);
+    await expect(page.getByText(/google is down/)).toBeVisible();
   });
 
   test("a feed emptied while a form is open is refreshed once the form closes", async ({ page }) => {

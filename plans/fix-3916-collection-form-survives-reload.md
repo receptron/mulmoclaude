@@ -9,15 +9,16 @@ around the same draft: the field being typed in was gone, and the keyboard with 
 ## Fix
 
 Live updates already wait for an open form. The view's own reloads now follow the same rule, through the same code
-(`useLiveCollectionRefresh`): with a form open the reload is held, and done in place once the form closes. With no form
-open nothing changes.
+(`useHeldRefetch`): with a form open the reload is held, and done once the form closes. With no form open nothing changes.
 
 It applies to every reload that follows an operation: a feed refresh or calendar sync, a calendar push, a record's
 deletion, and a custom view's deletion.
 
-- A held reload that fails is reported, and one that brings the record the address asks for opens it, as the full reload
-  does. When another form was opened meanwhile, it is held again. A save reads everything itself, so it drops a held reload.
-- An operation's error waits for the form too. It takes the place of the whole view, and a form in the calendar's day popup
+- A held reload is the full one, only later. An in-place refresh was tried first, and left out one after another of the
+  things the full one does. Afterwards the record and the calendar day the form was opened from are open again,
+  unless the user has opened something else since.
+- A save reads everything itself, so it drops a held reload.
+- The error of a failed request waits for the form too. It takes the place of the whole view, and a form in the calendar's day popup
   is part of that view. It shows whether the form is saved or cancelled.
 - A refresh that starts an agent leaves for its chat only when no form is open; otherwise the note says it has started.
 - A save that ends after its form was cancelled and another one opened leaves the second alone.
@@ -26,7 +27,8 @@ deletion, and a custom view's deletion.
 
 ## Tests
 
-- `e2e/tests/collection-form-survives-reload.spec.ts`: each of the above in a browser, except the move to another collection.
+- `e2e/tests/collection-form-survives-reload.spec.ts`: the above in a browser, except the move to another collection and the
+  deletion of a custom view.
 - `test_useLiveCollectionRefresh.ts`: which reload runs, for which collection, and when. `test_liveRefresh.ts`: the rule.
 
 ## Left out

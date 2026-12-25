@@ -6,7 +6,7 @@ import { watch, type Ref } from "vue";
 import type { EditState } from "@mulmoclaude/core/collection";
 import { dueRefetchAction, shouldFlushDeferredRefresh } from "../liveRefresh";
 
-type Refetch = (slug: string) => Promise<unknown>;
+type Refetch = (slug: string) => Promise<void>;
 
 export interface HeldRefetch {
   /** Run `now` for the collection an operation was started on. With a form open,
@@ -36,7 +36,7 @@ export function useHeldRefetch({ activeSlug, editing, refreshItemsInPlace }: Use
 
   function refetchForRemoteChange(slug: string): void {
     const action = dueRefetchAction(editing.value !== null, activeSlug.value, slug);
-    // An operation's held refetch also reports its failure: keep it.
+    // An operation's held reload covers a remote change: keep it.
     if (action === "defer") heldRefetch ??= { slug, run: refreshItemsInPlace };
     if (action === "refresh") void refreshItemsInPlace(slug);
   }

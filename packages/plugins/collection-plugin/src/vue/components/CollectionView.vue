@@ -802,18 +802,6 @@ const { chatOpen, openChat, closeChat, submitChat, onItemChat } = useCollectionC
 // point it always did.
 const collectionHeaderRef = ref<InstanceType<typeof CollectionHeader> | null>(null);
 
-function reportLoadFailure(slug: string, requestedKind: "feed" | "collection", failure: { status: number; error: string }): void {
-  reportError(failure.status === 404 ? "not-found" : failure.error);
-  // Dead-click safety net: a pinned shortcut for a collection/feed
-  // deleted out-of-band (e.g. via chat) lands here. Self-prune it so
-  // the launcher doesn't keep a button that 404s. Standalone only
-  // (embedded cards carry no shortcut), and only if we're still on the
-  // slug that triggered this fetch.
-  if (failure.status === 404 && !embedded.value && activeSlug.value === slug) {
-    void unpin(requestedKind, slug);
-  }
-}
-
 async function loadCollection(slug: string): Promise<void> {
   // Snapshot the shortcut kind BEFORE the await — if the user navigates
   // between /feeds/:slug and /collections/:slug while the fetch is in
@@ -838,7 +826,15 @@ async function loadCollection(slug: string): Promise<void> {
   if (activeSlug.value !== slug) return; // the collection switched to loads itself
   loading.value = false;
   if (!result.ok) {
-    reportLoadFailure(slug, requestedKind, result);
+    loadError.value = result.status === 404 ? "not-found" : result.error;
+    // Dead-click safety net: a pinned shortcut for a collection/feed
+    // deleted out-of-band (e.g. via chat) lands here. Self-prune it so
+    // the launcher doesn't keep a button that 404s. Standalone only
+    // (embedded cards carry no shortcut), and only if we're still on the
+    // slug that triggered this fetch.
+    if (result.status === 404 && !embedded.value && activeSlug.value === slug) {
+      void unpin(requestedKind, slug);
+    }
     return;
   }
   collection.value = result.data.collection;
@@ -877,26 +873,25 @@ async function loadCollection(slug: string): Promise<void> {
  *  open detail (`viewing`) is re-resolved against the fresh records by id, so it
  *  follows an edited record and closes only if the record was deleted. A failed
  *  fetch is a no-op (keep the current data) — a transient blip shouldn't blank a
- *  view the user is reading. It is returned, for a caller that has to report it. */
-async function refreshItemsInPlace(slug: string): Promise<{ status: number; error: string } | null> {
+ *  view the user is reading. */
+async function refreshItemsInPlace(slug: string): Promise<void> {
   const reconcileRunningActions = beginRunningActionsReconcile();
   const result = await cui.fetchCollectionDetail(slug);
-  if (activeSlug.value !== slug) return null; // switched collections mid-flight
-  if (!result.ok) return result;
+  // Bail if the fetch failed or the user switched collections mid-flight.
+  if (!result.ok || activeSlug.value !== slug) return;
   collection.value = result.data.collection;
   items.value = result.data.items;
   dataIssues.value = result.data.issues ?? [];
   reconcileRunningActions(result.data.runningActions);
   enumOriginallyEmpty.value = snapshotEmptyEnums(result.data.collection.schema, result.data.items);
   await render.loadLinkedCollections(result.data.collection.schema, slug);
-  if (activeSlug.value !== slug) return null; // re-check after the await
+  if (activeSlug.value !== slug) return; // re-check after the await
   // Keep an open detail modal pointed at the fresh record object (or close it
   // if the record is now gone) — `viewing` holds a stale reference otherwise.
   if (viewing.value) {
     const openId = String(viewing.value[result.data.collection.schema.primaryKey] ?? "");
     viewing.value = findItemById(openId) ?? null;
   }
-  return null;
 }
 
 // First-open auto-refresh: when a feed view opens with no records yet
@@ -1695,22 +1690,20 @@ async function reloadAfterOperation(slug: string): Promise<void> {
   await reloadUnlessEditing(slug, loadCollection, finishHeldReload);
 }
 
-/** The held reload: in place, so the record the form gives way to stays open,
- *  with what else `loadCollection` does for the user once the records are in. */
+/** The held reload: the full one, only later. It puts back what the form gave
+ *  way to, unless something was opened since, and an error of another operation
+ *  that came in behind the form. */
 async function finishHeldReload(slug: string): Promise<void> {
-  const requestedKind = isFeedRoute.value ? "feed" : "collection";
-  const failure = await refreshItemsInPlace(slug);
+  const shownId = openRowId.value;
+  const day = openDay.value;
+  const laterError = loadError.value;
+  await loadCollection(slug);
   if (!isShowing(slug)) return;
-  if (failure) {
-    reportLoadFailure(slug, requestedKind, failure);
-    return;
-  }
-  if (editing.value) {
-    await reloadUnlessEditing(slug, loadCollection, finishHeldReload); // another form: finish after it
-    return;
-  }
-  if (!viewing.value) syncViewToSelected();
-  maybeAutoRefreshFeed(slug);
+  loadError.value ??= laterError;
+  const openedSince = viewing.value !== null && openRowId.value !== shownId;
+  if (editing.value || openDay.value || openedSince) return;
+  openDay.value = day;
+  if (shownId) viewing.value ??= findItemById(shownId) ?? null;
 }
 
 /** Close the form and return to the saved record's read-only detail (for

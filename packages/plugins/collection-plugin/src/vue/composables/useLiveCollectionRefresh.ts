@@ -23,7 +23,7 @@ interface UseLiveCollectionRefreshParams {
   /** In-place refetch (parent-owned: it touches collection / items / render / the
    *  open detail). Called with the slug the change was for, or the current slug on
    *  a deferred flush. */
-  refreshItemsInPlace: (slug: string) => Promise<unknown>;
+  refreshItemsInPlace: (slug: string) => Promise<void>;
 }
 
 export function useLiveCollectionRefresh({
