@@ -16,7 +16,7 @@ An entry being edited in the journal went back to its saved text, and opening ba
 
 #### A task checkbox click could edit another line (#3920, PR #3922)
 
-In a markdown document or wiki page, clicking a task checkbox could check a different line of the file, for example one inside an indented code block. The edit is now rendered and compared with the page before it is saved, and is refused unless the clicked checkbox is the only thing that changes. Checkboxes also work in documents with an empty `- [ ]`, a tab or wide space inside the brackets, or a task-shaped line in a code block, which used to refuse every click. Needs `@mulmoclaude/markdown-utils@4.2.0` and `@mulmoclaude/markdown-plugin@9.0.3`.
+In a markdown document or wiki page, clicking a task checkbox could check a different line of the file, for example one inside an indented code block. The edit is now rendered and compared with the page before it is saved, and is refused unless the clicked checkbox is the only thing that changes. Checkboxes also work in documents with an empty `- [ ]`, a tab or wide space inside the brackets, or a task-shaped line in a code block before or after the tasks, which used to refuse every click. Needs `@mulmoclaude/markdown-utils@4.2.0` and `@mulmoclaude/markdown-plugin@9.0.3`.
 
 ## [2.27.0] - 2026-12-22
 

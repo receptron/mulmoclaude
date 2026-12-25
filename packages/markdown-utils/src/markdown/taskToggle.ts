@@ -11,7 +11,7 @@ export interface TaskClick {
   /** The markdown `root` was rendered from. */
   source: string;
   /** The rendering that filled `root`, with the same arguments. It must give
-   *  the same HTML for the same source. */
+   *  the same HTML for the same source, and must not throw. */
   render: (source: string) => string;
 }
 

@@ -193,6 +193,16 @@ describe("findTaskLines", () => {
     assert.deepEqual(findTaskLines("just text\n* regular bullet\n"), []);
   });
 
+  // A host pairs these indexes with checkboxes drawn by its own `marked`,
+  // which may not know the wider markers, so they must not start counting.
+  ["\t", "\u3000"].forEach((space) => {
+    it(`does not count a task marked with ${JSON.stringify(space)}, and counts an empty one`, () => {
+      const markdown = `- [${space}] wide\n- [ ] ordinary\n- [ ]`;
+      assert.deepEqual(findTaskLines(markdown), [1, 2]);
+      assert.equal(toggleTaskAt(markdown, 0), `- [${space}] wide\n- [x] ordinary\n- [ ]`);
+    });
+  });
+
   // Documents the known limitation called out in the docstring: a
   // `- [ ] foo` line buried in a 4-space indented code block is still
   // counted by the source walker.
