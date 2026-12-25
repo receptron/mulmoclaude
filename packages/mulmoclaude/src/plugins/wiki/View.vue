@@ -237,6 +237,8 @@
         v-show="pageTab === PAGE_TAB.history"
         :slug="currentSlugReactive"
         :current="historyCurrent"
+        :active="pageTab === PAGE_TAB.history"
+        :save-count="saveCount"
         @restored="handleRestored"
       />
     </template>
@@ -497,6 +499,8 @@ async function callApi(body: { action: string; pageName?: string }) {
   }
 }
 
+const saveCount = ref(0);
+
 /** Base directory for wiki content, adjusted by the current view. */
 const WIKI_BASE_DIR = computed(() => (action.value === "page" || action.value === "page-edit" ? WIKI_PAGES_DIR : WIKI_DATA_DIR));
 
@@ -508,6 +512,10 @@ const { onTaskCheckboxClick } = useWikiPageSave({
   endpointBase: wikiEndpoints.base,
   baseDir: WIKI_BASE_DIR,
   refresh,
+  onSaved: () => {
+    // The page on screen can be a similar one that the server answered with.
+    if (loadedPage.value?.pageName === currentSlugReactive.value) saveCount.value += 1;
+  },
 });
 
 onBeforeUnmount(() => {

@@ -85,6 +85,17 @@ watch(compareTarget, async (target, prevTarget) => {
   }
 });
 
+// The list is loaded again while a version is open, which can bring a previous version or another one.
+watch(
+  () => props.previousSummary?.stamp,
+  async () => {
+    previousLoadToken += 1;
+    previousSnapshot.value = null;
+    previousFetchError.value = null;
+    if (compareTarget.value === COMPARE_TARGET.previous) await loadPreviousSnapshot();
+  },
+);
+
 async function loadThisSnapshot(): Promise<void> {
   const myToken = ++loadToken;
   // Invalidate any in-flight previous-snapshot load too — codex

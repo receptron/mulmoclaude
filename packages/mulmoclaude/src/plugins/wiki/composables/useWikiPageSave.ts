@@ -16,6 +16,8 @@ interface WikiPageSaveDeps {
   /** The base dir the page body is rendered with. */
   baseDir: Readonly<Ref<string>>;
   refresh: () => Promise<boolean>;
+  /** After a save, only while the saved page is still the loaded one. */
+  onSaved: () => void;
 }
 
 export interface WikiPageSave {
@@ -56,6 +58,7 @@ export function useWikiPageSave(deps: WikiPageSaveDeps): WikiPageSave {
     },
     onSuccess: () => {
       deps.navError.value = null;
+      deps.onSaved();
     },
   });
 
