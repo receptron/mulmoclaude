@@ -46,10 +46,12 @@ export interface TaskSaveQueueDeps {
 export interface TaskSaveQueue {
   /** Queue a save of `content`, made from the text of `page`, onto the serialised chain. */
   queueSave: (page: LoadedPage, content: string) => void;
+  /** Resolves once every save queued so far is sent and answered, or abandoned. */
+  settled: () => Promise<void>;
 }
 
 export function createTaskSaveQueue(deps: TaskSaveQueueDeps): TaskSaveQueue {
-  let chain: Promise<unknown> = Promise.resolve();
+  let chain: Promise<void> = Promise.resolve();
 
   async function persistOne(page: LoadedPage, content: string): Promise<void> {
     if (!deps.isLoaded(page)) return;
@@ -81,5 +83,5 @@ export function createTaskSaveQueue(deps: TaskSaveQueueDeps): TaskSaveQueue {
     chain = chain.then(() => persistOne(page, content)).catch(() => undefined);
   }
 
-  return { queueSave };
+  return { queueSave, settled: () => chain };
 }

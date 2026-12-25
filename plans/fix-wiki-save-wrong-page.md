@@ -14,6 +14,7 @@ A click saved the text on screen under the name in the URL. The two can differ:
 - Every load makes a new `LoadedPage` object, and the save queue sends a save only while the object it was made from is still current. That replaces the queue's failure counter, which also dropped clicks on the next page.
 - Leaving the view clears `loadedPage`, so a waiting save cannot overwrite an edit made after opening the page again.
 - After a failed save the page is reloaded with `loadedPage` kept: clicks made meanwhile wait, and are dropped when the reload succeeds.
+- A restore first abandons the waiting saves and waits for the one already sent, so that no save made from the older text can land after it. After a failed restore the page is loaded again.
 - A navigation cancels a reload still on its way. A restore on the wiki page loads the page the same way as a navigation.
 - The server saves only to the file with exactly the given name, taken literally (`wikiPageExists`), not as a link. The wiki view is the only caller of that action.
 

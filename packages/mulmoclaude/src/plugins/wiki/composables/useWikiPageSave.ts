@@ -18,6 +18,7 @@ interface WikiPageSaveDeps {
 
 export interface WikiPageSave {
   onTaskCheckboxClick: (event: MouseEvent, target: HTMLInputElement) => void;
+  savesSettled: () => Promise<void>;
 }
 
 function revert(target: HTMLInputElement): void {
@@ -79,5 +80,5 @@ export function useWikiPageSave(deps: WikiPageSaveDeps): WikiPageSave {
     queue.queueSave(page, result.content);
   }
 
-  return { onTaskCheckboxClick };
+  return { onTaskCheckboxClick, savesSettled: queue.settled };
 }

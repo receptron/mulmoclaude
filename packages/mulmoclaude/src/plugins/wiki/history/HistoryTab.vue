@@ -12,12 +12,14 @@ const props = defineProps<{
    *  extra fetch. */
   currentBody: string;
   currentMeta: Record<string, unknown>;
+  beforeRestore: () => Promise<void>;
 }>();
 
 const emit = defineEmits<{
   /** Bubbled up from the detail view after a successful restore.
    *  The parent (View.vue) handles the tab switch + success toast. */
   restored: [];
+  restoreFailed: [];
 }>();
 
 const { t } = useI18n();
@@ -131,8 +133,10 @@ function onRestored(): void {
       :previous-summary="previousSummary"
       :current-body="props.currentBody"
       :current-meta="props.currentMeta"
+      :before-restore="props.beforeRestore"
       @back="clearSelection"
       @restored="onRestored"
+      @restore-failed="emit('restoreFailed')"
     />
 
     <!-- Empty state -->
