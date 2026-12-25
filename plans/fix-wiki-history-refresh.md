@@ -7,8 +7,10 @@ The History tab stays mounted while it is hidden. It loaded its list when it was
 ## Change
 
 - The list is loaded each time the tab is opened, which also covers versions saved by an agent or another tab.
-- It is loaded again when a save from this view finishes while the tab is open. The server records the version before it answers.
-- The list already shown stays until the new one arrives, so an opened version is not closed.
+- It is loaded again when a save from this view finishes while the tab is open. The server tries to record the version before it answers. A save of a page that has been left behind is ignored.
+- The tab keeps the opened version itself, not its place in the list. No answer to a list request, late, failed or without that version, can close it or cut off its restore.
+- The list already shown, or the error of the last attempt, stays until the next answer.
+- Changing the page discards a list still on its way.
 - The list is no longer requested for every page that is viewed, only when the tab is opened.
 
 ## Not changed
@@ -17,4 +19,4 @@ The History tab stays mounted while it is hidden. It loaded its list when it was
 
 ## Tests
 
-- Two cases in `e2e/tests/wiki-history-ui.spec.ts`.
+- Six cases in `e2e/tests/wiki-history-ui.spec.ts`.

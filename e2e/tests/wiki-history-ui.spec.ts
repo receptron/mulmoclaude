@@ -131,6 +131,35 @@ function setupRoutes(page: Page, state: WikiState): Promise<void> {
   ]).then(() => undefined);
 }
 
+interface HeldLists {
+  requested: () => Promise<void>;
+  answer: (snapshots: readonly object[]) => Promise<void>;
+  fail: () => Promise<void>;
+}
+
+/** Holds every list request of `slug` until the test answers it, oldest first. */
+async function holdLists(page: Page, slug: string): Promise<HeldLists> {
+  const held: Route[] = [];
+  await page.route(
+    (url) => url.pathname === `/api/wiki/pages/${slug}/history`,
+    (route) => {
+      held.push(route);
+    },
+  );
+  const requested = (): Promise<void> => expect.poll(() => held.length).toBeGreaterThan(0);
+  return {
+    requested,
+    answer: async (snapshots) => {
+      await requested();
+      await held.shift()?.fulfill({ json: { slug, snapshots } });
+    },
+    fail: async () => {
+      await requested();
+      await held.shift()?.fulfill({ status: 500, json: { error: "cannot read the history" } });
+    },
+  };
+}
+
 test.describe("wiki history UI (#763 PR 3 / #944)", () => {
   test("list → detail → restore round trip swaps tab back to Content + shows toast", async ({ page }) => {
     const state: WikiState = { livePageBody: ORIGINAL_BODY, restoreCalls: 0 };
@@ -270,7 +299,7 @@ test.describe("wiki history UI (#763 PR 3 / #944)", () => {
     expect(saves).toEqual([]);
   });
 
-  test("a version saved while the page is open is listed, and an opened version stays open", async ({ page }) => {
+  test("a version saved while the page is open is listed", async ({ page }) => {
     await mockAllApis(page);
     await setupRoutes(page, { livePageBody: `${ORIGINAL_BODY}\n- [ ] task\n`, restoreCalls: 0 });
     const listed: object[] = [SNAPSHOT_OLDER];
@@ -302,13 +331,6 @@ test.describe("wiki history UI (#763 PR 3 / #944)", () => {
     await expect.poll(() => heldSaves.length).toBe(1);
     await finishSave();
     await expect(newer).toBeVisible();
-
-    await older.click();
-    await page.getByTestId("wiki-page-tab-content").click();
-    const reloaded = page.waitForResponse((response) => response.url().endsWith(`${SLUG}/history`));
-    await page.getByTestId("wiki-page-tab-history").click();
-    await reloaded;
-    await expect(page.getByTestId("wiki-history-detail")).toBeVisible();
   });
 
   test("a version saved elsewhere is listed when the tab is opened again", async ({ page }) => {
@@ -326,6 +348,84 @@ test.describe("wiki history UI (#763 PR 3 / #944)", () => {
     listed.unshift(SNAPSHOT_NEWER);
     await page.getByTestId("wiki-page-tab-history").click();
     await expect(page.getByTestId(`wiki-history-row-${SNAPSHOT_NEWER.stamp}`)).toBeVisible();
+  });
+
+  test("an opened version stays open while the list is loaded again", async ({ page }) => {
+    await mockAllApis(page);
+    await setupRoutes(page, { livePageBody: ORIGINAL_BODY, restoreCalls: 0 });
+    const lists = await holdLists(page, SLUG);
+    await page.goto(`/wiki/pages/${SLUG}`);
+    await page.getByTestId("wiki-page-tab-history").click();
+    await lists.answer([SNAPSHOT_NEWER]);
+    await page.getByTestId(`wiki-history-row-${SNAPSHOT_NEWER.stamp}`).click();
+    await page.getByTestId("wiki-history-compare-previous").click();
+    await expect(page.getByTestId("wiki-history-diff-line-del")).toHaveCount(0);
+    await page.getByTestId("wiki-page-tab-content").click();
+    await page.getByTestId("wiki-page-tab-history").click();
+    await lists.answer([SNAPSHOT_NEWER, SNAPSHOT_OLDER]);
+    await expect(page.getByTestId("wiki-history-diff-line-del").first()).toContainText("Older heading");
+  });
+
+  test("a restore completes although the list fails to load meanwhile", async ({ page }) => {
+    const state: WikiState = { livePageBody: ORIGINAL_BODY, restoreCalls: 0 };
+    await mockAllApis(page);
+    await setupRoutes(page, state);
+    const lists = await holdLists(page, SLUG);
+    const heldRestores: Route[] = [];
+    await page.route(
+      (url) => url.pathname.endsWith("/restore"),
+      (route) => {
+        heldRestores.push(route);
+      },
+    );
+    await page.goto(`/wiki/pages/${SLUG}`);
+    await page.getByTestId("wiki-page-tab-history").click();
+    await lists.answer([SNAPSHOT_NEWER]);
+    await page.getByTestId(`wiki-history-row-${SNAPSHOT_NEWER.stamp}`).click();
+    await page.getByTestId("wiki-page-tab-content").click();
+    await page.getByTestId("wiki-page-tab-history").click();
+    await page.getByTestId("wiki-history-restore-button").click();
+    await page.getByTestId("wiki-history-restore-confirm-action").click();
+    await expect.poll(() => heldRestores.length).toBe(1);
+    await lists.fail();
+    await heldRestores[0]?.fallback();
+    await expect(page.getByTestId("wiki-history-restore-toast")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Restored heading" })).toBeVisible();
+  });
+
+  test("a list that failed to load keeps its error until the next answer", async ({ page }) => {
+    await mockAllApis(page);
+    await setupRoutes(page, { livePageBody: ORIGINAL_BODY, restoreCalls: 0 });
+    const lists = await holdLists(page, SLUG);
+    await page.goto(`/wiki/pages/${SLUG}`);
+    await page.getByTestId("wiki-page-tab-history").click();
+    await lists.fail();
+    await expect(page.getByTestId("wiki-history-fetch-error")).toBeVisible();
+    await page.getByTestId("wiki-page-tab-content").click();
+    await page.getByTestId("wiki-page-tab-history").click();
+    await lists.requested();
+    await expect(page.getByTestId("wiki-history-fetch-error")).toBeVisible();
+    await lists.answer([SNAPSHOT_NEWER]);
+    await expect(page.getByTestId(`wiki-history-row-${SNAPSHOT_NEWER.stamp}`)).toBeVisible();
+  });
+
+  test("a list that arrives late is not shown under the next page", async ({ page }) => {
+    await mockAllApis(page);
+    await setupRoutes(page, { livePageBody: RESTORED_BODY, restoreCalls: 0 });
+    const lists = await holdLists(page, SLUG);
+    const nextLists = await holdLists(page, "another-page");
+    await page.goto(`/wiki/pages/${SLUG}`);
+    await page.getByTestId("wiki-page-tab-history").click();
+    await lists.requested();
+    await page.getByTestId("wiki-page-tab-content").click();
+    await page.locator(".wiki-content .wiki-link").click();
+    await page.waitForURL("**/wiki/pages/another-page");
+    await lists.answer([SNAPSHOT_NEWER]);
+    await page.getByTestId("wiki-page-tab-history").click();
+    await nextLists.requested();
+    await expect(page.getByTestId("wiki-history-tab")).toContainText("Loading");
+    await nextLists.answer([]);
+    await expect(page.getByTestId("wiki-history-empty")).toBeVisible();
   });
 
   test("restore-success toast does NOT bleed onto a different page (#946 iter-1)", async ({ page }) => {

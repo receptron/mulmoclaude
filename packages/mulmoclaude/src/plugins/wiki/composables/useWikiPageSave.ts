@@ -16,6 +16,7 @@ interface WikiPageSaveDeps {
   /** The base dir the page body is rendered with. */
   baseDir: Readonly<Ref<string>>;
   refresh: () => Promise<boolean>;
+  /** After a save, only while the saved page is still the loaded one. */
   onSaved: () => void;
 }
 
@@ -45,7 +46,6 @@ export function useWikiPageSave(deps: WikiPageSaveDeps): WikiPageSave {
           baseContent: page.fileText,
         });
         if (!response.ok) return { ok: false, status: response.status, error: response.error };
-        deps.onSaved();
         return { ok: true, status: 200, error: "", fileText: response.data.data?.content };
       } catch (err) {
         return { ok: false, status: 0, error: errorMessage(err) };
@@ -58,6 +58,7 @@ export function useWikiPageSave(deps: WikiPageSaveDeps): WikiPageSave {
     },
     onSuccess: () => {
       deps.navError.value = null;
+      deps.onSaved();
     },
   });
 
