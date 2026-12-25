@@ -316,6 +316,9 @@ const emit = defineEmits<{ updateResult: [result: ToolResultComplete] }>();
 const action = ref(props.selectedResult?.data?.action ?? "index");
 const title = ref(props.selectedResult?.data?.title ?? "Wiki");
 const content = ref(props.selectedResult?.data?.content ?? "");
+// The page `content` was read from. The URL changes before the next page's
+// text arrives, so the two can name different pages.
+const contentSlug = ref<string | null>(props.selectedResult?.data?.pageName ?? null);
 // Frontmatter view of the loaded page content. Drives the
 // metadata bar (Created / Updated / Editor / Tags) above the
 // rendered body. `useMarkdownDoc` is reactive so editing or
@@ -422,10 +425,11 @@ async function downloadZipFile() {
   await rawDownloadZip(content.value, filename, { baseDir: "data/wiki/pages", stripFrontmatter: true });
 }
 
-function applyWikiResult(data: WikiDataPatch | undefined): void {
+function applyWikiResult(data: WikiDataPatch | undefined, slug: string | null): void {
   action.value = data?.action ?? "index";
   title.value = data?.title ?? "Wiki";
   content.value = data?.content ?? "";
+  contentSlug.value = slug;
   pageEntries.value = data?.pageEntries ?? [];
   pageExists.value = data?.pageExists ?? true;
   syncGraphFromResult(data);
@@ -437,7 +441,7 @@ function applyWikiResult(data: WikiDataPatch | undefined): void {
 // URL until the next navigation.
 let callApiSeq = 0;
 
-async function callApi(body: Record<string, unknown>) {
+async function callApi(body: { action: string; pageName?: string }) {
   const seq = ++callApiSeq;
   navError.value = null;
   const response = await apiPost<{ data?: Partial<WikiData> }>(wikiEndpoints.base, body);
@@ -447,7 +451,7 @@ async function callApi(body: Record<string, unknown>) {
     return;
   }
   const result = response.data;
-  applyWikiResult(result.data);
+  applyWikiResult(result.data, body.pageName ?? null);
   if (props.selectedResult) {
     emit("updateResult", {
       ...props.selectedResult,
@@ -458,6 +462,9 @@ async function callApi(body: Record<string, unknown>) {
   }
 }
 
+const slugToFetch = (): string | null => (action.value === "page" ? currentSlug() : null);
+let refreshSlug: string | null = null;
+
 const { refresh, abort: abortFreshFetch } = useFreshPluginData<WikiDataPatch>({
   // Slug-aware: when the view is currently showing a specific page,
   // fetch that page by slug; otherwise fetch the index. Reads the
@@ -467,8 +474,8 @@ const { refresh, abort: abortFreshFetch } = useFreshPluginData<WikiDataPatch>({
   // failed-save `refresh()` reload the index instead of the page
   // and clobber the user's view (#775 / codex iter 2).
   endpoint: () => {
-    const slug = action.value === "page" ? currentSlug() : null;
-    return slug ? `${wikiEndpoints.base}?slug=${encodeURIComponent(slug)}` : wikiEndpoints.base;
+    refreshSlug = slugToFetch();
+    return refreshSlug ? `${wikiEndpoints.base}?slug=${encodeURIComponent(refreshSlug)}` : wikiEndpoints.base;
   },
   extract: extractWikiData,
   apply: (data) => {
@@ -477,9 +484,12 @@ const { refresh, abort: abortFreshFetch } = useFreshPluginData<WikiDataPatch>({
     // which would clobber the embedded result. Skip those (mirrors the
     // guard Preview.vue carries — CodeRabbit V1 #6).
     if (action.value !== WIKI_ACTION.index && action.value !== WIKI_ACTION.page) return;
+    // The user opened another page while this response was on its way.
+    if (refreshSlug !== slugToFetch()) return;
     action.value = data.action ?? "index";
     title.value = data.title ?? "Wiki";
     content.value = data.content ?? "";
+    contentSlug.value = refreshSlug;
     pageEntries.value = data.pageEntries ?? [];
     pageExists.value = data.pageExists ?? true;
   },
@@ -488,6 +498,7 @@ const { refresh, abort: abortFreshFetch } = useFreshPluginData<WikiDataPatch>({
 const { onTaskCheckboxClick } = useWikiPageSave({
   action,
   content,
+  contentSlug,
   navError,
   currentSlug,
   endpointBase: wikiEndpoints.base,
@@ -543,6 +554,7 @@ watch(
       action.value = data.action ?? "index";
       title.value = data.title ?? data.slug ?? "Wiki";
       content.value = data.content ?? "";
+      contentSlug.value = data.pageName ?? null;
       pageEntries.value = data.pageEntries ?? [];
       pageExists.value = data.pageExists ?? true;
     }

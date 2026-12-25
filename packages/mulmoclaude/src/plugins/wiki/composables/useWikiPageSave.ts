@@ -3,12 +3,14 @@ import { useI18n } from "vue-i18n";
 import { WIKI_ACTION } from "@mulmoclaude/core/wiki";
 import { apiPost } from "../../../utils/api";
 import { errorMessage } from "../../../utils/errors";
+import { editablePage } from "../editablePage";
 import { computeToggledContent } from "../helpers";
 import { createTaskSaveQueue, type SaveResult } from "../taskSaveQueue";
 
 interface WikiPageSaveDeps {
   action: Ref<string>;
   content: Ref<string>;
+  contentSlug: Readonly<Ref<string | null>>;
   navError: Ref<string | null>;
   currentSlug: () => string | null;
   endpointBase: string;
@@ -57,9 +59,9 @@ export function useWikiPageSave(deps: WikiPageSaveDeps): WikiPageSave {
 
   function onTaskCheckboxClick(event: MouseEvent, target: HTMLInputElement): void {
     const root = event.currentTarget;
-    const pageName = deps.currentSlug();
+    const pageName = editablePage({ action: deps.action.value, contentSlug: deps.contentSlug.value, currentSlug: deps.currentSlug() });
     // Only the live page view persists toggles; everything else is read-only.
-    if (deps.action.value !== WIKI_ACTION.page || !pageName || !(root instanceof HTMLElement)) {
+    if (!pageName || !(root instanceof HTMLElement)) {
       revert(target);
       return;
     }
