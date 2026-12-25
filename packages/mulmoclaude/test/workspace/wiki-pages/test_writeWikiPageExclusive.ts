@@ -25,7 +25,7 @@ beforeEach(() => {
 
 afterEach(() => rmSync(base, { recursive: true, force: true }));
 
-const create = (slug: string): Promise<void> => writeWikiPage(slug, "# body\n", { editor: "user" }, { workspaceRoot: workspace, exclusive: true });
+const create = (slug: string): Promise<string> => writeWikiPage(slug, "# body\n", { editor: "user" }, { workspaceRoot: workspace, exclusive: true });
 
 describe("writeWikiPage exclusive", () => {
   it("creates a new page with its frontmatter", async () => {
