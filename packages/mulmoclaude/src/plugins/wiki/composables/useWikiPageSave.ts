@@ -12,6 +12,8 @@ interface WikiPageSaveDeps {
   navError: Ref<string | null>;
   currentSlug: () => string | null;
   endpointBase: string;
+  /** The base dir the page body is rendered with. */
+  baseDir: Readonly<Ref<string>>;
   refresh: () => Promise<boolean>;
 }
 
@@ -64,7 +66,7 @@ export function useWikiPageSave(deps: WikiPageSaveDeps): WikiPageSave {
       return;
     }
 
-    const result = computeToggledContent(target, root, deps.content.value);
+    const result = computeToggledContent(target, root, deps.content.value, deps.baseDir.value);
     if (result.status !== "toggled") {
       // `mismatch` = the click cannot be traced to a source line; surface it.
       // `skip` reverts silently (target not among the tasks).

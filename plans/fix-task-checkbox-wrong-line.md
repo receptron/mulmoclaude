@@ -7,15 +7,17 @@
 ## Change
 
 - New `toggleClickedTask` (`@mulmoclaude/markdown-utils/markdown/taskToggle`): it edits the source, renders the edited source with the caller's own renderer, and returns the edit only if the clicked checkbox is the one that changed. The markdown plugin's view and the wiki both use it instead of their own copies of the count check.
-- The source line is tried counting from the top and from the bottom, so a task-shaped line in a code or HTML block on one side of the clicked task no longer blocks it.
-- `TASK_LINE` accepts the same mark characters as `marked`: `x`, `X`, a tab, a form feed, and any Unicode space. It also needs text after the brackets, as `marked` does.
-- `toggleTaskAt` keeps its meaning: it toggles the n-th line the walker finds.
+- `toggleCandidates` (`taskList.ts`) lists the lines worth trying: counted from the top and from the bottom, with the markers `marked` renders (`x`, `X`, a tab, a form feed, any Unicode space, and text after the brackets) and with the original rule. Including the original rule keeps every click that worked before working.
+- `findTaskLines` and `toggleTaskAt` behave as before, because other hosts pair them with their own `marked`.
+- The wiki passes the page's own image base folder to the check: an image path can decide how the HTML around it parses.
+- The refusal message says that the checkbox could not be matched to a line, in all eight languages. The counts can be equal.
 
 ## Not changed
 
-- A checkbox whose source line cannot be found that way (for example `- - [ ] x`) is still refused, with the existing message.
+- A checkbox whose source line cannot be found that way (for example `- - [ ] x`) is still refused. In the document view the message shows only while the source editor is open, as before.
 
 ## Tests
 
 - `test_taskToggle.ts`: clicks on rendered documents, including the cases above, and generated documents where every accepted click must change only the clicked checkbox.
-- `test_taskList.ts`: each kind of space. `test_helpers.ts`: the wiki path on a really rendered body.
+- `test_helpers.ts`: the wiki path on a really rendered body.
+- `e2e/tests/task-checkbox.spec.ts`: a saved and a refused click in the document view and the wiki page.

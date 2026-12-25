@@ -287,9 +287,13 @@ describe("makeTasksInteractive — marked output compatibility lock", () => {
   });
 });
 
-// The source walker and `marked` can disagree on what a task is, which is why
-// `toggleClickedTask` checks its edit against the rendering.
-describe("findTaskLines vs marked render", () => {
+// View.vue cross-checks `findTaskLines(source).length` against the
+// rendered `input.md-task` count and refuses to toggle on mismatch
+// (locked-in pluginMarkdown.taskCountMismatch error). These tests
+// prove the hazard scenarios are real and detectable purely from
+// `findTaskLines` + marked output — i.e. the cross-check has
+// something to actually catch.
+describe("findTaskLines vs marked render — cross-check justification", () => {
   it("an indented-code-block task line counts in source but renders as code (no input)", () => {
     // 4-space indent makes this content of an indented code block.
     // Source walker still sees a task line (documented limitation);
@@ -299,49 +303,17 @@ describe("findTaskLines vs marked render", () => {
     const inputCount = (marked(markdown) as string).match(/<input[^>]*type="checkbox">/g)?.length ?? 0;
     assert.equal(sourceCount, 2, "source walker should count both lines");
     assert.equal(inputCount, 1, "marked should render only the un-indented task as a checkbox");
+    // 2 vs 1 → mismatch → View.vue refuses click → no corruption.
   });
 
   it("counts agree on a clean document (no false-positive refuses)", () => {
+    // The cross-check must not fire for the common case — otherwise
+    // every click would refuse. Verify a normal mixed task / non-task
+    // / blockquote / fence / ordered-list document agrees.
     const markdown = ["# Heading", "- [ ] a", "- [x] b", "Some prose.", "1. [ ] ordered", "> - [ ] quoted", "```", "- [ ] inside-fence", "```"].join("\n");
     const sourceCount = findTaskLines(markdown).length;
     const inputCount = (marked(markdown) as string).match(/<input[^>]*type="checkbox">/g)?.length ?? 0;
     assert.equal(sourceCount, inputCount, `mismatch on the happy path — source ${sourceCount}, dom ${inputCount}`);
     assert.equal(sourceCount, 4, "expected 4 real tasks (a, b, ordered, quoted)");
-  });
-});
-
-const TAB = "\t";
-const FORM_FEED = "\f";
-const NO_BREAK_SPACE = "\u00a0";
-const IDEOGRAPHIC_SPACE = "\u3000";
-
-function renderedChecks(markdown: string): boolean[] {
-  const html = marked(markdown);
-  assert.ok(typeof html === "string");
-  return (html.match(/<input [^>]*type="checkbox">/g) ?? []).map((input) => input.includes("checked"));
-}
-
-describe("task markers holding a space other than U+0020", () => {
-  [TAB, FORM_FEED, NO_BREAK_SPACE, IDEOGRAPHIC_SPACE].forEach((space) => {
-    it(`counts and toggles [${JSON.stringify(space)}] like marked does`, () => {
-      const markdown = `- [${space}] first\n- [ ] second\n`;
-      assert.equal(findTaskLines(markdown).length, renderedChecks(markdown).length);
-      assert.equal(toggleTaskAt(markdown, 0), "- [x] first\n- [ ] second\n");
-      assert.equal(toggleTaskAt(markdown, 1), `- [${space}] first\n- [x] second\n`);
-    });
-  });
-
-  it("does not take other characters or an empty pair of brackets for a mark", () => {
-    assert.deepEqual(findTaskLines("- [] a\n- [-] b\n- [y] c\n- [  ] d\n"), []);
-  });
-});
-
-describe("task-shaped lines marked renders without a checkbox", () => {
-  ["- [ ]", "- [ ] ", "- [ ]no-space", "- [ ]\r", `- [ ]${IDEOGRAPHIC_SPACE}wide space`].forEach((line) => {
-    it(`does not count ${JSON.stringify(line)}, so the other tasks still toggle`, () => {
-      assert.deepEqual(renderedChecks(line), []);
-      assert.deepEqual(findTaskLines(line), []);
-      assert.equal(toggleTaskAt(`${line}\n- [ ] real\n`, 0), `${line}\n- [x] real\n`);
-    });
   });
 });

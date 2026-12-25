@@ -1016,7 +1016,7 @@ const enMessages = {
     tagFilterAll: "All",
     noMatches: "No pages tagged #{tag}",
     lintChat: "Lint My Wiki",
-    taskCountMismatch: "Wiki source and rendered output disagree on the number of tasks. Refusing to toggle to avoid corruption.",
+    taskCountMismatch: "This checkbox could not be matched to a line in the wiki source, so nothing was changed.",
     metadataCreated: "Created",
     metadataUpdated: "Updated",
     metadataEditor: "Editor",

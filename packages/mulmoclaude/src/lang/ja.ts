@@ -990,7 +990,7 @@ const jaMessages = {
     tagFilterAll: "すべて",
     noMatches: "#{tag} タグのページがありません",
     lintChat: "Wiki を Lint",
-    taskCountMismatch: "Wiki ソースと描画結果でタスク数が一致しないため、ファイル破損を避けるためトグル操作を中止しました。",
+    taskCountMismatch: "このチェックボックスに対応する行をWiki ソースで特定できなかったため、何も変更しませんでした。",
     metadataCreated: "作成",
     metadataUpdated: "更新",
     metadataEditor: "編集者",

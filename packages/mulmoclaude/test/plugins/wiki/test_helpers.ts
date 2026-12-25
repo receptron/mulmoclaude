@@ -24,10 +24,12 @@ process.env.TZ = "UTC";
 
 const { document } = new JSDOM("<!doctype html><body></body>").window;
 
+const BASE_DIR = "data/wiki/pages";
+
 /** Build a container holding a rendered page body, like the live DOM. */
 function taskRoot(body: string): { root: HTMLElement; inputs: HTMLInputElement[] } {
   const root = document.createElement("div");
-  root.innerHTML = renderWikiPageHtml(body, "data/wiki/pages");
+  root.innerHTML = renderWikiPageHtml(body, BASE_DIR);
   return { root, inputs: [...root.querySelectorAll<HTMLInputElement>("input.md-task")] };
 }
 
@@ -288,35 +290,35 @@ describe("computeToggledContent", () => {
   it("toggles an unchecked task on", () => {
     const content = "- [ ] first\n- [x] second";
     const { root, inputs } = taskRoot(content);
-    const result = computeToggledContent(taskInput(inputs, 0), root, content);
+    const result = computeToggledContent(taskInput(inputs, 0), root, content, BASE_DIR);
     assert.deepEqual(result, { status: "toggled", content: "- [x] first\n- [x] second" });
   });
 
   it("toggles a checked task off", () => {
     const content = "- [ ] first\n- [x] second";
     const { root, inputs } = taskRoot(content);
-    const result = computeToggledContent(taskInput(inputs, 1), root, content);
+    const result = computeToggledContent(taskInput(inputs, 1), root, content, BASE_DIR);
     assert.deepEqual(result, { status: "toggled", content: "- [ ] first\n- [ ] second" });
   });
 
   it("leaves non-task lines and untoggled tasks untouched", () => {
     const content = "intro\n- [ ] a\nmiddle\n- [ ] b\noutro";
     const { root, inputs } = taskRoot(content);
-    const result = computeToggledContent(taskInput(inputs, 0), root, content);
+    const result = computeToggledContent(taskInput(inputs, 0), root, content, BASE_DIR);
     assert.deepEqual(result, { status: "toggled", content: "intro\n- [x] a\nmiddle\n- [ ] b\noutro" });
   });
 
   it("preserves the frontmatter prefix when toggling the body", () => {
     const content = "---\ntitle: T\n---\n\n- [ ] task";
     const { root, inputs } = taskRoot("- [ ] task");
-    const result = computeToggledContent(taskInput(inputs, 0), root, content);
+    const result = computeToggledContent(taskInput(inputs, 0), root, content, BASE_DIR);
     assert.deepEqual(result, { status: "toggled", content: "---\ntitle: T\n---\n\n- [x] task" });
   });
 
   it("reports a mismatch when the DOM task count differs from the source", () => {
     const content = "- [ ] a\n- [ ] b";
     const { root, inputs } = taskRoot("- [ ] a");
-    const result = computeToggledContent(taskInput(inputs, 0), root, content);
+    const result = computeToggledContent(taskInput(inputs, 0), root, content, BASE_DIR);
     assert.deepEqual(result, { status: "mismatch" });
   });
 
@@ -324,8 +326,23 @@ describe("computeToggledContent", () => {
     const content = "- [ ] a";
     const { root } = taskRoot(content);
     const stray = document.createElement("input");
-    const result = computeToggledContent(stray, root, content);
+    const result = computeToggledContent(stray, root, content, BASE_DIR);
     assert.deepEqual(result, { status: "skip" });
+  });
+
+  it("does not check a code example that stands in for a task the walker misses", () => {
+    const content = "    - [ ] example\n\ntext\n\n- - [ ] real";
+    const { root, inputs } = taskRoot(content);
+    assert.equal(inputs.length, 1);
+    assert.deepEqual(computeToggledContent(taskInput(inputs, 0), root, content, BASE_DIR), { status: "mismatch" });
+  });
+
+  it("judges by the rendering on screen when an image path decides which task shows", () => {
+    const content = '<div title="<img src=../a> <textarea>">\n\n- [ ] hidden\n\n<template>\n</textarea>\n\n- [ ] visible';
+    const { root, inputs } = taskRoot(content);
+    assert.equal(inputs.length, 1);
+    const result = computeToggledContent(taskInput(inputs, 0), root, content, BASE_DIR);
+    assert.deepEqual(result, { status: "toggled", content: content.replace("- [ ] visible", "- [x] visible") });
   });
 });
 

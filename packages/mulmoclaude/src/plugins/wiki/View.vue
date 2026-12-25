@@ -485,12 +485,16 @@ const { refresh, abort: abortFreshFetch } = useFreshPluginData<WikiDataPatch>({
   },
 });
 
+/** Base directory for wiki content, adjusted by the current view. */
+const WIKI_BASE_DIR = computed(() => (action.value === "page" || action.value === "page-edit" ? WIKI_PAGES_DIR : WIKI_DATA_DIR));
+
 const { onTaskCheckboxClick } = useWikiPageSave({
   action,
   content,
   navError,
   currentSlug,
   endpointBase: wikiEndpoints.base,
+  baseDir: WIKI_BASE_DIR,
   refresh,
 });
 
@@ -582,9 +586,6 @@ watch(
   },
   { immediate: true },
 );
-
-/** Base directory for wiki content, adjusted by the current view. */
-const WIKI_BASE_DIR = computed(() => (action.value === "page" || action.value === "page-edit" ? WIKI_PAGES_DIR : WIKI_DATA_DIR));
 
 // The wiki view stays mounted across wiki navigations (the router
 // just updates params and callApi swaps content.value), so the

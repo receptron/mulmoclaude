@@ -79,6 +79,29 @@ describe("toggleClickedTask — task-shaped lines that render no checkbox", () =
   });
 });
 
+describe("toggleClickedTask — markers", () => {
+  ["\t", "\f", "\u00a0", "\u3000"].forEach((space) => {
+    it(`toggles a task marked with ${JSON.stringify(space)}, and the one after it`, () => {
+      const source = `- [${space}] first\n- [ ] second\n`;
+      assert.deepEqual(click(source, 0), { status: "toggled", content: "- [x] first\n- [ ] second\n" });
+      assert.deepEqual(click(source, 1), { status: "toggled", content: `- [${space}] first\n- [x] second\n` });
+    });
+  });
+
+  ["- [ ]", "- [ ] ", "- [ ]no-space", "- [ ]\r"].forEach((line) => {
+    it(`toggles tasks around ${JSON.stringify(line)}, which renders no checkbox`, () => {
+      const source = `- [ ] before\n${line}\n- [ ] after\n`;
+      assert.deepEqual(click(source, 0), { status: "toggled", content: `- [x] before\n${line}\n- [ ] after\n` });
+      assert.deepEqual(click(source, 1), { status: "toggled", content: `- [ ] before\n${line}\n- [x] after\n` });
+    });
+  });
+
+  it("toggles a task between two code examples only the wider marker rule counts", () => {
+    const source = "    - [\t] code\n\ntext\n\n- [ ] real\n\ntext\n\n    - [\t] code";
+    assert.deepEqual(click(source, 0), { status: "toggled", content: source.replace("- [ ] real", "- [x] real") });
+  });
+});
+
 describe("toggleClickedTask — checkboxes on screen that are not the source's tasks", () => {
   const source = '<template>\n\n- [ ] hidden\n\n</template>\n\n- [ ] visible\n\n<input disabled="" type="checkbox">';
 

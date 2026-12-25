@@ -20,7 +20,7 @@ const en: Messages = {
   copiedLabel: "Copied!",
   codeCopyLabel: "Copy code",
   codeCopiedLabel: "Copied",
-  taskCountMismatch: "Markdown source and rendered output disagree on the number of tasks. Refusing to toggle to avoid corruption.",
+  taskCountMismatch: "This checkbox could not be matched to a line in the Markdown source, so nothing was changed.",
   marpSlidesMode: "Marp slides · {count}",
   marpExportPdf: "Export PDF",
   marpRenderFailed: "⚠ Failed to render Marp slides: {error}",

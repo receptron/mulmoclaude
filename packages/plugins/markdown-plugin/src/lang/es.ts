@@ -20,7 +20,7 @@ const es: Messages = {
   copiedLabel: "¡Copiado!",
   codeCopyLabel: "Copiar código",
   codeCopiedLabel: "Copiado",
-  taskCountMismatch: "El número de tareas no coincide entre la fuente Markdown y la salida renderizada. Se rechazó el cambio para evitar dañar el archivo.",
+  taskCountMismatch: "No se pudo asociar esta casilla con una línea de la fuente Markdown, así que no se cambió nada.",
   marpSlidesMode: "Diapositivas Marp · {count}",
   marpExportPdf: "Exportar PDF",
   marpRenderFailed: "⚠ Error al renderizar las diapositivas Marp: {error}",

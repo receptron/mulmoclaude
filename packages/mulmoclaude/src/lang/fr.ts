@@ -1001,7 +1001,7 @@ const frMessages = {
     tagFilterAll: "Toutes",
     noMatches: "Aucune page avec le tag #{tag}",
     lintChat: "Vérifier mon wiki",
-    taskCountMismatch: "La source du wiki et le rendu diffèrent sur le nombre de tâches. La modification a été refusée pour éviter de corrompre le fichier.",
+    taskCountMismatch: "Impossible d'associer cette case à une ligne de la source du wiki ; rien n'a été modifié.",
     metadataCreated: "Créé",
     metadataUpdated: "Mis à jour",
     metadataEditor: "Éditeur",

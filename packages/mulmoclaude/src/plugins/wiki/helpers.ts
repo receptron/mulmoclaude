@@ -110,10 +110,10 @@ export function shouldLazyLoadGraph(action: string, pageExists: boolean, hasGrap
 /** Compute the new document from a task-checkbox click. Pure: the DOM
  *  is passed in (`root` is queried, never `document`), and the source
  *  arrives as `content` rather than being read from a reactive ref, so
- *  the toggle rule is testable in isolation. */
-export function computeToggledContent(target: HTMLInputElement, root: HTMLElement, content: string): TaskToggleResult {
+ *  the toggle rule is testable in isolation. `baseDir` must be the one
+ *  `root` was rendered with. */
+export function computeToggledContent(target: HTMLInputElement, root: HTMLElement, content: string, baseDir: string): TaskToggleResult {
   const { prefix, body } = splitFrontmatter(content);
-  // The base dir only decides image URLs, which no checkbox depends on.
-  const result = toggleClickedTask({ target, root, source: body, render: (edited) => renderWikiPageHtml(edited, "") });
+  const result = toggleClickedTask({ target, root, source: body, render: (edited) => renderWikiPageHtml(edited, baseDir) });
   return result.status === "toggled" ? { status: "toggled", content: prefix + result.content } : result;
 }
