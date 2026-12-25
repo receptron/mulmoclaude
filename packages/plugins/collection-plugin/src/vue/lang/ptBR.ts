@@ -68,6 +68,7 @@ const ptBRMessages: CollectionMessages = {
     notFound: "Coleção não encontrada",
     loadFailed: "Falha ao carregar",
     requiredField: "Este campo é obrigatório",
+    recordGone: "Este registro não existe mais.",
     selectPlaceholder: "Selecionar…",
     inlineSaveFailed: "Não foi possível salvar a alteração: {error}",
     addRow: "Adicionar linha",

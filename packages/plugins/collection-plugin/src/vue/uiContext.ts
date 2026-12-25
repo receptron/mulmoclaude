@@ -17,6 +17,7 @@ import type { RegistryEntry, RegistrySummary, RegistryListResponse, RegistryImpo
 import type {
   CollectionDetailResponse,
   ItemMutationResponse,
+  RecordPatch,
   CollectionNotifySeverity,
   CollectionsListResponse,
   CollectionOntologyResponse,
@@ -248,6 +249,10 @@ export interface CollectionUi {
   createItem: (slug: string, record: CollectionItem) => Promise<CollectionApiResult<ItemMutationResponse>>;
   /** Update a record (`apiPut` over `…collections.item`). */
   updateItem: (slug: string, itemId: string, record: CollectionItem) => Promise<CollectionApiResult<ItemMutationResponse>>;
+  /** Change some fields of a record and keep the others as stored (`PATCH` over
+   *  `…collections.item`; 404 when the record is gone). Without it the view falls
+   *  back to `updateItem`, which undoes what was changed elsewhere meanwhile. */
+  patchItem?: (slug: string, itemId: string, patch: RecordPatch) => Promise<CollectionApiResult<ItemMutationResponse>>;
   /** Delete a record (`apiDelete` over `…collections.item`). */
   deleteItem: (slug: string, itemId: string) => Promise<CollectionMutationResult>;
   /** Delete a whole collection (`apiDelete` over `…collections.detail`). */

@@ -147,7 +147,7 @@ test("saving an edit returns to the record's detail (does not close) in the embe
   await setup(page);
   await page.route(
     (url) => url.pathname === "/api/collections/watchlist/items/avatar",
-    (route) => (route.request().method() === "PUT" ? route.fulfill({ json: { itemId: "avatar", item: WATCHLIST_DETAIL.items[0] } }) : route.fallback()),
+    (route) => (route.request().method() === "PATCH" ? route.fulfill({ json: { itemId: "avatar", item: WATCHLIST_DETAIL.items[0] } }) : route.fallback()),
   );
   await page.goto(SESSION_PATH);
 

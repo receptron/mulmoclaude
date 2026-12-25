@@ -6,11 +6,12 @@
 //   GET    /api/collections/:slug                 → { collection, items }
 //   POST   /api/collections/:slug/items           → { item, itemId }
 //   PUT    /api/collections/:slug/items/:itemId   → { item, itemId }
+//   PATCH  /api/collections/:slug/items/:itemId   → { item, itemId }, body { set, unset }
 //   DELETE /api/collections/:slug/items/:itemId   → { deleted: true }
 
 import { Router, Request, Response, NextFunction } from "express";
 import { API_ROUTES } from "../../../src/config/apiRoutes.js";
-import { actionVisible, buildCustomViewFields } from "@mulmoclaude/core/collection";
+import { actionVisible, buildCustomViewFields, parseRecordPatch } from "@mulmoclaude/core/collection";
 import {
   collectionWritable,
   computeCollectionIcon,
@@ -28,6 +29,7 @@ import {
   buildActionSeedPrompt,
   buildCollectionActionSeedPrompt,
   buildWorkspaceOntology,
+  patchItem,
   promptPathsFor,
   resolveCreateItemId,
   storeFor,
@@ -431,6 +433,32 @@ router.put(API_ROUTES.collections.item, async (req: Request<{ slug: string; item
     res.json({ itemId: result.itemId, item: result.item });
   } catch (err) {
     log.warn("collections", "item update failed", { slug: collection.slug, itemId: singleLineForLog(req.params.itemId), error: errorMessage(err) });
+    serverError(res, errorMessage(err));
+  }
+});
+
+router.patch(API_ROUTES.collections.item, async (req: Request<{ slug: string; itemId: string }>, res: ApiResponse<ItemMutationResponse>) => {
+  const collection = await loadCollectionOr404(req.params.slug, res);
+  if (!collection) return;
+  const patch = parseRecordPatch(req.body);
+  if (!patch) {
+    badRequest(res, "request body must be { set?: object, unset?: string[] }");
+    return;
+  }
+  try {
+    const result = await patchItem(collection, req.params.itemId, patch);
+    if (result.kind === "read-only") {
+      methodNotAllowed(res, readOnlyRefusal(collection.slug));
+      return;
+    }
+    if (result.kind !== "ok") {
+      sendStoreFailure(res, result, { slug: collection.slug, onConflict: "unreachable" });
+      return;
+    }
+    log.info("collections", "item patched", { slug: collection.slug, itemId: result.itemId });
+    res.json({ itemId: result.itemId, item: result.item });
+  } catch (err) {
+    log.warn("collections", "item patch failed", { slug: collection.slug, itemId: singleLineForLog(req.params.itemId), error: errorMessage(err) });
     serverError(res, errorMessage(err));
   }
 });

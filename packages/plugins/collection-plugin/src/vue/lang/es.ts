@@ -68,6 +68,7 @@ const esMessages: CollectionMessages = {
     notFound: "Colección no encontrada",
     loadFailed: "Error al cargar",
     requiredField: "Este campo es obligatorio",
+    recordGone: "Este registro ya no existe.",
     selectPlaceholder: "Seleccionar…",
     inlineSaveFailed: "No se pudo guardar el cambio: {error}",
     addRow: "Añadir fila",
