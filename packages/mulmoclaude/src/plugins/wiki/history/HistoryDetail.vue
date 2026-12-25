@@ -179,6 +179,7 @@ const showPreviousFetchError = computed(() => compareTarget.value === COMPARE_TA
 const showNoChangesMessage = computed(() => {
   if (loading.value) return false;
   if (snapshot.value === null) return false;
+  if (showNoCurrentMessage.value) return false;
   if (compareTarget.value === COMPARE_TARGET.previous && (props.previousSummary === null || previousSnapshot.value === null)) return false;
   return hunks.value.length === 0;
 });
