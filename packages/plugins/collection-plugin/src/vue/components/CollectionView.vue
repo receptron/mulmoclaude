@@ -86,9 +86,12 @@
         <span>{{ t("common.loading") }}</span>
       </div>
 
-      <div v-else-if="loadError" class="m-6 rounded-xl border border-red-200 bg-red-50/50 p-4 text-sm text-red-800 shadow-sm flex items-center gap-3">
+      <div
+        v-else-if="loadErrors.length > 0"
+        class="m-6 rounded-xl border border-red-200 bg-red-50/50 p-4 text-sm text-red-800 shadow-sm flex items-center gap-3"
+      >
         <span class="material-icons text-red-600">error</span>
-        <span>{{ loadError === "not-found" ? t("collectionsView.notFound") : `${t("collectionsView.loadFailed")}: ${loadError}` }}</span>
+        <span>{{ loadErrorText }}</span>
       </div>
 
       <div v-else-if="!collection">
@@ -502,7 +505,8 @@ const activeSelected = computed<string | undefined>(() => {
 const collection = ref<CollectionDetail | null>(null);
 const items = ref<CollectionItem[]>([]);
 const loading = ref(true);
-const loadError = ref<string | null>(null);
+const NOT_FOUND = "not-found";
+const loadErrors = ref<string[]>([]);
 // Record files the server flagged as malformed/invalid (silently skipped
 // at read time). When non-empty the view shows a Repair banner whose
 // button reports them back to the LLM. See `repairCollection`.
@@ -527,20 +531,33 @@ let refreshNoteTimer: ReturnType<typeof setTimeout> | undefined;
  *  (the auto-refresh reloads the view, which would re-trigger otherwise). */
 const autoRefreshedSlug = ref<string | null>(null);
 const editing = ref<EditState | null>(null);
-/** A failure the user has not seen because of an open form. The error panel
- *  takes the place of the whole view, a form in the calendar's day popup
- *  included, so it waits for the form to close. */
-let unseenError: string | null = null;
+/** Failures the user has yet to see. The error panel takes the place of the
+ *  whole view, a form in the calendar's day popup included, so they wait until
+ *  no form is open and nothing is loading. */
+const unseenErrors = ref<string[]>([]);
 
 function reportError(error: string): void {
-  if (editing.value) unseenError = error;
-  else loadError.value = error;
+  unseenErrors.value = [...unseenErrors.value, error];
 }
 
-watch(editing, (current) => {
-  if (current || unseenError === null) return;
-  loadError.value = unseenError;
-  unseenError = null;
+// "post": a reload held behind the form starts first, and clears what is shown.
+watch(
+  [unseenErrors, editing, loading],
+  () => {
+    if (editing.value || loading.value || unseenErrors.value.length === 0) return;
+    loadErrors.value = unseenErrors.value;
+    unseenErrors.value = [];
+  },
+  { flush: "post" },
+);
+
+const loadErrorText = computed(() => {
+  const failures = loadErrors.value.filter((error) => error !== NOT_FOUND).join(" / ");
+  const parts = [
+    ...(loadErrors.value.includes(NOT_FOUND) ? [t("collectionsView.notFound")] : []),
+    ...(failures ? [`${t("collectionsView.loadFailed")}: ${failures}`] : []),
+  ];
+  return parts.join(" / ");
 });
 
 let unmounted = false;
@@ -825,16 +842,15 @@ function openDetailUnlessChanged(slug: string, openDetail: () => void): () => vo
 }
 
 /** `openDetail` opens what is to be open once everything is read, unless
- *  something was opened, closed or asked for by address since. `earlierError`
- *  is one the user has yet to see; it shows when the loading is done. */
-async function loadCollection(slug: string, openDetail: () => void = syncViewToSelected, earlierError: string | null = null): Promise<void> {
+ *  something was opened, closed or asked for by address since. */
+async function loadCollection(slug: string, openDetail: () => void = syncViewToSelected): Promise<void> {
   // Snapshot the shortcut kind BEFORE the await — if the user navigates
   // between /feeds/:slug and /collections/:slug while the fetch is in
   // flight, reading route.name in the 404 branch could unpin the wrong
   // (kind, slug) pair.
   const requestedKind = !embedded.value && cui.isFeedRoute() ? "feed" : "collection";
   loading.value = true;
-  loadError.value = earlierError;
+  loadErrors.value = [];
   collection.value = null;
   items.value = [];
   dataIssues.value = []; // never carry a previous collection's issues over
@@ -852,7 +868,7 @@ async function loadCollection(slug: string, openDetail: () => void = syncViewToS
   if (activeSlug.value !== slug) return; // the collection switched to loads itself
   loading.value = false;
   if (!result.ok) {
-    reportError(result.status === 404 ? "not-found" : result.error);
+    reportError(result.status === 404 ? NOT_FOUND : result.error);
     // Dead-click safety net: a pinned shortcut for a collection/feed
     // deleted out-of-band (e.g. via chat) lands here. Self-prune it so
     // the launcher doesn't keep a button that 404s. Standalone only
@@ -1406,9 +1422,9 @@ async function saveEditor(): Promise<void> {
   const isCreate = draft.mode === "create";
   const result = isCreate ? await cui.createItem(slug, record) : await cui.updateItem(slug, draft.originalId ?? "", record);
   if (!isShowing(slug)) return;
-  // Another form was opened during the save: leave it alone.
-  if (editing.value && editing.value !== draft) {
-    if (result.ok) await reloadAfterOperation(slug);
+  // The form was closed or replaced during the save: leave what is open alone.
+  if (editing.value !== draft) {
+    if (result.ok) await refreshAfterDetachedSave(slug);
     else reportError(result.error);
     return;
   }
@@ -1679,7 +1695,7 @@ watch(
       resetSortForSlug(slug);
       resetFlagFiltersForSlug(slug);
       closeEditor(); // a draft belongs to its own collection
-      unseenError = null;
+      unseenErrors.value = [];
     }
     if (slug) {
       loadCollection(slug);
@@ -1713,12 +1729,18 @@ const { reloadUnlessEditing, dropHeldRefetch } = useLiveCollectionRefresh({ acti
 /** Reload after an operation the user started on `slug` has succeeded. A form
  *  opened meanwhile holds the reload back: `loadCollection` would take it down. */
 async function reloadAfterOperation(slug: string): Promise<void> {
-  if (activeSlug.value === slug) loadError.value = null;
+  if (activeSlug.value === slug) loadErrors.value = [];
   await reloadUnlessEditing(slug, loadCollection, finishHeldReload);
 }
 
+/** For a save whose form is gone: the new record joins the others, and what is
+ *  open stays open. */
+async function refreshAfterDetachedSave(slug: string): Promise<void> {
+  await reloadUnlessEditing(slug, refreshItemsInPlace, finishHeldReload);
+}
+
 /** The held reload: the full one, only later. It puts back what the form gave
- *  way to, and an error of another operation that came in behind the form. */
+ *  way to. */
 async function finishHeldReload(slug: string): Promise<void> {
   const shownId = openRowId.value;
   const day = openDay.value;
@@ -1728,7 +1750,7 @@ async function finishHeldReload(slug: string): Promise<void> {
     else syncViewToSelected();
     if (shown || !viewing.value) openDay.value = day;
   };
-  await loadCollection(slug, reopen, loadError.value);
+  await loadCollection(slug, reopen);
 }
 
 /** Close the form and return to the saved record's read-only detail (for

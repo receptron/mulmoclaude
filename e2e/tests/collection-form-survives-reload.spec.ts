@@ -615,6 +615,69 @@ test.describe("a collection form open while its collection is reloaded", () => {
     await expect(page.getByText(/disk is full/)).toBeVisible();
   });
 
+  for (const fails of [false, true]) {
+    test(`a save that ends after a later form was saved ${fails ? "shows its failure" : "leaves that record open"}`, async ({ page }) => {
+      await mockCollection(page, { collection: CALENDAR, items: [FIRST_RECORD, LATE_RECORD], reads: 0 });
+      const saves: Route[] = [];
+      await page.route(
+        (url) => url.pathname === `/api/collections/${SLUG}/items`,
+        (route) => {
+          saves.push(route);
+        },
+      );
+      await page.goto(`/collections/${SLUG}`);
+      await page.getByTestId("collection-view-toggle-calendar").click();
+      await openTodaysForm(page);
+      await page.getByTestId("collections-editor-save").click();
+      await expect.poll(() => saves.length).toBe(1);
+      await page.getByTestId("collection-day-view-create").click();
+      await page.getByTestId("collections-editor-save").click();
+      await expect.poll(() => saves.length).toBe(2);
+      await saves[1]?.fulfill({ json: { itemId: LATE_RECORD.id, item: LATE_RECORD } });
+      await expect(page.getByTestId("collections-detail-title")).toHaveText(LATE_RECORD.id);
+
+      const answered = page.waitForResponse((response) => new URL(response.url()).pathname === `/api/collections/${SLUG}/items`);
+      await saves[0]?.fulfill(fails ? { status: 500, json: { error: "disk is full" } } : { json: { itemId: FIRST_RECORD.id, item: FIRST_RECORD } });
+      await (await answered).finished();
+      await nextPaint(page);
+      if (fails) await expect(page.getByText(/disk is full/)).toBeVisible();
+      else await expect(page.getByTestId("collections-detail-title")).toHaveText(LATE_RECORD.id);
+    });
+  }
+
+  for (const closing of ["cancelled", "saved", "saved, and the read after it fails"]) {
+    test(`two failures behind one form both show once it is ${closing}`, async ({ page }) => {
+      const stored: StoredCollection = { collection: CALENDAR, items: [FIRST_RECORD], reads: 0 };
+      await mockCollection(page, stored);
+      const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => ({ error: "calendar is away" }), 500);
+      const save = await holdRoute(page, `/api/collections/${SLUG}/items`, () => ({ error: "disk is full" }), 500);
+      await page.goto(`/collections/${SLUG}`);
+      await page.getByTestId("collections-push-calendar").click();
+      await push.asked;
+      await page.getByTestId("collection-view-toggle-calendar").click();
+      await openTodaysForm(page);
+      await page.getByTestId("collections-editor-save").click();
+      await save.asked;
+      await page.getByTestId("collection-day-view-create").click();
+      const expectSameField = await typeTitle(page, "My own");
+      for (const operation of [save, push]) {
+        const failed = page.waitForResponse((response) => response.status() === 500);
+        await operation.release();
+        await (await failed).finished();
+      }
+      await nextPaint(page);
+      await expectSameField();
+
+      await page.route(
+        (url) => url.pathname === `/api/collections/${SLUG}/items`,
+        (route) => route.fulfill({ json: { itemId: FIRST_RECORD.id, item: FIRST_RECORD } }),
+      );
+      stored.readsFail = closing.endsWith("fails");
+      await page.getByTestId(closing === "cancelled" ? "collections-editor-cancel" : "collections-editor-save").click();
+      await expect(page.getByText(/disk is full \/ calendar is away/)).toBeVisible();
+    });
+  }
+
   test("the record the address asks for opens once linked records are read", async ({ page }) => {
     await mockCollection(page, { collection: LINKED, items: [FIRST_RECORD, LATE_RECORD], reads: 0 });
     const people = await holdLinkedRecords(page);
