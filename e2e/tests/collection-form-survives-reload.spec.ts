@@ -31,14 +31,13 @@ const CALENDAR = {
   schema: { ...schema, googleCalendar: { calendarId: "primary", map: { title: "summary" } } },
 };
 
-const AUTHOR = { type: "ref", to: "people", label: "Author" };
 /** Has a field whose records are read from another collection, after its own. */
-const LINKED = { ...CALENDAR, schema: { ...CALENDAR.schema, fields: { ...schema.fields, author: AUTHOR } } };
+const LINKED = { ...CALENDAR, schema: { ...CALENDAR.schema, fields: { ...schema.fields, author: { type: "ref", to: "people", label: "Author" } } } };
 const PUSHED = { pushed: true, created: 0, updated: 1, conflicts: 0, localDeletes: 0, skipped: [], errors: [] };
 
 interface StoredCollection {
   collection: unknown;
-  items: { id: string; title: string; day?: string; authors?: { author: string }[] }[];
+  items: { id: string; title: string; day?: string }[];
   reads: number;
   readsFail?: boolean;
 }
@@ -76,13 +75,10 @@ async function holdRoute(
   };
 }
 
+/** Types into the title field and returns a check that this very element is
+ *  still in the page, holding the keyboard. */
 async function typeTitle(page: Page, text: string): Promise<() => Promise<void>> {
-  return typeInto(page, page.getByTestId("collections-input-title"), text);
-}
-
-/** Types into a field and returns a check that this very element is still in the
- *  page, holding the keyboard. */
-async function typeInto(page: Page, field: Locator, text: string): Promise<() => Promise<void>> {
+  const field: Locator = page.getByTestId("collections-input-title");
   await field.fill(text);
   const element = await field.elementHandle();
   return async () => {
@@ -119,6 +115,14 @@ async function collectReads(page: Page): Promise<Route[]> {
     },
   );
   return reads;
+}
+
+/** Changes the address inside the app, as the browser's back button does. */
+async function moveTo(page: Page, address: string): Promise<void> {
+  await page.evaluate((url) => {
+    window.history.pushState(null, "", url);
+    window.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+  }, address);
 }
 
 async function openTodaysForm(page: Page): Promise<void> {
@@ -451,9 +455,6 @@ test.describe("a collection form open while its collection is reloaded", () => {
     const people = await holdLinkedRecords(page);
     await page.getByTestId("collections-editor-cancel").click();
     await people.asked;
-    await expect(page.getByTestId("collection-day-view-detail")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page.getByTestId("collection-day-view-detail")).toHaveCount(0);
     await page.getByTestId(`collection-calendar-undated-${LATE_RECORD.id}`).click();
     await page.getByTestId("collections-detail-edit").click();
     const expectSameField = await typeTitle(page, "Edited");
@@ -462,27 +463,29 @@ test.describe("a collection form open while its collection is reloaded", () => {
     await expect(page.getByTestId("collections-record-modal")).toBeVisible();
   });
 
-  test("a record opened while linked records are still being read stays open", async ({ page }) => {
-    const stored: StoredCollection = { collection: LINKED, items: [FIRST_RECORD, LATE_RECORD], reads: 0 };
-    await mockCollection(page, stored);
-    const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => PUSHED);
-    await page.goto(`/collections/${SLUG}`);
-    await page.getByTestId("collections-push-calendar").click();
-    await push.asked;
-    await page.getByText(FIRST_RECORD.title).click();
-    await page.getByTestId("collections-detail-edit").click();
-    await push.release();
-    await expect(page.getByTestId("collections-refresh-note")).toBeVisible();
+  for (const closes of [false, true]) {
+    test(`a record opened${closes ? " and closed" : ""} while linked records are still being read stays ${closes ? "closed" : "open"}`, async ({ page }) => {
+      const stored: StoredCollection = { collection: LINKED, items: [FIRST_RECORD, LATE_RECORD], reads: 0 };
+      await mockCollection(page, stored);
+      const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => PUSHED);
+      await page.goto(`/collections/${SLUG}`);
+      await page.getByTestId("collections-push-calendar").click();
+      await push.asked;
+      await page.getByText(FIRST_RECORD.title).click();
+      await page.getByTestId("collections-detail-edit").click();
+      await push.release();
+      await expect(page.getByTestId("collections-refresh-note")).toBeVisible();
 
-    const people = await holdLinkedRecords(page);
-    await page.getByTestId("collections-editor-cancel").click();
-    await people.asked;
-    await expect(page.getByTestId("collections-detail-title")).toHaveText(FIRST_RECORD.id);
-    await page.getByTestId("collections-detail-close").click();
-    await page.getByText(LATE_RECORD.title).click();
-    await releaseLinkedRecords(page, people);
-    await expect(page.getByTestId("collections-detail-title")).toHaveText(LATE_RECORD.id);
-  });
+      const people = await holdLinkedRecords(page);
+      await page.getByTestId("collections-editor-cancel").click();
+      await people.asked;
+      await page.getByText(LATE_RECORD.title).click();
+      if (closes) await page.getByTestId("collections-detail-close").click();
+      await releaseLinkedRecords(page, people);
+      if (closes) await expect(page.getByTestId("collections-record-modal")).toHaveCount(0);
+      else await expect(page.getByTestId("collections-detail-title")).toHaveText(LATE_RECORD.id);
+    });
+  }
 
   test("a form in the day popup stays when another operation's reload fails", async ({ page }) => {
     const stored: StoredCollection = { collection: CALENDAR, items: [FIRST_RECORD], reads: 0 };
@@ -515,56 +518,50 @@ test.describe("a collection form open while its collection is reloaded", () => {
     await expect(page.getByText(/cannot read/)).toBeVisible();
   });
 
-  test("a saved record and the one the address asks for open before linked records are read", async ({ page }) => {
+  test("a record opened after a save, while linked records are still being read, stays open", async ({ page }) => {
     await mockCollection(page, { collection: LINKED, items: [FIRST_RECORD, LATE_RECORD], reads: 0 });
     await page.route(
-      (url) => url.pathname === `/api/collections/${SLUG}/items/${LATE_RECORD.id}`,
-      (route) => route.fulfill({ json: { itemId: LATE_RECORD.id, item: LATE_RECORD } }),
+      (url) => url.pathname === `/api/collections/${SLUG}/items/${FIRST_RECORD.id}`,
+      (route) => route.fulfill({ json: { itemId: FIRST_RECORD.id, item: FIRST_RECORD } }),
     );
-    const first = await holdLinkedRecords(page);
-    await page.goto(`/collections/${SLUG}?selected=${FIRST_RECORD.id}`);
-    await first.asked;
-    await expect(page.getByTestId("collections-detail-title")).toHaveText(FIRST_RECORD.id);
-    await releaseLinkedRecords(page, first);
-    await page.getByTestId("collections-detail-close").click();
-
-    await page.getByText(LATE_RECORD.title).click();
+    await page.goto(`/collections/${SLUG}`);
+    await page.getByText(FIRST_RECORD.title).click();
     await page.getByTestId("collections-detail-edit").click();
-    const second = await holdLinkedRecords(page);
+    const people = await holdLinkedRecords(page);
     await page.getByTestId("collections-editor-save").click();
-    await second.asked;
+    await people.asked;
+    await page.getByText(LATE_RECORD.title).click();
+    await releaseLinkedRecords(page, people);
     await expect(page.getByTestId("collections-detail-title")).toHaveText(LATE_RECORD.id);
-    await releaseLinkedRecords(page, second);
   });
 
-  const LINKED_FIELDS = [
-    { name: "a linked record's id", fields: { author: AUTHOR }, locator: (page: Page) => page.getByTestId("collections-input-author") },
-    {
-      name: "an embedded record's id",
-      fields: { authorId: { type: "string", label: "Author ID" }, author: { type: "embed", to: "people", idField: "authorId", label: "Author" } },
-      locator: (page: Page) => page.getByTestId("collections-input-author"),
-    },
-    {
-      name: "a linked record's id in a table row",
-      fields: { authors: { type: "table", label: "Authors", of: { author: AUTHOR } } },
-      locator: (page: Page) => page.getByTestId("collections-table-authors").locator("tbody input"),
-    },
-  ];
-  for (const { name, fields, locator } of LINKED_FIELDS) {
-    test(`the field for ${name} stays while it is typed in, and is a list in the next form`, async ({ page }) => {
-      const collection = { ...CALENDAR, schema: { ...CALENDAR.schema, fields: { ...schema.fields, ...fields } } };
-      await mockCollection(page, { collection, items: [{ ...FIRST_RECORD, authors: [{ author: "" }] }], reads: 0 });
-      const people = await holdLinkedRecords(page);
+  for (const next of [LATE_RECORD.id, null]) {
+    test(`a held reload follows an address that asks for ${next ? "another record" : "no record"} meanwhile`, async ({ page }) => {
+      const stored: StoredCollection = { collection: LINKED, items: [FIRST_RECORD, LATE_RECORD], reads: 0 };
+      await mockCollection(page, stored);
+      const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => PUSHED);
       await page.goto(`/collections/${SLUG}?selected=${FIRST_RECORD.id}`);
-      await people.asked;
+      await expect(page.getByTestId("collections-detail-title")).toHaveText(FIRST_RECORD.id);
+      await page.getByTestId("collections-detail-close").click();
+      await page.getByTestId("collections-push-calendar").click();
+      await push.asked;
+      await moveTo(page, `/collections/${SLUG}?selected=${FIRST_RECORD.id}`);
       await page.getByTestId("collections-detail-edit").click();
-      const expectSameField = await typeInto(page, locator(page), "an");
-      await releaseLinkedRecords(page, people);
-      await expectSameField();
+      await push.release();
+      await expect(page.getByTestId("collections-refresh-note")).toBeVisible();
 
+      const reads = await collectReads(page);
+      const people = await holdLinkedRecords(page);
       await page.getByTestId("collections-editor-cancel").click();
-      await page.getByTestId("collections-detail-edit").click();
-      await expect(page.locator("select").filter({ hasText: "Ann" })).toBeVisible();
+      await expect.poll(() => reads.length).toBe(1);
+      const move = () => moveTo(page, next ? `/collections/${SLUG}?selected=${next}` : `/collections/${SLUG}`);
+      if (next) await move();
+      await reads[0]?.fulfill({ json: { collection: stored.collection, items: stored.items } });
+      await people.asked;
+      if (!next) await move();
+      await releaseLinkedRecords(page, people);
+      if (next) await expect(page.getByTestId("collections-detail-title")).toHaveText(next);
+      else await expect(page.getByTestId("collections-record-modal")).toHaveCount(0);
     });
   }
 

@@ -802,16 +802,32 @@ const { chatOpen, openChat, closeChat, submitChat, onItemChat } = useCollectionC
 // point it always did.
 const collectionHeaderRef = ref<InstanceType<typeof CollectionHeader> | null>(null);
 
-/** `openDetail` runs as soon as the records are in, before the user can open
- *  anything: later it would override what they opened meanwhile. */
-async function loadCollection(slug: string, openDetail: () => void = syncViewToSelected): Promise<void> {
+/** Starts to watch what is open. The answer says whether that has changed since. */
+function watchWhatIsOpen(): () => boolean {
+  let changed = false;
+  const stop = watch(
+    [viewing, editing, openDay],
+    () => {
+      changed = true;
+    },
+    { flush: "sync" },
+  );
+  return () => {
+    stop();
+    return changed;
+  };
+}
+
+/** `openDetail` opens what is to be open once everything is read. `earlierError`
+ *  is one the user has yet to see; it shows when the loading is done. */
+async function loadCollection(slug: string, openDetail: () => void = syncViewToSelected, earlierError: string | null = null): Promise<void> {
   // Snapshot the shortcut kind BEFORE the await — if the user navigates
   // between /feeds/:slug and /collections/:slug while the fetch is in
   // flight, reading route.name in the 404 branch could unpin the wrong
   // (kind, slug) pair.
   const requestedKind = !embedded.value && cui.isFeedRoute() ? "feed" : "collection";
   loading.value = true;
-  loadError.value = null;
+  loadError.value = earlierError;
   collection.value = null;
   items.value = [];
   dataIssues.value = []; // never carry a previous collection's issues over
@@ -844,14 +860,7 @@ async function loadCollection(slug: string, openDetail: () => void = syncViewToS
   dataIssues.value = result.data.issues ?? [];
   reconcileRunningActions(result.data.runningActions);
   enumOriginallyEmpty.value = snapshotEmptyEnums(result.data.collection.schema, result.data.items);
-  // A `?selected=<id>` deep link opens that record in read-only mode.
-  // Deliberately DON'T force calendar view here: the earlier
-  // `maybeOpenCalendarForSelected` behaviour also wrote "calendar" to
-  // localStorage, permanently overriding the user's table/kanban
-  // preference for that collection. Deep-linked records open in the
-  // user's saved view; if they want the calendar day popup, they can
-  // switch to calendar from the header (#1675).
-  openDetail();
+  const hasOpenedMeanwhile = watchWhatIsOpen();
   // Fan out to fetch each unique target collection so the table can
   // render ref values as display names (not slugs) and the form
   // dropdown has options. Failures fall back gracefully — the table
@@ -860,6 +869,18 @@ async function loadCollection(slug: string, openDetail: () => void = syncViewToS
   // its result if a faster subsequent load has already switched us
   // to a different collection (Codex P1 review on PR #1495).
   await render.loadLinkedCollections(result.data.collection.schema, slug);
+  // A `?selected=<id>` deep link opens that record in read-only
+  // mode once its items are available. Guard against a stale load:
+  // only act if we're still on the slug that triggered this fetch.
+  // Deliberately DON'T force calendar view here: the earlier
+  // `maybeOpenCalendarForSelected` behaviour also wrote "calendar" to
+  // localStorage, permanently overriding the user's table/kanban
+  // preference for that collection. Deep-linked records open in the
+  // user's saved view; if they want the calendar day popup, they can
+  // switch to calendar from the header (#1675).
+  // The view is usable while the linked collections are read: what the user has
+  // opened or closed by then stays as it is.
+  if (!hasOpenedMeanwhile() && collection.value?.slug === slug) openDetail();
   maybeAutoRefreshFeed(slug);
 }
 
@@ -1693,15 +1714,18 @@ async function reloadAfterOperation(slug: string): Promise<void> {
 async function finishHeldReload(slug: string): Promise<void> {
   const shownId = openRowId.value;
   const day = openDay.value;
-  const laterError = loadError.value;
-  await loadCollection(slug, () => {
-    if (laterError !== null && loadError.value === null) reportError(laterError);
-    if (editing.value) return;
+  const selected = activeSelected.value;
+  const reopen = (): void => {
     const shown = shownId === null ? undefined : findItemById(shownId);
+    if (activeSelected.value !== selected) {
+      syncViewToSelected(); // another record was asked for since
+      return;
+    }
     if (shown) viewing.value = shown;
     else syncViewToSelected();
     if (shown || !viewing.value) openDay.value = day;
-  });
+  };
+  await loadCollection(slug, reopen, loadError.value);
 }
 
 /** Close the form and return to the saved record's read-only detail (for
@@ -1710,7 +1734,6 @@ async function showSaved(slug: string, savedId: string): Promise<void> {
   closeEditor();
   dropHeldRefetch();
   await loadCollection(slug, () => {
-    if (editing.value) return;
     const saved = findItemById(savedId);
     if (saved) showDetail(saved);
     else syncViewToSelected();
