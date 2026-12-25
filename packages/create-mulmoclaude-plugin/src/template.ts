@@ -67,16 +67,16 @@ const PACKAGE_JSON = `{
     }
   },
   "devDependencies": {
-    "@vitejs/plugin-vue": "^6.1.1",
+    "@vitejs/plugin-vue": "^6.1.2",
     "eslint": "^9.0.0",
     "gui-chat-protocol": "^2.3.1",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.0.0",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "vite-plugin-dts": "^5.1.2",
-    "vue": "^3.5.47",
+    "vue": "^3.5.48",
     "vue-eslint-parser": "^10.0.0",
-    "vue-tsc": "^3.4.2",
+    "vue-tsc": "^3.4.4",
     "zod": "^4.6.7"
   },
   "license": "MIT"

@@ -98,10 +98,10 @@ test.describe("shapescript plugin rendering", () => {
     await page.getByTestId("shapescript-download-stl").click();
     await expect(page.getByTestId("shapescript-download-menu-panel")).toHaveCount(0);
     await expect(downloadMenu).toBeFocused();
-    // Copy lives at the right end of the "Edit ShapeScript" bar and must not
+    // Copy lives at the right end of the "Edit Mulmo3DScript" bar and must not
     // toggle the editor it sits on.
     const source = page.locator('[data-testid="shapescript-view"] details.script-source');
-    await expect(source.locator("summary")).toContainText("Edit ShapeScript Source");
+    await expect(source.locator("summary")).toContainText("Edit Mulmo3DScript Source");
     await expect(source).not.toHaveAttribute("open", "");
     await page.getByTestId("shapescript-copy-script").click();
     await expect(source).not.toHaveAttribute("open", "");
