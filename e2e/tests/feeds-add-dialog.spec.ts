@@ -9,7 +9,7 @@ async function openAddFeed(page: Page): Promise<void> {
   );
   await page.goto("/feeds");
   await page.getByTestId("feeds-add").click();
-  await expect(page.getByRole("dialog", { name: "Add a feed" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Add a feed" })).toHaveAttribute("aria-modal", "true");
 }
 
 test.describe("the Add feed dialog", () => {

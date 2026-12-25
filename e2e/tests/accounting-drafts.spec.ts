@@ -45,7 +45,6 @@ function opening(entryId: string, amount: number, date = "2026-01-01"): SeedJour
   };
 }
 
-/** Resolves once the page has drawn what it last received. */
 type Handler = (route: Route) => Promise<void>;
 
 /** Lets a test answer, hold or count one accounting action. */
