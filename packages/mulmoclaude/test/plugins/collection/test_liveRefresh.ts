@@ -18,12 +18,10 @@ describe("LIVE_REFRESH_DEBOUNCE_MS", () => {
 });
 
 describe("dueRefetchAction", () => {
-  // The guard: while an edit is open the change is DEFERRED regardless of slug —
-  // never refreshed, so the user's draft is never clobbered.
-  it("defers while an edit is unsaved (even on the fired slug)", () => {
+  // The guard: while an edit is open the change is never refreshed, so the
+  // user's draft is never clobbered.
+  it("defers while an edit is unsaved", () => {
     assert.equal(dueRefetchAction(true, "todos", "todos"), "defer");
-    assert.equal(dueRefetchAction(true, "other", "todos"), "defer");
-    assert.equal(dueRefetchAction(true, undefined, "todos"), "defer");
   });
 
   it("refreshes when not editing and still on the collection that fired", () => {
@@ -32,7 +30,9 @@ describe("dueRefetchAction", () => {
 
   // The user switched collections mid-flight — the change was for a collection
   // we're no longer viewing, so drop it.
-  it("skips when not editing but the active slug moved away", () => {
+  it("skips when the active slug moved away, editing or not", () => {
+    assert.equal(dueRefetchAction(true, "other", "todos"), "skip");
+    assert.equal(dueRefetchAction(true, undefined, "todos"), "skip");
     assert.equal(dueRefetchAction(false, "other", "todos"), "skip");
     assert.equal(dueRefetchAction(false, undefined, "todos"), "skip");
   });

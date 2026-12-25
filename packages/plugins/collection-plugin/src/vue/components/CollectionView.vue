@@ -86,9 +86,9 @@
         <span>{{ t("common.loading") }}</span>
       </div>
 
-      <div v-else-if="loadError" class="m-6 rounded-xl border border-red-200 bg-red-50/50 p-4 text-sm text-red-800 shadow-sm flex items-center gap-3">
+      <div v-else-if="shownLoadError" class="m-6 rounded-xl border border-red-200 bg-red-50/50 p-4 text-sm text-red-800 shadow-sm flex items-center gap-3">
         <span class="material-icons text-red-600">error</span>
-        <span>{{ loadError === "not-found" ? t("collectionsView.notFound") : `${t("collectionsView.loadFailed")}: ${loadError}` }}</span>
+        <span>{{ shownLoadError === "not-found" ? t("collectionsView.notFound") : `${t("collectionsView.loadFailed")}: ${shownLoadError}` }}</span>
       </div>
 
       <div v-else-if="!collection">
@@ -527,6 +527,15 @@ let refreshNoteTimer: ReturnType<typeof setTimeout> | undefined;
  *  (the auto-refresh reloads the view, which would re-trigger otherwise). */
 const autoRefreshedSlug = ref<string | null>(null);
 const editing = ref<EditState | null>(null);
+/** The error panel takes the place of the whole view, an open form in the
+ *  calendar's day popup included, so it waits for the form to close. */
+const shownLoadError = computed<string | null>(() => (editing.value ? null : loadError.value));
+
+let unmounted = false;
+/** Whether an operation started on `slug` still ends in front of the user. */
+function isShowing(slug: string): boolean {
+  return !unmounted && activeSlug.value === slug;
+}
 /** The record currently shown in read-only "open" mode. Distinct
  *  from `editing`: open mode renders formatted values (no inputs)
  *  and is what a `/collections/<slug>?selected=<id>` deep link
@@ -661,11 +670,13 @@ async function refreshFeed(): Promise<void> {
   inlineError.value = null;
   const result = await cui.refreshCollection(current.slug);
   refreshing.value = false;
+  if (!isShowing(current.slug)) return;
   if (!result.ok) {
     loadError.value = result.error;
     return;
   }
   await reloadAfterOperation(current.slug);
+  if (!isShowing(current.slug)) return;
   // refreshOne reports retriever failures via `errors` even on HTTP 200, so
   // surface them — otherwise a failed refresh looks like success.
   if (result.data.errors.length > 0) {
@@ -674,9 +685,10 @@ async function refreshFeed(): Promise<void> {
   }
   // Agent ingest dispatched a worker — records update later. A manual refresh
   // runs a VISIBLE session: open it so the user can watch/debug the run. Fall
-  // back to a transient note if the host can't navigate (router-less embed).
+  // back to a transient note if the host can't navigate (router-less embed), or
+  // when leaving would throw away an open form.
   if (result.data.dispatched) {
-    if (result.data.chatId && cui.navigate) cui.navigate(`/chat/${result.data.chatId}`);
+    if (result.data.chatId && cui.navigate && !editing.value) cui.navigate(`/chat/${result.data.chatId}`);
     else showRefreshNote(t("collectionsView.refreshDispatched"));
   }
 }
@@ -694,12 +706,13 @@ async function pushCalendar(): Promise<void> {
   inlineError.value = null;
   const result = await cui.pushCalendarCollection(current.slug);
   pushing.value = false;
+  if (!isShowing(current.slug)) return;
   if (!result.ok) {
     loadError.value = result.error;
     return;
   }
   await reloadAfterOperation(current.slug);
-  reportPush(result.data);
+  if (isShowing(current.slug)) reportPush(result.data);
 }
 
 /** Say what the push did. Problems arrive as fields on an HTTP 200, so a silent
@@ -777,6 +790,18 @@ const { chatOpen, openChat, closeChat, submitChat, onItemChat } = useCollectionC
 // point it always did.
 const collectionHeaderRef = ref<InstanceType<typeof CollectionHeader> | null>(null);
 
+function reportLoadFailure(slug: string, requestedKind: "feed" | "collection", failure: { status: number; error: string }): void {
+  loadError.value = failure.status === 404 ? "not-found" : failure.error;
+  // Dead-click safety net: a pinned shortcut for a collection/feed
+  // deleted out-of-band (e.g. via chat) lands here. Self-prune it so
+  // the launcher doesn't keep a button that 404s. Standalone only
+  // (embedded cards carry no shortcut), and only if we're still on the
+  // slug that triggered this fetch.
+  if (failure.status === 404 && !embedded.value && activeSlug.value === slug) {
+    void unpin(requestedKind, slug);
+  }
+}
+
 async function loadCollection(slug: string): Promise<void> {
   // Snapshot the shortcut kind BEFORE the await — if the user navigates
   // between /feeds/:slug and /collections/:slug while the fetch is in
@@ -798,17 +823,10 @@ async function loadCollection(slug: string): Promise<void> {
   openDay.value = null; // never carry a previous collection's open day over
   const reconcileRunningActions = beginRunningActionsReconcile();
   const result = await cui.fetchCollectionDetail(slug);
+  if (activeSlug.value !== slug) return; // the collection switched to loads itself
   loading.value = false;
   if (!result.ok) {
-    loadError.value = result.status === 404 ? "not-found" : result.error;
-    // Dead-click safety net: a pinned shortcut for a collection/feed
-    // deleted out-of-band (e.g. via chat) lands here. Self-prune it so
-    // the launcher doesn't keep a button that 404s. Standalone only
-    // (embedded cards carry no shortcut), and only if we're still on the
-    // slug that triggered this fetch.
-    if (result.status === 404 && !embedded.value && activeSlug.value === slug) {
-      void unpin(requestedKind, slug);
-    }
+    reportLoadFailure(slug, requestedKind, result);
     return;
   }
   collection.value = result.data.collection;
@@ -847,25 +865,26 @@ async function loadCollection(slug: string): Promise<void> {
  *  open detail (`viewing`) is re-resolved against the fresh records by id, so it
  *  follows an edited record and closes only if the record was deleted. A failed
  *  fetch is a no-op (keep the current data) — a transient blip shouldn't blank a
- *  view the user is reading. */
-async function refreshItemsInPlace(slug: string): Promise<void> {
+ *  view the user is reading. It is returned, for a caller that has to report it. */
+async function refreshItemsInPlace(slug: string): Promise<{ status: number; error: string } | null> {
   const reconcileRunningActions = beginRunningActionsReconcile();
   const result = await cui.fetchCollectionDetail(slug);
-  // Bail if the fetch failed or the user switched collections mid-flight.
-  if (!result.ok || activeSlug.value !== slug) return;
+  if (activeSlug.value !== slug) return null; // switched collections mid-flight
+  if (!result.ok) return result;
   collection.value = result.data.collection;
   items.value = result.data.items;
   dataIssues.value = result.data.issues ?? [];
   reconcileRunningActions(result.data.runningActions);
   enumOriginallyEmpty.value = snapshotEmptyEnums(result.data.collection.schema, result.data.items);
   await render.loadLinkedCollections(result.data.collection.schema, slug);
-  if (activeSlug.value !== slug) return; // re-check after the await
+  if (activeSlug.value !== slug) return null; // re-check after the await
   // Keep an open detail modal pointed at the fresh record object (or close it
   // if the record is now gone) — `viewing` holds a stale reference otherwise.
   if (viewing.value) {
     const openId = String(viewing.value[result.data.collection.schema.primaryKey] ?? "");
     viewing.value = findItemById(openId) ?? null;
   }
+  return null;
 }
 
 // First-open auto-refresh: when a feed view opens with no records yet
@@ -1350,18 +1369,18 @@ async function saveEditor(): Promise<void> {
   const record = draftToRecord(draft, schema);
   const isCreate = draft.mode === "create";
   const result = isCreate ? await cui.createItem(slug, record) : await cui.updateItem(slug, draft.originalId ?? "", record);
+  if (!isShowing(slug)) return;
+  // The form was cancelled and another one opened during the save: leave it alone.
+  if (editing.value && editing.value !== draft) {
+    if (result.ok) await reloadAfterOperation(slug);
+    return;
+  }
   saving.value = false;
   if (!result.ok) {
     saveError.value = result.error;
     return;
   }
-  const savedId = result.data.itemId;
-  closeEditor();
-  await loadCollection(slug);
-  // Return to the saved record's read-only detail (for create, this is the
-  // newly added row) in the shared modal.
-  const saved = findItemById(savedId);
-  if (saved) showDetail(saved);
+  await showSaved(slug, result.data.itemId);
 }
 
 /** Write a single cell's value directly onto the live `items` entry.
@@ -1423,6 +1442,7 @@ async function confirmDelete(item: CollectionItem): Promise<void> {
   });
   if (!ok) return;
   const result = await cui.deleteItem(slug, itemId);
+  if (!isShowing(slug)) return;
   if (!result.ok) {
     loadError.value = result.error;
     return;
@@ -1621,6 +1641,7 @@ watch(
       // the flag filter chips.
       resetSortForSlug(slug);
       resetFlagFiltersForSlug(slug);
+      closeEditor(); // a draft belongs to its own collection
     }
     if (slug) {
       loadCollection(slug);
@@ -1646,20 +1667,44 @@ watch(
 //
 // Debounced so a bulk write (N rows) collapses to one refetch, and DEFERRED
 // (not dropped) while an inline/create edit is unsaved so a live refetch never
-// clobbers the user's draft. A change that lands mid-edit sets a pending flag
-// that the `editing` watch below flushes once the edit ends — whether it ends
+// clobbers the user's draft. A change that lands mid-edit is held, and
+// the `editing` watch below runs it once the edit ends — whether it ends
 // by save or cancel — so a cancelled edit doesn't leave the view stale.
-const { reloadUnlessEditing } = useLiveCollectionRefresh({ activeSlug, editing, cui, refreshItemsInPlace });
+const { reloadUnlessEditing, dropHeldRefetch } = useLiveCollectionRefresh({ activeSlug, editing, cui, refreshItemsInPlace });
 
 /** Reload after an operation the user started on `slug` has succeeded. A form
  *  opened meanwhile holds the reload back: `loadCollection` would take it down. */
 async function reloadAfterOperation(slug: string): Promise<void> {
-  // A held reload is done in place, which leaves an earlier error on screen.
   if (activeSlug.value === slug) loadError.value = null;
-  await reloadUnlessEditing(slug, loadCollection);
+  await reloadUnlessEditing(slug, loadCollection, finishHeldReload);
+}
+
+/** The held reload: in place, so the record the form gives way to stays open,
+ *  with what else `loadCollection` does for the user once the records are in. */
+async function finishHeldReload(slug: string): Promise<void> {
+  const failure = await refreshItemsInPlace(slug);
+  if (!isShowing(slug)) return;
+  if (failure) {
+    reportLoadFailure(slug, isFeedRoute.value ? "feed" : "collection", failure);
+    return;
+  }
+  if (!editing.value && !viewing.value) syncViewToSelected();
+  maybeAutoRefreshFeed(slug);
+}
+
+/** Close the form and return to the saved record's read-only detail (for
+ *  create, this is the newly added row) in the shared modal. */
+async function showSaved(slug: string, savedId: string): Promise<void> {
+  closeEditor();
+  dropHeldRefetch();
+  await loadCollection(slug);
+  if (!isShowing(slug) || editing.value) return;
+  const saved = findItemById(savedId);
+  if (saved) showDetail(saved);
 }
 
 onUnmounted(() => {
+  unmounted = true;
   if (refreshNoteTimer !== undefined) clearTimeout(refreshNoteTimer);
 });
 

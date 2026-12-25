@@ -13,19 +13,28 @@ Live updates already wait for an open form. The view's own reloads now follow th
 open nothing changes.
 
 It applies to every reload that follows an operation: a feed refresh or calendar sync, a calendar push, a record's
-deletion, and a custom view's deletion. Saving closes the form first, so it reloads as before.
+deletion, and a custom view's deletion.
 
-- An operation that ends after the view has moved to another collection no longer loads the old one into it.
-- An error shown from an earlier attempt is cleared when an operation succeeds, also when the reload is held.
+- A held reload that fails is reported, and one that brings the record the address asks for opens it, as the full reload
+  does. A save reads everything itself, so it drops a held reload.
+- An operation's error waits for the form too. It takes the place of the whole view, and a form in the calendar's day popup
+  is part of that view.
+- A refresh that starts an agent leaves for its chat only when no form is open; otherwise the note says it has started.
+- A save that ends after its form was cancelled and another one opened leaves the second alone.
+- A draft belongs to its collection: moving to another one closes it. What an operation, a save or a load brings after the
+  move is ignored. (MulmoTerminal keeps one view and changes its collection.)
 
 ## Tests
 
-- `e2e/tests/collection-form-survives-reload.spec.ts`: the very same field stays, with the keyboard, through a feed's
-  first refresh, a calendar push and a deletion; the new records show once the form closes; with no form open a refresh
-  reloads at once; an earlier error is gone once a held reload is done.
-- The rule itself: `packages/mulmoclaude/test/plugins/collection/test_liveRefresh.ts`.
+- `e2e/tests/collection-form-survives-reload.spec.ts`: each of the above in a browser, except the move to another collection.
+- `test_useLiveCollectionRefresh.ts`: which reload runs, for which collection, and when. `test_liveRefresh.ts`: the rule.
 
 ## Left out
 
-- A custom view's deletion cannot end with a form open today: its dialog reports nothing once closed. It shares the rule
-  so that it stays right.
+These were there before and need their own change:
+
+- saving a form for a record that was deleted or rewritten meanwhile writes the whole record back;
+- two reads of one collection under way together: the older answer can come last and win;
+- a linked collection that gets its first records while a form is open turns a text field into a list;
+- text typed in the chat boxes of a collection or record is lost on a reload;
+- closing the view settings during a deletion loses the news of it, so the deleted view stays in the list.

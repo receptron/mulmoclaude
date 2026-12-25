@@ -13,14 +13,13 @@ export const LIVE_REFRESH_DEBOUNCE_MS = 150;
 export type LiveRefreshAction = "refresh" | "defer" | "skip";
 
 /** The decision for a refetch that has come due:
- *  - `defer`  while an edit is unsaved — hold the change so a refetch never
- *    clobbers the user's draft (the flag the edit-end flush later drains);
- *  - `refresh` when not editing AND still on the collection that fired the
- *    change;
- *  - `skip`   when the user switched collections mid-flight (drop it). */
+ *  - `skip`   when the user switched collections mid-flight (drop it);
+ *  - `defer`  while an edit is unsaved — hold it so a refetch never clobbers
+ *    the user's draft (the edit-end flush later runs it);
+ *  - `refresh` otherwise. */
 export function dueRefetchAction(isEditing: boolean, activeSlug: string | undefined, firedSlug: string): LiveRefreshAction {
-  if (isEditing) return "defer";
-  return activeSlug === firedSlug ? "refresh" : "skip";
+  if (activeSlug !== firedSlug) return "skip";
+  return isEditing ? "defer" : "refresh";
 }
 
 /** Whether an ended edit should flush a deferred change: only once the edit

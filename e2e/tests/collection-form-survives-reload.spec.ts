@@ -8,6 +8,7 @@ import { mockAllApis } from "../fixtures/api";
 const SLUG = "news";
 const FIRST_RECORD = { id: "first", title: "First story" };
 const LATE_RECORD = { id: "late", title: "Late story" };
+const TODAY = new Date().toLocaleDateString("sv-SE");
 
 const schema = {
   title: "News",
@@ -17,6 +18,7 @@ const schema = {
   fields: {
     id: { type: "string", label: "ID", primary: true, required: true },
     title: { type: "string", label: "Title" },
+    day: { type: "date", label: "Day" },
   },
 };
 
@@ -31,8 +33,9 @@ const CALENDAR = {
 
 interface StoredCollection {
   collection: unknown;
-  items: (typeof FIRST_RECORD)[];
+  items: { id: string; title: string; day?: string }[];
   reads: number;
+  readsFail?: boolean;
 }
 
 async function mockCollection(page: Page, stored: StoredCollection): Promise<void> {
@@ -40,6 +43,7 @@ async function mockCollection(page: Page, stored: StoredCollection): Promise<voi
     (url) => url.pathname === `/api/collections/${SLUG}`,
     (route) => {
       stored.reads += 1;
+      if (stored.readsFail) return route.fulfill({ status: 500, json: { error: "cannot read" } });
       return route.fulfill({ json: { collection: stored.collection, items: stored.items } });
     },
   );
@@ -47,7 +51,12 @@ async function mockCollection(page: Page, stored: StoredCollection): Promise<voi
 
 /** Holds the answer to one route until `release`, so a form can be opened and
  *  typed in while the request is under way. */
-async function holdRoute(page: Page, pathname: string, answer: () => Record<string, unknown>): Promise<{ asked: Promise<void>; release: () => Promise<void> }> {
+async function holdRoute(
+  page: Page,
+  pathname: string,
+  answer: () => Record<string, unknown>,
+  status = 200,
+): Promise<{ asked: Promise<void>; release: () => Promise<void> }> {
   let hold: (route: Route) => void = () => {};
   const held = new Promise<Route>((resolve) => {
     hold = resolve;
@@ -58,7 +67,7 @@ async function holdRoute(page: Page, pathname: string, answer: () => Record<stri
   );
   return {
     asked: held.then(() => undefined),
-    release: async () => (await held).fulfill({ json: answer() }),
+    release: async () => (await held).fulfill({ status, json: answer() }),
   };
 }
 
@@ -157,10 +166,14 @@ test.describe("a collection form open while its collection is reloaded", () => {
       return { refreshed: true, written: 1, removed: 0, errors: [] };
     });
     await page.goto(`/feeds/${SLUG}`);
+    const search = page.getByRole("textbox", { name: /Search records/ });
+    await search.fill("nothing like this");
+    await expect(page.getByText(FIRST_RECORD.title)).toHaveCount(0);
     await page.getByTestId("collections-refresh-feed").click();
     await refresh.asked;
     await refresh.release();
     await expect(page.getByText(LATE_RECORD.title)).toBeVisible();
+    await expect(search).toHaveValue("");
   });
 
   test("an earlier error is gone once a held reload is done", async ({ page }) => {
@@ -184,5 +197,124 @@ test.describe("a collection form open while its collection is reloaded", () => {
     await page.getByTestId("collections-editor-cancel").click();
     await expect(page.getByText(FIRST_RECORD.title)).toBeVisible();
     await expect(page.getByText(/feed is down/)).toHaveCount(0);
+  });
+
+  test("stays when a refresh starts an agent, instead of leaving for its chat", async ({ page }) => {
+    const agentFed = { ...CALENDAR, schema: { ...schema, ingest: { kind: "agent" } } };
+    await mockCollection(page, { collection: agentFed, items: [FIRST_RECORD], reads: 0 });
+    const refresh = await holdRoute(page, `/api/collections/${SLUG}/refresh`, () => ({
+      refreshed: true,
+      written: 0,
+      errors: [],
+      dispatched: true,
+      chatId: "agent-chat",
+    }));
+    await page.goto(`/collections/${SLUG}`);
+    await page.getByTestId("collections-refresh-feed").click();
+    await refresh.asked;
+    await page.getByTestId("collections-add-item").click();
+    const expectSameField = await typeTitle(page, "My own");
+    await refresh.release();
+    await expect(page.getByTestId("collections-refresh-note")).toBeVisible();
+    await expectSameField();
+    expect(new URL(page.url()).pathname).toBe(`/collections/${SLUG}`);
+  });
+
+  test("a form in the calendar's day popup stays when the operation fails, and the error shows after it", async ({ page }) => {
+    await mockCollection(page, { collection: CALENDAR, items: [{ ...FIRST_RECORD, day: TODAY }], reads: 0 });
+    const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => ({ error: "google is down" }), 500);
+    await page.goto(`/collections/${SLUG}`);
+    await page.getByTestId("collection-view-toggle-calendar").click();
+    await page.getByTestId("collections-push-calendar").click();
+    await push.asked;
+    const day = page.getByTestId(`collection-calendar-day-${TODAY}`);
+    await day.focus();
+    await day.press("Enter");
+    await page.getByTestId("collection-day-view-create").click();
+    const expectSameField = await typeTitle(page, "My own");
+    await push.release();
+    await expect(page.getByTestId("collections-push-calendar")).toBeEnabled();
+    await expectSameField();
+    await page.getByTestId("collections-editor-cancel").click();
+    await expect(page.getByText(/google is down/)).toBeVisible();
+  });
+
+  test("a form opened during another one's save is left alone", async ({ page }) => {
+    const stored: StoredCollection = { collection: CALENDAR, items: [FIRST_RECORD], reads: 0 };
+    await mockCollection(page, stored);
+    const save = await holdRoute(page, `/api/collections/${SLUG}/items`, () => {
+      stored.items = [FIRST_RECORD, LATE_RECORD];
+      return { itemId: LATE_RECORD.id, item: LATE_RECORD };
+    });
+    await page.goto(`/collections/${SLUG}`);
+    await page.getByTestId("collections-add-item").click();
+    await page.getByTestId("collections-input-title").fill(LATE_RECORD.title);
+    await page.getByTestId("collections-editor-save").click();
+    await save.asked;
+    await page.getByTestId("collections-editor-cancel").click();
+    await page.getByTestId("collections-add-item").click();
+    const expectSameField = await typeTitle(page, "My own");
+    const answered = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/items"));
+    await save.release();
+    await answered;
+    await expectSameField();
+    await page.getByTestId("collections-editor-cancel").click();
+    await expect(page.getByText(LATE_RECORD.title)).toBeVisible();
+  });
+
+  test("a held reload that fails says so", async ({ page }) => {
+    const stored: StoredCollection = { collection: FEED, items: [FIRST_RECORD], reads: 0 };
+    await mockCollection(page, stored);
+    const refresh = await holdRoute(page, `/api/collections/${SLUG}/refresh`, () => {
+      stored.readsFail = true;
+      return { refreshed: true, written: 1, removed: 0, errors: [] };
+    });
+    await page.goto(`/feeds/${SLUG}`);
+    await page.getByTestId("collections-refresh-feed").click();
+    await refresh.asked;
+    await page.getByTestId("collections-add-item").click();
+    await refresh.release();
+    await expect(page.getByTestId("collections-refresh-feed")).toBeEnabled();
+    await page.getByTestId("collections-editor-cancel").click();
+    await expect(page.getByText(/cannot read/)).toBeVisible();
+  });
+
+  test("a held reload opens the record the address asks for", async ({ page }) => {
+    const stored: StoredCollection = { collection: FEED, items: [], reads: 0 };
+    await mockCollection(page, stored);
+    const refresh = await holdRoute(page, `/api/collections/${SLUG}/refresh`, () => {
+      stored.items = [LATE_RECORD];
+      return { refreshed: true, written: 1, removed: 0, errors: [] };
+    });
+    await page.goto(`/feeds/${SLUG}?selected=${LATE_RECORD.id}`);
+    await refresh.asked;
+    await page.getByTestId("collections-add-item").click();
+    await refresh.release();
+    await expect(page.getByTestId("collections-refresh-feed")).toBeEnabled();
+    await page.getByTestId("collections-editor-cancel").click();
+    await expect(page.getByTestId("collections-detail-title")).toHaveText(LATE_RECORD.id);
+    expect(stored.reads).toBe(2);
+  });
+
+  test("a save with a reload held reads the collection once", async ({ page }) => {
+    const stored: StoredCollection = { collection: FEED, items: [FIRST_RECORD], reads: 0 };
+    await mockCollection(page, stored);
+    const refresh = await holdRoute(page, `/api/collections/${SLUG}/refresh`, () => ({ refreshed: true, written: 0, removed: 0, errors: [] }));
+    await page.route(
+      (url) => url.pathname === `/api/collections/${SLUG}/items`,
+      (route) => {
+        stored.items = [FIRST_RECORD, LATE_RECORD];
+        return route.fulfill({ json: { itemId: LATE_RECORD.id, item: LATE_RECORD } });
+      },
+    );
+    await page.goto(`/feeds/${SLUG}`);
+    await page.getByTestId("collections-refresh-feed").click();
+    await refresh.asked;
+    await page.getByTestId("collections-add-item").click();
+    await refresh.release();
+    await expect(page.getByTestId("collections-refresh-feed")).toBeEnabled();
+    await page.getByTestId("collections-editor-save").click();
+    await expect(page.getByTestId("collections-detail-title")).toHaveText(LATE_RECORD.id);
+    expect(stored.reads).toBe(2);
   });
 });
