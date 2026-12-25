@@ -126,7 +126,7 @@ jobs:
       - name: Upload SARIF to Code Scanning
         # Hash-pinned: .github/zizmor.yml grants a tag-pin exemption to
         # `actions/*` only, and codeql-action lives under `github/*`.
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3  # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
         with:
           sarif_file: report/jscpd-report.sarif
           # Distinct category keeps these alerts from colliding with the
