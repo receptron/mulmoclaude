@@ -123,7 +123,7 @@ describe("POST /api/wiki — action: save", () => {
     assert.match(JSON.stringify(read.state.body), /project-notes/, "the read has to resolve to the similar page");
 
     const { state, res } = mockRes();
-    await postWikiHandler(req({ action: "save", pageName: "project", content: "# Other\n" }), res);
+    await postWikiHandler(req({ action: "save", pageName: "project", content: "# Other\n", baseContent: original }), res);
     assert.equal(state.status, 404);
     assert.equal(await readFile(filePath, "utf-8"), original);
   });
@@ -137,7 +137,7 @@ describe("POST /api/wiki — action: save", () => {
       await writeFile(path.join(pagesDir, `${name}.md`), "# Old\n", "utf-8");
 
       const { state, res } = mockRes();
-      await postWikiHandler(req({ action: "save", pageName: name, content: "# New\n" }), res);
+      await postWikiHandler(req({ action: "save", pageName: name, content: "# New\n", baseContent: "# Old\n" }), res);
       assert.equal(state.status, 200);
       assert.match(state.body?.data?.content ?? "", /# New\n$/);
       assert.match(await readFile(path.join(pagesDir, `${name}.md`), "utf-8"), /# New\n$/);
@@ -148,7 +148,7 @@ describe("POST /api/wiki — action: save", () => {
   it("refuses a name that differs only in case", async () => {
     await writeFile(path.join(pagesDir, "casing.md"), "# Lower\n", "utf-8");
     const { state, res } = mockRes();
-    await postWikiHandler(req({ action: "save", pageName: "Casing", content: "# Upper\n" }), res);
+    await postWikiHandler(req({ action: "save", pageName: "Casing", content: "# Upper\n", baseContent: "# Lower\n" }), res);
     assert.equal(state.status, 404);
     assert.equal(await readFile(path.join(pagesDir, "casing.md"), "utf-8"), "# Lower\n");
   });
@@ -163,7 +163,7 @@ describe("POST /api/wiki — action: save", () => {
 
     const newContent = "# Original\n\n- [x] task\n";
     const { state, res } = mockRes();
-    await postWikiHandler(req({ action: "save", pageName: slug, content: newContent }), res);
+    await postWikiHandler(req({ action: "save", pageName: slug, content: newContent, baseContent: "# Original\n\n- [ ] task\n" }), res);
 
     assert.equal(state.status, 200);
     const onDisk = await readFile(filePath, "utf-8");
@@ -189,7 +189,7 @@ describe("POST /api/wiki — action: save", () => {
 
     const updated = "---\ntitle: Foo\ntags: [a, b]\n---\n\n- [x] task one\n- [ ] task two\n";
     const { state, res } = mockRes();
-    await postWikiHandler(req({ action: "save", pageName: slug, content: updated }), res);
+    await postWikiHandler(req({ action: "save", pageName: slug, content: updated, baseContent: original }), res);
 
     assert.equal(state.status, 200);
     const onDisk = await readFile(filePath, "utf-8");
@@ -234,7 +234,7 @@ describe("POST /api/wiki — action: save", () => {
 
     const newBody = "# Lazy\n\nUpdated body — same shape, different prose.\n";
     const postCtx = mockRes();
-    await postWikiHandler(req({ action: "save", pageName: slug, content: newBody }), postCtx.res);
+    await postWikiHandler(req({ action: "save", pageName: slug, content: newBody, baseContent: headerlessOriginal }), postCtx.res);
 
     assert.equal(postCtx.state.status, 200);
 
@@ -272,6 +272,34 @@ describe("POST /api/wiki — action: save", () => {
     assert.equal(getCtx.state.body?.data?.pageExists, true);
   });
 
+  it("refuses an edit made from text the file no longer holds, and keeps the newer text", async () => {
+    const filePath = path.join(pagesDir, "restored.md");
+    await writeFile(filePath, "# Restored\n\n- [ ] task\n", "utf-8");
+    const { state, res } = mockRes();
+    await postWikiHandler(req({ action: "save", pageName: "restored", content: "# Before\n\n- [x] task\n", baseContent: "# Before\n\n- [ ] task\n" }), res);
+    assert.equal(state.status, 409);
+    assert.match(state.body?.error ?? "", /changed/);
+    assert.equal(await readFile(filePath, "utf-8"), "# Restored\n\n- [ ] task\n");
+  });
+
+  it("takes the text it returned as the base of the next edit", async () => {
+    await writeFile(path.join(pagesDir, "twice.md"), "- [ ] a\n- [ ] b\n", "utf-8");
+    const first = mockRes();
+    await postWikiHandler(req({ action: "save", pageName: "twice", content: "- [x] a\n- [ ] b\n", baseContent: "- [ ] a\n- [ ] b\n" }), first.res);
+    const second = mockRes();
+    const baseContent = first.state.body?.data?.content;
+    await postWikiHandler(req({ action: "save", pageName: "twice", content: "- [x] a\n- [x] b\n", baseContent }), second.res);
+    assert.equal(second.state.status, 200);
+    assert.match(second.state.body?.data?.content ?? "", /- \[x\] a\n- \[x\] b\n$/);
+  });
+
+  it("rejects a request that does not say what the edit was made from", async () => {
+    const { state, res } = mockRes();
+    await postWikiHandler(req({ action: "save", pageName: "test-page", content: "x" }), res);
+    assert.equal(state.status, 400);
+    assert.match(state.body?.error ?? "", /baseContent/);
+  });
+
   it("rejects a request with no pageName", async () => {
     const { state, res } = mockRes();
     await postWikiHandler(req({ action: "save", content: "anything" }), res);
@@ -295,14 +323,14 @@ describe("POST /api/wiki — action: save", () => {
 
   it("returns 404 when the page doesn't exist (no creation via save)", async () => {
     const { state, res } = mockRes();
-    await postWikiHandler(req({ action: "save", pageName: "nonexistent-page", content: "hello" }), res);
+    await postWikiHandler(req({ action: "save", pageName: "nonexistent-page", content: "hello", baseContent: "" }), res);
     assert.equal(state.status, 404);
     assert.match(state.body?.error ?? "", /not found/i);
   });
 
   it("traversal-shaped pageName is refused as not-found", async () => {
     const { state, res } = mockRes();
-    await postWikiHandler(req({ action: "save", pageName: "../../etc/passwd", content: "x" }), res);
+    await postWikiHandler(req({ action: "save", pageName: "../../etc/passwd", content: "x", baseContent: "" }), res);
     assert.equal(state.status, 404);
   });
 });

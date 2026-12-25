@@ -2,7 +2,7 @@ import { Router, Request, Response } from "express";
 import path from "path";
 import { workspacePath } from "../../workspace/paths.js";
 import { readWikiPage as readPageByExactName, wikiPageExists, wikiPagePath, writeWikiPage } from "../../workspace/wiki-pages/io.js";
-import { badRequest, notFound } from "../../utils/httpError.js";
+import { badRequest, conflict, notFound } from "../../utils/httpError.js";
 import { getOptionalStringQuery } from "../../utils/request.js";
 import { API_ROUTES } from "../../../src/config/apiRoutes.js";
 import { log } from "../../system/logger/index.js";
@@ -70,6 +70,8 @@ interface WikiBody {
   pageName?: string;
   // `save` action only: full new file contents (frontmatter + body).
   content?: string;
+  // `save` action only: the file's text the edit was made from.
+  baseContent?: string;
 }
 
 interface WikiData {
@@ -205,14 +207,18 @@ async function buildGraphResponse(action: string): Promise<WikiResponse> {
   };
 }
 
+type SaveOutcome = "saved" | "not-found" | "changed";
+
 // The name has to match exactly: the reading side also finds pages by a similar
-// name or title, and a save replaces the whole file.
-async function saveExistingPage(pageName: string, content: string): Promise<boolean> {
-  if (!(await wikiPageExists(pageName))) return false;
+// name or title, and a save replaces the whole file. For the same reason the
+// file must still hold the text the edit was made from.
+async function saveExistingPage(pageName: string, content: string, baseContent: string): Promise<SaveOutcome> {
+  if (!(await wikiPageExists(pageName))) return "not-found";
+  if ((await readPageByExactName(pageName)) !== baseContent) return "changed";
   // Funnel through the wiki-page write helper: atomic write, frontmatter
   // stamps, and the edit-history snapshot.
   await writeWikiPage(pageName, content, { editor: "user" });
-  return true;
+  return "saved";
 }
 
 // Extracted from the POST switch to keep the route handler under
@@ -230,13 +236,24 @@ async function handleSaveAction(
     badRequest(res, "pageName required for save action");
     return;
   }
-  const { content } = req.body;
+  const { content, baseContent } = req.body;
   if (typeof content !== "string") {
     log.warn("wiki", "POST save: missing content", { pageNamePreview: previewSnippet(pageName) });
     badRequest(res, "content (string) required for save action");
     return;
   }
-  if (!(await saveExistingPage(pageName, content))) {
+  if (typeof baseContent !== "string") {
+    log.warn("wiki", "POST save: missing baseContent", { pageNamePreview: previewSnippet(pageName) });
+    badRequest(res, "baseContent (string) required for save action");
+    return;
+  }
+  const outcome = await saveExistingPage(pageName, content, baseContent);
+  if (outcome === "changed") {
+    log.warn("wiki", "POST save: page changed since it was read", { pageNamePreview: previewSnippet(pageName) });
+    conflict(res, "The page has changed since it was loaded, so this edit was not saved.");
+    return;
+  }
+  if (outcome === "not-found") {
     log.warn("wiki", "POST save: page not found", { pageNamePreview: previewSnippet(pageName) });
     notFound(res, `Page not found: ${pageName}`);
     return;

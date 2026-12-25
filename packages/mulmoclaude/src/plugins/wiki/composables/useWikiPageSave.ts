@@ -18,7 +18,6 @@ interface WikiPageSaveDeps {
 
 export interface WikiPageSave {
   onTaskCheckboxClick: (event: MouseEvent, target: HTMLInputElement) => void;
-  savesSettled: () => Promise<void>;
 }
 
 function revert(target: HTMLInputElement): void {
@@ -32,16 +31,18 @@ export function useWikiPageSave(deps: WikiPageSaveDeps): WikiPageSave {
   const { t } = useI18n();
 
   const queue = createTaskSaveQueue({
-    persist: async (pageName, content): Promise<SaveResult> => {
+    persist: async (page, content): Promise<SaveResult> => {
       // apiPost already encodes network failures as { ok:false, status:0 },
       // but guard the fetch call anyway (repo rule: handle throws too).
       try {
         const response = await apiPost<{ data?: { content?: string } }>(deps.endpointBase, {
           action: WIKI_ACTION.save,
-          pageName,
+          pageName: page.pageName,
           content,
+          baseContent: page.fileText,
         });
-        return { ok: response.ok, status: response.ok ? 200 : response.status, error: response.ok ? "" : response.error };
+        if (!response.ok) return { ok: false, status: response.status, error: response.error };
+        return { ok: true, status: 200, error: "", fileText: response.data.data?.content };
       } catch (err) {
         return { ok: false, status: 0, error: errorMessage(err) };
       }
@@ -80,5 +81,5 @@ export function useWikiPageSave(deps: WikiPageSaveDeps): WikiPageSave {
     queue.queueSave(page, result.content);
   }
 
-  return { onTaskCheckboxClick, savesSettled: queue.settled };
+  return { onTaskCheckboxClick };
 }

@@ -60,21 +60,6 @@ const SNAPSHOT_NEWER_CONTENT = {
 
 const hasAction = (body: unknown, action: string): boolean => typeof body === "object" && body !== null && "action" in body && body.action === action;
 
-const TASK_BODY = `${ORIGINAL_BODY}\n- [ ] old task\n`;
-const SERVER_ERROR = 500;
-
-async function openTaskPage(page: Page, state: WikiState): Promise<void> {
-  await mockAllApis(page);
-  await setupRoutes(page, state);
-}
-
-async function confirmRestore(page: Page): Promise<void> {
-  await page.getByTestId("wiki-page-tab-history").click();
-  await page.getByTestId(`wiki-history-row-${SNAPSHOT_NEWER.stamp}`).click();
-  await page.getByTestId("wiki-history-restore-button").click();
-  await page.getByTestId("wiki-history-restore-confirm-action").click();
-}
-
 interface WikiState {
   livePageBody: string;
   restoreCalls: number;
@@ -187,8 +172,9 @@ test.describe("wiki history UI (#763 PR 3 / #944)", () => {
   });
 
   test("the text from before a restore can no longer be saved over it", async ({ page }) => {
-    const state: WikiState = { livePageBody: TASK_BODY, restoreCalls: 0 };
-    await openTaskPage(page, state);
+    const state: WikiState = { livePageBody: `${ORIGINAL_BODY}\n- [ ] old task\n`, restoreCalls: 0 };
+    await mockAllApis(page);
+    await setupRoutes(page, state);
     const saves: unknown[] = [];
     const held: Route[] = [];
     await page.route(
@@ -218,98 +204,6 @@ test.describe("wiki history UI (#763 PR 3 / #944)", () => {
     await Promise.all(held.splice(0).map((route) => route.fallback()));
     await expect(page.getByRole("heading", { name: "Restored heading" })).toBeVisible();
     expect(saves).toEqual([]);
-  });
-
-  test("a restore waits for the save in flight and drops the one behind it", async ({ page }) => {
-    await openTaskPage(page, { livePageBody: TASK_BODY, restoreCalls: 0 });
-    const events: string[] = [];
-    const held: Route[] = [];
-    await page.route(
-      (url) => url.pathname === "/api/wiki",
-      async (route) => {
-        if (route.request().method() !== "POST" || !hasAction(route.request().postDataJSON(), "save")) return route.fallback();
-        events.push("save");
-        held.push(route);
-        return undefined;
-      },
-    );
-    page.on("request", (request) => {
-      if (request.url().endsWith("/restore")) events.push("restore");
-    });
-
-    await page.goto(`/wiki/pages/${SLUG}`);
-    const task = page.locator(".wiki-content input.md-task");
-    await task.click();
-    await expect(task).toBeChecked();
-    await task.click();
-    await expect(task).not.toBeChecked();
-    await expect.poll(() => held.length).toBe(1);
-
-    await confirmRestore(page);
-    await expect(page.getByTestId("wiki-history-restore-confirm-action")).toBeDisabled();
-    events.push("save answered");
-    await Promise.all(held.map((route) => route.fallback()));
-    await expect(page.getByRole("heading", { name: "Restored heading" })).toBeVisible();
-    expect(events).toEqual(["save", "save answered", "restore"]);
-  });
-
-  test("a restore does not wait for the reload after a failed save", async ({ page }) => {
-    await openTaskPage(page, { livePageBody: TASK_BODY, restoreCalls: 0 });
-    let saves = 0;
-    let reloads = 0;
-    await page.route(
-      (url) => url.pathname === "/api/wiki",
-      async (route) => {
-        // Opening the page also starts a read of the index, which the view cancels.
-        if (route.request().method() === "GET") {
-          if (new URL(route.request().url()).searchParams.has("slug")) reloads += 1;
-          return undefined;
-        }
-        if (!hasAction(route.request().postDataJSON(), "save")) return route.fallback();
-        saves += 1;
-        return route.fulfill({ status: SERVER_ERROR, json: { error: "disk full" } });
-      },
-    );
-
-    await page.goto(`/wiki/pages/${SLUG}`);
-    const task = page.locator(".wiki-content input.md-task");
-    await task.click();
-    await expect.poll(() => reloads).toBe(1);
-    await task.click();
-    await expect(task).not.toBeChecked();
-    await confirmRestore(page);
-    await expect(page.getByRole("heading", { name: "Restored heading" })).toBeVisible();
-    expect(saves).toBe(1);
-  });
-
-  test("checkboxes work again after a restore has failed", async ({ page }) => {
-    const state: WikiState = { livePageBody: TASK_BODY, restoreCalls: 0 };
-    await openTaskPage(page, state);
-    const reloadedBody = TASK_BODY.replace("old task", "current task");
-    const saves: unknown[] = [];
-    await page.route(
-      (url) => url.pathname.endsWith("/restore"),
-      (route) => {
-        state.livePageBody = reloadedBody;
-        return route.fulfill({ status: SERVER_ERROR, json: { error: "disk full" } });
-      },
-    );
-    await page.route(
-      (url) => url.pathname === "/api/wiki",
-      async (route) => {
-        const body: unknown = route.request().method() === "POST" ? route.request().postDataJSON() : null;
-        if (hasAction(body, "save")) saves.push(body);
-        await route.fallback();
-      },
-    );
-
-    await page.goto(`/wiki/pages/${SLUG}`);
-    await confirmRestore(page);
-    await expect(page.getByTestId("wiki-history-restore-error")).toBeVisible();
-    await page.getByTestId("wiki-page-tab-content").click();
-    await expect(page.getByTestId("wiki-page-body").getByText("current task")).toBeVisible();
-    await page.locator(".wiki-content input.md-task").click();
-    await expect.poll(() => saves).toEqual([{ action: "save", pageName: SLUG, content: reloadedBody.replace("[ ]", "[x]") }]);
   });
 
   test("restore-success toast does NOT bleed onto a different page (#946 iter-1)", async ({ page }) => {
