@@ -1424,7 +1424,7 @@ async function saveEditor(): Promise<void> {
   if (!isShowing(slug)) return;
   // The form was closed or replaced during the save: leave what is open alone.
   if (editing.value !== draft) {
-    if (result.ok) await refreshAfterDetachedSave(slug);
+    if (result.ok) await reloadAfterDetachedSave(slug);
     else reportError(result.error);
     return;
   }
@@ -1730,18 +1730,18 @@ const { reloadUnlessEditing, dropHeldRefetch } = useLiveCollectionRefresh({ acti
  *  opened meanwhile holds the reload back: `loadCollection` would take it down. */
 async function reloadAfterOperation(slug: string): Promise<void> {
   if (activeSlug.value === slug) loadErrors.value = [];
-  await reloadUnlessEditing(slug, loadCollection, finishHeldReload);
+  await reloadUnlessEditing(slug, loadCollection, reloadKeepingOpen);
 }
 
-/** For a save whose form is gone: the new record joins the others, and what is
- *  open stays open. */
-async function refreshAfterDetachedSave(slug: string): Promise<void> {
-  await reloadUnlessEditing(slug, refreshItemsInPlace, finishHeldReload);
+/** For a save whose form is gone. A read in place is not enough: it is silent
+ *  when it fails, and a custom view would keep its old records. */
+async function reloadAfterDetachedSave(slug: string): Promise<void> {
+  await reloadUnlessEditing(slug, reloadKeepingOpen, reloadKeepingOpen);
 }
 
-/** The held reload: the full one, only later. It puts back what the form gave
- *  way to. */
-async function finishHeldReload(slug: string): Promise<void> {
+/** The full reload, for when the user has moved on since the operation began: the
+ *  record and the day that are open now are open again after it. */
+async function reloadKeepingOpen(slug: string): Promise<void> {
   const shownId = openRowId.value;
   const day = openDay.value;
   const reopen = (): void => {

@@ -23,7 +23,8 @@ deletion, and a custom view's deletion.
 - The error of a failed request waits for the form too. It takes the place of the whole view, and a form in the calendar's day popup
   is part of that view. It shows whether the form is saved or cancelled.
 - A refresh that starts an agent leaves for its chat only when no form is open; otherwise the note says it has started.
-- A save that ends after its form was closed or replaced leaves alone what is open by then: another form, or a record. If it
+- A save that ends after its form was closed or replaced leaves alone what is open by then: another form, or a record. It
+  uses the same full reload as a held one, since a read in place says nothing when it fails. If the save itself
   failed, that shows once no form is open.
 - Failures wait in a list until they are shown, so that a later one, or the read after a save, does not hide an earlier one.
 - A draft belongs to its collection: moving to another one closes it. What an operation, a save or a load brings after the

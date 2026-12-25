@@ -617,7 +617,8 @@ test.describe("a collection form open while its collection is reloaded", () => {
 
   for (const fails of [false, true]) {
     test(`a save that ends after a later form was saved ${fails ? "shows its failure" : "leaves that record open"}`, async ({ page }) => {
-      await mockCollection(page, { collection: CALENDAR, items: [FIRST_RECORD, LATE_RECORD], reads: 0 });
+      const stored: StoredCollection = { collection: CALENDAR, items: [LATE_RECORD], reads: 0 };
+      await mockCollection(page, stored);
       const saves: Route[] = [];
       await page.route(
         (url) => url.pathname === `/api/collections/${SLUG}/items`,
@@ -636,14 +637,76 @@ test.describe("a collection form open while its collection is reloaded", () => {
       await saves[1]?.fulfill({ json: { itemId: LATE_RECORD.id, item: LATE_RECORD } });
       await expect(page.getByTestId("collections-detail-title")).toHaveText(LATE_RECORD.id);
 
-      const answered = page.waitForResponse((response) => new URL(response.url()).pathname === `/api/collections/${SLUG}/items`);
+      stored.items = [FIRST_RECORD, LATE_RECORD];
+      const readsBefore = stored.reads;
       await saves[0]?.fulfill(fails ? { status: 500, json: { error: "disk is full" } } : { json: { itemId: FIRST_RECORD.id, item: FIRST_RECORD } });
-      await (await answered).finished();
+      if (fails) {
+        await expect(page.getByText(/disk is full/)).toBeVisible();
+        return;
+      }
+      await expect.poll(() => stored.reads).toBe(readsBefore + 1);
       await nextPaint(page);
-      if (fails) await expect(page.getByText(/disk is full/)).toBeVisible();
-      else await expect(page.getByTestId("collections-detail-title")).toHaveText(LATE_RECORD.id);
+      await expect(page.getByTestId("collections-detail-title")).toHaveText(LATE_RECORD.id);
+      await page.getByTestId("collections-detail-close").click();
+      await page.getByTestId("collection-view-toggle-table").click();
+      await expect(page.getByText(FIRST_RECORD.title)).toBeVisible();
     });
   }
+
+  for (const readFails of [false, true]) {
+    test(`a form cancelled during its save ${readFails ? "says that the read after it failed" : "shows what was saved"}`, async ({ page }) => {
+      const stored: StoredCollection = { collection: CALENDAR, items: [FIRST_RECORD], reads: 0 };
+      await mockCollection(page, stored);
+      const saved = { ...FIRST_RECORD, title: "Saved story" };
+      const save = await holdRoute(page, `/api/collections/${SLUG}/items/${FIRST_RECORD.id}`, () => {
+        stored.items = [saved];
+        stored.readsFail = readFails;
+        return { itemId: saved.id, item: saved };
+      });
+      await page.goto(`/collections/${SLUG}`);
+      await page.getByText(FIRST_RECORD.title).click();
+      await page.getByTestId("collections-detail-edit").click();
+      await page.getByTestId("collections-input-title").fill(saved.title);
+      await page.getByTestId("collections-editor-save").click();
+      await save.asked;
+      await page.getByTestId("collections-editor-cancel").click();
+      await save.release();
+      if (readFails) {
+        await expect(page.getByText(/cannot read/)).toBeVisible();
+        await expect(page.getByTestId("collections-record-modal")).toHaveCount(0);
+        return;
+      }
+      await expect(page.getByTestId("collections-record-modal").getByText(saved.title)).toBeVisible();
+      await expect(page.getByTestId("collections-detail-title")).toHaveText(saved.id);
+    });
+  }
+
+  test("a custom view reads its records again after a form was cancelled during its save", async ({ page }) => {
+    const view = { id: "list", label: "List", file: "views/list.html", capabilities: ["read"] };
+    await mockCollection(page, { collection: { ...CALENDAR, schema: { ...CALENDAR.schema, views: [view] } }, items: [FIRST_RECORD], reads: 0 });
+    await page.route(
+      (url) => url.pathname === `/api/collections/${SLUG}/view-token`,
+      (route) => route.fulfill({ json: { token: "tok", exp: Date.now() + 3_600_000, dataUrl: `/api/collections/${SLUG}/view-data`, capabilities: ["read"] } }),
+    );
+    let framesLoaded = 0;
+    await page.route(
+      (url) => url.pathname === `/api/collections/${SLUG}/view-file`,
+      (route) => {
+        framesLoaded += 1;
+        return route.fulfill({ contentType: "text/html", body: "<!doctype html><html><head></head><body>list</body></html>" });
+      },
+    );
+    const save = await holdRoute(page, `/api/collections/${SLUG}/items`, () => ({ itemId: LATE_RECORD.id, item: LATE_RECORD }));
+    await page.goto(`/collections/${SLUG}`);
+    await page.getByTestId("collection-view-custom-list").click();
+    await expect.poll(() => framesLoaded).toBe(1);
+    await page.getByTestId("collections-add-item").click();
+    await page.getByTestId("collections-editor-save").click();
+    await save.asked;
+    await page.getByTestId("collections-editor-cancel").click();
+    await save.release();
+    await expect.poll(() => framesLoaded).toBe(2);
+  });
 
   for (const closing of ["cancelled", "saved", "saved, and the read after it fails"]) {
     test(`two failures behind one form both show once it is ${closing}`, async ({ page }) => {
