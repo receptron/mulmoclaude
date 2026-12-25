@@ -802,23 +802,30 @@ const { chatOpen, openChat, closeChat, submitChat, onItemChat } = useCollectionC
 // point it always did.
 const collectionHeaderRef = ref<InstanceType<typeof CollectionHeader> | null>(null);
 
-/** Starts to watch what is open. The answer says whether that has changed since. */
-function watchWhatIsOpen(): () => boolean {
-  let changed = false;
-  const stop = watch(
-    [viewing, editing, openDay],
-    () => {
-      changed = true;
-    },
-    { flush: "sync" },
-  );
+/** Counts every change of what is open, by the user or by the view. */
+let openChanges = 0;
+watch(
+  [viewing, editing, openDay],
+  () => {
+    openChanges += 1;
+  },
+  { flush: "sync" },
+);
+
+/** `openDetail` for the end of a load that begins now. It leaves alone what is
+ *  opened or closed until then, and follows an address that changes. */
+function openDetailUnlessChanged(slug: string, openDetail: () => void): () => void {
+  const openChangesBefore = openChanges;
+  const selectedBefore = activeSelected.value;
   return () => {
-    stop();
-    return changed;
+    if (openChanges !== openChangesBefore || collection.value?.slug !== slug) return;
+    if (activeSelected.value === selectedBefore) openDetail();
+    else syncViewToSelected();
   };
 }
 
-/** `openDetail` opens what is to be open once everything is read. `earlierError`
+/** `openDetail` opens what is to be open once everything is read, unless
+ *  something was opened, closed or asked for by address since. `earlierError`
  *  is one the user has yet to see; it shows when the loading is done. */
 async function loadCollection(slug: string, openDetail: () => void = syncViewToSelected, earlierError: string | null = null): Promise<void> {
   // Snapshot the shortcut kind BEFORE the await — if the user navigates
@@ -839,6 +846,7 @@ async function loadCollection(slug: string, openDetail: () => void = syncViewToS
   render.resetLinkedCaches();
   viewing.value = null;
   openDay.value = null; // never carry a previous collection's open day over
+  const openDetailAtEnd = openDetailUnlessChanged(slug, openDetail);
   const reconcileRunningActions = beginRunningActionsReconcile();
   const result = await cui.fetchCollectionDetail(slug);
   if (activeSlug.value !== slug) return; // the collection switched to loads itself
@@ -860,7 +868,6 @@ async function loadCollection(slug: string, openDetail: () => void = syncViewToS
   dataIssues.value = result.data.issues ?? [];
   reconcileRunningActions(result.data.runningActions);
   enumOriginallyEmpty.value = snapshotEmptyEnums(result.data.collection.schema, result.data.items);
-  const hasOpenedMeanwhile = watchWhatIsOpen();
   // Fan out to fetch each unique target collection so the table can
   // render ref values as display names (not slugs) and the form
   // dropdown has options. Failures fall back gracefully — the table
@@ -878,9 +885,9 @@ async function loadCollection(slug: string, openDetail: () => void = syncViewToS
   // preference for that collection. Deep-linked records open in the
   // user's saved view; if they want the calendar day popup, they can
   // switch to calendar from the header (#1675).
-  // The view is usable while the linked collections are read: what the user has
-  // opened or closed by then stays as it is.
-  if (!hasOpenedMeanwhile() && collection.value?.slug === slug) openDetail();
+  // The view is usable while the linked collections are read, or once another
+  // load has ended: what was opened or closed by then stays as it is.
+  openDetailAtEnd();
   maybeAutoRefreshFeed(slug);
 }
 
@@ -1399,9 +1406,10 @@ async function saveEditor(): Promise<void> {
   const isCreate = draft.mode === "create";
   const result = isCreate ? await cui.createItem(slug, record) : await cui.updateItem(slug, draft.originalId ?? "", record);
   if (!isShowing(slug)) return;
-  // The form was cancelled and another one opened during the save: leave it alone.
+  // Another form was opened during the save: leave it alone.
   if (editing.value && editing.value !== draft) {
     if (result.ok) await reloadAfterOperation(slug);
+    else reportError(result.error);
     return;
   }
   saving.value = false;
@@ -1714,13 +1722,8 @@ async function reloadAfterOperation(slug: string): Promise<void> {
 async function finishHeldReload(slug: string): Promise<void> {
   const shownId = openRowId.value;
   const day = openDay.value;
-  const selected = activeSelected.value;
   const reopen = (): void => {
     const shown = shownId === null ? undefined : findItemById(shownId);
-    if (activeSelected.value !== selected) {
-      syncViewToSelected(); // another record was asked for since
-      return;
-    }
     if (shown) viewing.value = shown;
     else syncViewToSelected();
     if (shown || !viewing.value) openDay.value = day;

@@ -17,13 +17,13 @@ deletion, and a custom view's deletion.
 - A held reload is the full one, only later. An in-place refresh was tried first, and left out one after another of the
   things the full one does. Afterwards the record and the calendar day the form was opened from are open again.
 - A full reload opens its record after the linked collections are read, when the view has been usable for a while. It now
-  leaves alone what the user has opened or closed by then. Opening it earlier was tried: it let the user into a form before
+  leaves alone what was opened or closed since it began, and follows an address that has changed. Opening it earlier was tried: it let the user into a form before
   the linked records were there, and the form changes shape when they arrive.
 - A save reads everything itself, so it drops a held reload.
 - The error of a failed request waits for the form too. It takes the place of the whole view, and a form in the calendar's day popup
   is part of that view. It shows whether the form is saved or cancelled.
 - A refresh that starts an agent leaves for its chat only when no form is open; otherwise the note says it has started.
-- A save that ends after its form was cancelled and another one opened leaves the second alone.
+- A save that ends after another form was opened leaves that form alone. If it failed, that shows once the form is closed.
 - A draft belongs to its collection: moving to another one closes it. What an operation, a save or a load brings after the
   move is ignored. (MulmoTerminal keeps one view and changes its collection.)
 

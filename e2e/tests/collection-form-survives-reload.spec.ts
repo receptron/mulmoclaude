@@ -565,6 +565,85 @@ test.describe("a collection form open while its collection is reloaded", () => {
     });
   }
 
+  test("a form in the day popup stays when an earlier reload is answered after a later one", async ({ page }) => {
+    const stored: StoredCollection = { collection: CALENDAR, items: [FIRST_RECORD], reads: 0 };
+    await mockCollection(page, stored);
+    const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => PUSHED);
+    const sync = await holdRoute(page, `/api/collections/${SLUG}/refresh`, () => ({ refreshed: true, written: 0, removed: 0, errors: [] }));
+    await page.goto(`/collections/${SLUG}`);
+    await page.getByTestId("collections-push-calendar").click();
+    await page.getByTestId("collections-refresh-feed").click();
+    await Promise.all([push.asked, sync.asked]);
+    await page.getByTestId("collections-add-item").click();
+    await push.release();
+    await expect(page.getByTestId("collections-refresh-note")).toBeVisible();
+
+    const reads = await collectReads(page);
+    await page.getByTestId("collections-editor-cancel").click();
+    await expect.poll(() => reads.length).toBe(1);
+    await sync.release();
+    await expect.poll(() => reads.length).toBe(2);
+    const answer = { json: { collection: stored.collection, items: stored.items } };
+    await reads[1]?.fulfill(answer);
+    await page.getByTestId("collection-view-toggle-calendar").click();
+    await openTodaysForm(page);
+    const expectSameField = await typeTitle(page, "My own");
+    const answered = page.waitForResponse((response) => new URL(response.url()).pathname === `/api/collections/${SLUG}`);
+    await reads[0]?.fulfill(answer);
+    await (await answered).finished();
+    await nextPaint(page);
+    await expectSameField();
+  });
+
+  test("a failed save shows after the form that was opened meanwhile", async ({ page }) => {
+    await mockCollection(page, { collection: CALENDAR, items: [FIRST_RECORD], reads: 0 });
+    const save = await holdRoute(page, `/api/collections/${SLUG}/items`, () => ({ error: "disk is full" }), 500);
+    await page.goto(`/collections/${SLUG}`);
+    await page.getByTestId("collection-view-toggle-calendar").click();
+    await openTodaysForm(page);
+    await page.getByTestId("collections-editor-save").click();
+    await save.asked;
+    await page.getByTestId("collection-day-view-create").click();
+    const expectSameField = await typeTitle(page, "My own");
+    const failed = page.waitForResponse((response) => response.status() === 500);
+    await save.release();
+    await (await failed).finished();
+    await nextPaint(page);
+    await expectSameField();
+    await expect(page.getByText(/disk is full/)).toHaveCount(0);
+    await page.getByTestId("collections-editor-cancel").click();
+    await expect(page.getByText(/disk is full/)).toBeVisible();
+  });
+
+  test("the record the address asks for opens once linked records are read", async ({ page }) => {
+    await mockCollection(page, { collection: LINKED, items: [FIRST_RECORD, LATE_RECORD], reads: 0 });
+    const people = await holdLinkedRecords(page);
+    await page.goto(`/collections/${SLUG}?selected=${FIRST_RECORD.id}`);
+    await people.asked;
+    await expect(page.getByText(LATE_RECORD.title)).toBeVisible();
+    await expect(page.getByTestId("collections-record-modal")).toHaveCount(0);
+    await releaseLinkedRecords(page, people);
+    await expect(page.getByTestId("collections-detail-title")).toHaveText(FIRST_RECORD.id);
+  });
+
+  test("a save follows an address that asks for another record meanwhile", async ({ page }) => {
+    const stored: StoredCollection = { collection: CALENDAR, items: [FIRST_RECORD, LATE_RECORD], reads: 0 };
+    await mockCollection(page, stored);
+    await page.route(
+      (url) => url.pathname === `/api/collections/${SLUG}/items/${FIRST_RECORD.id}`,
+      (route) => route.fulfill({ json: { itemId: FIRST_RECORD.id, item: FIRST_RECORD } }),
+    );
+    await page.goto(`/collections/${SLUG}`);
+    await page.getByText(FIRST_RECORD.title).click();
+    await page.getByTestId("collections-detail-edit").click();
+    const reads = await collectReads(page);
+    await page.getByTestId("collections-editor-save").click();
+    await expect.poll(() => reads.length).toBe(1);
+    await moveTo(page, `/collections/${SLUG}?selected=${LATE_RECORD.id}`);
+    await reads[0]?.fulfill({ json: { collection: stored.collection, items: stored.items } });
+    await expect(page.getByTestId("collections-detail-title")).toHaveText(LATE_RECORD.id);
+  });
+
   test("a problem the push reports shows after the form, also with a search that matches nothing", async ({ page }) => {
     await mockCollection(page, { collection: CALENDAR, items: [FIRST_RECORD], reads: 0 });
     const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => ({
