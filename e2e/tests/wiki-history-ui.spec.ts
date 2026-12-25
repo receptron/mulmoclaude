@@ -137,26 +137,50 @@ interface HeldLists {
   fail: () => Promise<void>;
 }
 
-/** Holds every list request of `slug` until the test answers it, oldest first. */
+const PARSED_MARK = "e2e-body-parsed";
+
+/** Marks in the page when a response body has been handed to the app. */
+async function markParsedBodies(page: Page): Promise<void> {
+  await page.addInitScript((mark) => {
+    const parse = Response.prototype.json;
+    Response.prototype.json = async function json(this: Response) {
+      const body: unknown = await parse.call(this);
+      performance.mark(`${mark} ${new URL(this.url).pathname}`);
+      return body;
+    };
+  }, PARSED_MARK);
+}
+
+const parsedCount =
+  (page: Page, pathname: string): (() => Promise<number>) =>
+  () =>
+    page.evaluate((name) => performance.getEntriesByName(name).length, `${PARSED_MARK} ${pathname}`);
+
+/** Holds every list request of `slug` until the test answers it, oldest first.
+ *  An answer returns once the app has handled it: the app goes on in microtasks,
+ *  which all run before the page can be asked for its marks. */
 async function holdLists(page: Page, slug: string): Promise<HeldLists> {
+  const pathname = `/api/wiki/pages/${slug}/history`;
   const held: Route[] = [];
+  await markParsedBodies(page);
   await page.route(
-    (url) => url.pathname === `/api/wiki/pages/${slug}/history`,
+    (url) => url.pathname === pathname,
     (route) => {
       held.push(route);
     },
   );
   const requested = (): Promise<void> => expect.poll(() => held.length).toBeGreaterThan(0);
+  const listParsed = parsedCount(page, pathname);
+  const respond = async (response: { status?: number; json: object }): Promise<void> => {
+    await requested();
+    const before = await listParsed();
+    await held.shift()?.fulfill(response);
+    await expect.poll(listParsed).toBeGreaterThan(before);
+  };
   return {
     requested,
-    answer: async (snapshots) => {
-      await requested();
-      await held.shift()?.fulfill({ json: { slug, snapshots } });
-    },
-    fail: async () => {
-      await requested();
-      await held.shift()?.fulfill({ status: 500, json: { error: "cannot read the history" } });
-    },
+    answer: (snapshots) => respond({ json: { slug, snapshots } }),
+    fail: () => respond({ status: 500, json: { error: "cannot read the history" } }),
   };
 }
 
@@ -340,6 +364,37 @@ test.describe("wiki history UI (#763 PR 3 / #944)", () => {
     await expect.poll(() => heldSaves.length).toBe(1);
     await finishSave();
     await expect(newer).toBeVisible();
+  });
+
+  test("a save of a similar page the server answered with does not reload the list", async ({ page }) => {
+    await mockAllApis(page);
+    await setupRoutes(page, { livePageBody: "", restoreCalls: 0 });
+    const lists = await holdLists(page, SLUG);
+    const similar = { action: "page", title: "Notes", pageName: "history-demo-notes", pageExists: true, content: "# Notes\n\n- [ ] task\n" };
+    const heldSaves: Route[] = [];
+    await page.route(
+      (url) => url.pathname === "/api/wiki",
+      async (route) => {
+        const body: unknown = route.request().method() === "POST" ? route.request().postDataJSON() : null;
+        if (hasAction(body, "save")) heldSaves.push(route);
+        else await route.fulfill({ json: { data: similar } });
+      },
+    );
+
+    await page.goto(`/wiki/pages/${SLUG}`);
+    await page.locator(".wiki-content input.md-task").click();
+    await page.getByTestId("wiki-page-tab-history").click();
+    await lists.answer([SNAPSHOT_OLDER]);
+    await expect.poll(() => heldSaves.length).toBe(1);
+    const saveParsed = parsedCount(page, "/api/wiki");
+    const before = await saveParsed();
+    await heldSaves.shift()?.fulfill({ json: { data: { content: "" } } });
+    await expect.poll(saveParsed).toBeGreaterThan(before);
+    // A request made by the save would take this answer, and the one from this opening would still be waiting.
+    await page.getByTestId("wiki-page-tab-content").click();
+    await page.getByTestId("wiki-page-tab-history").click();
+    await lists.answer([SNAPSHOT_NEWER]);
+    await expect(page.getByTestId(`wiki-history-row-${SNAPSHOT_NEWER.stamp}`)).toBeVisible();
   });
 
   test("a version saved elsewhere is listed when the tab is opened again", async ({ page }) => {

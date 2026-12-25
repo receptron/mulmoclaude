@@ -513,7 +513,8 @@ const { onTaskCheckboxClick } = useWikiPageSave({
   baseDir: WIKI_BASE_DIR,
   refresh,
   onSaved: () => {
-    saveCount.value += 1;
+    // The page on screen can be a similar one that the server answered with.
+    if (loadedPage.value?.pageName === currentSlugReactive.value) saveCount.value += 1;
   },
 });
 
