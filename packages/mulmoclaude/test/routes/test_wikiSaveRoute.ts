@@ -46,6 +46,10 @@ interface ResBody {
   error?: string;
 }
 
+const SAVE_DEADLINE_MS = 5000;
+
+const isPending = (work: Promise<void> | void): Promise<boolean> => Promise.race([Promise.resolve(work).then(() => false), nextTurn(true)]);
+
 function mockRes() {
   const state: { status: number; body: ResBody | undefined } = {
     status: 200,
@@ -302,7 +306,9 @@ describe("POST /api/wiki — action: save", () => {
     writeFileSync(filePath, original);
     const first = mockRes();
     const saving = postWikiHandler(req({ action: "save", pageName: "overtaken", content: "- [x] a\n- [ ] b\n", baseContent: original }), first.res);
-    while (readFileSync(filePath, "utf-8") === original) await nextTurn();
+    const deadline = Date.now() + SAVE_DEADLINE_MS;
+    while (readFileSync(filePath, "utf-8") === original && Date.now() < deadline && (await isPending(saving)));
+    assert.notEqual(readFileSync(filePath, "utf-8"), original, `nothing was saved, status ${first.state.status}`);
     writeFileSync(filePath, "restored\n");
     await saving;
     const baseContent = first.state.body?.data?.content;
