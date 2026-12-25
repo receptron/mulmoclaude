@@ -507,7 +507,7 @@ test.describe("a collection form open while its collection is reloaded", () => {
     await sync.release();
     await expect.poll(() => reads.length).toBe(2);
     await reads[0]?.fulfill({ json: { collection: stored.collection, items: stored.items } });
-    await page.getByTestId("collection-day-view-create").click();
+    await openTodaysForm(page);
     const expectSameField = await typeTitle(page, "My own");
     const failed = page.waitForResponse((response) => response.status() === 500);
     await reads[1]?.fulfill({ status: 500, json: { error: "cannot read" } });
@@ -602,7 +602,7 @@ test.describe("a collection view whose saves, reloads and failures overlap", () 
   });
 
   for (const isGone of [false, true]) {
-    test(`a record opened again by one reload ${isGone ? "closes when the next one no longer has it" : "shows what the next one brings"}`, async ({ page }) => {
+    test(`a record opened between two reloads ${isGone ? "closes when the next one no longer has it" : "shows what the next one brings"}`, async ({ page }) => {
       const stored: StoredCollection = { collection: CALENDAR, items: [FIRST_RECORD, LATE_RECORD], reads: 0 };
       await mockCollection(page, stored);
       const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => PUSHED);
@@ -623,6 +623,7 @@ test.describe("a collection view whose saves, reloads and failures overlap", () 
       await expect.poll(() => reads.length).toBe(2);
       await reads[0]?.fulfill({ json: { collection: stored.collection, items: stored.items } });
       const detail = page.getByTestId("collections-record-modal");
+      await page.getByText(FIRST_RECORD.title).click();
       await expect(detail.getByText(FIRST_RECORD.title)).toBeVisible();
       const changed = { ...FIRST_RECORD, title: "Changed story" };
       await reads[1]?.fulfill({ json: { collection: stored.collection, items: isGone ? [LATE_RECORD] : [changed, LATE_RECORD] } });
@@ -688,6 +689,148 @@ test.describe("a collection view whose saves, reloads and failures overlap", () 
       await expect(page.getByText(FIRST_RECORD.title)).toBeVisible();
     });
   }
+
+  for (const isEdit of [false, true]) {
+    test(`a saved record opens although the save of ${isEdit ? "an edit" : "a new record"} begun earlier ends first`, async ({ page }) => {
+      const dated = { ...FIRST_RECORD, day: TODAY };
+      await mockCollection(page, { collection: LINKED, items: [dated, LATE_RECORD], reads: 0 });
+      const path = isEdit ? `/api/collections/${SLUG}/items/${dated.id}` : `/api/collections/${SLUG}/items`;
+      const early = await holdRoute(page, path, () => ({ itemId: dated.id, item: dated }));
+      await page.goto(`/collections/${SLUG}`);
+      await page.getByTestId("collection-view-toggle-calendar").click();
+      if (isEdit) {
+        await page.getByTestId(`collection-calendar-chip-${dated.id}`).click();
+        await page.getByTestId("collections-detail-edit").click();
+      } else {
+        await openTodaysForm(page);
+      }
+      await page.getByTestId("collections-editor-save").click();
+      await early.asked;
+      await page.getByTestId("collection-day-view-create").click();
+
+      await page.route(
+        (url) => url.pathname === `/api/collections/${SLUG}/items`,
+        (route) => (route.request().postData()?.includes("My own") ? route.fulfill({ json: { itemId: LATE_RECORD.id, item: LATE_RECORD } }) : route.fallback()),
+      );
+      await page.getByTestId("collections-input-title").fill("My own");
+      const people = await holdLinkedRecords(page);
+      await page.getByTestId("collections-editor-save").click();
+      await people.asked;
+      const reads = await collectReads(page);
+      await early.release();
+      await expect.poll(() => reads.length).toBe(1);
+      await releaseLinkedRecords(page, people);
+      await page.route(
+        (url) => url.pathname === "/api/collections/people",
+        (route) => route.fulfill({ json: { collection: { ...CALENDAR, slug: "people" }, items: [] } }),
+      );
+      await reads[0]?.fulfill({ json: { collection: LINKED, items: [dated, LATE_RECORD] } });
+      await expect(page.getByTestId("collections-detail-title")).toHaveText(LATE_RECORD.id);
+    });
+  }
+
+  test("a record the address asks for between two reloads opens when only the later one has it", async ({ page }) => {
+    const stored: StoredCollection = { collection: CALENDAR, items: [FIRST_RECORD], reads: 0 };
+    await mockCollection(page, stored);
+    const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => PUSHED);
+    const sync = await holdRoute(page, `/api/collections/${SLUG}/refresh`, () => ({ refreshed: true, written: 1, removed: 0, errors: [] }));
+    await page.goto(`/collections/${SLUG}`);
+    await page.getByTestId("collections-push-calendar").click();
+    await page.getByTestId("collections-refresh-feed").click();
+    await Promise.all([push.asked, sync.asked]);
+    const reads = await collectReads(page);
+    await push.release();
+    await expect.poll(() => reads.length).toBe(1);
+    await sync.release();
+    await expect.poll(() => reads.length).toBe(2);
+    await reads[0]?.fulfill({ json: { collection: CALENDAR, items: [FIRST_RECORD] } });
+    await expect(page.getByText(FIRST_RECORD.title)).toBeVisible();
+    await moveTo(page, `/collections/${SLUG}?selected=${FIRST_RECORD.id}`);
+    await expect(page.getByTestId("collections-detail-title")).toHaveText(FIRST_RECORD.id);
+    await moveTo(page, `/collections/${SLUG}?selected=${LATE_RECORD.id}`);
+    await expect(page.getByTestId("collections-record-modal")).toHaveCount(0);
+    await reads[1]?.fulfill({ json: { collection: CALENDAR, items: [FIRST_RECORD, LATE_RECORD] } });
+    await expect(page.getByTestId("collections-detail-title")).toHaveText(LATE_RECORD.id);
+  });
+
+  test("an address left and asked for again wins over a saved record whose read failed", async ({ page }) => {
+    const stored: StoredCollection = { collection: CALENDAR, items: [{ ...FIRST_RECORD, day: TODAY }, LATE_RECORD], reads: 0 };
+    await mockCollection(page, stored);
+    const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => {
+      stored.readsFail = false;
+      return PUSHED;
+    });
+    await page.route(
+      (url) => url.pathname === `/api/collections/${SLUG}/items`,
+      (route) => {
+        stored.readsFail = true;
+        return route.fulfill({ json: { itemId: LATE_RECORD.id, item: LATE_RECORD } });
+      },
+    );
+    await page.goto(`/collections/${SLUG}`);
+    await page.getByTestId("collection-view-toggle-calendar").click();
+    await page.getByTestId("collections-push-calendar").click();
+    await push.asked;
+    await page.getByTestId(`collection-calendar-chip-${FIRST_RECORD.id}`).click();
+    await expect(page).toHaveURL(/selected=first/);
+    await page.getByTestId("collection-day-view-create").click();
+    await page.getByTestId("collections-editor-save").click();
+    await expect(page.getByText(/cannot read/)).toBeVisible();
+    await moveTo(page, `/collections/${SLUG}`);
+    await nextPaint(page);
+    await moveTo(page, `/collections/${SLUG}?selected=${FIRST_RECORD.id}`);
+    await nextPaint(page);
+    await push.release();
+    await expect(page.getByTestId("collections-detail-title")).toHaveText(FIRST_RECORD.id);
+  });
+
+  test("a record picked in the calendar stays in the day popup when a cancelled form's save ends", async ({ page }) => {
+    await mockCollection(page, { collection: LINKED, items: [{ ...FIRST_RECORD, day: TODAY }], reads: 0 });
+    const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => PUSHED);
+    const save = await holdRoute(page, `/api/collections/${SLUG}/items`, () => ({ itemId: LATE_RECORD.id, item: LATE_RECORD }));
+    await page.goto(`/collections/${SLUG}`);
+    await page.getByTestId("collection-view-toggle-calendar").click();
+    await page.getByTestId("collections-push-calendar").click();
+    await push.asked;
+    await openTodaysForm(page);
+    await page.getByTestId("collections-editor-save").click();
+    await save.asked;
+    await page.getByTestId("collections-editor-cancel").click();
+    const people = await holdLinkedRecords(page);
+    await push.release();
+    await people.asked;
+    await page.getByTestId(`collection-calendar-chip-${FIRST_RECORD.id}`).click();
+    await expect(page).toHaveURL(/selected=first/);
+    const reads = await collectReads(page);
+    await save.release();
+    await expect.poll(() => reads.length).toBe(1);
+    await page.route(
+      (url) => url.pathname === "/api/collections/people",
+      (route) => route.fulfill({ json: { collection: { ...CALENDAR, slug: "people" }, items: [] } }),
+    );
+    await reads[0]?.fulfill({ json: { collection: LINKED, items: [{ ...FIRST_RECORD, day: TODAY }, LATE_RECORD] } });
+    await expect(page.getByTestId("collection-day-view-detail")).toBeVisible();
+  });
+
+  test("a new form cancelled in the day popup leaves the day open after a held reload", async ({ page }) => {
+    await mockCollection(page, { collection: CALENDAR, items: [{ ...FIRST_RECORD, day: TODAY }], reads: 0 });
+    const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => PUSHED);
+    await page.goto(`/collections/${SLUG}`);
+    await page.getByTestId("collection-view-toggle-calendar").click();
+    await page.getByTestId("collections-push-calendar").click();
+    await push.asked;
+    await page.getByTestId(`collection-calendar-chip-${FIRST_RECORD.id}`).click();
+    await expect(page).toHaveURL(/selected=first/);
+    await page.getByTestId("collection-day-view-create").click();
+    await push.release();
+    await expect(page.getByTestId("collections-refresh-note")).toBeVisible();
+    const read = page.waitForResponse((response) => new URL(response.url()).pathname === `/api/collections/${SLUG}`);
+    await page.getByTestId("collections-editor-cancel").click();
+    await (await read).finished();
+    await expect(page.getByTestId("collection-day-view")).toBeVisible();
+    await expect(page.getByTestId("collections-record-modal")).toHaveCount(0);
+    await expect(page.getByTestId("collection-day-view-detail")).toHaveCount(0);
+  });
 
   for (const readFails of [false, true]) {
     test(`a form cancelled during its save ${readFails ? "says that the read after it failed" : "shows what was saved"}`, async ({ page }) => {

@@ -819,36 +819,53 @@ const { chatOpen, openChat, closeChat, submitChat, onItemChat } = useCollectionC
 // point it always did.
 const collectionHeaderRef = ref<InstanceType<typeof CollectionHeader> | null>(null);
 
-/** Counts every change of what is open, by the user or by the view. */
-let openChanges = 0;
+interface PendingDetail {
+  slug: string;
+  open: () => void;
+}
+
+/** What the view opens once its newest load is done. There is one for the view,
+ *  not one per load: a load that starts before another is done takes it over.
+ *  Whatever is opened or closed meanwhile, by the user or the view, ends it, and
+ *  a changed address replaces it. */
+let pendingDetail: PendingDetail | null = null;
+let newestLoad: symbol | null = null;
 watch(
   [viewing, editing, openDay],
   () => {
-    openChanges += 1;
+    pendingDetail = null;
   },
   { flush: "sync" },
 );
 
-/** `openDetail` for the end of a load that begins now. It leaves alone what is
- *  opened or closed until then, and follows an address that changes. */
-function openDetailUnlessChanged(slug: string, openDetail: () => void): () => void {
-  const openChangesBefore = openChanges;
-  const selectedBefore = activeSelected.value;
-  return () => {
-    if (openChanges !== openChangesBefore || collection.value?.slug !== slug) return;
-    if (activeSelected.value === selectedBefore) openDetail();
-    else syncViewToSelected();
-  };
+function nextPendingDetail(slug: string, open?: () => void): PendingDetail {
+  if (!open && pendingDetail?.slug === slug) return pendingDetail;
+  return { slug, open: open ?? syncViewToSelected };
 }
 
-/** `openDetail` opens what is to be open once everything is read, unless
- *  something was opened, closed or asked for by address since. */
-async function loadCollection(slug: string, openDetail: () => void = syncViewToSelected): Promise<void> {
+/** Whether `load` is the newest one, which is over with this. */
+function endLoad(load: symbol): boolean {
+  if (newestLoad !== load) return false;
+  newestLoad = null;
+  return true;
+}
+
+function openPendingDetail(load: symbol): void {
+  if (!endLoad(load) || !pendingDetail || collection.value?.slug !== pendingDetail.slug) return;
+  const { open } = pendingDetail;
+  pendingDetail = null;
+  open();
+}
+
+/** `openDetail` opens what is to be open once everything is read. Without one, it
+ *  is what an unfinished load was to open, or else what the address asks for. */
+async function loadCollection(slug: string, openDetail?: () => void): Promise<void> {
   // Snapshot the shortcut kind BEFORE the await — if the user navigates
   // between /feeds/:slug and /collections/:slug while the fetch is in
   // flight, reading route.name in the 404 branch could unpin the wrong
   // (kind, slug) pair.
   const requestedKind = !embedded.value && cui.isFeedRoute() ? "feed" : "collection";
+  const detail = nextPendingDetail(slug, openDetail);
   loading.value = true;
   loadErrors.value = [];
   collection.value = null;
@@ -862,12 +879,15 @@ async function loadCollection(slug: string, openDetail: () => void = syncViewToS
   render.resetLinkedCaches();
   viewing.value = null;
   openDay.value = null; // never carry a previous collection's open day over
-  const openDetailAtEnd = openDetailUnlessChanged(slug, openDetail);
+  pendingDetail = detail; // last: closing what was open ends a pending one
+  const load = Symbol(slug);
+  newestLoad = load;
   const reconcileRunningActions = beginRunningActionsReconcile();
   const result = await cui.fetchCollectionDetail(slug);
   if (activeSlug.value !== slug) return; // the collection switched to loads itself
   loading.value = false;
   if (!result.ok) {
+    endLoad(load);
     reportError(result.status === 404 ? NOT_FOUND : result.error);
     // Dead-click safety net: a pinned shortcut for a collection/feed
     // deleted out-of-band (e.g. via chat) lands here. Self-prune it so
@@ -881,7 +901,7 @@ async function loadCollection(slug: string, openDetail: () => void = syncViewToS
   }
   collection.value = result.data.collection;
   items.value = result.data.items;
-  followOpenRecord(result.data.collection.schema.primaryKey); // opened from the answer to an earlier load
+  followOpenRecord(result.data.collection.schema.primaryKey); // opened while another load was not done
   dataIssues.value = result.data.issues ?? [];
   reconcileRunningActions(result.data.runningActions);
   enumOriginallyEmpty.value = snapshotEmptyEnums(result.data.collection.schema, result.data.items);
@@ -904,7 +924,7 @@ async function loadCollection(slug: string, openDetail: () => void = syncViewToS
   // switch to calendar from the header (#1675).
   // The view is usable while the linked collections are read, or once another
   // load has ended: what was opened or closed by then stays as it is.
-  openDetailAtEnd();
+  openPendingDetail(load);
   maybeAutoRefreshFeed(slug);
 }
 
@@ -1749,10 +1769,11 @@ async function reloadKeepingOpen(slug: string): Promise<void> {
   const reopen = (): void => {
     const shown = shownId === null ? undefined : findItemById(shownId);
     if (shown) viewing.value = shown;
-    else syncViewToSelected();
-    if (shown || !viewing.value) openDay.value = day;
+    else if (!day) syncViewToSelected();
+    openDay.value = day;
   };
-  await loadCollection(slug, reopen);
+  const isOpen = shownId !== null || day !== null;
+  await loadCollection(slug, pendingDetail?.slug === slug && !isOpen ? undefined : reopen);
 }
 
 /** Close the form and return to the saved record's read-only detail (for
@@ -1807,7 +1828,7 @@ watch([activeView, calendarAnchorField, kanbanGroupField, sortState, flagFilters
 // it's cleared (browser back / card close) or points at a missing id.
 // The initial / cross-collection case is handled by `loadCollection`;
 // here we only act once items are loaded.
-watch(activeSelected, () => {
+function followSelected(): void {
   if (loading.value || !collection.value) return;
   syncViewToSelected();
   // Keep the calendar-owned openDay in step with the selection — re-anchor it on
@@ -1816,5 +1837,12 @@ watch(activeSelected, () => {
   // a selection cleared in the table must not survive into a later calendar
   // visit. Never force a view switch here — that's loadCollection's deep-link job.
   openDay.value = viewing.value ? dayOfItem(viewing.value) : null;
+}
+
+watch(activeSelected, () => {
+  const isUnfinished = newestLoad !== null || pendingDetail !== null;
+  followSelected();
+  // The records on screen may not have it yet, or not be there at all.
+  if (isUnfinished && !editing.value && activeSlug.value) pendingDetail = { slug: activeSlug.value, open: syncViewToSelected };
 });
 </script>
