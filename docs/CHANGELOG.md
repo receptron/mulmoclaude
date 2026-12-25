@@ -12,6 +12,10 @@ Ships `@mulmoclaude/accounting-plugin@6.2.0`, `@mulmoclaude/chart-plugin@6.0.3`,
 
 ### Fixed
 
+#### Opening a document no longer changes how the rest of the app renders Markdown (#3935)
+
+The document view added its own rules to the `marked` instance shared by the whole app. After a document had been opened, a chat reply or a wiki page with `$…$` in it lost the dollar signs and showed the formula's source as code, until the page was reloaded. The document view now has an instance of its own. An app that wants documents to follow its own rules, such as syntax colours, hands them over with `setDocumentMarkdownExtensions` from `@mulmoclaude/markdown-plugin/vue`. MulmoClaude does, so its documents look the same as before.
+
 #### Accounting keeps what is being typed when the book changes elsewhere (#3917)
 
 An entry being edited in the journal went back to its saved text, and opening balances being typed were cleared, whenever another tab or an agent changed the same book. Changing the journal's account or date filter during an edit did the same. Both drafts now stay. The opening form says when the opening on file was changed elsewhere, and cannot be typed in or saved before that opening has been read. While an entry is being edited, Update is disabled once a refresh of the journal reports that the entry was voided elsewhere, and until that refresh has succeeded. Opening balances on an account that has been deactivated since are now shown and saved with the others; their rows used to disappear and saving dropped them.

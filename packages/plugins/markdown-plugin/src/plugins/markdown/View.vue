@@ -259,10 +259,10 @@ import { computed, ref, watch, nextTick, onMounted, onUnmounted } from "vue";
 import { useRuntime } from "gui-chat-protocol/vue";
 import { readBookmarkPattern, readDocContent } from "./contract";
 import { DEFAULT_DOCUMENT_BOOKMARK_PATTERN, compileBookmarkPattern, findDocumentBookmarks } from "./bookmarks";
-import { marked } from "marked";
 import { formatScalarField, sanitizeMarkdownHtml, useMarkdownDoc, useClipboardCopy, useFileWatch } from "@mulmoclaude/core/plugin-vue";
 import type { ToolResult } from "gui-chat-protocol";
 import { documentPathOf, type MarkdownToolData } from "./definition";
+import { parseDocumentMarkdown } from "./documentMarked";
 import { createAutoSaver } from "./autoSaver";
 import { createWriteQueue, documentKeyOf } from "./writeQueue";
 import { createOwnWrites } from "./ownWrites";
@@ -274,11 +274,8 @@ import { rewriteMarkdownImageRefs } from "@mulmoclaude/markdown-utils/image/rewr
 import { makeTasksInteractive } from "@mulmoclaude/markdown-utils/markdown/taskList";
 import { toggleClickedTask } from "@mulmoclaude/markdown-utils/markdown/taskToggle";
 import { splitFrontmatter } from "@mulmoclaude/markdown-utils/markdown/frontmatter";
-import { mermaidExtension } from "@mulmoclaude/markdown-utils/markdown/mermaidExtension";
-import { codeCopyExtension, setCodeCopyLabelProvider } from "@mulmoclaude/markdown-utils/markdown/codeCopyExtension";
+import { setCodeCopyLabelProvider } from "@mulmoclaude/markdown-utils/markdown/codeCopyExtension";
 import { installCodeCopyHandler } from "@mulmoclaude/markdown-utils/markdown/codeCopyClipboard";
-import { rawHtmlPolicyExtension } from "@mulmoclaude/markdown-utils/markdown/rawHtmlPolicy";
-import { mathExtension } from "@mulmoclaude/markdown-utils/markdown/mathExtension";
 import { useMermaidRenderer } from "../../utils/markdown/useMermaid";
 import { useMathRenderer } from "../../utils/markdown/useMath";
 import { usePdfExport } from "./usePdfExport";
@@ -291,24 +288,9 @@ import MarpView from "./MarpView.vue";
 import MarpSplitEditor from "./MarpSplitEditor.vue";
 import SourceEditor from "./SourceEditor.vue";
 
-// Register the mermaid block extension once at module load. `marked`
-// in this plugin is a bundled copy (not the host's global instance),
-// so `.use()` is a plugin-local side effect — safe to call at import
-// time, but idempotent-ish: registering the same extension twice
-// would double-tokenise; module-level call fires exactly once per
-// bundle load.
-// Registered BEFORE mermaid so mermaid stays outermost: a `mermaid`
-// fence must reach its placeholder without picking up a copy button,
-// and every other fence falls through from mermaid to here.
-// Author raw HTML may carry neither `class` nor `style` — see #3151.
-marked.use(rawHtmlPolicyExtension);
-marked.use(codeCopyExtension);
-marked.use(mermaidExtension);
-marked.use(mathExtension);
-
 const t = useT();
 // `useT` reads the host runtime through `inject`, so the provider can
-// only be wired at setup scope — not beside the `marked.use` calls above.
+// only be wired at setup scope.
 const codeCopyLabels = () => ({ copy: t("codeCopyLabel"), copied: t("codeCopiedLabel") });
 setCodeCopyLabelProvider(codeCopyLabels);
 // No-op when the host already installed its own listener on this
@@ -952,7 +934,7 @@ function renderBody(body: string): string {
   // inserts itself isn't what DOMPurify has to judge. The document may be any
   // `.md` on disk now (presentDocument's `path`), including a file that came
   // with a cloned repo, so raw HTML in it is untrusted input to this origin.
-  return makeTasksInteractive(sanitizeMarkdownHtml(marked(withImages) as string));
+  return makeTasksInteractive(sanitizeMarkdownHtml(parseDocumentMarkdown(withImages)));
 }
 
 const renderedHtml = computed(() => (previewSource.value ? renderBody(previewDoc.value.body) : ""));
