@@ -233,6 +233,15 @@ test.describe("wiki history UI (#763 PR 3 / #944)", () => {
     await expect(detail).toContainText("Older body line.");
     await expect(detail).not.toContainText("Another heading");
     await expect(page.getByTestId("wiki-history-restore-button")).toBeEnabled();
+
+    await page.route(
+      (url) => url.pathname.endsWith(`/history/${SNAPSHOT_OLDER.stamp}`),
+      (route) => route.fulfill({ json: { slug: SLUG, snapshot: { ...SNAPSHOT_OLDER, body: "", meta: { _snapshot_ts: SNAPSHOT_OLDER.ts } } } }),
+    );
+    await page.getByTestId("wiki-history-back-button").click();
+    await page.getByTestId(`wiki-history-row-${SNAPSHOT_OLDER.stamp}`).click();
+    await expect(page.getByTestId("wiki-history-no-current")).toBeVisible();
+    await expect(detail).not.toContainText("No content changes");
   });
 
   test("the text from before a restore can no longer be saved over it", async ({ page }) => {
