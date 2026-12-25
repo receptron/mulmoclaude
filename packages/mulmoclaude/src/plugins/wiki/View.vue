@@ -317,9 +317,10 @@ const emit = defineEmits<{ updateResult: [result: ToolResultComplete] }>();
 const action = ref(props.selectedResult?.data?.action ?? "index");
 const title = ref(props.selectedResult?.data?.title ?? "Wiki");
 const content = ref(props.selectedResult?.data?.content ?? "");
-// The page `content` belongs to; null while another page is on its way, so
-// that an edit can never be saved under that page's name.
-const loadedPage = shallowRef<LoadedPage | null>(loadedPageOf(props.selectedResult?.data, null));
+// The page file `content` was read from; null until it has been read, so that an
+// edit is never saved over another page or over newer text. A chat result starts
+// at null too: its text is as old as the chat.
+const loadedPage = shallowRef<LoadedPage | null>(null);
 // Frontmatter view of the loaded page content. Drives the
 // metadata bar (Created / Updated / Editor / Tags) above the
 // rendered body. `useMarkdownDoc` is reactive so editing or
@@ -504,6 +505,9 @@ const { onTaskCheckboxClick } = useWikiPageSave({
 });
 
 onBeforeUnmount(() => {
+  // The view can be opened again and edited while a save made here is waiting.
+  callApiSeq += 1;
+  loadedPage.value = null;
   if (restoreToastTimer !== null) clearTimeout(restoreToastTimer);
 });
 
@@ -555,7 +559,7 @@ watch(
       action.value = data.action ?? "index";
       title.value = data.title ?? data.slug ?? "Wiki";
       content.value = data.content ?? "";
-      loadedPage.value = loadedPageOf(data, null);
+      loadedPage.value = null;
       pageEntries.value = data.pageEntries ?? [];
       pageExists.value = data.pageExists ?? true;
     }

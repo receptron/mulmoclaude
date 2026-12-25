@@ -1,7 +1,7 @@
 import { Router, Request, Response } from "express";
 import path from "path";
 import { workspacePath } from "../../workspace/paths.js";
-import { writeWikiPage } from "../../workspace/wiki-pages/io.js";
+import { readWikiPage as readPageByExactName, wikiPageExists, wikiPagePath, writeWikiPage } from "../../workspace/wiki-pages/io.js";
 import { badRequest, notFound } from "../../utils/httpError.js";
 import { getOptionalStringQuery } from "../../utils/request.js";
 import { API_ROUTES } from "../../../src/config/apiRoutes.js";
@@ -19,7 +19,7 @@ import { errorMessage as formatError } from "../../utils/errors.js";
 // route is the thin HTTP shell that shapes their output into the
 // canvas response envelope.
 import { parseWikiLink, wikiPageStem, formatLintReport, type WikiPageEntry, type WikiGraph } from "@mulmoclaude/core/wiki";
-import { resolvePagePath, readWikiIndex, readWikiPage, readWikiLog, loadWikiGraph, collectLintIssues } from "@mulmoclaude/core/wiki/server";
+import { readWikiIndex, readWikiPage, readWikiLog, loadWikiGraph, collectLintIssues } from "@mulmoclaude/core/wiki/server";
 
 const router = Router();
 
@@ -205,24 +205,14 @@ async function buildGraphResponse(action: string): Promise<WikiResponse> {
   };
 }
 
-// Result of a save attempt — null on lookup miss so the route can
-// return 404 distinctly from a 400 / 500.
-type SaveOutcome = { ok: true; absPath: string } | { ok: false; reason: "not-found" };
-
-async function saveExistingPage(pageName: string, content: string): Promise<SaveOutcome> {
-  const absPath = await resolvePagePath(workspacePath, pageName);
-  // The resolver also finds pages by a similar name or title. A save replaces
-  // the whole file, so it must not land on a file other than the one named.
-  if (!absPath || path.basename(absPath, ".md") !== pageName) return { ok: false, reason: "not-found" };
-  // Funnel through the wiki-page write helper. Atomic write is
-  // guaranteed inside; the helper also routes the (old, new) pair
-  // to the snapshot pipeline (#763 PR 2 — currently a no-op stub).
-  // Editor identity defaults to "user" here because the route is
-  // hit by both LLM (`manageWiki` MCP) and frontend saves; PR 2
-  // disambiguates them via a request-side flag.
-  const slug = path.basename(absPath, ".md");
-  await writeWikiPage(slug, content, { editor: "user" });
-  return { ok: true, absPath };
+// The name has to match exactly: the reading side also finds pages by a similar
+// name or title, and a save replaces the whole file.
+async function saveExistingPage(pageName: string, content: string): Promise<boolean> {
+  if (!(await wikiPageExists(pageName))) return false;
+  // Funnel through the wiki-page write helper: atomic write, frontmatter
+  // stamps, and the edit-history snapshot.
+  await writeWikiPage(pageName, content, { editor: "user" });
+  return true;
 }
 
 // Extracted from the POST switch to keep the route handler under
@@ -246,16 +236,15 @@ async function handleSaveAction(
     badRequest(res, "content (string) required for save action");
     return;
   }
-  const outcome = await saveExistingPage(pageName, content);
-  if (!outcome.ok) {
+  if (!(await saveExistingPage(pageName, content))) {
     log.warn("wiki", "POST save: page not found", { pageNamePreview: previewSnippet(pageName) });
     notFound(res, `Page not found: ${pageName}`);
     return;
   }
   log.info("wiki", "POST save: ok", { pageNamePreview: previewSnippet(pageName), bytes: content.length });
   // Re-read so the response carries the canonical post-write state.
-  const response = await buildPageResponse("page", pageName);
-  res.json(response);
+  const saved = await readPageByExactName(pageName);
+  res.json(toPageResponse({ action: "page", pageName, filePath: wikiPagePath(pageName), content: saved ?? "" }));
 }
 
 // Extracted from the POST switch (mirrors handleSaveAction) so the

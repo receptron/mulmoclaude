@@ -26,6 +26,7 @@ import { openVerifiedWithinScope, realpathIfPresent, writeFileVerifiedInScope } 
 import { mergeFrontmatter, parseFrontmatter, serializeWithFrontmatter } from "@mulmoclaude/markdown-utils/markdown/frontmatter";
 import { isSafeSlug } from "@mulmoclaude/core/wiki";
 import { wikiSlugFromAbsPath } from "@mulmoclaude/core/wiki/paths";
+import { getPageIndex } from "@mulmoclaude/core/wiki/server";
 import { workspacePath as defaultWorkspacePath } from "../workspace.js";
 import { WORKSPACE_DIRS } from "../paths.js";
 import { appendSnapshot } from "./snapshot.js";
@@ -79,6 +80,15 @@ export function wikiPagePath(slug: string, opts: WikiPageWriteOptions = {}): str
  *  links out). Used to capture the pre-write content for snapshotting, and by callers that want the same reader. */
 export async function readWikiPage(slug: string, opts: WikiPageWriteOptions = {}): Promise<string | null> {
   return readPageFile(wikiPagePath(slug, opts), opts);
+}
+
+/** Whether a page file has exactly this name. The directory listing decides,
+ *  because opening the path would ignore case on some filesystems. */
+export async function wikiPageExists(slug: string, opts: WikiPageWriteOptions = {}): Promise<boolean> {
+  if (!isSafeSlug(slug)) return false;
+  const absPath = wikiPagePath(slug, opts);
+  const { slugs } = await getPageIndex(path.dirname(absPath));
+  return slugs.has(slug) && (await readPageFile(absPath, opts)) !== null;
 }
 
 async function readPageFile(absPath: string, opts: WikiPageWriteOptions): Promise<string | null> {

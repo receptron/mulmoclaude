@@ -9,6 +9,7 @@ const SERVER_ERROR = 500;
 const OLD_ALPHA = "# Alpha\n\n[[beta]]\n\n- [ ] alpha task\n";
 const NEW_ALPHA = "# Alpha\n\n[[beta]]\n\n- [ ] newer alpha task\n";
 const BETA = "# Beta\n\n- [ ] beta task\n";
+type Held = "load" | "reload" | "save";
 const checked = (text: string): string => text.replace("[ ]", "[x]");
 
 interface WikiRequest {
@@ -30,16 +31,16 @@ class WikiServer {
   pageStatus = SUCCESS;
   private readonly held = new Map<string, (() => void)[]>();
 
-  /** Holds the answers to `load` (navigation) or `reload` of a page until released. */
-  hold(kind: "load" | "reload", pageName: string): void {
+  /** Holds the answers to a kind of request for a page until released. */
+  hold(kind: Held, pageName: string): void {
     this.held.set(`${kind} ${pageName}`, []);
   }
 
-  waiting(kind: "load" | "reload", pageName: string): number {
+  waiting(kind: Held, pageName: string): number {
     return this.held.get(`${kind} ${pageName}`)?.length ?? 0;
   }
 
-  release(kind: "load" | "reload", pageName: string): void {
+  release(kind: Held, pageName: string): void {
     const waiting = this.held.get(`${kind} ${pageName}`) ?? [];
     this.held.delete(`${kind} ${pageName}`);
     waiting.forEach((resume) => resume());
@@ -54,15 +55,20 @@ class WikiServer {
     // The text is read before the wait, as a slow response would have it.
     const pageName = this.aliases.get(body.pageName) ?? body.pageName;
     const content = this.texts.get(pageName) ?? "";
-    const waiting = this.held.get(`${isReload ? "reload" : "load"} ${body.pageName}`);
-    if (waiting) await new Promise<void>((resolve) => waiting.push(resolve));
+    await this.waitForRelease(isReload ? "reload" : "load", body.pageName);
     if (this.pageStatus !== SUCCESS) return route.fulfill({ status: this.pageStatus, json: { error: "page unavailable" } });
     const data = { action: "page", title: pageName, pageName, pageExists: true, content };
     return route.fulfill({ json: { data } });
   }
 
+  private async waitForRelease(kind: Held, pageName: string): Promise<void> {
+    const waiting = this.held.get(`${kind} ${pageName}`);
+    if (waiting) await new Promise<void>((resolve) => waiting.push(resolve));
+  }
+
   private async answerSave(route: Route, body: WikiRequest): Promise<void> {
     this.saves.push(body);
+    await this.waitForRelease("save", body.pageName);
     if (this.saveStatus !== SUCCESS) return route.fulfill({ status: this.saveStatus, json: { error: "disk full" } });
     return route.fulfill({ json: { data: {} } });
   }
@@ -71,13 +77,18 @@ class WikiServer {
 const save = (pageName: string, content: string): WikiRequest => ({ action: "save", pageName, content });
 const taskOf = (page: Page) => page.locator(".wiki-content input.md-task");
 
-async function openAlpha(page: Page, address = "alpha"): Promise<WikiServer> {
+async function serveWiki(page: Page): Promise<WikiServer> {
   const wiki = new WikiServer();
-  await mockAllApis(page);
   await page.route(
     (url) => url.pathname === "/api/wiki",
     (route) => wiki.answer(route),
   );
+  return wiki;
+}
+
+async function openAlpha(page: Page, address = "alpha"): Promise<WikiServer> {
+  await mockAllApis(page);
+  const wiki = await serveWiki(page);
   await page.goto(`/wiki/pages/${address}`);
   await expect(page.getByText("alpha task")).toBeVisible();
   return wiki;
@@ -122,13 +133,11 @@ test("refuses a click after the next page failed to load, until a page is loaded
   await expect(taskOf(page)).not.toBeChecked();
 
   wiki.pageStatus = SUCCESS;
+  wiki.texts.set("alpha", NEW_ALPHA);
   await page.goBack();
-  await expect(page.getByText("page unavailable")).toHaveCount(0);
-  await expect(async () => {
-    await taskOf(page).click();
-    await expect(taskOf(page)).toBeChecked({ timeout: 100 });
-  }).toPass();
-  await expect.poll(() => wiki.saves).toEqual([save("alpha", checked(OLD_ALPHA))]);
+  await expect(page.getByText("newer alpha task")).toBeVisible();
+  await taskOf(page).click();
+  await expect.poll(() => wiki.saves).toEqual([save("alpha", checked(NEW_ALPHA))]);
 });
 
 test("saves the next page while the reload of a failed save is still on its way", async ({ page }) => {
@@ -161,4 +170,59 @@ test("does not put older text back when a reload is overtaken by a new load of t
   await expect(page.getByText("newer alpha task")).toBeVisible();
   await taskOf(page).click();
   await expect.poll(() => wiki.saves.at(-1)).toEqual(save("alpha", checked(NEW_ALPHA)));
+});
+
+test("does not send a waiting save after the wiki has been left", async ({ page }) => {
+  const wiki = await openAlpha(page);
+  wiki.hold("save", "alpha");
+  await taskOf(page).click();
+  await expect(taskOf(page)).toBeChecked();
+  await taskOf(page).click();
+  await expect(taskOf(page)).not.toBeChecked();
+  await expect.poll(() => wiki.waiting("save", "alpha")).toBe(1);
+
+  await page.getByTestId("plugin-launcher-files").click();
+  await page.waitForURL("**/files**");
+  await expect(taskOf(page)).toHaveCount(0);
+  const answered = page.waitForEvent("requestfinished", (request) => request.method() === "POST" && request.url().endsWith("/api/wiki"));
+  wiki.release("save", "alpha");
+  await answered;
+
+  wiki.texts.set("alpha", NEW_ALPHA);
+  await page.goBack();
+  await expect(page.getByText("newer alpha task")).toBeVisible();
+  await taskOf(page).click();
+  await expect.poll(() => wiki.saves).toEqual([save("alpha", checked(OLD_ALPHA)), save("alpha", checked(NEW_ALPHA))]);
+});
+
+test("a page shown in an old chat takes clicks once its current text has been read", async ({ page }) => {
+  const session = { id: "old-chat", title: "Old chat", roleId: "general", startedAt: "2026-04-22T10:00:00Z", updatedAt: "2026-04-22T10:05:00Z" };
+  await mockAllApis(page, { sessions: [session] });
+  const wiki = await serveWiki(page);
+  const data = { action: "page", title: "alpha", pageName: "alpha", pageExists: true, content: OLD_ALPHA };
+  await page.route(
+    (url) => url.pathname === `/api/sessions/${session.id}`,
+    (route) =>
+      route.fulfill({
+        json: [
+          { type: "session_meta", roleId: session.roleId, sessionId: session.id },
+          { type: "text", source: "user", message: "Show alpha" },
+          { type: "tool_result", source: "tool", result: { uuid: "alpha-result", toolName: "manageWiki", title: "alpha", message: "Showing page", data } },
+        ],
+      }),
+  );
+  wiki.texts.set("alpha", NEW_ALPHA);
+  wiki.hold("reload", "alpha");
+
+  await page.goto(`/chat/${session.id}`);
+  await page.getByText("Wiki: alpha").click();
+  await expect(taskOf(page)).toBeVisible();
+  await expect.poll(() => wiki.waiting("reload", "alpha")).toBeGreaterThan(0);
+  await taskOf(page).click();
+  await expect(taskOf(page)).not.toBeChecked();
+
+  wiki.release("reload", "alpha");
+  await expect(page.locator(".wiki-content").getByText("newer alpha task")).toBeVisible();
+  await taskOf(page).click();
+  await expect.poll(() => wiki.saves).toEqual([save("alpha", checked(NEW_ALPHA))]);
 });

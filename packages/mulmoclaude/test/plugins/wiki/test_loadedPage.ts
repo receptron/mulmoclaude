@@ -19,6 +19,13 @@ describe("loadedPageOf", () => {
     assert.equal(loadedPageOf(undefined, "alpha"), null);
   });
 
+  it("is null for a name that cannot be a page file, even when the requested one could", () => {
+    ["", ".", "..", "a/b", "a\\b", "../alpha", "a\0b"].forEach((pageName) => {
+      assert.equal(loadedPageOf({ action: "page", pageName }, "alpha"), null, JSON.stringify(pageName));
+      assert.equal(loadedPageOf({ action: "page" }, pageName), null, JSON.stringify(pageName));
+    });
+  });
+
   it("differs for two loads of the same page", () => {
     const data = { action: "page", pageName: "alpha" };
     assert.notEqual(loadedPageOf(data, "alpha"), loadedPageOf(data, "alpha"));

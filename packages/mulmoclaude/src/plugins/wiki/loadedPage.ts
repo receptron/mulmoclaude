@@ -1,4 +1,4 @@
-import { WIKI_ACTION } from "@mulmoclaude/core/wiki";
+import { WIKI_ACTION, isSafeWikiSlug } from "@mulmoclaude/core/wiki";
 import type { WikiDataPatch } from "./index";
 
 /** The page file whose text is on screen. Every load makes a new object, so
@@ -12,5 +12,5 @@ export interface LoadedPage {
 export const loadedPageOf = (data: WikiDataPatch | undefined, requested: string | null): LoadedPage | null => {
   if (data?.action !== WIKI_ACTION.page) return null;
   const pageName = data.pageName ?? requested;
-  return pageName === null ? null : { pageName };
+  return isSafeWikiSlug(pageName) ? { pageName } : null;
 };

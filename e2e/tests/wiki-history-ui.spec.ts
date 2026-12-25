@@ -58,7 +58,7 @@ const SNAPSHOT_NEWER_CONTENT = {
   body: "# Restored heading\n\nRestored body line.\n",
 };
 
-const isSave = (body: unknown): boolean => typeof body === "object" && body !== null && "action" in body && body.action === "save";
+const hasAction = (body: unknown, action: string): boolean => typeof body === "object" && body !== null && "action" in body && body.action === action;
 
 interface WikiState {
   livePageBody: string;
@@ -185,8 +185,9 @@ test.describe("wiki history UI (#763 PR 3 / #944)", () => {
           return;
         }
         const body: unknown = route.request().method() === "POST" ? route.request().postDataJSON() : null;
-        if (isSave(body)) saves.push(body);
-        held.push(route);
+        if (hasAction(body, "save")) saves.push(body);
+        if (hasAction(body, "page")) held.push(route);
+        else await route.fallback();
       },
     );
 
@@ -195,7 +196,7 @@ test.describe("wiki history UI (#763 PR 3 / #944)", () => {
     await page.getByTestId(`wiki-history-row-${SNAPSHOT_NEWER.stamp}`).click();
     await page.getByTestId("wiki-history-restore-button").click();
     await page.getByTestId("wiki-history-restore-confirm-action").click();
-    await expect.poll(() => held.length).toBeGreaterThan(0);
+    await expect.poll(() => held.length).toBe(1);
 
     const oldTask = page.locator(".wiki-content input.md-task");
     await oldTask.click();

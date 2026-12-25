@@ -128,6 +128,31 @@ describe("POST /api/wiki — action: save", () => {
     assert.equal(await readFile(filePath, "utf-8"), original);
   });
 
+  // `|` separates the display text in a link, and a file name cannot hold it on Windows.
+  const linkLikeNames = [" draft", ...(process.platform === "win32" ? [] : ["project|meeting"])];
+  linkLikeNames.forEach((name) => {
+    it(`saves to the file named ${JSON.stringify(name)}, not to the page a link written that way means`, async () => {
+      const target = name.split("|")[0]?.trim() ?? "";
+      await writeFile(path.join(pagesDir, `${target}.md`), "# Link target\n", "utf-8");
+      await writeFile(path.join(pagesDir, `${name}.md`), "# Old\n", "utf-8");
+
+      const { state, res } = mockRes();
+      await postWikiHandler(req({ action: "save", pageName: name, content: "# New\n" }), res);
+      assert.equal(state.status, 200);
+      assert.match(state.body?.data?.content ?? "", /# New\n$/);
+      assert.match(await readFile(path.join(pagesDir, `${name}.md`), "utf-8"), /# New\n$/);
+      assert.equal(await readFile(path.join(pagesDir, `${target}.md`), "utf-8"), "# Link target\n");
+    });
+  });
+
+  it("refuses a name that differs only in case", async () => {
+    await writeFile(path.join(pagesDir, "casing.md"), "# Lower\n", "utf-8");
+    const { state, res } = mockRes();
+    await postWikiHandler(req({ action: "save", pageName: "Casing", content: "# Upper\n" }), res);
+    assert.equal(state.status, 404);
+    assert.equal(await readFile(path.join(pagesDir, "casing.md"), "utf-8"), "# Lower\n");
+  });
+
   it("overwrites an existing page atomically (with auto-stamped frontmatter)", async () => {
     // Post-#895-PR-B: even body-only saves get a frontmatter
     // envelope stamped with created / updated / editor. The body
@@ -275,10 +300,8 @@ describe("POST /api/wiki — action: save", () => {
     assert.match(state.body?.error ?? "", /not found/i);
   });
 
-  it("traversal-shaped pageName is sanitised by slugify and refused as not-found", async () => {
+  it("traversal-shaped pageName is refused as not-found", async () => {
     const { state, res } = mockRes();
-    // wikiSlugify strips slashes / dots; the resulting empty / sanitised
-    // slug doesn't match any real page so resolvePagePath returns null.
     await postWikiHandler(req({ action: "save", pageName: "../../etc/passwd", content: "x" }), res);
     assert.equal(state.status, 404);
   });

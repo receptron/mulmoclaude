@@ -25,8 +25,8 @@ function revert(target: HTMLInputElement): void {
 }
 
 // Thin DOM/optimistic-update glue over the pure `createTaskSaveQueue`, which
-// owns the serialisation + reload + page-switch rules (#775). This composable only wires the wiki API, i18n, and the checkbox
-// event into that queue.
+// owns the serialisation + reload + page-switch rules (#775). This composable
+// only wires the wiki API, i18n, and the checkbox event into that queue.
 export function useWikiPageSave(deps: WikiPageSaveDeps): WikiPageSave {
   const { t } = useI18n();
 
