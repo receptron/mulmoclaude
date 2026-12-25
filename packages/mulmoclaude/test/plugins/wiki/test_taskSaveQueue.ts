@@ -206,3 +206,28 @@ describe("createTaskSaveQueue — self-healing chain", () => {
     assert.equal(harness.successes, 1);
   });
 });
+
+describe("createTaskSaveQueue — settled", () => {
+  it("resolves at once when nothing was queued", async () => {
+    await assert.doesNotReject(immediateHarness([]).queue.settled());
+  });
+
+  it("waits for the save in flight, not for one that has been abandoned", async () => {
+    const inFlight = deferred<SaveResult>();
+    const { queue, harness } = makeQueueHarness(() => inFlight.promise);
+    queue.queueSave(PAGE_A, "c1");
+    queue.queueSave(PAGE_A, "c2");
+    await flush();
+    harness.loaded = PAGE_B;
+    let isSettled = false;
+    const settled = queue.settled().then(() => {
+      isSettled = true;
+    });
+    await flush();
+    assert.equal(isSettled, false);
+
+    inFlight.resolve(ok);
+    await settled;
+    assert.deepEqual(contents(harness), ["c1"]);
+  });
+});

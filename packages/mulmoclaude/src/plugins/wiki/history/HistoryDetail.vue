@@ -19,6 +19,8 @@ const props = defineProps<{
   /** The live page, supplied by the parent so we don't re-fetch on tab
    *  switches. Null when `slug` is not loaded. */
   current: PageText | null;
+  /** Awaited before the restore is sent, for the parent to finish its own writes. */
+  beforeRestore: () => Promise<void>;
 }>();
 
 const emit = defineEmits<{
@@ -26,6 +28,7 @@ const emit = defineEmits<{
   /** Fired after the server returns 200 on the restore POST. The
    *  parent (View.vue) handles the tab switch + success toast. */
   restored: [];
+  restoreFailed: [];
 }>();
 
 const { t } = useI18n();
@@ -197,11 +200,15 @@ function cancelConfirm(): void {
 async function performRestore(): Promise<void> {
   restoring.value = true;
   restoreError.value = null;
-  const result = await restoreHistorySnapshot(props.slug, props.summary.stamp);
+  // Read now: another page may be opened during the wait.
+  const { slug, summary } = props;
+  await props.beforeRestore();
+  const result = await restoreHistorySnapshot(slug, summary.stamp);
   restoring.value = false;
   if (!result.ok) {
     restoreError.value = result.error;
     confirmOpen.value = false;
+    emit("restoreFailed");
     return;
   }
   confirmOpen.value = false;

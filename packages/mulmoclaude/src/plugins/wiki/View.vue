@@ -237,7 +237,9 @@
         v-show="pageTab === PAGE_TAB.history"
         :slug="currentSlugReactive"
         :current="historyCurrent"
+        :before-restore="beforeRestore"
         @restored="handleRestored"
+        @restore-failed="reloadPage"
       />
     </template>
 
@@ -473,11 +475,16 @@ const { refresh, abort: abortFreshFetch } = useFreshPluginData<WikiDataPatch>({
 // URL until the next navigation.
 let callApiSeq = 0;
 
-async function callApi(body: { action: string; pageName?: string }) {
-  const seq = ++callApiSeq;
-  // A reload still on its way would put older text back over this response.
+/** Ignores every load still on its way and abandons the saves that are waiting. */
+function discardLoadedPage(): void {
+  callApiSeq += 1;
   abortFreshFetch();
   loadedPage.value = null;
+}
+
+async function callApi(body: { action: string; pageName?: string }) {
+  discardLoadedPage();
+  const seq = callApiSeq;
   navError.value = null;
   const response = await apiPost<{ data?: Partial<WikiData> }>(wikiEndpoints.base, body);
   if (seq !== callApiSeq) return;
@@ -497,7 +504,7 @@ async function callApi(body: { action: string; pageName?: string }) {
   }
 }
 
-const { onTaskCheckboxClick } = useWikiPageSave({
+const { onTaskCheckboxClick, savesSettled } = useWikiPageSave({
   action,
   content,
   loadedPage,
@@ -508,10 +515,21 @@ const { onTaskCheckboxClick } = useWikiPageSave({
 
 onBeforeUnmount(() => {
   // The view can be opened again and edited while a save made here is waiting.
-  callApiSeq += 1;
-  loadedPage.value = null;
+  discardLoadedPage();
   if (restoreToastTimer !== null) clearTimeout(restoreToastTimer);
 });
+
+/** A save made from the text before the restore must not reach the server after it. */
+function beforeRestore(): Promise<void> {
+  discardLoadedPage();
+  return savesSettled();
+}
+
+function reloadPage(): void {
+  if (loadRoute()) return;
+  discardLoadedPage();
+  void refresh();
+}
 
 function handleRestored(): void {
   pageTab.value = PAGE_TAB.content;
@@ -524,10 +542,7 @@ function handleRestored(): void {
   // Refresh the page content so the restored body shows up. Reload
   // the graph too — a restored version may add or drop `[[links]]`,
   // which changes this page's "Linked references".
-  if (!loadRoute()) {
-    loadedPage.value = null;
-    void refresh();
-  }
+  reloadPage();
   void loadGraph();
 }
 
