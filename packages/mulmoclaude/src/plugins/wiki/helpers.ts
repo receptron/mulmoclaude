@@ -114,6 +114,8 @@ export function shouldLazyLoadGraph(action: string, pageExists: boolean, hasGrap
  *  `root` was rendered with. */
 export function computeToggledContent(target: HTMLInputElement, root: HTMLElement, content: string, baseDir: string): TaskToggleResult {
   const { prefix, body } = splitFrontmatter(content);
-  const result = toggleClickedTask({ target, root, source: body, render: (edited) => renderWikiPageHtml(edited, baseDir) });
+  // Split again on every render: an edit can turn the top of the body into frontmatter.
+  const render = (edited: string): string => renderWikiPageHtml(splitFrontmatter(prefix + edited).body, baseDir);
+  const result = toggleClickedTask({ target, root, source: body, render });
   return result.status === "toggled" ? { status: "toggled", content: prefix + result.content } : result;
 }

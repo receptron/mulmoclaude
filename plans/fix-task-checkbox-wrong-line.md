@@ -10,6 +10,7 @@
 - `toggleCandidates` (`taskList.ts`) lists the lines worth trying: counted from the top and from the bottom, with the markers `marked` renders (`x`, `X`, a tab, a form feed, any Unicode space, and text after the brackets) and with the original rule. Including the original rule keeps every click that worked before working.
 - `findTaskLines` and `toggleTaskAt` behave as before, because other hosts pair them with their own `marked`.
 - The wiki passes the page's own image base folder to the check: an image path can decide how the HTML around it parses.
+- Both callers split the frontmatter again when they render the edited document, because an edit can turn the top of the body into frontmatter.
 - The refusal message says that the checkbox could not be matched to a line, in all eight languages. The counts can be equal.
 
 ## Not changed

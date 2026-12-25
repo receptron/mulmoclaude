@@ -273,6 +273,7 @@ import { toLf } from "./lineEndings";
 import { rewriteMarkdownImageRefs } from "@mulmoclaude/markdown-utils/image/rewriteMarkdownImageRefs";
 import { makeTasksInteractive } from "@mulmoclaude/markdown-utils/markdown/taskList";
 import { toggleClickedTask } from "@mulmoclaude/markdown-utils/markdown/taskToggle";
+import { splitFrontmatter } from "@mulmoclaude/markdown-utils/markdown/frontmatter";
 import { mermaidExtension } from "@mulmoclaude/markdown-utils/markdown/mermaidExtension";
 import { codeCopyExtension, setCodeCopyLabelProvider } from "@mulmoclaude/markdown-utils/markdown/codeCopyExtension";
 import { installCodeCopyHandler } from "@mulmoclaude/markdown-utils/markdown/codeCopyClipboard";
@@ -1240,7 +1241,9 @@ function onMarkdownClick(event: MouseEvent): void {
   // preserved byte-for-byte and re-attached after the toggle.
   const { body } = mdDoc.value;
   const prefix = markdownContent.value.slice(0, markdownContent.value.length - body.length);
-  const result = toggleClickedTask({ target, root, source: body, render: renderBody });
+  // Split again on every render: an edit can turn the top of the body into frontmatter.
+  const render = (edited: string): string => renderBody(splitFrontmatter(prefix + edited).body);
+  const result = toggleClickedTask({ target, root, source: body, render });
   if (result.status !== "toggled") {
     target.checked = !target.checked;
     if (result.status === "mismatch") saveError.value = t("pluginMarkdown.taskCountMismatch");

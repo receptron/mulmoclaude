@@ -337,6 +337,13 @@ describe("computeToggledContent", () => {
     assert.deepEqual(computeToggledContent(taskInput(inputs, 0), root, content, BASE_DIR), { status: "mismatch" });
   });
 
+  it("refuses an edit that would turn the visible top of the page into frontmatter", () => {
+    const content = "---\ntodos:\n  - [\t] # one\n---\n\nhello";
+    const { root, inputs } = taskRoot(content);
+    assert.equal(inputs.length, 1);
+    assert.deepEqual(computeToggledContent(taskInput(inputs, 0), root, content, BASE_DIR), { status: "mismatch" });
+  });
+
   it("does not break a link definition to put another task in the clicked one's place", () => {
     const content = "- [x]: https://example.org\n\n![<textarea>][x]\n\n- - [x] A\n\n<template>\n</textarea>\n\n- [ ] B";
     const { root, inputs } = taskRoot(content);

@@ -14,6 +14,10 @@ const TOGGLED_SAVED = TOGGLED.replace("- [\t] first", "- [x] first");
 // One checkbox on the page and one line the source walker finds: not the same task.
 const MISALIGNED = `${HEADING}    - [ ] example\n\ntext\n\n- - [ ] real\n`;
 
+// Checking the task would make the block at the top valid frontmatter, and hide it.
+const BECOMES_FRONTMATTER = `---\ntodos:\n  - [\t] # one\n---\n\n${HEADING}`;
+const FRONTMATTER = `---\ntitle: Tasks\n---\n\n${HEADING}- [ ] first\n`;
+
 /** Serves one wiki page and collects the content of every save. */
 async function openWikiPage(page: Page, content: string): Promise<string[]> {
   const saves: string[] = [];
@@ -50,6 +54,21 @@ SURFACES.forEach(({ name, open, body, showsRefusal }) => {
     await checkbox.click();
     await expect.poll(() => saves).toEqual([TOGGLED_SAVED]);
     await expect(checkbox).toBeChecked();
+  });
+
+  test(`${name}: keeps the frontmatter when it saves`, async ({ page }) => {
+    const saves = await open(page, FRONTMATTER);
+    await page.locator(`${body} input.md-task`).click();
+    await expect.poll(() => saves).toEqual([FRONTMATTER.replace("- [ ]", "- [x]")]);
+  });
+
+  test(`${name}: refuses a click that would hide the task`, async ({ page }) => {
+    const saves = await open(page, BECOMES_FRONTMATTER);
+    const checkbox = page.locator(`${body} input.md-task`);
+    await checkbox.click();
+    await expect(checkbox).toBeVisible();
+    await expect(checkbox).not.toBeChecked();
+    expect(saves).toEqual([]);
   });
 
   test(`${name}: refuses a click it cannot trace`, async ({ page }) => {
