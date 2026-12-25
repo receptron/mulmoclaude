@@ -19,10 +19,11 @@ interface FakeBook {
   createdAt: string;
 }
 
-interface FakeAccount {
+export interface FakeAccount {
   code: string;
   name: string;
   type: "asset" | "liability" | "equity" | "income" | "expense";
+  active?: boolean;
 }
 
 interface FakeLine {
