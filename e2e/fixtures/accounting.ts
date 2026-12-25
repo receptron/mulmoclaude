@@ -623,3 +623,8 @@ export function makeAccountingActionToolResult(opts: {
     },
   };
 }
+
+/** Resolves once the page has drawn what it last received. */
+export async function repainted(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}

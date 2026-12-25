@@ -9,9 +9,10 @@
 // book list comes back empty (a stale envelope or out-of-band delete
 // — not reachable from the LLM).
 
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
+import { ACCOUNTING_ACTIONS } from "@mulmoclaude/accounting-plugin/shared";
 import { mockAllApis } from "../fixtures/api";
-import { mockAccountingApi, makeAccountingToolResult, type AccountingSeedBook } from "../fixtures/accounting";
+import { mockAccountingApi, makeAccountingToolResult, repainted, type AccountingSeedBook } from "../fixtures/accounting";
 
 const SESSION_ID = "accounting-session";
 
@@ -46,6 +47,17 @@ async function setupSession(page: Page, opts: SetupOpts): Promise<void> {
         ],
       }),
   );
+}
+
+const DIALOG_BOOK_ID = "book-dialog";
+
+async function openNewBookDialog(page: Page): Promise<Locator> {
+  await setupSession(page, { books: [{ id: DIALOG_BOOK_ID, name: "Existing", withEmptyOpening: true }], envelope: { bookId: DIALOG_BOOK_ID } });
+  await page.goto(`/chat/${SESSION_ID}`);
+  await page.getByTestId("accounting-book-select").selectOption("__new__");
+  const dialog = page.getByRole("dialog", { name: "New book" });
+  await expect(dialog).toHaveAttribute("aria-modal", "true");
+  return dialog;
 }
 
 test.describe("accounting plugin — flow", () => {
@@ -318,6 +330,71 @@ test.describe("accounting plugin — flow", () => {
     expect(selectedLabel).toContain("Brand New");
   });
 
+  for (const place of ["name", "currency", "country", "fiscal-year-end", "cancel", "submit"]) {
+    test(`the New book dialog closes on Escape from ${place}`, async ({ page }) => {
+      await openNewBookDialog(page);
+      await page.getByTestId(`accounting-new-book-${place}`).press("Escape");
+      await expect(page.getByTestId("accounting-new-book-modal")).toHaveCount(0);
+      await expect(page.getByTestId("accounting-book-select")).toHaveValue(DIALOG_BOOK_ID);
+    });
+  }
+
+  test("the New book dialog closes on Escape after a click on its text", async ({ page }) => {
+    const dialog = await openNewBookDialog(page);
+    await dialog.getByRole("heading").click();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test("the New book dialog closes on Escape while its book is being created", async ({ page }) => {
+    const dialog = await openNewBookDialog(page);
+    let creations = 0;
+    let finish = (): void => undefined;
+    const finished = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    await page.route(
+      (url) => url.pathname === "/api/accounting",
+      async (route) => {
+        if (route.request().postDataJSON()?.action === ACCOUNTING_ACTIONS.createBook) {
+          creations += 1;
+          await finished;
+        }
+        await route.fallback();
+      },
+    );
+    await page.getByTestId("accounting-new-book-name").fill("Brand New");
+    const creating = page.waitForRequest((request) => request.postDataJSON()?.action === ACCOUNTING_ACTIONS.createBook);
+    await page.getByTestId("accounting-new-book-submit").click();
+    await creating;
+    await expect(page.getByTestId("accounting-new-book-submit")).toHaveAttribute("aria-disabled", "true");
+    await page.keyboard.press("Enter");
+    await repainted(page);
+    expect(creations).toBe(1);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    const created = page.waitForResponse((response) => response.request().postDataJSON()?.action === ACCOUNTING_ACTIONS.createBook);
+    finish();
+    await (await created).finished();
+    await repainted(page);
+    await expect(page.getByTestId("accounting-book-select")).toHaveValue(DIALOG_BOOK_ID);
+  });
+
+  test("Escape that ends an IME conversion keeps the New book dialog", async ({ page }) => {
+    const dialog = await openNewBookDialog(page);
+    const name = page.getByTestId("accounting-new-book-name");
+    await name.fill("Draft");
+    // The two marks a browser can leave on such a key; no real input method is driven here.
+    for (const init of [{ isComposing: true }, { keyCode: 229 }]) {
+      await name.dispatchEvent("keydown", { key: "Escape", bubbles: true, ...init });
+    }
+    await repainted(page);
+    await expect(dialog).toBeVisible();
+    await expect(name).toHaveValue("Draft");
+    await name.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  });
+
   test("renders full-page first-run form when the workspace is empty (defensive fallback)", async ({ page }) => {
     // openBook now 400s on a missing bookId, so this state is no
     // longer reachable from the LLM. The View still renders the
@@ -334,5 +411,11 @@ test.describe("accounting plugin — flow", () => {
     await expect(page.getByTestId("accounting-new-book-firstrun")).toBeVisible();
     await expect(page.getByTestId("accounting-tabs")).not.toBeVisible();
     await expect(page.getByTestId("accounting-no-book")).not.toBeVisible();
+
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByTestId("accounting-new-book-name").fill("First");
+    await page.getByTestId("accounting-new-book-name").press("Escape");
+    await repainted(page);
+    await expect(page.getByTestId("accounting-new-book-name")).toHaveValue("First");
   });
 });

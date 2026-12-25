@@ -5,7 +5,14 @@
 import { test, expect, type Locator, type Page, type Route } from "@playwright/test";
 import { ACCOUNTING_ACTIONS, ACCOUNTING_BOOKS_CHANNEL, BOOK_EVENT_KINDS, bookChannel } from "@mulmoclaude/accounting-plugin/shared";
 import { mockAllApis } from "../fixtures/api";
-import { mockAccountingApi, makeAccountingToolResult, type AccountingSeedBook, type FakeAccount, type SeedJournalEntry } from "../fixtures/accounting";
+import {
+  mockAccountingApi,
+  makeAccountingToolResult,
+  repainted,
+  type AccountingSeedBook,
+  type FakeAccount,
+  type SeedJournalEntry,
+} from "../fixtures/accounting";
 import { mockPubSubPublisher } from "../fixtures/pubsub";
 
 const SESSION_ID = "accounting-drafts-session";
@@ -36,11 +43,6 @@ function opening(entryId: string, amount: number, date = "2026-01-01"): SeedJour
       { accountCode: "3000", credit: amount },
     ],
   };
-}
-
-/** Resolves once the page has drawn what it last received. */
-async function repainted(page: Page): Promise<void> {
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
 
 type Handler = (route: Route) => Promise<void>;
@@ -882,6 +884,7 @@ test.describe("Accounting — opening balances being typed", () => {
     await page.getByTestId("accounting-new-book-name").fill("First");
     await page.getByTestId("accounting-new-book-submit").click();
     await expect.poll(created.asked).toBe(true);
+    await expect(page.getByTestId("accounting-new-book-submit")).toHaveJSProperty("disabled", true);
     state.books.push(book);
     state.accountsByBook.set(BOOK_ID, []);
     state.entriesByBook.set(BOOK_ID, []);

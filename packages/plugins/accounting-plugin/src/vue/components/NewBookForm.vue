@@ -1,16 +1,16 @@
 <template>
   <!-- Form for creating a new book. Two layouts share one body:
          • modal (default) — used by BookSwitcher's "+ New book…"
-           sentinel option. Backdrop click cancels.
+           sentinel option. Backdrop click and Escape cancel.
          • fullPage — used by View.vue on the first-run flow when
            the workspace has zero books. No backdrop, no cancel:
            the user MUST create their first book to proceed.
        The submit calls createBook directly; on success it emits
        the new book and its id, leaving the parent to update its
        current selection / refetch. -->
-  <div :class="wrapperClass" data-testid="accounting-new-book-modal" @click.self="onBackdropClick">
+  <div :class="wrapperClass" v-bind="dialogAttributes" data-testid="accounting-new-book-modal" @click.self="dismissDialog" @keydown.esc="onEscape">
     <form class="bg-white p-4 rounded shadow-lg w-96 flex flex-col gap-3" data-testid="accounting-new-book-form" @submit.prevent="onSubmit">
-      <h3 class="text-base font-semibold">{{ t("pluginAccounting.bookSwitcher.newBook") }}</h3>
+      <h3 id="accounting-new-book-title" class="text-base font-semibold">{{ t("pluginAccounting.bookSwitcher.newBook") }}</h3>
       <p v-if="firstRun" class="text-xs text-gray-500" data-testid="accounting-new-book-firstrun">{{ t("pluginAccounting.bookSwitcher.firstRunHint") }}</p>
       <label class="text-sm flex flex-col gap-1">
         {{ t("pluginAccounting.bookSwitcher.nameLabel") }}
@@ -44,13 +44,21 @@
       <p class="text-xs text-gray-500">{{ t("pluginAccounting.bookSwitcher.fiscalYearEndHint") }}</p>
       <p v-if="error" class="text-xs text-red-500" data-testid="accounting-new-book-error">{{ error }}</p>
       <div class="flex justify-end gap-2 mt-1">
-        <button v-if="showCancel" type="button" class="h-8 px-2.5 rounded border border-gray-300 text-sm text-gray-700 hover:bg-gray-50" @click="onCancel">
+        <button
+          v-if="showCancel"
+          type="button"
+          class="h-8 px-2.5 rounded border border-gray-300 text-sm text-gray-700 hover:bg-gray-50"
+          data-testid="accounting-new-book-cancel"
+          @click="onCancel"
+        >
           {{ t("pluginAccounting.common.cancel") }}
         </button>
+        <!-- Not `disabled` in the dialog: that would put the keyboard outside it. onSubmit refuses a second press. -->
         <button
           type="submit"
           class="h-8 px-2.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-sm"
-          :disabled="creating"
+          :disabled="fullPage && creating"
+          :aria-disabled="fullPage ? undefined : creating"
           data-testid="accounting-new-book-submit"
         >
           {{ creating ? t("pluginAccounting.common.loading") : t("pluginAccounting.bookSwitcher.create") }}
@@ -178,16 +186,31 @@ const fiscalYearEndOptions = computed<FiscalYearEndOption[]>(() =>
 // parent flex column with the form centered, no backdrop. Modal
 // mode keeps the original viewport overlay behaviour.
 const wrapperClass = computed(() =>
-  props.fullPage ? "flex-1 bg-white flex items-center justify-center p-6 overflow-auto" : "fixed inset-0 z-50 bg-black/20 flex items-center justify-center",
+  props.fullPage
+    ? "flex-1 bg-white flex items-center justify-center p-6 overflow-auto"
+    : "fixed inset-0 z-50 bg-black/20 flex items-center justify-center focus:outline-none",
+);
+
+// The tabindex keeps the keyboard in the dialog after a click on its text.
+const dialogAttributes = computed(() =>
+  props.fullPage ? {} : { role: "dialog", "aria-modal": true, "aria-labelledby": "accounting-new-book-title", tabindex: -1 },
 );
 
 // Cancel is hidden in full-page mode regardless of `cancelable`
 // — the first-run flow forces the user to create a book.
 const showCancel = computed(() => props.cancelable && !props.fullPage);
 
-function onBackdropClick(): void {
+function dismissDialog(): void {
   if (props.fullPage) return;
   onCancel();
+}
+
+const IME_KEY_CODE = 229;
+
+function onEscape(event: KeyboardEvent): void {
+  // Safari ends the composition before this event, and leaves only the key code.
+  if (event.isComposing || event.keyCode === IME_KEY_CODE) return;
+  dismissDialog();
 }
 
 function onCancel(): void {

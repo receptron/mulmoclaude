@@ -20,6 +20,10 @@ An entry being edited in the journal went back to its saved text, and opening ba
 
 A form opened while a feed's refresh, a calendar push or a record's deletion was still under way was taken down and put up again when that ended. The text stayed, but the field being typed in lost the keyboard. The reload now waits until the form is closed, as live updates already did, and so does the error of an operation that failed. A refresh that starts an agent stays on the page while a form is open and says that it has started. Cancelling a form during its save and opening another one no longer loses the second. A record or form opened while the linked records are still loading is no longer replaced by the one the page was about to open. When the view moves to another collection, the draft of the first is closed, and what arrives late for the first is ignored.
 
+#### New book and Add feed close on Escape (#3918)
+
+The New book dialog in Accounting did not answer Escape at all, and Add feed only while the keyboard was in the address field. In an app where Escape closes the screen, the key closed that instead. Both dialogs now cancel on Escape and are announced as dialogs. In New book, an Escape that ends an IME conversion leaves the dialog open. The page for creating the very first book is not a dialog and stays as it was.
+
 #### A checkbox click in the wiki could overwrite another page (#3924)
 
 After following a link in the wiki, the previous page stays on screen until the next one has loaded. Clicking a task checkbox in that time saved the previous page's text over the next page, and so did a click after the next page had failed to load. The same could happen right after restoring an old version, and when a page had been opened by a name that only roughly matches its file. A click now saves only to the file whose text is on screen. It is undone while another page is loading, and in a wiki page shown in a chat until the page's current text has been read. A click on a page that was changed elsewhere since it was loaded, for example by an agent or a restore, is refused and the current text is shown.
