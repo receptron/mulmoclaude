@@ -384,7 +384,7 @@ import {
   type BuiltInViewAvailability,
   type CollectionViewMode,
 } from "../collectionViewMode";
-import type { CollectionConfirmOptions, CollectionPushResult } from "../uiContext";
+import type { CollectionApiResult, CollectionConfirmOptions, CollectionPushResult } from "../uiContext";
 import { useCollectionUi } from "../scopedUi";
 import { pushKeptDeletes, pushMessage, pushProblems } from "../calendarPushResult";
 import { useTableSort } from "../composables/useTableSort";
@@ -405,7 +405,9 @@ import {
   COMPUTED_TYPES,
   buildUpdatedRecord,
   coerceInlineValue,
+  draftPatch,
   draftToRecord,
+  fieldPatch,
   firstMissingRequiredField,
   rowFromItem,
   type Ymd,
@@ -417,6 +419,8 @@ import {
   type CollectionRecordIssue,
   type CollectionNotifySeverity,
   type EditState,
+  type ItemMutationResponse,
+  type RecordPatch,
   type TableRowDraft,
 } from "@mulmoclaude/core/collection";
 
@@ -506,6 +510,7 @@ const collection = ref<CollectionDetail | null>(null);
 const items = ref<CollectionItem[]>([]);
 const loading = ref(true);
 const NOT_FOUND = "not-found";
+const HTTP_NOT_FOUND = 404;
 const loadErrors = ref<string[]>([]);
 // Record files the server flagged as malformed/invalid (silently skipped
 // at read time). When non-empty the view shows a Repair banner whose
@@ -895,13 +900,13 @@ async function loadCollection(slug: string, detailToOpen?: DetailToOpen): Promis
   loading.value = false;
   if (!result.ok) {
     endLoad(load);
-    reportError(result.status === 404 ? NOT_FOUND : result.error);
+    reportError(result.status === HTTP_NOT_FOUND ? NOT_FOUND : result.error);
     // Dead-click safety net: a pinned shortcut for a collection/feed
     // deleted out-of-band (e.g. via chat) lands here. Self-prune it so
     // the launcher doesn't keep a button that 404s. Standalone only
     // (embedded cards carry no shortcut), and only if we're still on the
     // slug that triggered this fetch.
-    if (result.status === 404 && !embedded.value && activeSlug.value === slug) {
+    if (result.status === HTTP_NOT_FOUND && !embedded.value && activeSlug.value === slug) {
       void unpin(requestedKind, slug);
     }
     return;
@@ -1296,7 +1301,8 @@ function openEdit(item: CollectionItem): void {
   const table = draftSlots(fields, isTableField, (key, field): TableRowDraft[] => tableRowsFromItem(item[key], field));
   const primaryRaw = item[collection.value.schema.primaryKey];
   const originalId = typeof primaryRaw === "string" ? primaryRaw : String(primaryRaw ?? "");
-  openDraft({ mode: "edit", text, bool, boolOriginallyPresent, boolTouched, table, originalId });
+  const draft: EditState = { mode: "edit", text, bool, boolOriginallyPresent, boolTouched, table, originalId };
+  openDraft({ ...draft, asOpened: structuredClone(draft) });
 }
 
 function closeEditor(): void {
@@ -1431,6 +1437,15 @@ const liveDerived = computed<CollectionItem | null>(() => {
   return render.deriveRecord(liveRecord.value);
 });
 
+/** Sends only what changed, where the host can take it. */
+function saveChanges(slug: string, itemId: string, patch: RecordPatch, wholeRecord: CollectionItem): Promise<CollectionApiResult<ItemMutationResponse>> {
+  return cui.patchItem ? cui.patchItem(slug, itemId, patch) : cui.updateItem(slug, itemId, wholeRecord);
+}
+
+function saveFailureText(failure: { error: string; status: number }): string {
+  return failure.status === HTTP_NOT_FOUND ? t("collectionsView.recordGone") : failure.error;
+}
+
 async function saveEditor(): Promise<void> {
   if (!collection.value || !editing.value) return;
   // Snapshot mutable refs before any await — route changes during
@@ -1449,17 +1464,17 @@ async function saveEditor(): Promise<void> {
   saving.value = true;
   const record = draftToRecord(draft, schema);
   const isCreate = draft.mode === "create";
-  const result = isCreate ? await cui.createItem(slug, record) : await cui.updateItem(slug, draft.originalId ?? "", record);
+  const result = isCreate ? await cui.createItem(slug, record) : await saveChanges(slug, draft.originalId ?? "", draftPatch(draft, schema), record);
   if (!isShowing(slug)) return;
   // The form was closed or replaced during the save: leave what is open alone.
   if (editing.value !== draft) {
     if (result.ok) await reloadAfterDetachedSave(slug);
-    else reportError(result.error);
+    else reportError(saveFailureText(result));
     return;
   }
   saving.value = false;
   if (!result.ok) {
-    saveError.value = result.error;
+    saveError.value = saveFailureText(result);
     return;
   }
   await showSaved(slug, result.data.itemId);
@@ -1468,13 +1483,13 @@ async function saveEditor(): Promise<void> {
 /** Write a single cell's value directly onto the live `items` entry.
  *  Reactive in Vue 3 (proxy), so the bound checkbox/select re-renders.
  *  `undefined` (enum cleared to the placeholder) renders as the empty
- *  option; the PUT body omits the key via `buildUpdatedRecord`. */
+ *  option; the patch names the key in `unset`. */
 function applyInlineValue(item: CollectionItem, key: string, value: unknown): void {
   item[key] = value;
 }
 
 /** Inline table-cell edit (boolean checkbox / enum dropdown): optimistic
- *  update, then PUT the full record. Gated per row so a second edit can't
+ *  update, then save that field. Gated per row so a second edit can't
  *  race the in-flight one. On failure, roll the cell back and surface the
  *  error. Bypasses the detail/edit panel entirely. */
 async function commitInlineEdit(item: CollectionItem, key: string, field: FieldSpec, raw: boolean | string): Promise<void> {
@@ -1487,11 +1502,11 @@ async function commitInlineEdit(item: CollectionItem, key: string, field: FieldS
   applyInlineValue(item, key, coerced);
   inlineError.value = null;
   inlineSavingRows.value.add(itemId);
-  const result = await cui.updateItem(slug, itemId, buildUpdatedRecord(item, key, coerced));
+  const result = await saveChanges(slug, itemId, fieldPatch(key, coerced), buildUpdatedRecord(item, key, coerced));
   inlineSavingRows.value.delete(itemId);
   if (!result.ok) {
     applyInlineValue(item, key, previous);
-    inlineError.value = result.error;
+    inlineError.value = saveFailureText(result);
   }
 }
 

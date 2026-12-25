@@ -23,11 +23,12 @@
 // rule, shared with the chat/agent kinds.
 
 import { actionVisible } from "../core/actionVisible";
-import { COMPUTED_TYPES, recordFieldProblem } from "../core/recordZ";
+import { recordFieldProblem } from "../core/recordZ";
 import { resolveMutateSet } from "../core/mutateAction";
 import type { IoOptions } from "./io";
 import { storeFor } from "./store";
 import { validateRecordObject } from "./validate";
+import { withoutComputedFields } from "./patchItem";
 import type { LoadedCollection } from "./discoveredCollection";
 import type { CollectionItem, CollectionMutateAction } from "../core/schema";
 
@@ -88,11 +89,7 @@ export async function applyMutateAction(
   // Merge over the stored record with computed keys stripped — a legacy /
   // raw-written record can carry a stale derived/embed value, and
   // re-writing it would perpetuate a forged host-computed value.
-  const stored = Object.entries(existing).filter(([key]) => {
-    const spec = collection.schema.fields[key];
-    return !spec || !COMPUTED_TYPES.has(spec.type);
-  });
-  const merged: CollectionItem = { ...Object.fromEntries(stored), ...resolveMutateSet(action.set, params) };
+  const merged: CollectionItem = { ...withoutComputedFields(existing, collection.schema), ...resolveMutateSet(action.set, params) };
 
   const invalid = validateRecordObject(merged, itemId, collection.schema);
   if (invalid) return { ok: false, status: "invalid-record", problem: invalid };

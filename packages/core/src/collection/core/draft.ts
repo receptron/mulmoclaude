@@ -8,6 +8,7 @@ import { fieldText } from "./fieldText";
 import { fieldVisible } from "./actionVisible";
 import { COMPUTED_TYPES } from "./schema";
 import type { CollectionFieldSpec as FieldSpec, CollectionFieldType as FieldType, CollectionItem, CollectionSchema } from "./schema";
+import { recordPatchBetween, type RecordPatch } from "./recordPatch";
 import type { EditState, TableRowDraft } from "./uiTypes";
 
 /** Build a row draft, reading each sub-field's persisted value via
@@ -107,6 +108,20 @@ export function draftToRecord(state: EditState, schema: CollectionSchema): Colle
     if (value !== undefined) entries.push([key, value]);
   }
   return Object.fromEntries(entries);
+}
+
+/** A required boolean the stored record lacks: the draft reads it as `false`,
+ *  and a save has to write that down. */
+function isMissingBoolean(state: EditState, key: string): boolean {
+  return Object.hasOwn(state.bool, key) && !ownFlag(state.boolOriginallyPresent, key);
+}
+
+/** What was changed in the form since it was opened. Both sides are read with the
+ *  schema of now, so a field that left it meanwhile is not taken for cleared. */
+export function draftPatch(draft: EditState, schema: CollectionSchema): RecordPatch {
+  const opened = draft.asOpened;
+  const before = opened ? Object.entries(draftToRecord(opened, schema)).filter(([key]) => !isMissingBoolean(opened, key)) : [];
+  return recordPatchBetween(Object.fromEntries(before), draftToRecord(draft, schema));
 }
 
 /** Normalise a raw inline-edit input (table-cell checkbox/select) to its

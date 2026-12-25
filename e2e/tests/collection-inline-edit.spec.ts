@@ -1,11 +1,11 @@
 // E2E coverage for inline table-cell editing in CollectionView: a
 // `boolean` column renders a checkbox and an `enum` column a dropdown,
-// both writing the changed value straight to the record via PUT (no
+// both writing the changed value straight to the record via PATCH (no
 // open→edit→save). Pins three things a refactor must not regress:
-//   1. toggling the cell fires the PUT with the merged record,
+//   1. toggling the cell fires the PATCH with that field alone,
 //   2. the cell control uses `@click.stop` so it does NOT open the
 //      row's detail panel, and
-//   3. a failed PUT rolls the cell back and surfaces an error banner.
+//   3. a failed PATCH rolls the cell back and surfaces an error banner.
 
 import { test, expect, type Page } from "@playwright/test";
 import { mockAllApis } from "../fixtures/api";
@@ -46,11 +46,11 @@ async function mockCollection(page: Page): Promise<void> {
   );
 }
 
-/** Mock the item PUT endpoint. `ok` toggles success vs a 500 so the
+/** Mock the item PATCH endpoint. `ok` toggles success vs a 500 so the
  *  rollback path can be exercised. Awaits route registration and returns
- *  `{ body }`, where `body` resolves with the first PUT's parsed request
+ *  `{ body }`, where `body` resolves with the first PATCH's parsed request
  *  body — for assertion. */
-async function mockItemPut(page: Page, ok: boolean): Promise<{ body: Promise<Record<string, unknown>> }> {
+async function mockItemPatch(page: Page, ok: boolean): Promise<{ body: Promise<Record<string, unknown>> }> {
   let resolveBody: (body: Record<string, unknown>) => void;
   const body = new Promise<Record<string, unknown>>((resolve) => {
     resolveBody = resolve;
@@ -58,7 +58,7 @@ async function mockItemPut(page: Page, ok: boolean): Promise<{ body: Promise<Rec
   await page.route(
     (url) => url.pathname.startsWith("/api/collections/daily-routine/items/"),
     (route) => {
-      if (route.request().method() !== "PUT") return route.fallback();
+      if (route.request().method() !== "PATCH") return route.fallback();
       const parsed = JSON.parse(route.request().postData() ?? "{}");
       resolveBody(parsed);
       const itemId = decodeURIComponent(route.request().url().split("/items/").pop() ?? "");
@@ -75,29 +75,26 @@ test.describe("collection inline cell editing", () => {
     await mockCollection(page);
   });
 
-  test("toggling the boolean checkbox PUTs the merged record", async ({ page }) => {
-    const { body } = await mockItemPut(page, true);
+  test("toggling the boolean checkbox sends that field alone", async ({ page }) => {
+    const { body } = await mockItemPatch(page, true);
     await page.goto("/collections/daily-routine");
     const checkbox = page.getByTestId("collections-inline-bool-yoga-jun-03");
     await expect(checkbox).not.toBeChecked();
     await checkbox.check();
-    const put = await body;
-    expect(put.yoga).toBe(true);
-    expect(put.id).toBe("jun-03");
+    expect(await body).toEqual({ set: { yoga: true }, unset: [] });
     await expect(checkbox).toBeChecked();
   });
 
-  test("changing the enum dropdown PUTs the new value", async ({ page }) => {
-    const { body } = await mockItemPut(page, true);
+  test("changing the enum dropdown sends the new value", async ({ page }) => {
+    const { body } = await mockItemPatch(page, true);
     await page.goto("/collections/daily-routine");
     const select = page.getByTestId("collections-inline-enum-status-jun-03");
     await select.selectOption("doing");
-    const put = await body;
-    expect(put.status).toBe("doing");
+    expect(await body).toEqual({ set: { status: "doing" }, unset: [] });
   });
 
   test("the empty placeholder option appears only for cells empty at load", async ({ page }) => {
-    await mockItemPut(page, true);
+    await mockItemPatch(page, true);
     await page.goto("/collections/daily-routine");
     // jun-03's `status` had a value → no empty option (can't blank inline).
     const filled = page.getByTestId("collections-inline-enum-status-jun-03");
@@ -108,18 +105,18 @@ test.describe("collection inline cell editing", () => {
   });
 
   test("inline controls do NOT open the row's detail panel", async ({ page }) => {
-    await mockItemPut(page, true);
+    await mockItemPatch(page, true);
     await page.goto("/collections/daily-routine");
     await page.getByTestId("collections-inline-bool-yoga-jun-03").check();
     // If `@click.stop` were missing, the row click would open the detail.
     await expect(page.getByTestId("collections-detail")).toHaveCount(0);
   });
 
-  test("a failed PUT rolls the cell back and shows the error banner", async ({ page }) => {
-    await mockItemPut(page, false);
+  test("a failed PATCH rolls the cell back and shows the error banner", async ({ page }) => {
+    await mockItemPatch(page, false);
     await page.goto("/collections/daily-routine");
     const checkbox = page.getByTestId("collections-inline-bool-yoga-jun-03");
-    // `.click()`, not `.check()`: the failed PUT rolls the cell back to
+    // `.click()`, not `.check()`: the failed PATCH rolls the cell back to
     // unchecked, so `.check()` (which asserts a final checked state) would
     // race the rollback. A single click + explicit assertions is stable.
     await checkbox.click();
@@ -128,7 +125,7 @@ test.describe("collection inline cell editing", () => {
   });
 
   test("a row's inline controls are gated while its save is in flight", async ({ page }) => {
-    // Hold the PUT response so the save stays in flight; this is the
+    // Hold the PATCH response so the save stays in flight; this is the
     // window where a second same-row edit could otherwise race.
     let release: () => void = () => {};
     const gate = new Promise<void>((resolve) => {
@@ -137,7 +134,7 @@ test.describe("collection inline cell editing", () => {
     await page.route(
       (url) => url.pathname.startsWith("/api/collections/daily-routine/items/"),
       async (route) => {
-        if (route.request().method() !== "PUT") return route.fallback();
+        if (route.request().method() !== "PATCH") return route.fallback();
         await gate;
         const itemId = decodeURIComponent(route.request().url().split("/items/").pop() ?? "");
         return route.fulfill({ json: { itemId, item: JSON.parse(route.request().postData() ?? "{}") } });
@@ -147,8 +144,8 @@ test.describe("collection inline cell editing", () => {
     const checkbox = page.getByTestId("collections-inline-bool-yoga-jun-03");
     const select = page.getByTestId("collections-inline-enum-status-jun-03");
     await checkbox.check();
-    // Both inline controls in the SAME row are disabled while the PUT is
-    // pending — no second full-record PUT can be issued to race the first.
+    // Both inline controls in the SAME row are disabled while the PATCH is
+    // pending — no second PATCH can be issued to race the first.
     await expect(checkbox).toBeDisabled();
     await expect(select).toBeDisabled();
     // A different row stays editable (the gate is per-row).

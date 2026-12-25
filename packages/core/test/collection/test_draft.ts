@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { draftToRecord } from "../../src/collection/core/draft.ts";
+import { draftPatch, draftToRecord } from "../../src/collection/core/draft.ts";
 import type { CollectionFieldSpec, CollectionSchema } from "../../src/collection/core/schema.ts";
 import type { EditState, TableRowDraft } from "../../src/collection/core/uiTypes.ts";
 
@@ -80,4 +80,97 @@ test("saves the value of a field named __proto__ as an own property", () => {
   assert.equal(Object.hasOwn(record, PROTO_KEY), true, "the value must survive the save");
   assert.equal(record[PROTO_KEY], "done");
   assert.deepEqual(Object.keys(record).sort(), ["__proto__", "id"]);
+});
+
+const TASK_SCHEMA = schemaWith({
+  id: { type: "string", label: "Id", primary: true },
+  title: { type: "string", label: "Title" },
+  count: { type: "number", label: "Count" },
+  agreed: { type: "boolean", label: "Agreed", required: true },
+  active: { type: "boolean", label: "Active" },
+  lines: { type: "table", label: "Lines", of: { name: { type: "string", label: "Name" } } },
+});
+
+const lineRow = (name: string): TableRowDraft => ({ text: { name }, bool: {}, boolOriginallyPresent: {}, boolTouched: {} });
+
+/** A draft as the form opens it, then changed by `edit`. */
+function editedTask(edit: (draft: EditState) => void, agreedOnFile = true): EditState {
+  const opened = emptyState({
+    text: { id: "a", title: "Milk", count: "2" },
+    bool: { agreed: false, active: false },
+    boolOriginallyPresent: { agreed: agreedOnFile, active: false },
+    boolTouched: { agreed: false, active: false },
+    table: { lines: [lineRow("one")] },
+    originalId: "a",
+  });
+  const draft: EditState = { ...structuredClone(opened), asOpened: opened };
+  edit(draft);
+  return draft;
+}
+
+const patchAfter = (edit: (draft: EditState) => void) => draftPatch(editedTask(edit), TASK_SCHEMA);
+
+test("draftPatch is empty for a form saved as it was opened", () => {
+  assert.deepEqual(
+    patchAfter(() => {}),
+    { set: {}, unset: [] },
+  );
+});
+
+test("draftPatch names only what was changed", () => {
+  assert.deepEqual(
+    patchAfter((draft) => (draft.text.title = "Oat milk")),
+    { set: { title: "Oat milk" }, unset: [] },
+  );
+  assert.deepEqual(
+    patchAfter((draft) => (draft.text.count = "3")),
+    { set: { count: 3 }, unset: [] },
+  );
+  assert.deepEqual(
+    patchAfter((draft) => (draft.bool.agreed = true)),
+    { set: { agreed: true }, unset: [] },
+  );
+  assert.deepEqual(
+    patchAfter((draft) => (draft.table.lines = [lineRow("two")])),
+    { set: { lines: [{ name: "two" }] }, unset: [] },
+  );
+});
+
+test("draftPatch unsets a field that was cleared, and leaves one put back as it was", () => {
+  assert.deepEqual(
+    patchAfter((draft) => (draft.text.title = "")),
+    { set: {}, unset: ["title"] },
+  );
+  assert.deepEqual(
+    patchAfter((draft) => {
+      draft.text.title = "Oat milk";
+      draft.text.title = "Milk";
+    }),
+    { set: {}, unset: [] },
+  );
+});
+
+test("draftPatch writes a boolean that was switched on and off again, and a required one the record lacks", () => {
+  assert.deepEqual(
+    patchAfter((draft) => (draft.boolTouched.active = true)),
+    { set: { active: false }, unset: [] },
+  );
+  assert.deepEqual(
+    draftPatch(
+      editedTask(() => {}, false),
+      TASK_SCHEMA,
+    ),
+    { set: { agreed: false }, unset: [] },
+  );
+});
+
+test("draftPatch does not clear a field that left the schema while the form was open", () => {
+  const { title: __gone, ...fields } = TASK_SCHEMA.fields;
+  assert.deepEqual(
+    draftPatch(
+      editedTask(() => {}),
+      schemaWith(fields),
+    ),
+    { set: {}, unset: [] },
+  );
 });

@@ -19,6 +19,7 @@ export * from "./core/uiTypes";
 export * from "./core/presentCollection";
 export * from "./core/enumColors";
 export * from "./core/draft";
+export * from "./core/recordPatch";
 export * from "./core/actionVisible";
 export * from "./core/viewChatPolicy";
 export * from "./core/viewFields";

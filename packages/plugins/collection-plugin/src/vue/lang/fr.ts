@@ -69,6 +69,7 @@ const frMessages: CollectionMessages = {
     notFound: "Collection introuvable",
     loadFailed: "Échec du chargement",
     requiredField: "Ce champ est obligatoire",
+    recordGone: "Cet enregistrement n’existe plus.",
     selectPlaceholder: "Sélectionner…",
     inlineSaveFailed: "Impossible d'enregistrer la modification : {error}",
     addRow: "Ajouter une ligne",

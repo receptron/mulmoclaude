@@ -48,6 +48,8 @@ export interface EditState {
   table: Record<string, TableRowDraft[]>;
   /** For edit mode: the original item id pinned to the URL. */
   originalId: string | null;
+  /** The draft as the form was opened, to tell what was changed in it. */
+  asOpened?: EditState;
 }
 
 /** Per-target-collection cache: an item's primary-key slug → display label. */

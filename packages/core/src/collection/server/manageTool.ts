@@ -61,6 +61,7 @@ import { isBackendUnavailable } from "./backendAvailability";
 import { runCollectionQuery } from "./queryRunner";
 import { enrichItems } from "./derive";
 import { validateCollectionRecords, validateRecordObject } from "./validate";
+import { withoutComputedFields } from "./patchItem";
 import { buildWorkspaceOntology } from "./ontology";
 import { isContainedInRoot, isUnderRealRoot, resolveDataDir } from "./paths";
 import { getWorkspaceRoot, stagingSkillDir } from "./host";
@@ -383,11 +384,7 @@ async function mergeWithExisting(
     return `'${itemId}' has a malformed stored file — mode "merge" needs to read it; fix the file (Read → correct → Write) or replace it whole with "upsert"`;
   }
   if (!existing) return `'${itemId}' not found — mode "merge" updates an existing record; use "upsert" or "create" to add it`;
-  const stored = Object.entries(existing).filter(([key]) => {
-    const spec = collection.schema.fields[key];
-    return !spec || !COMPUTED_TYPES.has(spec.type);
-  });
-  return { ...Object.fromEntries(stored), ...record };
+  return { ...withoutComputedFields(existing, collection.schema), ...record };
 }
 
 /** The strict-tier finding on a row the write gate LET THROUGH, or nothing.
