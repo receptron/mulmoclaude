@@ -47,7 +47,13 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="{ account, row } in accountRows" :key="account.code" class="border-b border-gray-100">
+          <tr
+            v-for="{ account, row } in accountRows"
+            :key="account.code"
+            class="border-b border-gray-100"
+            @focusin="codeInUse = account.code"
+            @focusout="codeInUse = null"
+          >
             <td class="py-1 px-2">
               <span class="font-mono text-[10px] text-gray-400 mr-2">{{ account.code }}</span>
               <span>{{ account.name }}</span>
@@ -161,16 +167,25 @@ function isOffered(account: Account): boolean {
   return (account.type === "asset" || account.type === "liability" || account.type === "equity") && account.active !== false;
 }
 
+// Codes are free text, and an account called "constructor" is no row by itself.
+function rowOf(code: string): OpeningRow | undefined {
+  return Object.hasOwn(rows.value, code) ? rows.value[code] : undefined;
+}
+
 // An account that is not offered any more keeps its row while it has an amount,
-// typed or on file: what is saved is what is on screen, no less.
+// typed or on file: what is saved is what is on screen, no less. The row being
+// typed in stays as well, because an amount is often cleared to be typed anew.
+const codeInUse = ref<string | null>(null);
 const shownAccounts = computed(() => {
   const onFile = new Set((existing.value?.lines ?? []).map((line) => line.accountCode));
-  return props.accounts.filter((account) => isOffered(account) || onFile.has(account.code) || hasAmount(rows.value[account.code]));
+  return props.accounts.filter(
+    (account) => isOffered(account) || onFile.has(account.code) || hasAmount(rowOf(account.code)) || account.code === codeInUse.value,
+  );
 });
 
 function ensureRows(): void {
   for (const account of shownAccounts.value) {
-    if (!rows.value[account.code]) rows.value[account.code] = { debit: null, credit: null };
+    if (!rowOf(account.code)) rows.value[account.code] = { debit: null, credit: null };
   }
 }
 
@@ -180,18 +195,18 @@ function ensureRows(): void {
 // `if (!row) continue` the rest of this file already uses.
 const accountRows = computed(() =>
   shownAccounts.value.flatMap((account) => {
-    const row = rows.value[account.code];
+    const row = rowOf(account.code);
     return row ? [{ account, row }] : [];
   }),
 );
 
 function onDebitInput(code: string): void {
-  const row = rows.value[code];
+  const row = rowOf(code);
   if (!row) return;
   if (row.debit !== null && row.debit !== 0) row.credit = null;
 }
 function onCreditInput(code: string): void {
-  const row = rows.value[code];
+  const row = rowOf(code);
   if (!row) return;
   if (row.credit !== null && row.credit !== 0) row.debit = null;
 }
@@ -201,7 +216,7 @@ const imbalance = computed<number>(() => {
   // what will actually be posted.
   let sum = 0;
   for (const account of shownAccounts.value) {
-    const row = rows.value[account.code];
+    const row = rowOf(account.code);
     if (!row) continue;
     if (typeof row.debit === "number") sum += row.debit;
     if (typeof row.credit === "number") sum -= row.credit;
@@ -232,7 +247,7 @@ function isPositiveAmount(value: unknown): value is number {
 function toApiLines(): JournalLine[] {
   const out: JournalLine[] = [];
   for (const account of shownAccounts.value) {
-    const row = rows.value[account.code];
+    const row = rowOf(account.code);
     if (!row) continue;
     const { debit, credit } = row;
     const debitOk = isPositiveAmount(debit);

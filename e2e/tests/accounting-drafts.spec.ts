@@ -559,6 +559,63 @@ test.describe("Accounting — opening balances being typed", () => {
     });
   }
 
+  test("an amount being cleared to be typed anew keeps its row, though the account was deactivated", async ({ page }) => {
+    const { state, publishChange } = await openBook(page, empty, "opening");
+    await expect(save(page)).toBeEnabled();
+    await debit(page).pressSequentially("9");
+    const chart = state.accountsByBook.get(BOOK_ID) ?? [];
+    state.accountsByBook.set(
+      BOOK_ID,
+      chart.map((account) => (account.code === "1000" ? { ...account, active: false } : account)),
+    );
+    const read = page.waitForResponse((response) => response.request().postDataJSON?.()?.action === ACCOUNTING_ACTIONS.getAccounts);
+    await publishChange();
+    await (await read).finished();
+    await repainted(page);
+    await page.keyboard.press("Backspace");
+    await repainted(page);
+    await page.keyboard.type("12");
+    await expect(debit(page)).toHaveValue("12");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Backspace");
+    await asOf(page).focus();
+    await expect(debit(page)).toHaveCount(0);
+  });
+
+  test("amounts on accounts named like built-in properties stay in their own book", async ({ page }) => {
+    const { state } = await openBook(page, [...empty, { id: OTHER_BOOK_ID, name: "Other" }], "opening");
+    const chart: FakeAccount[] = [
+      { code: "constructor", name: "Odd cash", type: "asset" },
+      { code: "toString", name: "Odd equity", type: "equity" },
+    ];
+    state.accountsByBook.set(BOOK_ID, chart);
+    state.accountsByBook.set(OTHER_BOOK_ID, chart);
+    await page.reload();
+    const odd = page.getByTestId("accounting-opening-debit-constructor");
+    await expect(save(page)).toBeEnabled();
+    await enter(odd, "5");
+    await enter(page.getByTestId("accounting-opening-credit-toString"), "5");
+    await page.getByTestId("accounting-book-select").selectOption(OTHER_BOOK_ID);
+    await expect(save(page)).toBeEnabled();
+    await expect(odd).toHaveValue("");
+  });
+
+  test("a first opening voided before its save was answered is asked for again", async ({ page }) => {
+    const { state, api } = await openBook(page, empty, "opening");
+    await expect(save(page)).toBeEnabled();
+    api.handlers.set(ACCOUNTING_ACTIONS.setOpeningBalances, (route) => {
+      const openingEntry = { ...opening("opening-voided", 0), lines: [], createdAt: CREATED_AT };
+      return route.fulfill({ json: { bookId: BOOK_ID, openingEntry, replacedExisting: false } });
+    });
+    const held = api.hold(ACCOUNTING_ACTIONS.getOpeningBalances);
+    await save(page).click();
+    await expect(page.getByTestId("accounting-journal-new-entry")).toBeVisible();
+    await expect.poll(held.waiting).toBe(1);
+    expect(state.entriesByBook.get(BOOK_ID)).toEqual([]);
+    held.release();
+    await expect(page.getByTestId("accounting-opening-form")).toBeVisible();
+  });
+
   test("balances on accounts the page still takes for deactivated are shown and saved", async ({ page }) => {
     const { state, api, replaceOpening, publishChange } = await openBook(page, saved, "opening");
     await expect(save(page)).toBeEnabled();
@@ -592,9 +649,16 @@ test.describe("Accounting — opening balances being typed", () => {
         if (eventFirst) await expect(page.getByTestId("accounting-opening-load-error")).toBeVisible();
         await route.fallback();
       });
+      const reads = () => api.sent(ACCOUNTING_ACTIONS.getOpeningBalances).length;
+      const readsAtSave = reads();
       await save(page).click();
       await expect(page.getByTestId("accounting-tab-journal")).toBeVisible();
+      await expect(page.getByTestId("accounting-journal-new-entry")).toBeVisible();
+      // The save is followed by a read of its own; only one after that shows that the event has arrived.
+      if (!eventFirst) await expect.poll(reads).toBe(readsAtSave + 1);
+      const readsBefore = reads();
       if (!eventFirst) await publishChange();
+      if (!eventFirst) await expect.poll(reads).toBeGreaterThan(readsBefore);
       await repainted(page);
 
       await page.getByTestId("accounting-journal-new-entry").click();

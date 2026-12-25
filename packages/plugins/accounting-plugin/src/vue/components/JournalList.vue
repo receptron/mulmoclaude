@@ -438,11 +438,10 @@ const filteredEntries = computed(() => entries.value);
 // in-place edit form (which is nested under the row's v-if /
 // v-for) would unmount and silently discard the user's draft when:
 //   • the user adjusts the date range or account filter,
-//   • a sibling tab / LLM tool voids the entry out-of-band and the
-//     SSE pubsub bumps `bookVersion`, refetching this list,
-//   • or a sibling tab / LLM tool deletes the underlying book.
+//   • or a sibling tab / LLM tool voids the entry out-of-band and the
+//     SSE pubsub bumps `bookVersion`, refetching this list.
 // Pinning the editing entry from the local snapshot (entryBeingEdited)
-// keeps the form mounted across all three. The pinned row sits at
+// keeps the form mounted across both. The pinned row sits at
 // the top of the table while editing; on submit / cancel the
 // snapshot clears and the list reverts to filteredEntries.
 const visibleEntries = computed<JournalEntry[]>(() => {
