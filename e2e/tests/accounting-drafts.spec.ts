@@ -5,7 +5,7 @@
 import { test, expect, type Page, type Route } from "@playwright/test";
 import { ACCOUNTING_ACTIONS, ACCOUNTING_BOOKS_CHANNEL, BOOK_EVENT_KINDS, bookChannel } from "@mulmoclaude/accounting-plugin/shared";
 import { mockAllApis } from "../fixtures/api";
-import { mockAccountingApi, makeAccountingToolResult, type AccountingSeedBook, type SeedJournalEntry } from "../fixtures/accounting";
+import { mockAccountingApi, makeAccountingToolResult, type AccountingSeedBook, type FakeAccount, type SeedJournalEntry } from "../fixtures/accounting";
 import { mockPubSubPublisher } from "../fixtures/pubsub";
 
 const SESSION_ID = "accounting-drafts-session";
@@ -38,6 +38,11 @@ function opening(entryId: string, amount: number, date = "2026-01-01"): SeedJour
   };
 }
 
+/** Resolves once the page has drawn what it last received. */
+async function repainted(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
 type Handler = (route: Route) => Promise<void>;
 
 /** Lets a test answer, hold or count one accounting action. */
@@ -56,25 +61,76 @@ async function interceptAccounting(page: Page) {
     handlers,
     sent: (action: string) => bodies.filter((body) => body.action === action),
     fail: (action: string, message: string) => handlers.set(action, (route) => route.fulfill({ status: 500, json: { error: message } })),
+    /** The next request for `action` is answered with `json`, but only once
+     *  `answer` is called; the ones after it are answered as usual. */
+    late: (action: string, json: Record<string, unknown>) => {
+      let asked = false;
+      let release = (): void => {};
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const answered = page.waitForResponse((response) => response.headers()["x-late"] === action);
+      handlers.set(action, async (route) => {
+        handlers.delete(action);
+        asked = true;
+        await released;
+        await route.fulfill({ json, headers: { "x-late": action } });
+      });
+      return {
+        asked: () => asked,
+        answer: async () => {
+          release();
+          await (await answered).finished();
+          await repainted(page);
+        },
+      };
+    },
     /** Every request for `action` waits until the returned function is called. */
     hold: (action: string) => {
       let release = (): void => {};
       const released = new Promise<void>((resolve) => {
         release = resolve;
       });
+      let waiting = 0;
       handlers.set(action, async (route) => {
+        waiting += 1;
         await released;
         await route.fallback();
       });
-      return () => {
-        handlers.delete(action);
-        release();
+      return {
+        waiting: () => waiting,
+        release: () => {
+          handlers.delete(action);
+          release();
+        },
       };
     },
   };
 }
 
 type Interceptor = Awaited<ReturnType<typeof interceptAccounting>>;
+
+/** Points the view on screen at another project's card, without mounting it
+ *  anew. The plugin supports that; this app gives every card its own view. */
+async function pointAtProject(page: Page, project: string, initialTab: string): Promise<void> {
+  const data = { kind: "accounting-app", action: "openBook", bookId: BOOK_ID, initialTab, scope: project };
+  await page.getByTestId("accounting-app").evaluate(
+    (element, card) => {
+      if (!("__vueParentComponent" in element)) throw new Error("not a development build of Vue");
+      let instance: unknown = element.__vueParentComponent;
+      while (typeof instance === "object" && instance !== null && "props" in instance && "parent" in instance) {
+        const { props } = instance;
+        if (typeof props === "object" && props !== null && "selectedResult" in props) {
+          props.selectedResult = card;
+          return;
+        }
+        instance = instance.parent;
+      }
+      throw new Error("no view with a card");
+    },
+    { uuid: `card-${project}`, toolName: "manageAccounting", message: project, data },
+  );
+}
 
 async function openBook(page: Page, books: readonly AccountingSeedBook[], initialTab: string, beforeLoad: (api: Interceptor) => void = () => {}) {
   await mockAllApis(page, {
@@ -107,7 +163,12 @@ async function openBook(page: Page, books: readonly AccountingSeedBook[], initia
     state.entriesByBook.set(BOOK_ID, others);
     add(seed);
   };
-  return { state, api, publish, publishChange, add, replaceOpening };
+  const markVoided = (entryId: string): void => {
+    add({ id: `marker-${entryId}`, date: "2026-04-10", kind: "void-marker" });
+    const marker = state.entriesByBook.get(BOOK_ID)?.find((saved) => saved.id === `marker-${entryId}`);
+    if (marker) marker.voidedEntryId = entryId;
+  };
+  return { state, api, publish, publishChange, add, replaceOpening, markVoided };
 }
 
 test.describe("Accounting journal — an entry being edited", () => {
@@ -183,31 +244,49 @@ test.describe("Accounting journal — an entry being edited", () => {
     await expect(memo(page)).toHaveValue("typed memo");
   });
 
-  test("cannot be saved over an entry voided elsewhere", async ({ page }) => {
-    const { add, state, publishChange } = await openBook(page, BOOKS, "journal");
+  test("cannot be saved over an entry voided elsewhere, and not while that is unknown", async ({ page }) => {
+    const { api, markVoided, publishChange } = await openBook(page, BOOKS, "journal");
+    const update = page.getByTestId("accounting-entry-submit");
+    const warning = page.getByTestId("accounting-entry-voided-elsewhere");
     await startEdit(page);
-    await expect(page.getByTestId("accounting-entry-submit")).toBeEnabled();
+    await expect(update).toBeEnabled();
 
-    add({ ...entry("marker"), kind: "void-marker", lines: [] });
-    const marker = state.entriesByBook.get(BOOK_ID)?.find((saved) => saved.id === "marker");
-    if (marker) marker.voidedEntryId = ENTRY_ID;
+    const held = api.hold(ACCOUNTING_ACTIONS.getJournalEntries);
+    markVoided(ENTRY_ID);
     await publishChange();
+    await expect.poll(held.waiting).toBe(1);
+    await expect(update).toBeDisabled();
 
-    await expect(page.getByTestId("accounting-entry-voided-elsewhere")).toBeVisible();
-    await expect(page.getByTestId("accounting-entry-submit")).toBeDisabled();
+    api.fail(ACCOUNTING_ACTIONS.getJournalEntries, "journal unreadable");
+    await publishChange();
+    await expect(page.getByText("journal unreadable")).toBeVisible();
+    await expect(update).toBeDisabled();
+    await expect(warning).toHaveCount(0);
+
+    held.release();
+    await publishChange();
+    await expect(warning).toBeVisible();
+    await expect(update).toBeDisabled();
+
+    api.fail(ACCOUNTING_ACTIONS.getJournalEntries, "journal unreadable");
+    await publishChange();
+    await expect(page.getByText("journal unreadable")).toBeVisible();
+    await expect(warning).toBeVisible();
     await expect(memo(page)).toHaveValue("typed memo");
+    expect(api.sent(ACCOUNTING_ACTIONS.voidEntry)).toHaveLength(0);
   });
 
   test("saves what was on screen at Update, once, whatever happens between its two requests", async ({ page }) => {
-    const { api, publishChange } = await openBook(page, BOOKS, "journal");
+    const { api, markVoided, publishChange } = await openBook(page, BOOKS, "journal");
     await startEdit(page);
     api.fail(ACCOUNTING_ACTIONS.addEntries, "add refused");
     api.handlers.set(ACCOUNTING_ACTIONS.voidEntry, async (route) => {
-      const reread = page.waitForRequest((request) => request.postDataJSON?.()?.action === ACCOUNTING_ACTIONS.getJournalEntries);
+      markVoided(ENTRY_ID);
       await publishChange();
-      await reread;
+      await expect(page.getByTestId(`accounting-journal-row-voided-${ENTRY_ID}`)).toBeVisible();
+      await expect(page.getByTestId("accounting-entry-voided-elsewhere")).toHaveCount(0);
       await memo(page).fill("typed too late");
-      await route.fallback();
+      await route.fulfill({ json: { bookId: BOOK_ID } });
     });
 
     await page.getByTestId("accounting-entry-submit").click();
@@ -218,30 +297,54 @@ test.describe("Accounting journal — an entry being edited", () => {
     expect(api.sent(ACCOUNTING_ACTIONS.addEntries)).toMatchObject([{ entries: [{ memo: "typed memo", replacesEntryId: ENTRY_ID }] }]);
   });
 
-  test("is not left for the opening tab by an answer that is out of date", async ({ page }) => {
-    const { api, publishChange } = await openBook(page, BOOKS, "journal");
+  test("sends both requests of one Update to the project it was pressed in", async ({ page }) => {
+    const { api } = await openBook(page, BOOKS, "journal");
+    await pointAtProject(page, "project-a", "journal");
     await startEdit(page);
-    let answerLate = (): void => {};
-    const late = new Promise<void>((resolve) => {
-      answerLate = resolve;
-    });
-    const staleAnswered = page.waitForResponse((response) => response.headers()["x-stale"] === "1");
-    api.handlers.set(ACCOUNTING_ACTIONS.getOpeningBalances, async (route) => {
-      api.handlers.delete(ACCOUNTING_ACTIONS.getOpeningBalances);
-      await late;
-      await route.fulfill({ json: { bookId: BOOK_ID, opening: null }, headers: { "x-stale": "1" } });
-    });
+    const held = api.hold(ACCOUNTING_ACTIONS.voidEntry);
+    await page.getByTestId("accounting-entry-submit").click();
+    await expect.poll(held.waiting).toBe(1);
+
+    await pointAtProject(page, "project-b", "journal");
+    await expect.poll(() => api.sent(ACCOUNTING_ACTIONS.getJournalEntries).some((body) => body.project === "project-b")).toBe(true);
+    held.release();
+
+    await expect.poll(() => api.sent(ACCOUNTING_ACTIONS.addEntries).length).toBe(1);
+    expect(api.sent(ACCOUNTING_ACTIONS.voidEntry)).toMatchObject([{ project: "project-a", bookId: BOOK_ID }]);
+    expect(api.sent(ACCOUNTING_ACTIONS.addEntries)).toMatchObject([{ project: "project-a", bookId: BOOK_ID }]);
+  });
+
+  test("stays while the book has no opening, which is asked for once the form is closed", async ({ page }) => {
+    const { state, publishChange } = await openBook(page, BOOKS, "journal");
+    await startEdit(page);
+
+    const entries = state.entriesByBook.get(BOOK_ID) ?? [];
+    state.entriesByBook.set(
+      BOOK_ID,
+      entries.filter((saved) => saved.kind !== "opening"),
+    );
     await publishChange();
-    await expect.poll(() => api.handlers.has(ACCOUNTING_ACTIONS.getOpeningBalances)).toBe(false);
+
+    await expect(page.getByTestId("accounting-tab-opening")).toBeVisible();
+    await expect(memo(page)).toHaveValue("typed memo");
+    await page.getByTestId("accounting-entry-cancel-edit").click();
+    await expect(page.getByTestId("accounting-opening-form")).toBeVisible();
+  });
+
+  test("an answer about the opening that is out of date does not open its tab", async ({ page }) => {
+    const { api, publishChange } = await openBook(page, BOOKS, "journal");
+    await expect(page.getByTestId(`accounting-journal-row-${ENTRY_ID}`)).toBeVisible();
+    const stale = api.late(ACCOUNTING_ACTIONS.getOpeningBalances, { bookId: BOOK_ID, opening: null });
+    await publishChange();
+    await expect.poll(stale.asked).toBe(true);
     const newer = page.waitForResponse((response) => response.request().postDataJSON?.()?.action === ACCOUNTING_ACTIONS.getOpeningBalances);
     await publishChange();
     await (await newer).finished();
 
-    answerLate();
-    await (await staleAnswered).finished();
-    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await stale.answer();
 
-    await expect(memo(page)).toHaveValue("typed memo");
+    await expect(page.getByTestId(`accounting-journal-row-${ENTRY_ID}`)).toBeVisible();
+    await expect(page.getByTestId("accounting-opening-form")).toHaveCount(0);
   });
 });
 
@@ -249,6 +352,7 @@ test.describe("Accounting — opening balances being typed", () => {
   const saved = [{ id: BOOK_ID, name: "Drafts", entries: [opening("opening-saved", 7)] }];
   const empty = [{ id: BOOK_ID, name: "Drafts" }];
   const debit = (page: Page) => page.getByTestId("accounting-opening-debit-1000");
+  const credit = (page: Page) => page.getByTestId("accounting-opening-credit-3000");
   const asOf = (page: Page) => page.getByTestId("accounting-opening-asof");
   const changed = (page: Page) => page.getByTestId("accounting-opening-changed-elsewhere");
   const save = (page: Page) => page.getByTestId("accounting-opening-submit");
@@ -279,20 +383,45 @@ test.describe("Accounting — opening balances being typed", () => {
     await expect(debit(page)).toHaveValue("7");
   });
 
-  test("what is typed while the book is being read again stays", async ({ page }) => {
+  test("while the book is being read again, typing stays and saving waits for the answer", async ({ page }) => {
     const { api, replaceOpening, publishChange } = await openBook(page, saved, "opening");
     await expect(debit(page)).toHaveValue("7");
+    await expect(save(page)).toBeEnabled();
 
-    const release = api.hold(ACCOUNTING_ACTIONS.getOpeningBalances);
+    // The page reads the opening twice: for its tabs and for the form.
+    const held = api.hold(ACCOUNTING_ACTIONS.getOpeningBalances);
     replaceOpening(opening("opening-elsewhere", 9));
-    const asked = page.waitForRequest((request) => request.postDataJSON?.()?.action === ACCOUNTING_ACTIONS.getOpeningBalances);
     await publishChange();
-    await asked;
-    await debit(page).fill("42");
-    release();
+    await expect.poll(held.waiting).toBeGreaterThanOrEqual(2);
+    await expect(save(page)).toBeDisabled();
+    await asOf(page).fill("2026-02-03");
+    held.release();
 
     await expect(changed(page)).toBeVisible();
-    await expect(debit(page)).toHaveValue("42");
+    await expect(asOf(page)).toHaveValue("2026-02-03");
+    await expect(save(page)).toBeEnabled();
+  });
+
+  test("a draft the file catches up with is not a draft any more", async ({ page }) => {
+    const { replaceOpening, publishChange } = await openBook(page, saved, "opening");
+    await expect(debit(page)).toHaveValue("7");
+    await debit(page).fill("9");
+    await credit(page).fill("9");
+
+    replaceOpening(opening("opening-same", 9, "2026-01-01"));
+    await publishChange();
+    await expect(save(page)).toBeEnabled();
+    await expect(changed(page)).toHaveCount(0);
+
+    replaceOpening(opening("opening-elsewhere", 11));
+    await publishChange();
+    await expect(debit(page)).toHaveValue("11");
+
+    await debit(page).fill("7");
+    replaceOpening(opening("opening-later", 13));
+    await publishChange();
+    await expect(changed(page)).toBeVisible();
+    await expect(debit(page)).toHaveValue("7");
   });
 
   for (const undone of [false, true]) {
@@ -345,20 +474,146 @@ test.describe("Accounting — opening balances being typed", () => {
     await expect(asOf(page)).toHaveValue("2026-02-03");
   });
 
+  test("a chart of accounts that cannot be read is said, and can be read again", async ({ page }) => {
+    const { api } = await openBook(page, saved, "opening", (intercepted) => intercepted.fail(ACCOUNTING_ACTIONS.getAccounts, "accounts unreadable"));
+    await expect(page.getByTestId("accounting-opening-load-error")).toContainText("accounts unreadable");
+    await expect(save(page)).toBeDisabled();
+
+    api.handlers.delete(ACCOUNTING_ACTIONS.getAccounts);
+    await page.getByTestId("accounting-opening-retry").click();
+
+    await expect(debit(page)).toHaveValue("7");
+    await expect(save(page)).toBeEnabled();
+    await expect(page.getByTestId("accounting-opening-load-error")).toHaveCount(0);
+  });
+
+  const otherAccounts: FakeAccount[] = [
+    { code: "1900", name: "Other cash", type: "asset" },
+    { code: "3900", name: "Other equity", type: "equity" },
+  ];
+  const otherOpening = {
+    ...opening("opening-other", 21),
+    lines: [
+      { accountCode: "1900", debit: 21 },
+      { accountCode: "3900", credit: 21 },
+    ],
+  };
+  const otherDebit = (page: Page) => page.getByTestId("accounting-opening-debit-1900");
+
   test("a draft is neither shown nor saved in another book, nor found again on the way back", async ({ page }) => {
     const { api } = await openBook(page, [...empty, { id: OTHER_BOOK_ID, name: "Other" }], "opening");
     await expect(page.getByTestId("accounting-opening-none")).toBeVisible();
     await debit(page).fill("42");
 
-    const release = api.hold(ACCOUNTING_ACTIONS.getOpeningBalances);
+    const held = api.hold(ACCOUNTING_ACTIONS.getOpeningBalances);
     await page.getByTestId("accounting-book-select").selectOption(OTHER_BOOK_ID);
     await expect(page.getByTestId("accounting-opening-none")).toHaveCount(0);
     await expect(save(page)).toBeDisabled();
     await page.getByTestId("accounting-book-select").selectOption(BOOK_ID);
     await expect(save(page)).toBeDisabled();
-    release();
+    held.release();
 
     await expect(save(page)).toBeEnabled();
     await expect(debit(page)).toHaveValue("");
+  });
+
+  test("another book is filled in with its own accounts only, however late the first book's arrive", async ({ page }) => {
+    const { state, api, publishChange } = await openBook(page, [...saved, { id: OTHER_BOOK_ID, name: "Other", entries: [otherOpening] }], "opening");
+    const own = state.accountsByBook.get(BOOK_ID) ?? [];
+    state.accountsByBook.set(OTHER_BOOK_ID, otherAccounts);
+    await expect(debit(page)).toHaveValue("7");
+    const stale = api.late(ACCOUNTING_ACTIONS.getAccounts, { bookId: BOOK_ID, accounts: own });
+    await publishChange();
+    await expect.poll(stale.asked).toBe(true);
+
+    const held = api.hold(ACCOUNTING_ACTIONS.getAccounts);
+    await page.getByTestId("accounting-book-select").selectOption(OTHER_BOOK_ID);
+    await expect(page.getByTestId("accounting-opening-existing")).toBeVisible();
+    await expect(debit(page)).toHaveCount(0);
+    await expect(save(page)).toBeDisabled();
+    held.release();
+    await expect(otherDebit(page)).toHaveValue("21");
+
+    await stale.answer();
+
+    await expect(otherDebit(page)).toHaveValue("21");
+    await expect(debit(page)).toHaveCount(0);
+  });
+
+  test("another project is filled in with its own accounts only, though the book's id is the same", async ({ page }) => {
+    const { api } = await openBook(page, saved, "opening");
+    await expect(debit(page)).toHaveValue("7");
+    await asOf(page).fill("2026-02-03");
+    api.handlers.set(ACCOUNTING_ACTIONS.getAccounts, (route) =>
+      route.request().postDataJSON().project === "project-b" ? route.fulfill({ json: { bookId: BOOK_ID, accounts: otherAccounts } }) : route.fallback(),
+    );
+    api.handlers.set(ACCOUNTING_ACTIONS.getOpeningBalances, (route) =>
+      route.request().postDataJSON().project === "project-b" ? route.fulfill({ json: { bookId: BOOK_ID, opening: otherOpening } }) : route.fallback(),
+    );
+
+    await pointAtProject(page, "project-b", "opening");
+
+    await expect(otherDebit(page)).toHaveValue("21");
+    await expect(debit(page)).toHaveCount(0);
+    await expect(asOf(page)).toHaveValue("2026-01-01");
+    expect(api.sent(ACCOUNTING_ACTIONS.getBooks).some((body) => body.project === "project-b")).toBe(true);
+  });
+
+  test("the first book of one project is not opened in the next one", async ({ page }) => {
+    const { api } = await openBook(page, [], "opening");
+    await page.getByTestId("accounting-new-book-name").fill("First");
+    const held = api.hold(ACCOUNTING_ACTIONS.getBooks);
+    await page.getByTestId("accounting-new-book-submit").click();
+    await expect.poll(held.waiting).toBe(1);
+    const other = { id: OTHER_BOOK_ID, name: "Other", currency: "USD", createdAt: CREATED_AT };
+    api.handlers.set(ACCOUNTING_ACTIONS.getBooks, (route) => route.fulfill({ json: { books: [other, { ...other, id: BOOK_ID, name: "Drafts" }] } }));
+    await pointAtProject(page, "project-b", "settings");
+    await expect(page.getByTestId("accounting-book-select")).toHaveValue(BOOK_ID);
+
+    const late = page.waitForResponse((response) => response.request().postDataJSON?.()?.action === ACCOUNTING_ACTIONS.getBooks);
+    held.release();
+    await (await late).finished();
+    await repainted(page);
+
+    await expect(page.getByTestId("accounting-book-select")).toHaveValue(BOOK_ID);
+  });
+
+  test("a save that ends after the book was left does not close the form of the next one", async ({ page }) => {
+    const { api } = await openBook(page, [...saved, { id: OTHER_BOOK_ID, name: "Other" }], "opening");
+    await expect(save(page)).toBeEnabled();
+    const held = api.hold(ACCOUNTING_ACTIONS.setOpeningBalances);
+    await save(page).click();
+    await expect.poll(held.waiting).toBe(1);
+    await page.getByTestId("accounting-book-select").selectOption(OTHER_BOOK_ID);
+    await expect(save(page)).toBeEnabled();
+    await debit(page).fill("42");
+
+    const done = page.waitForResponse((response) => response.request().postDataJSON?.()?.action === ACCOUNTING_ACTIONS.setOpeningBalances);
+    held.release();
+    await (await done).finished();
+    await repainted(page);
+
+    await expect(debit(page)).toHaveValue("42");
+    expect(api.sent(ACCOUNTING_ACTIONS.setOpeningBalances)).toMatchObject([{ bookId: BOOK_ID }]);
+  });
+
+  test("a list of books that is out of date does not take a new book away", async ({ page }) => {
+    const { state, api, publish } = await openBook(page, empty, "opening");
+    await expect(page.getByTestId("accounting-opening-none")).toBeVisible();
+    const stale = api.late(ACCOUNTING_ACTIONS.getBooks, { books: [...state.books] });
+    await publish(ACCOUNTING_BOOKS_CHANNEL, {});
+    await expect.poll(stale.asked).toBe(true);
+    const [first] = state.books;
+    if (first) state.books.push({ ...first, id: OTHER_BOOK_ID, name: "Other" });
+    state.accountsByBook.set(OTHER_BOOK_ID, state.accountsByBook.get(BOOK_ID) ?? []);
+    state.entriesByBook.set(OTHER_BOOK_ID, []);
+    await publish(ACCOUNTING_BOOKS_CHANNEL, {});
+    await page.getByTestId("accounting-book-select").selectOption(OTHER_BOOK_ID);
+    await expect(save(page)).toBeEnabled();
+    await debit(page).fill("42");
+
+    await stale.answer();
+
+    await expect(debit(page)).toHaveValue("42");
   });
 });

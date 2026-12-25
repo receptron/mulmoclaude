@@ -1,11 +1,11 @@
 <template>
-  <div v-if="loadError" class="flex items-center gap-2 mb-3">
-    <p class="text-xs text-red-500" data-testid="accounting-opening-load-error">{{ t("pluginAccounting.common.error", { error: loadError }) }}</p>
+  <div v-if="shownLoadError" class="flex items-center gap-2 mb-3">
+    <p class="text-xs text-red-500" data-testid="accounting-opening-load-error">{{ t("pluginAccounting.common.error", { error: shownLoadError }) }}</p>
     <button
       type="button"
       class="h-8 px-2.5 rounded border border-gray-300 text-sm text-gray-600 hover:bg-gray-50"
       data-testid="accounting-opening-retry"
-      @click="loadExisting"
+      @click="retryLoad"
     >
       {{ t("pluginAccounting.common.retry") }}
     </button>
@@ -120,8 +120,15 @@ const api = useAccountingApi();
 
 const { t } = useAccountingI18n();
 
-const props = defineProps<{ bookId: string; accounts: Account[]; currency: string; version: number }>();
-const emit = defineEmits<{ submitted: [] }>();
+const props = defineProps<{
+  bookId: string;
+  accounts: Account[];
+  accountsLoaded: boolean;
+  accountsError?: string | null | undefined;
+  currency: string;
+  version: number;
+}>();
+const emit = defineEmits<{ submitted: []; reloadAccounts: [] }>();
 
 const showAccountsModal = ref(false);
 
@@ -133,13 +140,24 @@ const error = ref<string | null>(null);
 const successMessage = ref<string | null>(null);
 const { begin: beginLoad, isCurrent: isCurrentLoad } = useLatestRequest();
 const loadError = ref<string | null>(null);
+const loading = ref(false);
+const shownLoadError = computed(() => loadError.value ?? props.accountsError ?? null);
 
-// What was last read from the book, null until a read succeeded. Until then
-// the form is disabled: saving would replace an opening nobody has seen.
-const baseline = ref<{ snapshot: string; openingId: string | null } | null>(null);
-const ready = computed(() => baseline.value !== null && props.accounts.length > 0);
-const dirty = computed(() => baseline.value !== null && openingSnapshot(asOfDate.value, rows.value) !== baseline.value.snapshot);
-const changedElsewhere = computed(() => !submitting.value && baseline.value !== null && (existing.value?.id ?? null) !== baseline.value.openingId);
+interface OpeningOnFile {
+  snapshot: string;
+  openingId: string | null;
+}
+
+// What the form was filled with, and what the last read found: they differ
+// when the opening changed during a draft. Null until a read succeeded, and
+// until then the form is disabled: saving would replace an opening nobody has seen.
+const filledWith = ref<OpeningOnFile | null>(null);
+const lastRead = ref<OpeningOnFile | null>(null);
+const ready = computed(() => filledWith.value !== null && props.accountsLoaded);
+const formSnapshot = computed(() => openingSnapshot(asOfDate.value, rows.value));
+const matchesLastRead = computed(() => formSnapshot.value === lastRead.value?.snapshot);
+const dirty = computed(() => filledWith.value !== null && formSnapshot.value !== filledWith.value.snapshot && !matchesLastRead.value);
+const changedElsewhere = computed(() => !submitting.value && filledWith.value?.openingId !== lastRead.value?.openingId && !matchesLastRead.value);
 
 const bsAccounts = computed(() =>
   props.accounts.filter((account) => (account.type === "asset" || account.type === "liability" || account.type === "equity") && account.active !== false),
@@ -191,7 +209,9 @@ const imbalance = computed<number>(() => {
 // marker so the user can unlock the rest of the UI without
 // committing to specific balances on day one.
 const balanced = computed(() => Math.abs(imbalance.value) <= 0.005);
-const canSubmit = computed(() => ready.value && loadError.value === null && balanced.value && !submitting.value);
+// Not while the opening is being read again: it may be one nobody has seen.
+const upToDate = computed(() => ready.value && !loading.value && loadError.value === null);
+const canSubmit = computed(() => upToDate.value && props.accounts.length > 0 && balanced.value && !submitting.value);
 const imbalanceText = computed(() => formatAmount(imbalance.value, props.currency));
 const step = computed(() => inputStepFor(props.currency));
 
@@ -234,27 +254,43 @@ function freshRows(): Record<string, OpeningRow> {
   return out;
 }
 
-function showOpening(opening: JournalEntry | null): void {
+function rowsOf(opening: JournalEntry | null): Record<string, OpeningRow> {
   const next = freshRows();
   for (const line of opening?.lines ?? []) {
     next[line.accountCode] = { debit: line.debit ?? null, credit: line.credit ?? null };
   }
-  asOfDate.value = opening?.date ?? localDateString();
-  rows.value = next;
-  baseline.value = { snapshot: openingSnapshot(asOfDate.value, next), openingId: opening?.id ?? null };
+  return next;
+}
+
+function takeOpening(opening: JournalEntry | null): void {
+  const wasDirty = dirty.value;
+  const date = opening?.date ?? localDateString();
+  const next = rowsOf(opening);
+  existing.value = opening;
+  lastRead.value = { snapshot: openingSnapshot(date, next), openingId: opening?.id ?? null };
+  if (!wasDirty && !matchesLastRead.value) {
+    asOfDate.value = date;
+    rows.value = next;
+  }
+  if (matchesLastRead.value) filledWith.value = lastRead.value;
 }
 
 async function loadExisting(): Promise<void> {
   const token = beginLoad();
-  const result = await api.getOpeningBalances(props.bookId);
-  if (!isCurrentLoad(token)) return;
-  if (!result.ok) {
-    loadError.value = result.error;
-    return;
+  loading.value = true;
+  try {
+    const result = await api.getOpeningBalances(props.bookId);
+    if (!isCurrentLoad(token)) return;
+    loadError.value = result.ok ? null : result.error;
+    if (result.ok) takeOpening(result.data.opening);
+  } finally {
+    if (isCurrentLoad(token)) loading.value = false;
   }
-  loadError.value = null;
-  existing.value = result.data.opening;
-  if (!dirty.value) showOpening(result.data.opening);
+}
+
+function retryLoad(): void {
+  if (props.accountsError) emit("reloadAccounts");
+  void loadExisting();
 }
 
 async function onSubmit(): Promise<void> {

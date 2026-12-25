@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { openingSnapshot, type OpeningRow } from "../src/vue/components/openingDraft";
 
 const DATE = "2026-01-01";
-const SAVED: Record<string, OpeningRow> = { "1000": { debit: 7, credit: null }, "3000": { debit: null, credit: 7 } };
+const CASH: OpeningRow = { debit: 7, credit: null };
+const EQUITY: OpeningRow = { debit: null, credit: 7 };
+const SAVED: Record<string, OpeningRow> = { "1000": CASH, "3000": EQUITY };
 // `v-model.number` hands the component a string when a field is cleared.
 const CLEARED: OpeningRow = JSON.parse('{"debit":"","credit":""}');
 
@@ -18,8 +20,7 @@ describe("openingSnapshot", () => {
   });
 
   it("is the same whatever the order of the rows", () => {
-    const reversed = Object.fromEntries(Object.entries({ b1: SAVED["1000"], a1: SAVED["3000"] }).reverse());
-    assert.equal(openingSnapshot(DATE, reversed), openingSnapshot(DATE, { b1: SAVED["1000"], a1: SAVED["3000"] }));
+    assert.equal(openingSnapshot(DATE, { b1: CASH, a1: EQUITY }), openingSnapshot(DATE, { a1: EQUITY, b1: CASH }));
   });
 
   it("counts an empty row, a zero and a cleared field as nothing", () => {

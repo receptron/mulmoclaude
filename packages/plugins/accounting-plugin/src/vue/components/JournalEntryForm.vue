@@ -160,7 +160,7 @@
         <button
           type="submit"
           class="h-8 px-3 rounded bg-blue-600 hover:bg-blue-700 text-white text-sm disabled:opacity-50"
-          :disabled="!balanced || submitting || editLocked || voidedElsewhere"
+          :disabled="!canSubmit"
           data-testid="accounting-entry-submit"
         >
           {{ submitButtonLabel }}
@@ -196,6 +196,9 @@ const props = defineProps<{
   country?: SupportedCountryCode | undefined;
   entryToEdit?: JournalEntry | null | undefined;
   originalVoided?: boolean | undefined;
+  /** The journal is being read again, or that failed: whether the
+   *  original still stands is not known. */
+  originalUnverified?: boolean | undefined;
 }>();
 const emit = defineEmits<{ submitted: []; cancel: [] }>();
 
@@ -328,6 +331,9 @@ const hasAtLeastTwoPostableLines = computed(() => {
 const anyTaxLine = computed(() => lines.value.some(isTaxLine));
 const hasTaxRegistrationIdError = computed(() => lines.value.some(isTaxRegistrationIdInvalid));
 const balanced = computed(() => Math.abs(imbalance.value) <= 0.005 && hasAtLeastTwoPostableLines.value && !hasTaxRegistrationIdError.value);
+const canSubmit = computed(
+  () => balanced.value && !submitting.value && !editLocked.value && !voidedElsewhere.value && !(isEditing.value && props.originalUnverified),
+);
 const imbalanceText = computed(() => formatAmount(imbalance.value, props.currency));
 const step = computed(() => inputStepFor(props.currency));
 
@@ -375,7 +381,7 @@ function toApiLines(): JournalLine[] {
 }
 
 async function onSubmit(): Promise<void> {
-  if (submitting.value || !balanced.value || editLocked.value || voidedElsewhere.value) return;
+  if (!canSubmit.value) return;
   submitting.value = true;
   error.value = null;
   successMessage.value = null;
@@ -389,6 +395,9 @@ async function onSubmit(): Promise<void> {
     // original. On any error: show the message, user must Cancel
     // and re-enter manually.
     const editingId = props.entryToEdit?.id;
+    // The card can be pointed at another project or book between the two requests.
+    const { bookId } = props;
+    const heldApi = api.heldToCurrentProject();
     // Built before the void: the fields stay editable while it is under way,
     // and the account list can change with it.
     const replacement = {
@@ -399,8 +408,8 @@ async function onSubmit(): Promise<void> {
     };
     if (editingId) {
       editAttempted.value = true;
-      const voidResult = await api.voidEntry({
-        bookId: props.bookId,
+      const voidResult = await heldApi.voidEntry({
+        bookId,
         entryId: editingId,
         reason: t("pluginAccounting.entryForm.editVoidReason"),
       });
@@ -409,8 +418,8 @@ async function onSubmit(): Promise<void> {
         return;
       }
     }
-    const result = await api.addEntries({
-      bookId: props.bookId,
+    const result = await heldApi.addEntries({
+      bookId,
       entries: [replacement],
     });
     if (!result.ok) {
