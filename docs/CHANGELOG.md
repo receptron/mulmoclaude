@@ -12,6 +12,10 @@ Ships `@mulmoclaude/accounting-plugin@6.2.0`, `@mulmoclaude/chart-plugin@6.0.3`,
 
 ### Fixed
 
+#### Opening a document no longer copies it into the browser's storage in an app without a Chat button (#3934)
+
+The document view keeps the text the agent last saw, so that the Chat button can send the difference. It also kept that copy, the document's full text, in `localStorage` in an app that shows no Chat button, where nothing ever used it. Such an app now stores nothing. Copies stored by an earlier version stay until the browser's site data is cleared.
+
 #### Accounting keeps what is being typed when the book changes elsewhere (#3917)
 
 An entry being edited in the journal went back to its saved text, and opening balances being typed were cleared, whenever another tab or an agent changed the same book. Changing the journal's account or date filter during an edit did the same. Both drafts now stay. The opening form says when the opening on file was changed elsewhere, and cannot be typed in or saved before that opening has been read. While an entry is being edited, Update is disabled once a refresh of the journal reports that the entry was voided elsewhere, and until that refresh has succeeded. Opening balances on an account that has been deactivated since are now shown and saved with the others; their rows used to disappear and saving dropped them.
