@@ -33,6 +33,8 @@ import { transformResolvableUrlsInHtml } from "./htmlSrcAttrs.js";
 //   - `src/components/FilesView.vue` (when previewing a .md file)
 //   - `src/plugins/markdown/View.vue` (via post-`marked` HTML rewriter)
 
+export type MarkdownLexer = (markdown: string) => Token[];
+
 function shouldSkip(url: string): boolean {
   if (url.startsWith("data:")) return true;
   if (url.startsWith("http://") || url.startsWith("https://")) return true;
@@ -238,6 +240,9 @@ function renderToken(token: Token, basePath: string, out: string[]): void {
  *   (e.g. `"wiki/pages"` for `wiki/pages/foo.md`), or a POSIX absolute
  *   path, which yields absolute file paths for relative refs. Omit or
  *   pass `""` when resolving refs against the workspace root.
+ * @param lex The lexer of the `marked` instance that renders the result, when
+ *   that is not the global one. A syntax only one of them knows (a formula)
+ *   would otherwise be rewritten inside.
  *
  * Also rewrites the `src` attribute of raw `<img>` tags inside HTML
  * blocks / inline HTML so a page mixing both syntaxes resolves the
@@ -250,8 +255,8 @@ function renderToken(token: Token, basePath: string, out: string[]): void {
  * 404 regardless, and passing through lets the user see the broken
  * ref instead of silently re-pointing it.
  */
-export function rewriteMarkdownImageRefs(markdown: string, basePath = ""): string {
-  const tokens = marked.lexer(markdown);
+export function rewriteMarkdownImageRefs(markdown: string, basePath = "", lex: MarkdownLexer = (text) => marked.lexer(text)): string {
+  const tokens = lex(markdown);
   const parts: string[] = [];
   for (const token of tokens) renderToken(token, basePath, parts);
   return parts.join("");

@@ -1,7 +1,7 @@
 // The `marked` instance presented documents render through. The package is
 // external to this bundle, so its global instance belongs to the host: extending
 // that one changes every other Markdown view of the host.
-import { Marked, type MarkedExtension } from "marked";
+import { Marked, type MarkedExtension, type Token } from "marked";
 import { codeCopyExtension } from "@mulmoclaude/markdown-utils/markdown/codeCopyExtension";
 import { mathExtension } from "@mulmoclaude/markdown-utils/markdown/mathExtension";
 import { mermaidExtension } from "@mulmoclaude/markdown-utils/markdown/mermaidExtension";
@@ -25,6 +25,11 @@ let documentMarked = createDocumentMarked([]);
  *  (syntax colours, link rules). Replaces what an earlier call set. */
 export function setDocumentMarkdownExtensions(extensions: readonly MarkedExtension[]): void {
   documentMarked = createDocumentMarked(extensions);
+}
+
+/** The tokens `parseDocumentMarkdown` renders, for a pass that edits the source first. */
+export function lexDocumentMarkdown(markdown: string): Token[] {
+  return documentMarked.lexer(markdown);
 }
 
 /** Unsanitised HTML: the caller passes it through `sanitizeMarkdownHtml`. */

@@ -262,7 +262,7 @@ import { DEFAULT_DOCUMENT_BOOKMARK_PATTERN, compileBookmarkPattern, findDocument
 import { formatScalarField, sanitizeMarkdownHtml, useMarkdownDoc, useClipboardCopy, useFileWatch } from "@mulmoclaude/core/plugin-vue";
 import type { ToolResult } from "gui-chat-protocol";
 import { documentPathOf, type MarkdownToolData } from "./definition";
-import { parseDocumentMarkdown } from "./documentMarked";
+import { lexDocumentMarkdown, parseDocumentMarkdown } from "./documentMarked";
 import { createAutoSaver } from "./autoSaver";
 import { createWriteQueue, documentKeyOf } from "./writeQueue";
 import { createOwnWrites } from "./ownWrites";
@@ -924,7 +924,7 @@ function renderBody(body: string): string {
   // content we have no path, so basePath is empty and only rooted
   // references get rewritten.
   const basePath = documentBaseDir.value ?? "";
-  const withImages = rewriteMarkdownImageRefs(body, basePath);
+  const withImages = rewriteMarkdownImageRefs(body, basePath, lexDocumentMarkdown);
   // Strip the `disabled=""` attribute marked puts on GFM task
   // checkboxes and tag them so `onMarkdownClick` can find them
   // (#775). Inline content (no file backing) gets the same

@@ -1,7 +1,8 @@
 import { afterEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { marked, type MarkedExtension } from "marked";
-import { parseDocumentMarkdown, setDocumentMarkdownExtensions } from "../src/plugins/markdown/documentMarked.js";
+import { rewriteMarkdownImageRefs } from "@mulmoclaude/markdown-utils/image/rewriteMarkdownImageRefs";
+import { lexDocumentMarkdown, parseDocumentMarkdown, setDocumentMarkdownExtensions } from "../src/plugins/markdown/documentMarked.js";
 
 const FENCE = "```";
 const DOCUMENT = [
@@ -54,6 +55,13 @@ describe("parseDocumentMarkdown", () => {
     assert.match(parseDocumentMarkdown("`a`"), /data-host="1"/);
     setDocumentMarkdownExtensions([]);
     assert.doesNotMatch(parseDocumentMarkdown("`a`"), /data-host/);
+  });
+
+  it("keeps an image-shaped part of a formula while image references are resolved", () => {
+    const source = "$n![k](x.png)$ and ![k](x.png)";
+    const resolved = rewriteMarkdownImageRefs(source, "docs", lexDocumentMarkdown);
+    assert.ok(resolved.startsWith("$n![k](x.png)$ and ![k](/"), resolved);
+    assert.match(parseDocumentMarkdown(resolved), /data-math-pending[^>]*>n!\[k\]\(x\.png\)</);
   });
 
   it("lets no host extension undo the raw-HTML rule", () => {

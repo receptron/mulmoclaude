@@ -5,9 +5,20 @@
 import { test, expect, type Page } from "@playwright/test";
 import { OTHER_SESSION_ID, mockPresentDocument, openSession, switchToOtherSession } from "../fixtures/present-document";
 
-const DOC_CONTENT = ["# Bookmarked document", "", "Energy $E=mc^2$", "", "```js", "const answer = 42;", "```", "", "See `artifacts/a/report.pdf`.", ""].join(
-  "\n",
-);
+const DOC_CONTENT = [
+  "# Bookmarked document",
+  "",
+  "Energy $E=mc^2$",
+  "",
+  "```js",
+  "const answer = 42;",
+  "```",
+  "",
+  "See `artifacts/a/report.pdf`.",
+  "",
+  "[[amazon:B00ICN066A]]",
+  "",
+].join("\n");
 const REPLY = "Reply energy $E=mc^2$ here";
 
 async function mockReplyInOtherSession(page: Page): Promise<void> {
@@ -24,12 +35,13 @@ async function mockReplyInOtherSession(page: Page): Promise<void> {
   );
 }
 
-test("a presented document gets the host's syntax colours and file links", async ({ page }) => {
+test("a presented document gets the host's syntax colours, file links and wiki embeds", async ({ page }) => {
   await mockPresentDocument(page, { content: DOC_CONTENT });
   await openSession(page);
   await expect(page.locator(".hljs-keyword").filter({ hasText: "const" }).first()).toBeVisible();
   await expect(page.locator('a[data-workspace-path="artifacts/a/report.pdf"]').first()).toBeVisible();
   await expect(page.locator("[data-code-copy]").first()).toBeAttached();
+  await expect(page.locator('a[href*="B00ICN066A"]').first()).toBeAttached();
 });
 
 test("a reply reads the same after a document has been opened", async ({ page }) => {
