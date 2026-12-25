@@ -4,11 +4,14 @@ import { loadedPageOf } from "../../../src/plugins/wiki/loadedPage.js";
 
 describe("loadedPageOf", () => {
   it("is the file the server read, not the name that was asked for", () => {
-    assert.deepEqual(loadedPageOf({ action: "page", pageName: "project-notes" }, "project"), { pageName: "project-notes" });
+    assert.deepEqual(loadedPageOf({ action: "page", pageName: "project-notes", content: "# Notes" }, "project"), {
+      pageName: "project-notes",
+      fileText: "# Notes",
+    });
   });
 
   it("falls back to the requested name when the response names none", () => {
-    assert.deepEqual(loadedPageOf({ action: "page" }, "project"), { pageName: "project" });
+    assert.deepEqual(loadedPageOf({ action: "page" }, "project"), { pageName: "project", fileText: "" });
     assert.equal(loadedPageOf({ action: "page" }, null), null);
   });
 

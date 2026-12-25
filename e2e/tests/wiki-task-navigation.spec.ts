@@ -5,6 +5,7 @@ import { test, expect, type Page, type Route } from "@playwright/test";
 import { mockAllApis } from "../fixtures/api";
 
 const SUCCESS = 200;
+const CONFLICT = 409;
 const SERVER_ERROR = 500;
 const OLD_ALPHA = "# Alpha\n\n[[beta]]\n\n- [ ] alpha task\n";
 const NEW_ALPHA = "# Alpha\n\n[[beta]]\n\n- [ ] newer alpha task\n";
@@ -16,6 +17,7 @@ interface WikiRequest {
   action: string;
   pageName: string;
   content?: string;
+  baseContent?: string;
 }
 
 /** A wiki whose answers can be held back, per kind of request and page. */
@@ -70,11 +72,16 @@ class WikiServer {
     this.saves.push(body);
     await this.waitForRelease("save", body.pageName);
     if (this.saveStatus !== SUCCESS) return route.fulfill({ status: this.saveStatus, json: { error: "disk full" } });
-    return route.fulfill({ json: { data: {} } });
+    const fileText = this.texts.get(body.pageName);
+    if (body.baseContent !== fileText) return route.fulfill({ status: CONFLICT, json: { error: "page changed" } });
+    const content = body.content ?? "";
+    this.texts.set(body.pageName, content);
+    return route.fulfill({ json: { data: { content } } });
   }
 }
 
-const save = (pageName: string, content: string): WikiRequest => ({ action: "save", pageName, content });
+/** The save that checking the only task of `text` should send. */
+const checkedSave = (pageName: string, text: string): WikiRequest => ({ action: "save", pageName, content: checked(text), baseContent: text });
 const taskOf = (page: Page) => page.locator(".wiki-content input.md-task");
 
 async function serveWiki(page: Page): Promise<WikiServer> {
@@ -102,13 +109,13 @@ async function followLinkToBeta(page: Page): Promise<void> {
 test("saves the page on screen", async ({ page }) => {
   const wiki = await openAlpha(page);
   await taskOf(page).click();
-  await expect.poll(() => wiki.saves).toEqual([save("alpha", checked(OLD_ALPHA))]);
+  await expect.poll(() => wiki.saves).toEqual([checkedSave("alpha", OLD_ALPHA)]);
 });
 
 test("saves to the file that was read when the address names it only roughly", async ({ page }) => {
   const wiki = await openAlpha(page, "alph");
   await taskOf(page).click();
-  await expect.poll(() => wiki.saves).toEqual([save("alpha", checked(OLD_ALPHA))]);
+  await expect.poll(() => wiki.saves).toEqual([checkedSave("alpha", OLD_ALPHA)]);
 });
 
 test("refuses a click while the next page is loading, then saves that page's own text", async ({ page }) => {
@@ -121,7 +128,7 @@ test("refuses a click while the next page is loading, then saves that page's own
   wiki.release("load", "beta");
   await expect(page.getByText("beta task")).toBeVisible();
   await taskOf(page).click();
-  await expect.poll(() => wiki.saves).toEqual([save("beta", checked(BETA))]);
+  await expect.poll(() => wiki.saves).toEqual([checkedSave("beta", BETA)]);
 });
 
 test("refuses a click after the next page failed to load, until a page is loaded again", async ({ page }) => {
@@ -137,7 +144,7 @@ test("refuses a click after the next page failed to load, until a page is loaded
   await page.goBack();
   await expect(page.getByText("newer alpha task")).toBeVisible();
   await taskOf(page).click();
-  await expect.poll(() => wiki.saves).toEqual([save("alpha", checked(NEW_ALPHA))]);
+  await expect.poll(() => wiki.saves).toEqual([checkedSave("alpha", NEW_ALPHA)]);
 });
 
 test("saves the next page while the reload of a failed save is still on its way", async ({ page }) => {
@@ -151,7 +158,7 @@ test("saves the next page while the reload of a failed save is still on its way"
   await followLinkToBeta(page);
   await expect(page.getByText("beta task")).toBeVisible();
   await taskOf(page).click();
-  await expect.poll(() => wiki.saves).toEqual([save("alpha", checked(OLD_ALPHA)), save("beta", checked(BETA))]);
+  await expect.poll(() => wiki.saves).toEqual([checkedSave("alpha", OLD_ALPHA), checkedSave("beta", BETA)]);
 });
 
 test("does not put older text back when a reload is overtaken by a new load of the same page", async ({ page }) => {
@@ -169,7 +176,7 @@ test("does not put older text back when a reload is overtaken by a new load of t
   await page.goBack();
   await expect(page.getByText("newer alpha task")).toBeVisible();
   await taskOf(page).click();
-  await expect.poll(() => wiki.saves.at(-1)).toEqual(save("alpha", checked(NEW_ALPHA)));
+  await expect.poll(() => wiki.saves.at(-1)).toEqual(checkedSave("alpha", NEW_ALPHA));
 });
 
 test("does not send a waiting save after the wiki has been left", async ({ page }) => {
@@ -192,7 +199,7 @@ test("does not send a waiting save after the wiki has been left", async ({ page 
   await page.goBack();
   await expect(page.getByText("newer alpha task")).toBeVisible();
   await taskOf(page).click();
-  await expect.poll(() => wiki.saves).toEqual([save("alpha", checked(OLD_ALPHA)), save("alpha", checked(NEW_ALPHA))]);
+  await expect.poll(() => wiki.saves).toEqual([checkedSave("alpha", OLD_ALPHA), checkedSave("alpha", NEW_ALPHA)]);
 });
 
 test("a page shown in an old chat takes clicks once its current text has been read", async ({ page }) => {
@@ -224,5 +231,29 @@ test("a page shown in an old chat takes clicks once its current text has been re
   wiki.release("reload", "alpha");
   await expect(page.locator(".wiki-content").getByText("newer alpha task")).toBeVisible();
   await taskOf(page).click();
-  await expect.poll(() => wiki.saves).toEqual([save("alpha", checked(NEW_ALPHA))]);
+  await expect.poll(() => wiki.saves).toEqual([checkedSave("alpha", NEW_ALPHA)]);
+});
+
+test("does not overwrite a page that has changed since it was read, and shows its new text", async ({ page }) => {
+  const wiki = await openAlpha(page);
+  wiki.texts.set("alpha", NEW_ALPHA);
+  await taskOf(page).click();
+  await expect(page.getByText("page changed")).toBeVisible();
+  await expect(page.getByText("newer alpha task")).toBeVisible();
+  expect(wiki.texts.get("alpha")).toBe(NEW_ALPHA);
+  await taskOf(page).click();
+  await expect.poll(() => wiki.texts.get("alpha")).toBe(checked(NEW_ALPHA));
+});
+
+test("saves two clicks in a row, the second on top of the first", async ({ page }) => {
+  const wiki = await openAlpha(page);
+  wiki.hold("save", "alpha");
+  await taskOf(page).click();
+  await expect(taskOf(page)).toBeChecked();
+  await taskOf(page).click();
+  await expect(taskOf(page)).not.toBeChecked();
+  await expect.poll(() => wiki.waiting("save", "alpha")).toBe(1);
+  wiki.release("save", "alpha");
+  const second = { action: "save", pageName: "alpha", content: OLD_ALPHA, baseContent: checked(OLD_ALPHA) };
+  await expect.poll(() => wiki.saves).toEqual([checkedSave("alpha", OLD_ALPHA), second]);
 });

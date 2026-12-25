@@ -11,14 +11,12 @@ const props = defineProps<{
   /** The live page, supplied by the parent so the detail view can diff
    *  against it without an extra fetch. Null when `slug` is not loaded. */
   current: PageText | null;
-  beforeRestore: () => Promise<void>;
 }>();
 
 const emit = defineEmits<{
   /** Bubbled up from the detail view after a successful restore.
    *  The parent (View.vue) handles the tab switch + success toast. */
   restored: [];
-  restoreFailed: [];
 }>();
 
 const { t } = useI18n();
@@ -131,10 +129,8 @@ function onRestored(): void {
       :summary="selectedSummary"
       :previous-summary="previousSummary"
       :current="props.current"
-      :before-restore="props.beforeRestore"
       @back="clearSelection"
       @restored="onRestored"
-      @restore-failed="emit('restoreFailed')"
     />
 
     <!-- Empty state -->

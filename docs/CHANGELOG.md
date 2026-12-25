@@ -16,7 +16,7 @@ An entry being edited in the journal went back to its saved text, and opening ba
 
 #### A checkbox click in the wiki could overwrite another page (#3924)
 
-After following a link in the wiki, the previous page stays on screen until the next one has loaded. Clicking a task checkbox in that time saved the previous page's text over the next page, and so did a click after the next page had failed to load. The same could happen right after restoring an old version, and when a page had been opened by a name that only roughly matches its file. A click now saves only to the file whose text is on screen. It is undone while another page is loading, and in a wiki page shown in a chat until the page's current text has been read.
+After following a link in the wiki, the previous page stays on screen until the next one has loaded. Clicking a task checkbox in that time saved the previous page's text over the next page, and so did a click after the next page had failed to load. The same could happen right after restoring an old version, and when a page had been opened by a name that only roughly matches its file. A click now saves only to the file whose text is on screen. It is undone while another page is loading, and in a wiki page shown in a chat until the page's current text has been read. A click on a page that was changed elsewhere since it was loaded, for example by an agent or a restore, is refused and the current text is shown.
 
 #### The wiki's History tab could compare a version with another page (#3926)
 

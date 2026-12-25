@@ -6,7 +6,11 @@ const onScreen = { body: "# Alpha", meta: { title: "Alpha" } };
 
 describe("currentTextOf", () => {
   it("is the text on screen when it belongs to the page", () => {
-    assert.equal(currentTextOf("alpha", { pageName: "alpha" }, onScreen), onScreen);
+    assert.equal(currentTextOf("alpha", { pageName: "alpha", fileText: "" }, onScreen), onScreen);
+  });
+
+  it("ignores case, since a link may spell the page differently", () => {
+    assert.equal(currentTextOf("Alpha", { pageName: "alpha", fileText: "" }, onScreen), onScreen);
   });
 
   it("is null while no page is loaded", () => {
@@ -15,6 +19,6 @@ describe("currentTextOf", () => {
   });
 
   it("is null when the server answered with a similar page", () => {
-    assert.equal(currentTextOf("project", { pageName: "project-notes" }, onScreen), null);
+    assert.equal(currentTextOf("project", { pageName: "project-notes", fileText: "" }, onScreen), null);
   });
 });

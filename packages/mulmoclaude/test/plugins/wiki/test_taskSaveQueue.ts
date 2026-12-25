@@ -17,8 +17,8 @@ const ok: SaveResult = { ok: true, status: 200, error: "" };
 const httpFail: SaveResult = { ok: false, status: 500, error: "boom" };
 const netFail: SaveResult = { ok: false, status: 0, error: "offline" };
 
-const PAGE_A: LoadedPage = { pageName: "page-a" };
-const PAGE_B: LoadedPage = { pageName: "page-b" };
+const PAGE_A: LoadedPage = { pageName: "page-a", fileText: "a" };
+const PAGE_B: LoadedPage = { pageName: "page-b", fileText: "b" };
 
 interface Harness {
   loaded: LoadedPage;
@@ -41,7 +41,7 @@ function makeQueueHarness(script: PersistScript): { queue: ReturnType<typeof cre
   const harness: Harness = { loaded: PAGE_A, onRefresh: () => undefined, persistCalls: [], refreshCalls: 0, errors: [], successes: 0 };
   let callIndex = 0;
   const queue = createTaskSaveQueue({
-    persist: async (pageName, content) => {
+    persist: async ({ pageName }, content) => {
       harness.persistCalls.push({ pageName, content });
       return script(pageName, content, callIndex++);
     },
@@ -207,27 +207,31 @@ describe("createTaskSaveQueue — self-healing chain", () => {
   });
 });
 
-describe("createTaskSaveQueue — settled", () => {
-  it("resolves at once when nothing was queued", async () => {
-    await assert.doesNotReject(immediateHarness([]).queue.settled());
+describe("createTaskSaveQueue — the text the file is expected to hold", () => {
+  const basesOf = async (results: SaveResult[]): Promise<string[]> => {
+    const page: LoadedPage = { pageName: "page-a", fileText: "loaded" };
+    const bases: string[] = [];
+    const queue = createTaskSaveQueue({
+      persist: async ({ fileText }) => {
+        bases.push(fileText);
+        return results[bases.length - 1] ?? ok;
+      },
+      refresh: async () => undefined,
+      isLoaded: () => true,
+      onError: () => undefined,
+      onSuccess: () => undefined,
+    });
+    queue.queueSave(page, "c1");
+    queue.queueSave(page, "c2");
+    await flush();
+    return bases;
+  };
+
+  it("is the server's text after a save, not the text that was sent", async () => {
+    assert.deepEqual(await basesOf([{ ...ok, fileText: "stamped c1" }]), ["loaded", "stamped c1"]);
   });
 
-  it("waits for the save in flight, not for one that has been abandoned", async () => {
-    const inFlight = deferred<SaveResult>();
-    const { queue, harness } = makeQueueHarness(() => inFlight.promise);
-    queue.queueSave(PAGE_A, "c1");
-    queue.queueSave(PAGE_A, "c2");
-    await flush();
-    harness.loaded = PAGE_B;
-    let isSettled = false;
-    const settled = queue.settled().then(() => {
-      isSettled = true;
-    });
-    await flush();
-    assert.equal(isSettled, false);
-
-    inFlight.resolve(ok);
-    await settled;
-    assert.deepEqual(contents(harness), ["c1"]);
+  it("stays the same after a failed save", async () => {
+    assert.deepEqual(await basesOf([httpFail]), ["loaded", "loaded"]);
   });
 });

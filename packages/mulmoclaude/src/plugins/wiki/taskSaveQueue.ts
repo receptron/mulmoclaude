@@ -10,6 +10,8 @@
 //   - A save is sent only while the text it was made from is still the text on
 //     screen. Loading any page, the same one included, abandons the saves
 //     still waiting and ignores the result of the one in flight.
+//   - A save names the text the file is expected to hold, so one that would
+//     overwrite a change made elsewhere fails instead.
 //   - On failure the page is reloaded, which abandons the waiting saves the
 //     same way: they were made from the state the reload discarded. If the
 //     reload fails, that state is still on screen and they are sent.
@@ -28,11 +30,13 @@ export interface SaveResult {
   /** 0 for a network-level failure, else the HTTP status. */
   status: number;
   error: string;
+  /** The file's text after a successful save; the server adds date fields to it. */
+  fileText?: string | undefined;
 }
 
 export interface TaskSaveQueueDeps {
   /** Perform the actual save. Returns a discriminated ok/err result. */
-  persist: (pageName: string, content: string) => Promise<SaveResult>;
+  persist: (page: LoadedPage, content: string) => Promise<SaveResult>;
   /** Reload canonical page state after a failed save. */
   refresh: () => Promise<unknown>;
   /** Whether the text on screen still comes from this load — read at each checkpoint. */
@@ -46,16 +50,15 @@ export interface TaskSaveQueueDeps {
 export interface TaskSaveQueue {
   /** Queue a save of `content`, made from the text of `page`, onto the serialised chain. */
   queueSave: (page: LoadedPage, content: string) => void;
-  /** Resolves once every save queued so far is sent and answered, or abandoned. */
-  settled: () => Promise<void>;
 }
 
 export function createTaskSaveQueue(deps: TaskSaveQueueDeps): TaskSaveQueue {
-  let chain: Promise<void> = Promise.resolve();
+  let chain: Promise<unknown> = Promise.resolve();
 
   async function persistOne(page: LoadedPage, content: string): Promise<void> {
     if (!deps.isLoaded(page)) return;
-    const result = await runPersist(page.pageName, content);
+    const result = await runPersist(page, content);
+    if (result.fileText !== undefined) page.fileText = result.fileText;
     if (!deps.isLoaded(page)) return;
 
     if (!result.ok) {
@@ -68,9 +71,9 @@ export function createTaskSaveQueue(deps: TaskSaveQueueDeps): TaskSaveQueue {
 
   // Never rejects: a throw from the injected persist becomes a status-0
   // failure so persistOne's failure path (onError + refresh) handles it.
-  async function runPersist(pageName: string, content: string): Promise<SaveResult> {
+  async function runPersist(page: LoadedPage, content: string): Promise<SaveResult> {
     try {
-      return await deps.persist(pageName, content);
+      return await deps.persist(page, content);
     } catch (err) {
       return { ok: false, status: 0, error: errorMessage(err) };
     }
@@ -83,5 +86,5 @@ export function createTaskSaveQueue(deps: TaskSaveQueueDeps): TaskSaveQueue {
     chain = chain.then(() => persistOne(page, content)).catch(() => undefined);
   }
 
-  return { queueSave, settled: () => chain };
+  return { queueSave };
 }
