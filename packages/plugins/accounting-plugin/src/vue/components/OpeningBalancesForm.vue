@@ -118,7 +118,7 @@ import { useAccountingI18n } from "../lang";
 import { useAccountingApi, type Account, type JournalEntry, type JournalLine } from "../api";
 import { formatAmount, inputStepFor, localDateString } from "../../shared";
 import { useLatestRequest } from "./useLatestRequest";
-import { everyAmountHasAccount, hasAmount, openingRows, openingSnapshot, reconcileDraft, type OpeningRow } from "./openingDraft";
+import { everyAmountHasAccount, hasAmount, openingRows, openingSnapshot, reconcileDraft, type OpeningRows } from "./openingDraft";
 import AccountsModal from "./AccountsModal.vue";
 import { errorMessage } from "../../shared/errors";
 
@@ -138,7 +138,7 @@ const emit = defineEmits<{ submitted: [asOfDate: string] }>();
 const showAccountsModal = ref(false);
 
 const asOfDate = ref(localDateString());
-const rows = ref<Record<string, OpeningRow>>({});
+const rows = ref<OpeningRows>(new Map());
 const existing = ref<JournalEntry | null>(null);
 const submitting = ref(false);
 const error = ref<string | null>(null);
@@ -167,11 +167,6 @@ function isOffered(account: Account): boolean {
   return (account.type === "asset" || account.type === "liability" || account.type === "equity") && account.active !== false;
 }
 
-// Codes are free text, and an account called "constructor" is no row by itself.
-function rowOf(code: string): OpeningRow | undefined {
-  return Object.hasOwn(rows.value, code) ? rows.value[code] : undefined;
-}
-
 // An account that is not offered any more keeps its row while it has an amount,
 // typed or on file: what is saved is what is on screen, no less. The row being
 // typed in stays as well, because an amount is often cleared to be typed anew.
@@ -179,34 +174,34 @@ const codeInUse = ref<string | null>(null);
 const shownAccounts = computed(() => {
   const onFile = new Set((existing.value?.lines ?? []).map((line) => line.accountCode));
   return props.accounts.filter(
-    (account) => isOffered(account) || onFile.has(account.code) || hasAmount(rowOf(account.code)) || account.code === codeInUse.value,
+    (account) => isOffered(account) || onFile.has(account.code) || hasAmount(rows.value.get(account.code)) || account.code === codeInUse.value,
   );
 });
 
 function ensureRows(): void {
   for (const account of shownAccounts.value) {
-    if (!rowOf(account.code)) rows.value[account.code] = { debit: null, credit: null };
+    if (!rows.value.has(account.code)) rows.value.set(account.code, { debit: null, credit: null });
   }
 }
 
-// Pair each visible account with its row so the template never indexes
-// `rows`. The paired `row` is the reactive object itself, so `v-model`
+// Pair each visible account with its row so the template never looks
+// into `rows`. The paired `row` is the reactive object itself, so `v-model`
 // still writes through; a missing row is skipped, matching the
 // `if (!row) continue` the rest of this file already uses.
 const accountRows = computed(() =>
   shownAccounts.value.flatMap((account) => {
-    const row = rowOf(account.code);
+    const row = rows.value.get(account.code);
     return row ? [{ account, row }] : [];
   }),
 );
 
 function onDebitInput(code: string): void {
-  const row = rowOf(code);
+  const row = rows.value.get(code);
   if (!row) return;
   if (row.debit !== null && row.debit !== 0) row.credit = null;
 }
 function onCreditInput(code: string): void {
-  const row = rowOf(code);
+  const row = rows.value.get(code);
   if (!row) return;
   if (row.credit !== null && row.credit !== 0) row.debit = null;
 }
@@ -216,7 +211,7 @@ const imbalance = computed<number>(() => {
   // what will actually be posted.
   let sum = 0;
   for (const account of shownAccounts.value) {
-    const row = rowOf(account.code);
+    const row = rows.value.get(account.code);
     if (!row) continue;
     if (typeof row.debit === "number") sum += row.debit;
     if (typeof row.credit === "number") sum -= row.credit;
@@ -247,7 +242,7 @@ function isPositiveAmount(value: unknown): value is number {
 function toApiLines(): JournalLine[] {
   const out: JournalLine[] = [];
   for (const account of shownAccounts.value) {
-    const row = rowOf(account.code);
+    const row = rows.value.get(account.code);
     if (!row) continue;
     const { debit, credit } = row;
     const debitOk = isPositiveAmount(debit);
@@ -261,10 +256,8 @@ function toApiLines(): JournalLine[] {
   return out;
 }
 
-function freshRows(): Record<string, OpeningRow> {
-  const out: Record<string, OpeningRow> = {};
-  for (const account of props.accounts.filter(isOffered)) out[account.code] = { debit: null, credit: null };
-  return out;
+function freshRows(): OpeningRows {
+  return new Map(props.accounts.filter(isOffered).map((account) => [account.code, { debit: null, credit: null }]));
 }
 
 function reconcile(): void {
@@ -275,7 +268,7 @@ function reconcile(): void {
   filledWith.value = lastRead.value;
   if (decision === "settle") return;
   asOfDate.value = openingDateOf(existing.value);
-  rows.value = { ...freshRows(), ...openingRows(existing.value?.lines ?? []) };
+  rows.value = new Map([...freshRows(), ...openingRows(existing.value?.lines ?? [])]);
 }
 
 function openingDateOf(opening: JournalEntry | null): string {

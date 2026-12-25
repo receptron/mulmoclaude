@@ -582,23 +582,35 @@ test.describe("Accounting — opening balances being typed", () => {
     await expect(debit(page)).toHaveCount(0);
   });
 
-  test("amounts on accounts named like built-in properties stay in their own book", async ({ page }) => {
-    const { state } = await openBook(page, [...empty, { id: OTHER_BOOK_ID, name: "Other" }], "opening");
-    const chart: FakeAccount[] = [
-      { code: "constructor", name: "Odd cash", type: "asset" },
-      { code: "toString", name: "Odd equity", type: "equity" },
-    ];
-    state.accountsByBook.set(BOOK_ID, chart);
-    state.accountsByBook.set(OTHER_BOOK_ID, chart);
-    await page.reload();
-    const odd = page.getByTestId("accounting-opening-debit-constructor");
-    await expect(save(page)).toBeEnabled();
-    await enter(odd, "5");
-    await enter(page.getByTestId("accounting-opening-credit-toString"), "5");
-    await page.getByTestId("accounting-book-select").selectOption(OTHER_BOOK_ID);
-    await expect(save(page)).toBeEnabled();
-    await expect(odd).toHaveValue("");
-  });
+  for (const [cash, equity] of [
+    ["constructor", "toString"],
+    ["hasOwnProperty", "valueOf"],
+  ] as const) {
+    test(`amounts on accounts named ${cash} and ${equity} are saved, and stay in their own book`, async ({ page }) => {
+      const { state, api, replaceOpening } = await openBook(page, [...empty, { id: OTHER_BOOK_ID, name: "Other" }], "opening");
+      const chart: FakeAccount[] = [
+        { code: cash, name: "Odd cash", type: "asset" },
+        { code: equity, name: "Odd equity", type: "equity" },
+      ];
+      const lines = [
+        { accountCode: cash, debit: 7 },
+        { accountCode: equity, credit: 7 },
+      ];
+      state.accountsByBook.set(BOOK_ID, chart);
+      state.accountsByBook.set(OTHER_BOOK_ID, chart);
+      replaceOpening({ ...opening("opening-odd", 7), lines });
+      await page.reload();
+      const oddDebit = page.getByTestId(`accounting-opening-debit-${cash}`);
+      await expect(oddDebit).toHaveValue("7");
+      await expect(save(page)).toBeEnabled();
+      await save(page).click();
+      await expect.poll(() => api.sent(ACCOUNTING_ACTIONS.setOpeningBalances)).toMatchObject([{ lines }]);
+
+      await page.getByTestId("accounting-book-select").selectOption(OTHER_BOOK_ID);
+      await expect(save(page)).toBeEnabled();
+      await expect(oddDebit).toHaveValue("");
+    });
+  }
 
   test("a first opening voided before its save was answered is asked for again", async ({ page }) => {
     const { state, api } = await openBook(page, empty, "opening");

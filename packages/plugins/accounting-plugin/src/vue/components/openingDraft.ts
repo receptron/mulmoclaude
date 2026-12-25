@@ -10,10 +10,14 @@ function amountKey(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
+/** By account code. A Map, because codes are free text: as names of properties,
+ *  "constructor" or "hasOwnProperty" would find something else. */
+export type OpeningRows = Map<string, OpeningRow>;
+
 /** Equal for two states of the form that would save the same opening: a field
  *  cleared again, a zero and a row nobody has typed in are all "nothing". */
-export function openingSnapshot(asOfDate: string, rows: Readonly<Record<string, OpeningRow>>): string {
-  const amounts = Object.entries(rows)
+export function openingSnapshot(asOfDate: string, rows: ReadonlyMap<string, OpeningRow>): string {
+  const amounts = [...rows]
     .map(([code, row]) => [code, amountKey(row.debit), amountKey(row.credit)] as const)
     .filter(([, debit, credit]) => debit !== 0 || credit !== 0)
     .sort(([left], [right]) => (left < right ? -1 : 1));
@@ -40,7 +44,7 @@ function sumOf(amounts: readonly number[]): number | null {
 
 /** An opening may name an account on several lines; the form has one row for
  *  each, so the row holds their sum. */
-export function openingRows(lines: readonly JournalLine[]): Record<string, OpeningRow> {
+export function openingRows(lines: readonly JournalLine[]): OpeningRows {
   const sides = new Map<string, { debits: number[]; credits: number[] }>();
   lines.forEach(({ accountCode, debit, credit }) => {
     const side = sides.get(accountCode) ?? { debits: [], credits: [] };
@@ -48,7 +52,7 @@ export function openingRows(lines: readonly JournalLine[]): Record<string, Openi
     if (credit !== undefined) side.credits.push(credit);
     sides.set(accountCode, side);
   });
-  return Object.fromEntries([...sides].map(([code, { debits, credits }]) => [code, { debit: sumOf(debits), credit: sumOf(credits) }]));
+  return new Map([...sides].map(([code, { debits, credits }]) => [code, { debit: sumOf(debits), credit: sumOf(credits) }]));
 }
 
 export function hasAmount(row: OpeningRow | undefined): boolean {
@@ -57,8 +61,8 @@ export function hasAmount(row: OpeningRow | undefined): boolean {
 
 /** Whether every amount in the form is on one of these accounts. The others
  *  have no row on screen and would be left out of a save. */
-export function everyAmountHasAccount(rows: Readonly<Record<string, OpeningRow>>, codes: ReadonlySet<string>): boolean {
-  return Object.entries(rows).every(([code, row]) => codes.has(code) || !hasAmount(row));
+export function everyAmountHasAccount(rows: ReadonlyMap<string, OpeningRow>, codes: ReadonlySet<string>): boolean {
+  return [...rows].every(([code, row]) => codes.has(code) || !hasAmount(row));
 }
 
 export interface DraftState {
