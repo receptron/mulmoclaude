@@ -32,7 +32,7 @@ let mermaidPromise: Promise<MermaidRuntime> | null = null;
 
 async function loadMermaid(): Promise<MermaidRuntime> {
   if (mermaidPromise) return mermaidPromise;
-  const attempt = import("mermaid").then((mod) => {
+  const attempt = Promise.all([import("mermaid"), import("@mermaid-js/plugin-math")]).then(async ([mod, { math }]) => {
     const mermaid = mod.default;
     // `startOnLoad: false` — we drive rendering explicitly per node
     // instead of letting mermaid walk the document on DOMContentLoaded.
@@ -42,6 +42,9 @@ async function loadMermaid(): Promise<MermaidRuntime> {
     // on purpose. 13 hard-codes stepped edge routing, so the pre-12 look can
     // no longer be reproduced exactly; re-pinning a look is a design decision.
     mermaid.initialize({ startOnLoad: false, securityLevel: "strict" });
+    // mermaid 13 draws `$$…$$` in a label as its source unless this is registered.
+    // The typesetting engine loads only for a diagram that has a formula.
+    await mermaid.registerPlugins([math]);
     return mermaid;
   });
   // Share the in-flight promise with parallel callers, but drop the
