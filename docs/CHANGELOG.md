@@ -22,7 +22,7 @@ After following a link in the wiki, the previous page stays on screen until the 
 
 #### The wiki's History tab could compare a version with another page (#3926)
 
-While the next wiki page was loading, or after it had failed to load, the History tab compared an old version of that page with the page still on screen. The same happened when the address named a deleted page and a similar one was shown instead. The tab now says that the current version is not loaded, and shows the difference once it is.
+While the next wiki page was loading, or after it had failed to load, the History tab compared an old version of that page with the page still on screen. The same happened when the address named a deleted page and a similar one was shown instead. The tab now says that the current version is not loaded and shows the whole saved version, and shows the difference once it is.
 
 #### A task checkbox click could edit another line (#3920, PR #3922)
 

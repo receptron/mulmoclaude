@@ -9,8 +9,8 @@ describe("currentTextOf", () => {
     assert.equal(currentTextOf("alpha", { pageName: "alpha", fileText: "" }, onScreen), onScreen);
   });
 
-  it("ignores case, since a link may spell the page differently", () => {
-    assert.equal(currentTextOf("Alpha", { pageName: "alpha", fileText: "" }, onScreen), onScreen);
+  it("is null for a page whose name differs only in case, which can be another file", () => {
+    assert.equal(currentTextOf("Alpha", { pageName: "alpha", fileText: "" }, onScreen), null);
   });
 
   it("is null while no page is loaded", () => {
