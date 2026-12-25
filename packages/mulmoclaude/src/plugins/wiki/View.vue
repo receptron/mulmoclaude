@@ -237,6 +237,8 @@
         v-show="pageTab === PAGE_TAB.history"
         :slug="currentSlugReactive"
         :current="historyCurrent"
+        :active="pageTab === PAGE_TAB.history"
+        :save-count="saveCount"
         @restored="handleRestored"
       />
     </template>
@@ -497,6 +499,8 @@ async function callApi(body: { action: string; pageName?: string }) {
   }
 }
 
+const saveCount = ref(0);
+
 const { onTaskCheckboxClick } = useWikiPageSave({
   action,
   content,
@@ -504,6 +508,9 @@ const { onTaskCheckboxClick } = useWikiPageSave({
   navError,
   endpointBase: wikiEndpoints.base,
   refresh,
+  onSaved: () => {
+    saveCount.value += 1;
+  },
 });
 
 onBeforeUnmount(() => {

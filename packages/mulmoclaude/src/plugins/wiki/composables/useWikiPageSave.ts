@@ -14,6 +14,7 @@ interface WikiPageSaveDeps {
   navError: Ref<string | null>;
   endpointBase: string;
   refresh: () => Promise<boolean>;
+  onSaved: () => void;
 }
 
 export interface WikiPageSave {
@@ -42,6 +43,7 @@ export function useWikiPageSave(deps: WikiPageSaveDeps): WikiPageSave {
           baseContent: page.fileText,
         });
         if (!response.ok) return { ok: false, status: response.status, error: response.error };
+        deps.onSaved();
         return { ok: true, status: 200, error: "", fileText: response.data.data?.content };
       } catch (err) {
         return { ok: false, status: 0, error: errorMessage(err) };

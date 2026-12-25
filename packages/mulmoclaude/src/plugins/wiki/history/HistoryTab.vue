@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { formatRelativeTime, formatSmartTime } from "../../../utils/format/date";
 import { fetchHistoryList, type SnapshotSummary } from "./api";
@@ -11,6 +11,10 @@ const props = defineProps<{
   /** The live page, supplied by the parent so the detail view can diff
    *  against it without an extra fetch. Null when `slug` is not loaded. */
   current: PageText | null;
+  /** Whether the tab is on screen. It stays mounted while it is not. */
+  active: boolean;
+  /** Goes up with every save made from this view. */
+  saveCount: number;
 }>();
 
 const emit = defineEmits<{
@@ -36,22 +40,27 @@ const selectedStamp = ref<string | null>(null);
 // drop on the floor.
 let loadToken = 0;
 
-onMounted(async () => {
-  await loadList();
-});
-
 watch(
   () => props.slug,
-  async (next, prev) => {
-    if (next === prev) return;
+  () => {
     selectedStamp.value = null;
-    await loadList();
+    snapshots.value = [];
+    loading.value = true;
   },
+);
+
+// Loaded on every opening, because agents and other tabs save versions too. The
+// list already shown stays until the new one arrives, so an opened version is kept.
+watch(
+  [() => props.slug, () => props.active, () => props.saveCount],
+  () => {
+    if (props.active) void loadList();
+  },
+  { immediate: true },
 );
 
 async function loadList(): Promise<void> {
   const myToken = ++loadToken;
-  loading.value = true;
   fetchError.value = null;
   const result = await fetchHistoryList(props.slug);
   if (myToken !== loadToken) return;
@@ -101,10 +110,6 @@ function editorBadgeFor(editor: SnapshotSummary["editor"]): { label: string; cla
 
 function onRestored(): void {
   emit("restored");
-  // After restore we expect the parent to switch tabs and the new
-  // restore snapshot is now the newest entry. Refresh the list so
-  // returning to History reflects the new state.
-  void loadList();
   selectedStamp.value = null;
 }
 </script>

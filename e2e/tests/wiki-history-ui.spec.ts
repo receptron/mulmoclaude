@@ -240,6 +240,64 @@ test.describe("wiki history UI (#763 PR 3 / #944)", () => {
     expect(saves).toEqual([]);
   });
 
+  test("a version saved while the page is open is listed, and an opened version stays open", async ({ page }) => {
+    await mockAllApis(page);
+    await setupRoutes(page, { livePageBody: `${ORIGINAL_BODY}\n- [ ] task\n`, restoreCalls: 0 });
+    const listed: object[] = [SNAPSHOT_OLDER];
+    const heldSaves: Route[] = [];
+    const finishSave = async (): Promise<void> => {
+      listed.unshift(SNAPSHOT_NEWER);
+      await heldSaves.shift()?.fulfill({ json: { data: { content: "" } } });
+    };
+    await page.route(
+      (url) => url.pathname === `/api/wiki/pages/${SLUG}/history`,
+      (route) => route.fulfill({ json: { slug: SLUG, snapshots: listed } }),
+    );
+    await page.route(
+      (url) => url.pathname === "/api/wiki",
+      async (route) => {
+        const body: unknown = route.request().method() === "POST" ? route.request().postDataJSON() : null;
+        if (hasAction(body, "save")) heldSaves.push(route);
+        else await route.fallback();
+      },
+    );
+    const older = page.getByTestId(`wiki-history-row-${SNAPSHOT_OLDER.stamp}`);
+    const newer = page.getByTestId(`wiki-history-row-${SNAPSHOT_NEWER.stamp}`);
+
+    await page.goto(`/wiki/pages/${SLUG}`);
+    await page.locator(".wiki-content input.md-task").click();
+    await page.getByTestId("wiki-page-tab-history").click();
+    await expect(older).toBeVisible();
+    await expect(newer).toHaveCount(0);
+    await expect.poll(() => heldSaves.length).toBe(1);
+    await finishSave();
+    await expect(newer).toBeVisible();
+
+    await older.click();
+    await page.getByTestId("wiki-page-tab-content").click();
+    const reloaded = page.waitForResponse((response) => response.url().endsWith(`${SLUG}/history`));
+    await page.getByTestId("wiki-page-tab-history").click();
+    await reloaded;
+    await expect(page.getByTestId("wiki-history-detail")).toBeVisible();
+  });
+
+  test("a version saved elsewhere is listed when the tab is opened again", async ({ page }) => {
+    await mockAllApis(page);
+    await setupRoutes(page, { livePageBody: ORIGINAL_BODY, restoreCalls: 0 });
+    const listed: object[] = [SNAPSHOT_OLDER];
+    await page.route(
+      (url) => url.pathname === `/api/wiki/pages/${SLUG}/history`,
+      (route) => route.fulfill({ json: { slug: SLUG, snapshots: listed } }),
+    );
+    await page.goto(`/wiki/pages/${SLUG}`);
+    await page.getByTestId("wiki-page-tab-history").click();
+    await expect(page.getByTestId(`wiki-history-row-${SNAPSHOT_OLDER.stamp}`)).toBeVisible();
+    await page.getByTestId("wiki-page-tab-content").click();
+    listed.unshift(SNAPSHOT_NEWER);
+    await page.getByTestId("wiki-page-tab-history").click();
+    await expect(page.getByTestId(`wiki-history-row-${SNAPSHOT_NEWER.stamp}`)).toBeVisible();
+  });
+
   test("restore-success toast does NOT bleed onto a different page (#946 iter-1)", async ({ page }) => {
     // Codex iter-1 #946: the toast lives in View.vue with a 4 s
     // timer. If the user navigates before the timer fires the
