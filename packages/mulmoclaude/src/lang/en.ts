@@ -1040,7 +1040,7 @@ const enMessages = {
       compareCurrent: "Compare with current page",
       comparePrevious: "Compare with previous version",
       diffNoPrevious: "No previous version to compare against.",
-      diffNoCurrent: "The current version is not loaded, so there is nothing to compare with.",
+      diffNoCurrent: "The current version is not loaded, so there is nothing to compare with. This is the whole saved version.",
       diffNoChanges: "No content changes between this version and the comparison.",
       editorBadgeUser: "User",
       editorBadgeLLM: "LLM",

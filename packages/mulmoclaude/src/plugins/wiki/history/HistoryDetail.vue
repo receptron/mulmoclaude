@@ -149,7 +149,8 @@ const hunks = computed<DiffHunk[]>(() => {
   const right = joinFrontmatterAndBody(rightMeta, snapshot.value.body);
 
   if (compareTarget.value === COMPARE_TARGET.current) {
-    if (props.current === null) return [];
+    // Every line shows as added, as for a deleted page: it is the only way to read the version before restoring it.
+    if (props.current === null) return renderUnifiedDiff("", right, 3);
     const leftMeta = stripAutoStampKeys(props.current.meta);
     const left = joinFrontmatterAndBody(leftMeta, props.current.body);
     return renderUnifiedDiff(left, right, 3);
@@ -285,11 +286,11 @@ async function performRestore(): Promise<void> {
         {{ t("pluginWiki.history.loading") }}
       </div>
       <div v-else-if="fetchError" class="text-red-600">{{ fetchError }}</div>
-      <div v-else-if="showNoCurrentMessage" class="text-gray-500" data-testid="wiki-history-no-current">{{ t("pluginWiki.history.diffNoCurrent") }}</div>
       <div v-else-if="showNoPreviousMessage" class="text-gray-500">{{ t("pluginWiki.history.diffNoPrevious") }}</div>
       <div v-else-if="showPreviousFetchError" class="text-red-600">{{ previousFetchError }}</div>
       <div v-else-if="showNoChangesMessage" class="text-gray-500">{{ t("pluginWiki.history.diffNoChanges") }}</div>
       <div v-else>
+        <div v-if="showNoCurrentMessage" class="mb-2 text-gray-500" data-testid="wiki-history-no-current">{{ t("pluginWiki.history.diffNoCurrent") }}</div>
         <template v-for="(hunk, hunkIdx) in hunks" :key="hunkIdx">
           <div v-if="hunk.hiddenBefore > 0" class="text-gray-400 italic px-2 py-1 border-y border-gray-100 bg-gray-50">
             {{ t("pluginWiki.history.hiddenLines", { count: hunk.hiddenBefore }) }}

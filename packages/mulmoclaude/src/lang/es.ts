@@ -1028,7 +1028,7 @@ const esMessages = {
       compareCurrent: "Comparar con la página actual",
       comparePrevious: "Comparar con la versión anterior",
       diffNoPrevious: "No hay versión anterior con la que comparar.",
-      diffNoCurrent: "La versión actual no está cargada, por lo que no se puede comparar.",
+      diffNoCurrent: "La versión actual no está cargada, por lo que no se puede comparar. Esta es la versión guardada completa.",
       diffNoChanges: "No hay diferencias de contenido entre esta versión y el objeto de comparación.",
       editorBadgeUser: "Usuario",
       editorBadgeLLM: "LLM",
