@@ -6,15 +6,14 @@
 //
 // Debounced so a bulk write (N rows) collapses to one refetch, and DEFERRED (not
 // dropped) while an inline/create edit is unsaved so a live refetch never clobbers
-// the user's draft. A change that lands mid-edit sets a pending flag that the
-// `editing` watch flushes once the edit ends — by save OR cancel — so a cancelled
-// edit doesn't leave the view stale. The pure defer decision lives in
-// `../liveRefresh`; this is the reactive shell (timer + subscription lifecycle).
+// the user's draft. A change that lands mid-edit is held by
+// `./useHeldRefetch`; this is the timer + subscription lifecycle.
 
 import { onUnmounted, watch, type Ref } from "vue";
 import type { EditState } from "@mulmoclaude/core/collection";
 import type { CollectionUi } from "../uiContext";
-import { LIVE_REFRESH_DEBOUNCE_MS, debouncedChangeAction, shouldFlushDeferredRefresh } from "../liveRefresh";
+import { LIVE_REFRESH_DEBOUNCE_MS } from "../liveRefresh";
+import { useHeldRefetch, type HeldRefetch } from "./useHeldRefetch";
 
 interface UseLiveCollectionRefreshParams {
   activeSlug: Readonly<Ref<string | undefined>>;
@@ -27,10 +26,15 @@ interface UseLiveCollectionRefreshParams {
   refreshItemsInPlace: (slug: string) => Promise<void>;
 }
 
-export function useLiveCollectionRefresh({ activeSlug, editing, cui, refreshItemsInPlace }: UseLiveCollectionRefreshParams): void {
+export function useLiveCollectionRefresh({
+  activeSlug,
+  editing,
+  cui,
+  refreshItemsInPlace,
+}: UseLiveCollectionRefreshParams): Pick<HeldRefetch, "reloadUnlessEditing" | "dropHeldRefetch"> {
   let changeUnsub: (() => void) | null = null;
   let liveRefreshTimer: ReturnType<typeof setTimeout> | undefined;
-  let pendingRemoteRefresh = false;
+  const { reloadUnlessEditing, refetchForRemoteChange, dropHeldRefetch } = useHeldRefetch({ activeSlug, editing, refreshItemsInPlace });
 
   function clearLiveRefreshTimer(): void {
     if (liveRefreshTimer !== undefined) {
@@ -43,23 +47,9 @@ export function useLiveCollectionRefresh({ activeSlug, editing, cui, refreshItem
     clearLiveRefreshTimer();
     liveRefreshTimer = setTimeout(() => {
       liveRefreshTimer = undefined;
-      const action = debouncedChangeAction(editing.value !== null, activeSlug.value, slug);
-      if (action === "defer") {
-        pendingRemoteRefresh = true; // defer past the edit, don't drop it
-        return;
-      }
-      if (action === "refresh") void refreshItemsInPlace(slug);
+      refetchForRemoteChange(slug);
     }, LIVE_REFRESH_DEBOUNCE_MS);
   }
-
-  // Flush a remote change that arrived mid-edit once the edit ends (save or
-  // cancel). The save path refetches on its own, but cancel has no other refresh
-  // path — without this, a cancelled edit would strand the deferred update.
-  watch(editing, (current) => {
-    if (!shouldFlushDeferredRefresh(current !== null, pendingRemoteRefresh)) return;
-    pendingRemoteRefresh = false;
-    if (activeSlug.value) void refreshItemsInPlace(activeSlug.value);
-  });
 
   watch(
     activeSlug,
@@ -79,4 +69,6 @@ export function useLiveCollectionRefresh({ activeSlug, editing, cui, refreshItem
     changeUnsub = null;
     clearLiveRefreshTimer();
   });
+
+  return { reloadUnlessEditing, dropHeldRefetch };
 }
