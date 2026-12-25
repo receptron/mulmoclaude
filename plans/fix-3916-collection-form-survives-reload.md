@@ -16,9 +16,9 @@ It applies to every reload that follows an operation: a feed refresh or calendar
 deletion, and a custom view's deletion.
 
 - A held reload that fails is reported, and one that brings the record the address asks for opens it, as the full reload
-  does. A save reads everything itself, so it drops a held reload.
+  does. When another form was opened meanwhile, it is held again. A save reads everything itself, so it drops a held reload.
 - An operation's error waits for the form too. It takes the place of the whole view, and a form in the calendar's day popup
-  is part of that view.
+  is part of that view. It shows whether the form is saved or cancelled.
 - A refresh that starts an agent leaves for its chat only when no form is open; otherwise the note says it has started.
 - A save that ends after its form was cancelled and another one opened leaves the second alone.
 - A draft belongs to its collection: moving to another one closes it. What an operation, a save or a load brings after the

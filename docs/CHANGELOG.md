@@ -18,7 +18,7 @@ An entry being edited in the journal went back to its saved text, and opening ba
 
 #### A collection form stays put while its collection reloads (#3916)
 
-A form opened while a feed's refresh, a calendar push or a record's deletion was still under way was taken down and put up again when that ended. The text stayed, but the field being typed in lost the keyboard. The reload now waits until the form is closed, as live updates already did, and so do an operation's error and the move to the chat of an agent refresh. Cancelling a form during its save and opening another one no longer loses the second. When the view moves to another collection, the draft of the first is closed, and what arrives late for the first is ignored.
+A form opened while a feed's refresh, a calendar push or a record's deletion was still under way was taken down and put up again when that ended. The text stayed, but the field being typed in lost the keyboard. The reload now waits until the form is closed, as live updates already did, and so does an operation's error. A refresh that starts an agent stays on the page while a form is open and says that it has started. Cancelling a form during its save and opening another one no longer loses the second. When the view moves to another collection, the draft of the first is closed, and what arrives late for the first is ignored.
 
 #### A task checkbox click could edit another line (#3920, PR #3922)
 

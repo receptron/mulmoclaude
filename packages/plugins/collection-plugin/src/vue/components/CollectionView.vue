@@ -86,9 +86,9 @@
         <span>{{ t("common.loading") }}</span>
       </div>
 
-      <div v-else-if="shownLoadError" class="m-6 rounded-xl border border-red-200 bg-red-50/50 p-4 text-sm text-red-800 shadow-sm flex items-center gap-3">
+      <div v-else-if="loadError" class="m-6 rounded-xl border border-red-200 bg-red-50/50 p-4 text-sm text-red-800 shadow-sm flex items-center gap-3">
         <span class="material-icons text-red-600">error</span>
-        <span>{{ shownLoadError === "not-found" ? t("collectionsView.notFound") : `${t("collectionsView.loadFailed")}: ${shownLoadError}` }}</span>
+        <span>{{ loadError === "not-found" ? t("collectionsView.notFound") : `${t("collectionsView.loadFailed")}: ${loadError}` }}</span>
       </div>
 
       <div v-else-if="!collection">
@@ -527,9 +527,21 @@ let refreshNoteTimer: ReturnType<typeof setTimeout> | undefined;
  *  (the auto-refresh reloads the view, which would re-trigger otherwise). */
 const autoRefreshedSlug = ref<string | null>(null);
 const editing = ref<EditState | null>(null);
-/** The error panel takes the place of the whole view, an open form in the
- *  calendar's day popup included, so it waits for the form to close. */
-const shownLoadError = computed<string | null>(() => (editing.value ? null : loadError.value));
+/** A failure the user has not seen because of an open form. The error panel
+ *  takes the place of the whole view, a form in the calendar's day popup
+ *  included, so it waits for the form to close. */
+let unseenError: string | null = null;
+
+function reportError(error: string): void {
+  if (editing.value) unseenError = error;
+  else loadError.value = error;
+}
+
+watch(editing, (current) => {
+  if (current || unseenError === null) return;
+  loadError.value = unseenError;
+  unseenError = null;
+});
 
 let unmounted = false;
 /** Whether an operation started on `slug` still ends in front of the user. */
@@ -672,7 +684,7 @@ async function refreshFeed(): Promise<void> {
   refreshing.value = false;
   if (!isShowing(current.slug)) return;
   if (!result.ok) {
-    loadError.value = result.error;
+    reportError(result.error);
     return;
   }
   await reloadAfterOperation(current.slug);
@@ -708,7 +720,7 @@ async function pushCalendar(): Promise<void> {
   pushing.value = false;
   if (!isShowing(current.slug)) return;
   if (!result.ok) {
-    loadError.value = result.error;
+    reportError(result.error);
     return;
   }
   await reloadAfterOperation(current.slug);
@@ -791,7 +803,7 @@ const { chatOpen, openChat, closeChat, submitChat, onItemChat } = useCollectionC
 const collectionHeaderRef = ref<InstanceType<typeof CollectionHeader> | null>(null);
 
 function reportLoadFailure(slug: string, requestedKind: "feed" | "collection", failure: { status: number; error: string }): void {
-  loadError.value = failure.status === 404 ? "not-found" : failure.error;
+  reportError(failure.status === 404 ? "not-found" : failure.error);
   // Dead-click safety net: a pinned shortcut for a collection/feed
   // deleted out-of-band (e.g. via chat) lands here. Self-prune it so
   // the launcher doesn't keep a button that 404s. Standalone only
@@ -1191,8 +1203,13 @@ function openCreate(): void {
     // an inherited one (Codex review on #2910).
     text[primaryKey] = generateUniqueItemId(primaryKey);
   }
+  openDraft({ mode: "create", text, bool, boolOriginallyPresent, boolTouched, table, originalId: null });
+}
+
+function openDraft(draft: EditState): void {
   viewing.value = null; // one panel open at a time
-  editing.value = { mode: "create", text, bool, boolOriginallyPresent, boolTouched, table, originalId: null };
+  editing.value = draft;
+  saving.value = false; // a save still under way is another draft's
   saveError.value = null;
 }
 
@@ -1213,9 +1230,7 @@ function openEdit(item: CollectionItem): void {
   const table = draftSlots(fields, isTableField, (key, field): TableRowDraft[] => tableRowsFromItem(item[key], field));
   const primaryRaw = item[collection.value.schema.primaryKey];
   const originalId = typeof primaryRaw === "string" ? primaryRaw : String(primaryRaw ?? "");
-  viewing.value = null; // one panel open at a time
-  editing.value = { mode: "edit", text, bool, boolOriginallyPresent, boolTouched, table, originalId };
-  saveError.value = null;
+  openDraft({ mode: "edit", text, bool, boolOriginallyPresent, boolTouched, table, originalId });
 }
 
 function closeEditor(): void {
@@ -1444,7 +1459,7 @@ async function confirmDelete(item: CollectionItem): Promise<void> {
   const result = await cui.deleteItem(slug, itemId);
   if (!isShowing(slug)) return;
   if (!result.ok) {
-    loadError.value = result.error;
+    reportError(result.error);
     return;
   }
   await reloadAfterOperation(slug);
@@ -1468,7 +1483,7 @@ async function confirmCollectionDelete(): Promise<void> {
   if (!ok) return;
   const result = await cui.deleteCollection(slug);
   if (!result.ok) {
-    loadError.value = result.error;
+    reportError(result.error);
     return;
   }
   cui.gotoIndex("collection");
@@ -1495,7 +1510,7 @@ async function confirmFeedDelete(): Promise<void> {
   if (!ok) return;
   const result = await cui.deleteFeed(slug);
   if (!result.ok) {
-    loadError.value = result.error;
+    reportError(result.error);
     return;
   }
   cui.gotoIndex("feed");
@@ -1642,6 +1657,7 @@ watch(
       resetSortForSlug(slug);
       resetFlagFiltersForSlug(slug);
       closeEditor(); // a draft belongs to its own collection
+      unseenError = null;
     }
     if (slug) {
       loadCollection(slug);
@@ -1682,13 +1698,18 @@ async function reloadAfterOperation(slug: string): Promise<void> {
 /** The held reload: in place, so the record the form gives way to stays open,
  *  with what else `loadCollection` does for the user once the records are in. */
 async function finishHeldReload(slug: string): Promise<void> {
+  const requestedKind = isFeedRoute.value ? "feed" : "collection";
   const failure = await refreshItemsInPlace(slug);
   if (!isShowing(slug)) return;
   if (failure) {
-    reportLoadFailure(slug, isFeedRoute.value ? "feed" : "collection", failure);
+    reportLoadFailure(slug, requestedKind, failure);
     return;
   }
-  if (!editing.value && !viewing.value) syncViewToSelected();
+  if (editing.value) {
+    await reloadUnlessEditing(slug, loadCollection, finishHeldReload); // another form: finish after it
+    return;
+  }
+  if (!viewing.value) syncViewToSelected();
   maybeAutoRefreshFeed(slug);
 }
 

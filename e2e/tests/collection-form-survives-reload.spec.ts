@@ -36,13 +36,16 @@ interface StoredCollection {
   items: { id: string; title: string; day?: string }[];
   reads: number;
   readsFail?: boolean;
+  /** Reads wait for this. */
+  gate?: Promise<void>;
 }
 
 async function mockCollection(page: Page, stored: StoredCollection): Promise<void> {
   await page.route(
     (url) => url.pathname === `/api/collections/${SLUG}`,
-    (route) => {
+    async (route) => {
       stored.reads += 1;
+      await stored.gate;
       if (stored.readsFail) return route.fulfill({ status: 500, json: { error: "cannot read" } });
       return route.fulfill({ json: { collection: stored.collection, items: stored.items } });
     },
@@ -82,6 +85,13 @@ async function typeTitle(page: Page, text: string): Promise<() => Promise<void>>
     await page.keyboard.type("!");
     await expect(field).toHaveValue(`${text}!`);
   };
+}
+
+async function openTodaysForm(page: Page): Promise<void> {
+  const day = page.getByTestId(`collection-calendar-day-${TODAY}`);
+  await day.focus();
+  await day.press("Enter");
+  await page.getByTestId("collection-day-view-create").click();
 }
 
 test.describe("a collection form open while its collection is reloaded", () => {
@@ -227,10 +237,7 @@ test.describe("a collection form open while its collection is reloaded", () => {
     await page.getByTestId("collection-view-toggle-calendar").click();
     await page.getByTestId("collections-push-calendar").click();
     await push.asked;
-    const day = page.getByTestId(`collection-calendar-day-${TODAY}`);
-    await day.focus();
-    await day.press("Enter");
-    await page.getByTestId("collection-day-view-create").click();
+    await openTodaysForm(page);
     const expectSameField = await typeTitle(page, "My own");
     await push.release();
     await expect(page.getByTestId("collections-push-calendar")).toBeEnabled();
@@ -316,5 +323,88 @@ test.describe("a collection form open while its collection is reloaded", () => {
     await page.getByTestId("collections-editor-save").click();
     await expect(page.getByTestId("collections-detail-title")).toHaveText(LATE_RECORD.id);
     expect(stored.reads).toBe(2);
+  });
+
+  test("an operation's error still shows when the form is saved", async ({ page }) => {
+    await mockCollection(page, { collection: CALENDAR, items: [FIRST_RECORD], reads: 0 });
+    const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => ({ error: "google is down" }), 500);
+    await page.route(
+      (url) => url.pathname === `/api/collections/${SLUG}/items`,
+      (route) => route.fulfill({ json: { itemId: FIRST_RECORD.id, item: FIRST_RECORD } }),
+    );
+    await page.goto(`/collections/${SLUG}`);
+    await page.getByTestId("collections-push-calendar").click();
+    await push.asked;
+    await page.getByTestId("collections-add-item").click();
+    await push.release();
+    await expect(page.getByTestId("collections-push-calendar")).toBeEnabled();
+    await page.getByTestId("collections-editor-save").click();
+    await expect(page.getByTestId("collections-detail-title")).toHaveText(FIRST_RECORD.id);
+    await expect(page.getByText(/google is down/)).toBeVisible();
+  });
+
+  test("a second form from the day popup can be saved while the first one's save is under way", async ({ page }) => {
+    await mockCollection(page, { collection: CALENDAR, items: [{ ...FIRST_RECORD, day: TODAY }], reads: 0 });
+    const save = await holdRoute(page, `/api/collections/${SLUG}/items`, () => ({ itemId: LATE_RECORD.id, item: LATE_RECORD }));
+    await page.goto(`/collections/${SLUG}`);
+    await page.getByTestId("collection-view-toggle-calendar").click();
+    await openTodaysForm(page);
+    await page.getByTestId("collections-editor-save").click();
+    await save.asked;
+    await expect(page.getByTestId("collections-editor-save")).toBeDisabled();
+    await page.getByTestId("collection-day-view-create").click();
+    await expect(page.getByTestId("collections-editor-save")).toBeEnabled();
+    await save.release();
+  });
+
+  test("the record the address asks for opens after a second form too", async ({ page }) => {
+    const stored: StoredCollection = { collection: FEED, items: [], reads: 0 };
+    await mockCollection(page, stored);
+    let openGate: () => void = () => {};
+    const refresh = await holdRoute(page, `/api/collections/${SLUG}/refresh`, () => {
+      stored.items = [LATE_RECORD];
+      stored.gate = new Promise((resolve) => {
+        openGate = resolve;
+      });
+      return { refreshed: true, written: 1, removed: 0, errors: [] };
+    });
+    await page.goto(`/feeds/${SLUG}?selected=${LATE_RECORD.id}`);
+    await refresh.asked;
+    await page.getByTestId("collections-add-item").click();
+    await refresh.release();
+    await expect(page.getByTestId("collections-refresh-feed")).toBeEnabled();
+    await page.getByTestId("collections-editor-cancel").click();
+    await expect.poll(() => stored.reads).toBe(2);
+    await page.getByTestId("collections-add-item").click();
+    const expectSameField = await typeTitle(page, "My own");
+    openGate();
+    await expect(page.getByText(LATE_RECORD.title)).toBeVisible();
+    await expectSameField();
+    await page.getByTestId("collections-editor-cancel").click();
+    await expect(page.getByTestId("collections-detail-title")).toHaveText(LATE_RECORD.id);
+  });
+
+  test("a feed emptied while a form is open is refreshed once the form closes", async ({ page }) => {
+    const stored: StoredCollection = { collection: FEED, items: [FIRST_RECORD], reads: 0 };
+    await mockCollection(page, stored);
+    const refresh = await holdRoute(page, `/api/collections/${SLUG}/refresh`, () => ({ refreshed: true, written: 0, removed: 0, errors: [] }));
+    const deletion = await holdRoute(page, `/api/collections/${SLUG}/items/${FIRST_RECORD.id}`, () => {
+      stored.items = [];
+      return { deleted: true, itemId: FIRST_RECORD.id };
+    });
+    await page.goto(`/feeds/${SLUG}`);
+    await page.getByText(FIRST_RECORD.title).click();
+    await page.getByTestId("collections-detail-remove").click();
+    await page.getByTestId("host-confirm-ok").click();
+    await deletion.asked;
+    await page.getByTestId("collections-detail-close").click();
+    await page.getByTestId("collections-add-item").click();
+    const answered = page.waitForResponse((response) => response.request().method() === "DELETE");
+    await deletion.release();
+    await answered;
+    await page.getByTestId("collections-editor-cancel").click();
+    await refresh.asked;
+    await refresh.release();
+    await expect(page.getByTestId("collections-refresh-feed")).toBeEnabled();
   });
 });
