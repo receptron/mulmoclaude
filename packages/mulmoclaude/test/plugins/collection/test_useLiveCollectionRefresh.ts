@@ -99,6 +99,17 @@ describe("useLiveCollectionRefresh", () => {
     view.unmount();
   });
 
+  it("an operation's held reload takes the place of a held remote change", async () => {
+    const view = start();
+    view.editing.value = draft();
+    await view.remoteChange();
+    await view.reload("todos");
+    view.editing.value = null;
+    await nextTick();
+    assert.deepEqual(view.calls, ["held todos"]);
+    view.unmount();
+  });
+
   it("holds a remote change, and runs it at once with no form open", async () => {
     const view = start();
     await view.remoteChange();

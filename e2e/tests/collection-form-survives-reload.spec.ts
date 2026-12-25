@@ -31,6 +31,10 @@ const CALENDAR = {
   schema: { ...schema, googleCalendar: { calendarId: "primary", map: { title: "summary" } } },
 };
 
+/** Has a field whose records are read from another collection, after its own. */
+const LINKED = { ...CALENDAR, schema: { ...CALENDAR.schema, fields: { ...schema.fields, author: { type: "ref", to: "people", label: "Author" } } } };
+const PUSHED = { pushed: true, created: 0, updated: 1, conflicts: 0, localDeletes: 0, skipped: [], errors: [] };
+
 interface StoredCollection {
   collection: unknown;
   items: { id: string; title: string; day?: string }[];
@@ -87,6 +91,18 @@ async function typeTitle(page: Page, text: string): Promise<() => Promise<void>>
 /** Until what has already arrived is drawn. */
 async function nextPaint(page: Page): Promise<void> {
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+}
+
+async function holdLinkedRecords(page: Page): ReturnType<typeof holdRoute> {
+  return holdRoute(page, "/api/collections/people", () => ({ collection: { ...CALENDAR, slug: "people" }, items: [] }));
+}
+
+/** Lets the linked records in and waits until they are drawn. */
+async function releaseLinkedRecords(page: Page, people: Awaited<ReturnType<typeof holdRoute>>): Promise<void> {
+  const answered = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/collections/people");
+  await people.release();
+  await (await answered).finished();
+  await nextPaint(page);
 }
 
 async function openTodaysForm(page: Page): Promise<void> {
@@ -404,18 +420,9 @@ test.describe("a collection form open while its collection is reloaded", () => {
   });
 
   test("a form opened while linked records are still being read stays where it is", async ({ page }) => {
-    const linked = { ...CALENDAR, schema: { ...CALENDAR.schema, fields: { ...schema.fields, author: { type: "ref", to: "people", label: "Author" } } } };
-    const stored: StoredCollection = { collection: linked, items: [{ ...FIRST_RECORD, day: TODAY }, LATE_RECORD], reads: 0 };
+    const stored: StoredCollection = { collection: LINKED, items: [{ ...FIRST_RECORD, day: TODAY }, LATE_RECORD], reads: 0 };
     await mockCollection(page, stored);
-    const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => ({
-      pushed: true,
-      created: 0,
-      updated: 1,
-      conflicts: 0,
-      localDeletes: 0,
-      skipped: [],
-      errors: [],
-    }));
+    const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => PUSHED);
     await page.goto(`/collections/${SLUG}`);
     await page.getByTestId("collection-view-toggle-calendar").click();
     await page.getByTestId("collections-push-calendar").click();
@@ -425,18 +432,40 @@ test.describe("a collection form open while its collection is reloaded", () => {
     await push.release();
     await expect(page.getByTestId("collections-refresh-note")).toBeVisible();
 
-    const people = await holdRoute(page, "/api/collections/people", () => ({ collection: { ...CALENDAR, slug: "people" }, items: [] }));
+    const people = await holdLinkedRecords(page);
     await page.getByTestId("collections-editor-cancel").click();
     await people.asked;
+    await expect(page.getByTestId("collection-day-view-detail")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("collection-day-view-detail")).toHaveCount(0);
     await page.getByTestId(`collection-calendar-undated-${LATE_RECORD.id}`).click();
     await page.getByTestId("collections-detail-edit").click();
     const expectSameField = await typeTitle(page, "Edited");
-    const answered = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/collections/people");
-    await people.release();
-    await (await answered).finished();
-    await nextPaint(page);
+    await releaseLinkedRecords(page, people);
     await expectSameField();
     await expect(page.getByTestId("collections-record-modal")).toBeVisible();
+  });
+
+  test("a record opened while linked records are still being read stays open", async ({ page }) => {
+    const stored: StoredCollection = { collection: LINKED, items: [FIRST_RECORD, LATE_RECORD], reads: 0 };
+    await mockCollection(page, stored);
+    const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => PUSHED);
+    await page.goto(`/collections/${SLUG}`);
+    await page.getByTestId("collections-push-calendar").click();
+    await push.asked;
+    await page.getByText(FIRST_RECORD.title).click();
+    await page.getByTestId("collections-detail-edit").click();
+    await push.release();
+    await expect(page.getByTestId("collections-refresh-note")).toBeVisible();
+
+    const people = await holdLinkedRecords(page);
+    await page.getByTestId("collections-editor-cancel").click();
+    await people.asked;
+    await expect(page.getByTestId("collections-detail-title")).toHaveText(FIRST_RECORD.id);
+    await page.getByTestId("collections-detail-close").click();
+    await page.getByText(LATE_RECORD.title).click();
+    await releaseLinkedRecords(page, people);
+    await expect(page.getByTestId("collections-detail-title")).toHaveText(LATE_RECORD.id);
   });
 
   test("a problem the push reports shows after the form, also with a search that matches nothing", async ({ page }) => {
@@ -462,7 +491,7 @@ test.describe("a collection form open while its collection is reloaded", () => {
   });
 
   test("another operation's error is still shown after the held reload", async ({ page }) => {
-    const stored: StoredCollection = { collection: CALENDAR, items: [FIRST_RECORD, LATE_RECORD], reads: 0 };
+    const stored: StoredCollection = { collection: LINKED, items: [FIRST_RECORD, LATE_RECORD], reads: 0 };
     await mockCollection(page, stored);
     const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => ({ error: "google is down" }), 500);
     const deletion = await holdRoute(page, `/api/collections/${SLUG}/items/${FIRST_RECORD.id}`, () => ({ deleted: true, itemId: FIRST_RECORD.id }));
@@ -479,8 +508,11 @@ test.describe("a collection form open while its collection is reloaded", () => {
     await answered;
     await push.release();
     await expect(page.getByTestId("collections-push-calendar")).toBeEnabled();
+    const people = await holdLinkedRecords(page);
     await page.getByTestId("collections-editor-cancel").click();
-    await expect.poll(() => stored.reads).toBe(2);
+    await people.asked;
+    await expect(page.getByText(/google is down/)).toBeVisible();
+    await releaseLinkedRecords(page, people);
     await expect(page.getByText(/google is down/)).toBeVisible();
   });
 

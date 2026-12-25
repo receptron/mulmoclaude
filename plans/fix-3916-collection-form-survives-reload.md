@@ -15,8 +15,9 @@ It applies to every reload that follows an operation: a feed refresh or calendar
 deletion, and a custom view's deletion.
 
 - A held reload is the full one, only later. An in-place refresh was tried first, and left out one after another of the
-  things the full one does. Afterwards the record and the calendar day the form was opened from are open again,
-  unless the user has opened something else since.
+  things the full one does. Afterwards the record and the calendar day the form was opened from are open again.
+- Every full reload opens the record it has to open as soon as the records are in, and no longer after the linked
+  collections are read too. By then the user may have opened another one, or a form.
 - A save reads everything itself, so it drops a held reload.
 - The error of a failed request waits for the form too. It takes the place of the whole view, and a form in the calendar's day popup
   is part of that view. It shows whether the form is saved or cancelled.
