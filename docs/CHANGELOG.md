@@ -8,6 +8,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
+### Fixed
+
+#### Accounting keeps what is being typed when the book changes elsewhere (#3917)
+
+An entry being edited in the journal went back to its saved text, and opening balances being typed were cleared, whenever another tab or an agent changed the same book. Changing the journal's account or date filter during an edit did the same. Both drafts now stay, and the opening form still says when an opening was saved elsewhere and will be replaced.
+
 ## [2.27.0] - 2026-12-22
 
 **PDF export no longer puts another folder's image into a document outside the workspace.**

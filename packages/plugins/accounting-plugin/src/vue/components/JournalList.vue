@@ -48,10 +48,10 @@
          child to actually shrink below its content height in a
          flex-col parent. -->
     <div class="flex-1 min-h-0 overflow-auto">
-      <p v-if="loading" class="text-xs text-gray-400">{{ t("pluginAccounting.common.loading") }}</p>
+      <p v-if="loading && !entryBeingEdited" class="text-xs text-gray-400">{{ t("pluginAccounting.common.loading") }}</p>
       <p v-else-if="error" class="text-xs text-red-500">{{ t("pluginAccounting.common.error", { error }) }}</p>
       <p v-else-if="visibleEntries.length === 0" class="text-xs text-gray-400">{{ t("pluginAccounting.common.empty") }}</p>
-      <table v-else class="w-full text-sm" data-testid="accounting-journal-table">
+      <table v-if="tableShown" class="w-full text-sm" data-testid="accounting-journal-table">
         <thead>
           <tr class="text-xs text-gray-500 border-b border-gray-200">
             <!-- Per-<th> sticky (rather than `<thead class="sticky">`)
@@ -443,6 +443,10 @@ const visibleEntries = computed<JournalEntry[]>(() => {
   }
   return list;
 });
+
+// The edit form lives in a row of the table, so taking the table away for
+// "loading" or an error would discard the draft.
+const tableShown = computed(() => entryBeingEdited.value !== null || (!loading.value && !error.value && visibleEntries.value.length > 0));
 
 // Set of original entry ids that have been voided. The server
 // computes this from the *unfiltered* journal (so an account-filtered

@@ -1,5 +1,5 @@
 <template>
-  <form class="flex flex-col gap-3" data-testid="accounting-opening-form" @submit.prevent="onSubmit">
+  <form class="flex flex-col gap-3" data-testid="accounting-opening-form" @input="unsavedEdits += 1" @submit.prevent="onSubmit">
     <div class="flex items-center justify-between gap-2">
       <h3 class="text-base font-semibold">{{ t("pluginAccounting.openingForm.title") }}</h3>
       <button
@@ -120,6 +120,8 @@ const submitting = ref(false);
 const error = ref<string | null>(null);
 const successMessage = ref<string | null>(null);
 const { begin: beginLoad, isCurrent: isCurrentLoad } = useLatestRequest();
+const unsavedEdits = ref(0);
+const loadedBookId = ref<string | null>(null);
 
 const bsAccounts = computed(() =>
   props.accounts.filter((account) => (account.type === "asset" || account.type === "liability" || account.type === "equity") && account.active !== false),
@@ -213,6 +215,12 @@ function freshRows(): Record<string, OpeningRow> {
   return out;
 }
 
+// What is typed before the book's first load is not kept: saving it would
+// replace an opening the user has not been shown.
+function hasDraft(): boolean {
+  return unsavedEdits.value > 0 && loadedBookId.value === props.bookId;
+}
+
 async function loadExisting(): Promise<void> {
   // Always start from a fresh row map so a book without an
   // opening doesn't inherit the previous book's draft values.
@@ -223,6 +231,12 @@ async function loadExisting(): Promise<void> {
   // call started — otherwise stale rows would land on the new
   // book's form.
   if (!isCurrentLoad(token)) return;
+  if (hasDraft()) {
+    if (result.ok) existing.value = result.data.opening;
+    return;
+  }
+  unsavedEdits.value = 0;
+  loadedBookId.value = props.bookId;
   if (!result.ok) {
     existing.value = null;
     rows.value = next;
@@ -262,7 +276,8 @@ async function onSubmit(): Promise<void> {
 
 watch(
   () => [props.bookId, props.version, props.accounts.length],
-  () => {
+  ([bookId], previous) => {
+    if (previous?.[0] !== bookId) loadedBookId.value = null;
     ensureRows();
     void loadExisting();
   },
