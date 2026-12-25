@@ -5,7 +5,14 @@
 import { test, expect, type Locator, type Page, type Route } from "@playwright/test";
 import { ACCOUNTING_ACTIONS, ACCOUNTING_BOOKS_CHANNEL, BOOK_EVENT_KINDS, bookChannel } from "@mulmoclaude/accounting-plugin/shared";
 import { mockAllApis } from "../fixtures/api";
-import { mockAccountingApi, makeAccountingToolResult, type AccountingSeedBook, type FakeAccount, type SeedJournalEntry } from "../fixtures/accounting";
+import {
+  mockAccountingApi,
+  makeAccountingToolResult,
+  repainted,
+  type AccountingSeedBook,
+  type FakeAccount,
+  type SeedJournalEntry,
+} from "../fixtures/accounting";
 import { mockPubSubPublisher } from "../fixtures/pubsub";
 
 const SESSION_ID = "accounting-drafts-session";
@@ -39,10 +46,6 @@ function opening(entryId: string, amount: number, date = "2026-01-01"): SeedJour
 }
 
 /** Resolves once the page has drawn what it last received. */
-async function repainted(page: Page): Promise<void> {
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-}
-
 type Handler = (route: Route) => Promise<void>;
 
 /** Lets a test answer, hold or count one accounting action. */

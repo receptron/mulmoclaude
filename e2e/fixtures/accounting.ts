@@ -623,3 +623,7 @@ export function makeAccountingActionToolResult(opts: {
     },
   };
 }
+
+export async function repainted(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}

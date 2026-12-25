@@ -88,9 +88,19 @@
 
     <!-- Add-feed prompt: the user supplies only a URL; the agent fetches
          it, infers the title + fields, and registers the feed itself. -->
-    <div v-if="addOpen" class="fixed inset-0 z-40 flex items-center justify-center bg-black/30 p-4" @click.self="closeAdd">
+    <div
+      v-if="addOpen"
+      class="fixed inset-0 z-40 flex items-center justify-center bg-black/30 p-4 focus:outline-none"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="feeds-add-title"
+      tabindex="-1"
+      data-testid="feeds-add-modal"
+      @click.self="closeAdd"
+      @keydown.esc="closeAdd"
+    >
       <div class="w-full max-w-md rounded-xl bg-[var(--bg-panel,var(--color-white))] p-5 shadow-xl">
-        <h2 class="text-sm font-semibold text-[var(--text,var(--color-slate-800))] mb-1">{{ t("collectionsView.addFeedTitle") }}</h2>
+        <h2 id="feeds-add-title" class="text-sm font-semibold text-[var(--text,var(--color-slate-800))] mb-1">{{ t("collectionsView.addFeedTitle") }}</h2>
         <p class="text-xs text-[var(--text-muted,var(--color-slate-500))] mb-3">{{ t("collectionsView.addFeedHint") }}</p>
         <input
           ref="addInputEl"
@@ -100,12 +110,12 @@
           class="w-full rounded border border-[var(--border,var(--color-slate-200))] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:border-[var(--accent,var(--color-indigo-500))]"
           data-testid="feeds-add-url"
           @keydown.enter="submitAdd"
-          @keydown.esc="closeAdd"
         />
         <div class="mt-4 flex justify-end gap-2">
           <button
             type="button"
             class="h-8 px-3 rounded text-xs font-medium text-[var(--text-secondary,var(--color-slate-600))] hover:bg-[var(--bg-hover,var(--color-slate-100))]"
+            data-testid="feeds-add-cancel"
             @click="closeAdd"
           >
             {{ t("common.cancel") }}
