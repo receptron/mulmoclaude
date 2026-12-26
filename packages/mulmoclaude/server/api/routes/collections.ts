@@ -65,7 +65,7 @@ import {
 } from "../../workspace/collections/remoteView.js";
 import { clampImageMaxEdge, clampLimit, clampOffset, normalizeFields, normalizeMutate } from "@mulmoclaude/core/remote-view";
 import { resolveThumbnail } from "../../utils/files/thumbnail-store.js";
-import { badRequest, notFound, conflict, forbidden, methodNotAllowed, serverError, serviceUnavailable, type ApiResponse } from "../../utils/httpError.js";
+import { badRequest, notFound, conflict, forbidden, gone, methodNotAllowed, serverError, serviceUnavailable, type ApiResponse } from "../../utils/httpError.js";
 import { isClientTokenRequest, isCollectionVisibleToRequest } from "../auth/principal.js";
 import { startsAgentRun } from "../auth/clientTokenAccess.js";
 import { requestBodyRecord } from "../../utils/requestBody.js";
@@ -442,13 +442,17 @@ router.patch(API_ROUTES.collections.item, async (req: Request<{ slug: string; it
   if (!collection) return;
   const patch = parseRecordPatch(req.body);
   if (!patch) {
-    badRequest(res, "request body must be { set?: object, unset?: string[] }");
+    badRequest(res, "request body must be { set?: object, unset?: string[], fill?: object }");
     return;
   }
   try {
     const result = await patchItem(collection, req.params.itemId, patch);
     if (result.kind === "read-only") {
       methodNotAllowed(res, readOnlyRefusal(collection.slug));
+      return;
+    }
+    if (result.kind === "not-found") {
+      gone(res, `item '${result.itemId}' no longer exists`);
       return;
     }
     if (result.kind !== "ok") {

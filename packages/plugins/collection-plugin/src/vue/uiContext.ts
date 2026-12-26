@@ -250,7 +250,7 @@ export interface CollectionUi {
   /** Update a record (`apiPut` over `…collections.item`). */
   updateItem: (slug: string, itemId: string, record: CollectionItem) => Promise<CollectionApiResult<ItemMutationResponse>>;
   /** Change some fields of a record and keep the others as stored (`PATCH` over
-   *  `…collections.item`; 404 when the record is gone). Without it the view falls
+   *  `…collections.item`; 410 when the record is gone). Without it the view falls
    *  back to `updateItem`, which undoes what was changed elsewhere meanwhile. */
   patchItem?: (slug: string, itemId: string, patch: RecordPatch) => Promise<CollectionApiResult<ItemMutationResponse>>;
   /** Delete a record (`apiDelete` over `…collections.item`). */

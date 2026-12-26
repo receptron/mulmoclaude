@@ -52,7 +52,7 @@ import { firestoreHandle, log, publishCollectionChange, sharedCollectionChangePa
 import type { DeleteItemResult, IoOptions, WriteItemResult } from "./io";
 import { safeRecordId } from "./paths";
 import { projectItemFields, type ListOptions, type ListPage, type WriteOptions } from "./storePage";
-import type { CollectionStore, StoreChangeListener, StoreUnsubscribe } from "./store";
+import type { CollectionStore, StoreChangeListener, StoreUnsubscribe, RecordChange, UpdateItemResult } from "./store";
 
 /** What every operation throws when there is no live session. Worded as an
  *  instruction because it surfaces straight to the user and the agent. */
@@ -267,6 +267,34 @@ async function firestoreWrite(
   );
 }
 
+/** The document `change` is given is the one the write replaces, so the instants
+ *  in it are kept as `firestoreWrite` keeps them. */
+async function firestoreUpdate(
+  key: SharedCollectionKey,
+  itemId: string,
+  change: RecordChange,
+  schema: CollectionSchema,
+  opts: IoOptions,
+): Promise<UpdateItemResult> {
+  return withSafeId<Promise<UpdateItemResult>>(
+    itemId,
+    () => Promise.resolve({ kind: "invalid-id", itemId }),
+    async (safeId, { docs, email }) => {
+      const asTimestamp = (parts: { seconds: number; nanoseconds: number }): unknown => docs.timestamp(parts.seconds, parts.nanoseconds);
+      const written: { item: CollectionItem | null } = { item: null };
+      const changeDocument = (data: unknown): Record<string, unknown> | null => {
+        const stored = toItem(data, safeId, schema);
+        written.item = stored && change(stored);
+        return written.item && encodeRecordTimes(written.item, isRecord(data) ? data : null, asTimestamp);
+      };
+      const updated = await guarded(key, email, () => docs.update(sharedItemsPath(key), safeId, changeDocument));
+      if (!updated || !written.item) return { kind: "not-found", itemId: safeId };
+      if (opts.slug) publishShared(key, [safeId], "upsert");
+      return { kind: "ok", itemId: safeId, item: written.item };
+    },
+  );
+}
+
 async function firestoreDelete(key: SharedCollectionKey, itemId: string, opts: IoOptions): Promise<DeleteItemResult> {
   return withSafeId<Promise<DeleteItemResult>>(
     itemId,
@@ -417,6 +445,7 @@ export function firestoreStoreFor(collection: LoadedCollection, opts: IoOptions)
     write: async (itemId: string, item: CollectionItem, writeOpts: WriteOptions = {}) =>
       firestoreWrite(keyOf(collection), itemId, item, schema, { ...ioOpts, refuseOverwrite: writeOpts.refuseOverwrite }),
     delete: async (itemId: string) => firestoreDelete(keyOf(collection), itemId, ioOpts),
+    update: async (itemId: string, change: RecordChange) => firestoreUpdate(keyOf(collection), itemId, change, schema, ioOpts),
     // Having a `watch` at all is what takes this backend out of the watcher's
     // clock-tick fallback: `cannotReportChanges()` asks the store whether it
     // can report, never which backend it is, so this one line is the whole

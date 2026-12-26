@@ -44,7 +44,7 @@ async function mockNotes(page: Page): Promise<Stored> {
     (route) => {
       const patch = route.request().method() === "PATCH" ? parseRecordPatch(route.request().postDataJSON()) : null;
       if (!patch) return route.fulfill({ status: 400, json: { error: "expected a patch" } });
-      if (!stored.record) return route.fulfill({ status: 404, json: { error: "item 'first' not found" } });
+      if (!stored.record) return route.fulfill({ status: 410, json: { error: "item 'first' no longer exists" } });
       stored.record = applyRecordPatch(stored.record, patch);
       return route.fulfill({ json: { itemId: RECORD.id, item: stored.record } });
     },
@@ -85,9 +85,21 @@ test.describe("saving a record that was changed elsewhere meanwhile", () => {
     stored.record = null;
 
     await page.getByTestId("collections-editor-save").click();
-    await expect(page.getByText("This record no longer exists.")).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: "This record no longer exists." })).toBeInViewport();
     await expect(page.getByTestId("collections-input-title")).toHaveValue("Buy oat milk");
     expect(stored.record).toBeNull();
+  });
+
+  test("shows any other refusal as the server words it", async ({ page }) => {
+    await mockNotes(page);
+    await page.route(
+      (url) => url.pathname === `/api/collections/${SLUG}/items/${RECORD.id}`,
+      (route) => route.fulfill({ status: 404, json: { error: "collection 'notes' not found" } }),
+    );
+    await openForm(page);
+    await page.getByTestId("collections-input-title").fill("Buy oat milk");
+    await page.getByTestId("collections-editor-save").click();
+    await expect(page.getByRole("alert").filter({ hasText: "collection 'notes' not found" })).toBeInViewport();
   });
 
   test("removes a field that was cleared in the form", async ({ page }) => {

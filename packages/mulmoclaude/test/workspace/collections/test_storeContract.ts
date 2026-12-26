@@ -231,6 +231,11 @@ function makeFakeFirestoreDocs(): FakeFirestoreDocs {
       bucket(collectionPath).set(docId, data);
       return Promise.resolve(true);
     },
+    update: (collectionPath, docId, change) => {
+      const changed = bucket(collectionPath).has(docId) ? change(bucket(collectionPath).get(docId)) : null;
+      if (changed) bucket(collectionPath).set(docId, changed);
+      return Promise.resolve(changed !== null);
+    },
     delete: (collectionPath, docId) => Promise.resolve(bucket(collectionPath).delete(docId)),
     watch: (collectionPath, onChanged, onError) => {
       const listener = { collectionPath, onChanged, onError, live: true };
@@ -390,6 +395,7 @@ for (const fixture of FIXTURES) {
       const store = await fixture.make();
       assert.equal(store.write !== undefined, fixture.writable);
       assert.equal(store.delete !== undefined, fixture.writable);
+      assert.equal(store.update !== undefined, fixture.writable);
     });
 
     if (fixture.writable) {
@@ -404,9 +410,62 @@ for (const fixture of FIXTURES) {
         assert.equal(await store.read("n9"), null);
         assert.equal((await store.delete("n9")).kind, "not-found");
       });
+
+      it("update() changes the record as stored, and refuses one that is missing or badly named", async () => {
+        const store = await fixture.make();
+        assert.ok(store.update && store.delete);
+        assert.equal((await store.update("n1", (stored) => ({ ...stored, title: "new" }))).kind, "ok");
+        assert.deepEqual(await store.read("n1"), { id: "n1", title: "new", score: 1 });
+        assert.equal((await store.update("n9", (stored) => stored)).kind, "not-found");
+        assert.equal(await store.read("n9"), null);
+        assert.equal((await store.update("../n1", (stored) => stored)).kind, "invalid-id");
+      });
+
+      it("update() loses no other change made at the same time, and undoes no delete", async () => {
+        const store = await fixture.make();
+        const { update, write, delete: remove } = store;
+        assert.ok(update && write && remove);
+        await Promise.all([update("n1", (stored) => ({ ...stored, title: "new" })), update("n1", (stored) => ({ ...stored, score: 10 }))]);
+        assert.deepEqual(await store.read("n1"), { id: "n1", title: "new", score: 10 });
+        await Promise.all([update("n2", (stored) => ({ ...stored, title: "new" })), remove("n2")]);
+        assert.equal(await store.read("n2"), null);
+        await Promise.all([update("n3", (stored) => ({ ...stored, title: "new" })), write("n3", { id: "n3", title: "whole" })]);
+        assert.deepEqual(await store.read("n3"), { id: "n3", title: "whole" });
+      });
+
+      it("update() leaves the record alone when the change throws, and goes on working", async () => {
+        const store = await fixture.make();
+        const { update } = store;
+        assert.ok(update);
+        await assert.rejects(async () =>
+          update("n1", () => {
+            throw new Error("refused");
+          }),
+        );
+        assert.equal((await update("n1", (stored) => ({ ...stored, score: 7 }))).kind, "ok");
+        assert.deepEqual(await store.read("n1"), { id: "n1", title: "T-n1", score: 7 });
+      });
     }
   });
 }
+
+describe("sqlite update()", () => {
+  it("lets no other connection write between its read and its write", async () => {
+    const { DatabaseSync } = await import("node:sqlite");
+    const store = await sqliteStoreFixture();
+    assert.ok(store.update);
+    const other = new DatabaseSync(path.join(workdir, "data/notes.db"));
+    try {
+      const result = await store.update("n1", (stored) => {
+        assert.throws(() => other.prepare("DELETE FROM records WHERE id = ?").run("n1"), /locked/);
+        return { ...stored, title: "new" };
+      });
+      assert.equal(result.kind, "ok");
+    } finally {
+      other.close();
+    }
+  });
+});
 
 describe("storage schema gates (sqlite)", () => {
   it("accepts a storage schema: storageFile + phantom dataDir resolved, collection is writable", async () => {
@@ -603,6 +662,19 @@ describe("shared (firestore) collections", () => {
       listed.map((item) => item.id),
       ["n7"],
     );
+  });
+
+  it("update() hands a stored instant back as the instant it was", async () => {
+    const { docs, store, itemsPath } = await stampedStoreFixture();
+    assert.ok(store.update);
+    await docs.set(itemsPath, "n1", { id: "n1", title: "T", submittedAt: { seconds: SEEDED_SECONDS, nanoseconds: SEEDED_NANOSECONDS } });
+    const result = await store.update("n1", (stored) => ({ ...stored, title: "new" }));
+    assert.equal(result.kind, "ok");
+    assert.deepEqual(await docs.get(itemsPath, "n1"), {
+      id: "n1",
+      title: "new",
+      submittedAt: { seconds: SEEDED_SECONDS, nanoseconds: SEEDED_NANOSECONDS, via: FAKE_STAMP },
+    });
   });
 
   it("re-encodes a frozen instant THROUGH the seam — the store never builds the SDK value itself", async () => {

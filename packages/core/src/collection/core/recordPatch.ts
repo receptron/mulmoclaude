@@ -7,6 +7,8 @@ export interface RecordPatch {
   set: CollectionItem;
   /** Fields to remove. JSON drops `undefined`, so `set` cannot say it. */
   unset: string[];
+  /** Fields to write only where the stored record has none. */
+  fill?: CollectionItem;
 }
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -15,8 +17,8 @@ const isStringList = (value: unknown): value is string[] => Array.isArray(value)
 /** The patch in a request body, or null when the body is not one. */
 export function parseRecordPatch(body: unknown): RecordPatch | null {
   if (!isPlainObject(body)) return null;
-  const { set = {}, unset = [] } = body;
-  return isPlainObject(set) && isStringList(unset) ? { set, unset } : null;
+  const { set = {}, unset = [], fill = {} } = body;
+  return isPlainObject(set) && isStringList(unset) && isPlainObject(fill) ? { set, unset, fill } : null;
 }
 
 /** What turns `before` into `after`. Both must come from the same builder: a
@@ -35,5 +37,5 @@ export function fieldPatch(key: string, value: unknown): RecordPatch {
 
 export function applyRecordPatch(stored: CollectionItem, patch: RecordPatch): CollectionItem {
   const removed = new Set(patch.unset);
-  return { ...Object.fromEntries(Object.entries(stored).filter(([key]) => !removed.has(key))), ...patch.set };
+  return { ...patch.fill, ...Object.fromEntries(Object.entries(stored).filter(([key]) => !removed.has(key))), ...patch.set };
 }

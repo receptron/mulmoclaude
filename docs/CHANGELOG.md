@@ -16,7 +16,7 @@ Ships `@mulmoclaude/accounting-plugin@6.2.0`, `@mulmoclaude/chart-plugin@6.0.3`,
 
 Saving the edit form wrote the whole record back as it was when the form was opened. A status or note changed meanwhile by an agent or in another tab was undone, a deleted record came back, and data the schema does not declare was dropped. A save now sends only the fields that were changed, and the rest of the record stays as it is stored. The checkboxes and choices in the table do the same. When the record has been deleted, the form says so and keeps what was typed. When both sides changed the same field, the later save wins.
 
-For hosts: `CollectionUi` has a new optional `patchItem`, sent as `PATCH /api/collections/:slug/items/:itemId` with `{ set, unset }`. `patchItem` in `@mulmoclaude/core/collection/server` applies it. A host that does not provide it keeps the old behaviour.
+For hosts: `CollectionUi` has a new optional `patchItem`, sent as `PATCH /api/collections/:slug/items/:itemId` with `{ set, unset, fill }`; the answer is 410 when the record is gone. `patchItem` in `@mulmoclaude/core/collection/server` applies it, through the new `CollectionStore.update`. A host that does not provide it keeps the old behaviour.
 
 #### Accounting keeps what is being typed when the book changes elsewhere (#3917)
 

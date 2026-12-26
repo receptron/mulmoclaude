@@ -177,6 +177,7 @@
         <div
           v-if="inlineError"
           class="m-3 mb-0 rounded-xl border border-red-200 bg-red-50/50 p-4 text-sm text-red-800 shadow-sm flex items-center gap-3"
+          role="alert"
           data-testid="collections-inline-error"
         >
           <span class="material-icons text-red-600">error</span>
@@ -261,6 +262,7 @@
         <div
           v-if="inlineError"
           class="m-4 rounded-xl border border-red-200 bg-red-50/50 p-4 text-sm text-red-800 shadow-sm flex items-center gap-3"
+          role="alert"
           data-testid="collections-inline-error"
         >
           <span class="material-icons text-red-600">error</span>
@@ -511,6 +513,7 @@ const items = ref<CollectionItem[]>([]);
 const loading = ref(true);
 const NOT_FOUND = "not-found";
 const HTTP_NOT_FOUND = 404;
+const HTTP_GONE = 410;
 const loadErrors = ref<string[]>([]);
 // Record files the server flagged as malformed/invalid (silently skipped
 // at read time). When non-empty the view shows a Repair banner whose
@@ -1443,7 +1446,7 @@ function saveChanges(slug: string, itemId: string, patch: RecordPatch, wholeReco
 }
 
 function saveFailureText(failure: { error: string; status: number }): string {
-  return failure.status === HTTP_NOT_FOUND ? t("collectionsView.recordGone") : failure.error;
+  return failure.status === HTTP_GONE ? t("collectionsView.recordGone") : failure.error;
 }
 
 async function saveEditor(): Promise<void> {

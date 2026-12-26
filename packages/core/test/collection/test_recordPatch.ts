@@ -34,10 +34,11 @@ test("fieldPatch sets a value and unsets undefined", () => {
   assert.deepEqual(fieldPatch("status", undefined), { set: {}, unset: ["status"] });
 });
 
-test("parseRecordPatch takes either half alone and refuses any other shape", () => {
-  assert.deepEqual(parseRecordPatch({ set: { a: 1 } }), { set: { a: 1 }, unset: [] });
-  assert.deepEqual(parseRecordPatch({ unset: ["a"] }), { set: {}, unset: ["a"] });
-  [undefined, null, "x", [], { set: [] }, { set: null }, { set: "x" }, { unset: "a" }, { unset: [1] }, { unset: null }].forEach((body) =>
-    assert.equal(parseRecordPatch(body), null, JSON.stringify(body)),
+test("parseRecordPatch takes any part alone and refuses any other shape", () => {
+  assert.deepEqual(parseRecordPatch({ set: { a: 1 } }), { set: { a: 1 }, unset: [], fill: {} });
+  assert.deepEqual(parseRecordPatch({ unset: ["a"] }), { set: {}, unset: ["a"], fill: {} });
+  assert.deepEqual(parseRecordPatch({ fill: { a: false } }), { set: {}, unset: [], fill: { a: false } });
+  [undefined, null, "x", [], { set: [] }, { set: null }, { set: "x" }, { unset: "a" }, { unset: [1] }, { unset: null }, { fill: [] }, { fill: null }].forEach(
+    (body) => assert.equal(parseRecordPatch(body), null, JSON.stringify(body)),
   );
 });

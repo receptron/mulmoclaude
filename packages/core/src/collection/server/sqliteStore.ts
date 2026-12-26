@@ -37,7 +37,7 @@ import type { DeleteItemResult, IoOptions, WriteItemResult } from "./io";
 import { collectionChangePayload, getWorkspaceRoot, log, publishCollectionChange } from "./host";
 import { isContainedInRoot, safeRecordId } from "./paths";
 import { projectItemFields, type ListOptions, type ListPage, type WriteOptions } from "./storePage";
-import type { CollectionStore } from "./store";
+import type { CollectionStore, RecordChange, UpdateItemResult } from "./store";
 
 // Minimal structural view of node:sqlite — typed locally so the build does
 // not depend on @types/node shipping the (still experimental) module types.
@@ -289,6 +289,40 @@ async function sqliteWrite(
   return outcome;
 }
 
+/** Read, change and write as one transaction. IMMEDIATE takes the write lock before the read, so no other process writes in between. */
+function updateRow(database: SqliteDatabase, safeId: string, change: RecordChange): UpdateItemResult {
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    const stored = parseRow(readColumn(database.prepare("SELECT record FROM records WHERE id = ?").get(safeId), "record"));
+    const item = stored && change(stored);
+    if (item) database.prepare("UPDATE records SET record = ? WHERE id = ?").run(JSON.stringify(item), safeId);
+    database.exec("COMMIT");
+    return item ? { kind: "ok", itemId: safeId, item } : { kind: "not-found", itemId: safeId };
+  } catch (err) {
+    database.exec("ROLLBACK");
+    throw err;
+  }
+}
+
+async function sqliteUpdate(
+  absPath: string,
+  itemId: string,
+  change: RecordChange,
+  opts: { workspaceRoot: string; publishRoot?: string | undefined; slug: string },
+): Promise<UpdateItemResult> {
+  const safeId = safeRecordId(itemId);
+  if (safeId === null) return { kind: "invalid-id", itemId };
+  const outcome = await withDb<UpdateItemResult>(
+    absPath,
+    opts.workspaceRoot,
+    "read",
+    (reason) => (reason === "refused" ? { kind: "path-escape", itemId: safeId } : { kind: "not-found", itemId: safeId }),
+    (database) => updateRow(database, safeId, change),
+  );
+  if (outcome.kind === "ok") publishCollectionChange(collectionChangePayload({ slug: opts.slug, ids: [safeId], op: "upsert" }, opts.publishRoot));
+  return outcome;
+}
+
 async function sqliteDelete(
   absPath: string,
   itemId: string,
@@ -362,6 +396,7 @@ export function sqliteStoreFor(collection: LoadedCollection, opts: IoOptions): C
     write: (itemId: string, item: CollectionItem, writeOpts: WriteOptions = {}) =>
       sqliteWrite(file, itemId, item, { workspaceRoot: root(), publishRoot, slug, refuseOverwrite: writeOpts.refuseOverwrite }),
     delete: (itemId: string) => sqliteDelete(file, itemId, { workspaceRoot: root(), publishRoot, slug }),
+    update: (itemId: string, change: RecordChange) => sqliteUpdate(file, itemId, change, { workspaceRoot: root(), publishRoot, slug }),
     // One db file holds every record, so an event can't name a record. The
     // sidecars count as hits: sqlite writes land in `<db>-wal` first, and a
     // change that only touched the WAL is still a change.

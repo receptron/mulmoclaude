@@ -9,7 +9,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { loadCollection, patchItem } from "@mulmoclaude/core/collection/server";
+import { loadCollection, patchItem, storeFor } from "@mulmoclaude/core/collection/server";
 
 const SCHEMA = {
   title: "Notes",
@@ -80,6 +80,24 @@ describe("patchItem", () => {
   it("lets two patches of one record at the same time both land", async () => {
     await Promise.all([patch("first", { title: "Oat milk" }), patch("first", { effort: 5 })]);
     assert.deepEqual(onFile("first"), { id: "first", title: "Oat milk", effort: 5, source: "imported" });
+  });
+
+  it("does not write over what lands through another collection on the same folder", async () => {
+    writeSkill("same-notes", SCHEMA);
+    await Promise.all([patch("first", { title: "Oat milk" }), patch("first", { effort: 5 }, [], "same-notes")]);
+    assert.deepEqual(onFile("first"), { id: "first", title: "Oat milk", effort: 5, source: "imported" });
+    const other = await loadCollection("same-notes", { workspaceRoot: workdir, userSkillsDir: emptyUserDir });
+    assert.ok(other);
+    await Promise.all([patch("first", { title: "x" }), storeFor(other, { workspaceRoot: workdir }).delete?.("first")]);
+    assert.equal(existsSync(recordFile("first")), false);
+  });
+
+  it("refuses any record of a singleton collection but its own", async () => {
+    writeSkill("only", { ...SCHEMA, singleton: "me" });
+    writeFileSync(recordFile("me"), JSON.stringify({ id: "me", title: "Mine" }));
+    assert.deepEqual(await patch("first", { title: "x" }, [], "only"), { kind: "invalid-id", itemId: "first" });
+    assert.deepEqual(onFile("first"), STORED);
+    assert.equal((await patch("me", { title: "x" }, [], "only")).kind, "ok");
   });
 
   it("refuses an id that is not a file name", async () => {

@@ -8,6 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { draftPatch, draftToRecord } from "../../src/collection/core/draft.ts";
+import { applyRecordPatch } from "../../src/collection/core/recordPatch.ts";
 import type { CollectionFieldSpec, CollectionSchema } from "../../src/collection/core/schema.ts";
 import type { EditState, TableRowDraft } from "../../src/collection/core/uiTypes.ts";
 
@@ -150,18 +151,37 @@ test("draftPatch unsets a field that was cleared, and leaves one put back as it 
   );
 });
 
-test("draftPatch writes a boolean that was switched on and off again, and a required one the record lacks", () => {
+test("draftPatch writes a boolean that was switched on and off again", () => {
   assert.deepEqual(
     patchAfter((draft) => (draft.boolTouched.active = true)),
     { set: { active: false }, unset: [] },
   );
-  assert.deepEqual(
-    draftPatch(
-      editedTask(() => {}, false),
-      TASK_SCHEMA,
-    ),
-    { set: { agreed: false }, unset: [] },
+});
+
+test("a required boolean that was missing and left alone is written only when it is still missing", () => {
+  const patch = draftPatch(
+    editedTask((draft) => (draft.text.title = "Oat milk"), false),
+    TASK_SCHEMA,
   );
+  assert.deepEqual(patch, { set: { title: "Oat milk" }, unset: [], fill: { agreed: false } });
+  assert.deepEqual(applyRecordPatch({ id: "a", title: "Milk" }, patch), { id: "a", title: "Oat milk", agreed: false });
+  assert.deepEqual(applyRecordPatch({ id: "a", title: "Milk", agreed: true }, patch), { id: "a", title: "Oat milk", agreed: true });
+});
+
+test("a required boolean that was missing and then chosen is written whatever is stored", () => {
+  [true, false].forEach((choice) => {
+    const chosen = editedTask((draft) => {
+      draft.bool.agreed = choice;
+      draft.boolTouched.agreed = true;
+    }, false);
+    assert.deepEqual(draftPatch(chosen, TASK_SCHEMA), { set: { agreed: choice }, unset: [] });
+  });
+});
+
+test("a table that was not touched is left out, also when a row lacks a required checkbox", () => {
+  const schema = schemaWith({ lines: { type: "table", label: "Lines", of: { packed: { type: "boolean", label: "Packed", required: true } } } });
+  const opened = emptyState({ table: { lines: [{ text: {}, bool: { packed: false }, boolOriginallyPresent: { packed: false }, boolTouched: {} }] } });
+  assert.deepEqual(draftPatch({ ...structuredClone(opened), asOpened: opened }, schema), { set: {}, unset: [] });
 });
 
 test("draftPatch does not clear a field that left the schema while the form was open", () => {
