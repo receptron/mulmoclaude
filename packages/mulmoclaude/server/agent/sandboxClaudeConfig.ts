@@ -14,7 +14,7 @@ import { hostPathSpellings, linkDestination, loginFileSpellings } from "../utils
 import { mountBoundaryViolation } from "./sandboxMountBoundary.js";
 import { dockerBindMounts } from "./sandboxEnvPlan.js";
 
-import { CLAUDE_OAUTH_TOKEN_ENV, withoutOauthTokenEnv } from "../utils/claudeOauthEnv.js";
+import { sandboxLoginEnv, withoutEnvNames, type SandboxLogin } from "../utils/claudeOauthEnv.js";
 import {
   SHARED_CLAUDE_ENTRIES,
   hostConfigOverlap,
@@ -269,15 +269,16 @@ export function removeSandboxClaudeStaging(stagingDir: string): void {
   }
 }
 
-/** Docker's own environment for a sandbox spawn: the access token is passed by
- *  name in the argv, so docker reads its value from here. Without one, the host's
+/** Docker's own environment for a sandbox spawn: the login's variables are passed by
+ *  name in the argv, so docker reads their values from here. Without one, the host's
  *  variables stay as they are, for a `SANDBOX_ENV` that names the variable itself. */
 export function dockerSpawnEnv(
   hostEnv: Readonly<Record<string, string | undefined>>,
-  oauthToken: string | null,
+  login: SandboxLogin | null,
   platform: typeof process.platform,
 ): Record<string, string | undefined> {
-  return oauthToken === null ? { ...hostEnv } : { ...withoutOauthTokenEnv(hostEnv, platform), [CLAUDE_OAUTH_TOKEN_ENV]: oauthToken };
+  const loginEnv = sandboxLoginEnv(login);
+  return { ...withoutEnvNames(hostEnv, Object.keys(loginEnv), platform), ...loginEnv };
 }
 
 /** Run each cleanup once the container has exited, each on its own. */
