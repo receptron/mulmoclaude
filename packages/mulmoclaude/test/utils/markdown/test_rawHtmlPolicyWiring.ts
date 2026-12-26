@@ -13,8 +13,8 @@
 //
 // Source assertions are a blunt instrument and the right one here: the host's
 // `setup.ts` imports a stylesheet so it cannot be loaded in Node, and the
-// plugin registers at module scope inside a `.vue`. What matters is that
-// losing protection turns something red.
+// plugin's copy lives in another package. What matters is that losing
+// protection turns something red.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
