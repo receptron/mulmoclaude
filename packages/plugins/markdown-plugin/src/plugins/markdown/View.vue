@@ -269,6 +269,7 @@ import { createOwnWrites } from "./ownWrites";
 import { createWriteTracking } from "./writeTracking";
 import { buildChatDraft, leadSafePath } from "./chatDraft";
 import { pageBaselineStore } from "./pageBaselineStore";
+import { seedBaseline, type Baseline } from "./seedBaseline";
 import { toLf } from "./lineEndings";
 import { rewriteMarkdownImageRefs } from "@mulmoclaude/markdown-utils/image/rewriteMarkdownImageRefs";
 import { makeTasksInteractive } from "@mulmoclaude/markdown-utils/markdown/taskList";
@@ -354,17 +355,13 @@ let loadRequestId = 0;
 // replacement failed to load) is never diffed against this one. Declared before
 // the first load: an inline document loads synchronously during setup.
 const baselineStore = pageBaselineStore();
-const chatBaseline = ref<{ key: string; text: string } | null>(null);
+const chatBaseline = ref<Baseline | null>(null);
 const chatDocumentKey = (): string => documentKeyOf(props.selectedResult.uuid, documentPathOf(props.selectedResult.data));
 
-/** After a load: keep the stored baseline, or start one from what loaded.
- *  `adopt` makes the loaded text the baseline even when one is stored. */
+const canChat = computed(() => props.onDraftMessage !== undefined);
+
 function seedChatBaseline(adopt: boolean): void {
-  const key = chatDocumentKey();
-  const stored = baselineStore.get(key);
-  const text = adopt || stored === null ? markdownContent.value : stored;
-  if (text !== stored) baselineStore.set(key, text);
-  chatBaseline.value = { key, text };
+  chatBaseline.value = seedBaseline(baselineStore, { key: chatDocumentKey(), text: markdownContent.value, adopt, canChat: canChat.value });
 }
 
 /** Nothing the user saved here has been sent yet: what is on disk is what the agent saw. */
@@ -1117,7 +1114,6 @@ async function saveDraft(): Promise<boolean> {
 
 // The diff headers need a name; an inline document has no path.
 const INLINE_DOCUMENT_NAME = "document.md";
-const canChat = computed(() => props.onDraftMessage !== undefined);
 const hasUnsentEdits = computed(() => {
   const baseline = chatBaseline.value;
   return baseline !== null && baseline.key === chatDocumentKey() && loadError.value === null && toLf(editableMarkdown.value) !== toLf(baseline.text);
