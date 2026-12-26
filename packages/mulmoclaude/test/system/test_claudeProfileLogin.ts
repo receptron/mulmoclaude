@@ -36,8 +36,8 @@ exit 44
 // `<item>.account` is what a lookup that also names the OS account finds.
 const PRINT_SANDBOX_TOKEN = `
   Object.defineProperty(process, "platform", { value: "darwin" });
-  const { sandboxAccessToken } = await import(${JSON.stringify(CREDENTIALS_URL)});
-  process.stdout.write("TOKEN=" + String(await sandboxAccessToken()));
+  const { readSandboxLogin } = await import(${JSON.stringify(CREDENTIALS_URL)});
+  process.stdout.write("TOKEN=" + String((await readSandboxLogin())?.accessToken ?? null));
 `;
 
 const FAIL_USER_INFO = `

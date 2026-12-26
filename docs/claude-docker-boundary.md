@@ -181,7 +181,9 @@ the agent plant code that ran outside the sandbox.
   `packages/mulmoclaude/server/agent/sandboxClaudeConfigPlan.ts`.
 - **A copy of `.claude.json`** for each spawn, removed when the container exits.
 - **No login file.** The host renews its token before each turn and hands the
-  container the access token alone, as `CLAUDE_CODE_OAUTH_TOKEN`. The refresh
+  container the access token as `CLAUDE_CODE_OAUTH_TOKEN` and its scopes as
+  `CLAUDE_CODE_OAUTH_SCOPES`. Without the scopes the CLI takes the token to be
+  inference-only and loads no claude.ai connectors ([#3940](https://github.com/receptron/mulmoclaude/issues/3940)). The refresh
   token stays on the host, so nothing in the container can rotate the login,
   and a turn that outlives the access token fails rather than renewing it. The
   value reaches docker through its environment, never its argv; docker keeps a

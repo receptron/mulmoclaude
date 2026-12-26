@@ -172,14 +172,26 @@ describe("prepareSandboxClaudeConfig — an unreadable host entry", () => {
 
 describe("dockerSpawnEnv", () => {
   const TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN";
+  const SCOPES_ENV = "CLAUDE_CODE_OAUTH_SCOPES";
+  const LOGIN = { accessToken: "access-token", scopes: [] };
+  const SCOPED_LOGIN = { accessToken: "access-token", scopes: ["user:inference", "user:mcp_servers"] };
+
+  it("hands docker the token's scopes beside it, in place of the server's own", () => {
+    const env = dockerSpawnEnv({ [SCOPES_ENV]: "other" }, SCOPED_LOGIN, "linux");
+    assert.deepEqual(env, { [TOKEN_ENV]: "access-token", [SCOPES_ENV]: "user:inference user:mcp_servers" });
+  });
+
+  it("leaves the server's scopes for a SANDBOX_ENV that names them when the login records none", () => {
+    assert.deepEqual(dockerSpawnEnv({ [SCOPES_ENV]: "other" }, LOGIN, "linux"), { [TOKEN_ENV]: "access-token", [SCOPES_ENV]: "other" });
+  });
 
   it("hands docker the access token under the name the argv passes", () => {
-    const env = dockerSpawnEnv({ PATH: "/bin" }, "access-token", "linux");
+    const env = dockerSpawnEnv({ PATH: "/bin" }, LOGIN, "linux");
     assert.deepEqual(env, { PATH: "/bin", [TOKEN_ENV]: "access-token" });
   });
 
   it("replaces a token already in the server's environment with the host login", () => {
-    assert.equal(dockerSpawnEnv({ [TOKEN_ENV]: "server-wide" }, "access-token", "linux")[TOKEN_ENV], "access-token");
+    assert.equal(dockerSpawnEnv({ [TOKEN_ENV]: "server-wide" }, LOGIN, "linux")[TOKEN_ENV], "access-token");
   });
 
   it("leaves the environment as it is without a login", () => {
@@ -187,18 +199,18 @@ describe("dockerSpawnEnv", () => {
   });
 
   it("on Windows, replaces the variable under any spelling of its name", () => {
-    const env = dockerSpawnEnv({ Path: "C:\\bin", claude_code_oauth_token: "server-wide" }, "access-token", "win32");
+    const env = dockerSpawnEnv({ Path: "C:\\bin", claude_code_oauth_token: "server-wide" }, LOGIN, "win32");
     assert.deepEqual(env, { Path: "C:\\bin", [TOKEN_ENV]: "access-token" });
   });
 
   it("elsewhere, leaves a differently spelled variable alone: it is another variable", () => {
-    const env = dockerSpawnEnv({ claude_code_oauth_token: "other" }, "access-token", "linux");
+    const env = dockerSpawnEnv({ claude_code_oauth_token: "other" }, LOGIN, "linux");
     assert.deepEqual(env, { claude_code_oauth_token: "other", [TOKEN_ENV]: "access-token" });
   });
 
   it("does not change the environment it was given", () => {
     const hostEnv = { PATH: "/bin" };
-    dockerSpawnEnv(hostEnv, "access-token", "linux");
+    dockerSpawnEnv(hostEnv, LOGIN, "linux");
     assert.deepEqual(hostEnv, { PATH: "/bin" });
   });
 });

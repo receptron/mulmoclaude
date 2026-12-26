@@ -12,6 +12,10 @@ Ships `@mulmoclaude/accounting-plugin@6.2.0`, `@mulmoclaude/chart-plugin@6.0.3`,
 
 ### Fixed
 
+#### claude.ai connectors work in the Docker sandbox again (#3940)
+
+Since 2.23.0 the sandbox gets the host login's access token in an environment variable instead of the login file. Claude Code takes such a token to be good for inference only, so Gmail, Calendar, Drive, Slack and every other claude.ai connector was missing from sandboxed chats and scheduled runs, with no error shown. The scopes the host login records are now passed beside the token. The login file and the refresh token still stay on the host.
+
 #### Opening a document no longer changes how the rest of the app renders Markdown (#3935)
 
 The document view added its own rules to the `marked` instance shared by the whole app. After a document had been opened, a chat reply or a wiki page with `$…$` in it lost the dollar signs and showed the formula's source as code, until the page was reloaded. The document view now has an instance of its own. An app that wants documents to follow its own rules, such as syntax colours, hands them over with `setDocumentMarkdownExtensions` from `@mulmoclaude/markdown-plugin/vue`. MulmoClaude does, so its documents look the same as before.
