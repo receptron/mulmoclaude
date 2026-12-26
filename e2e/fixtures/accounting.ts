@@ -19,10 +19,11 @@ interface FakeBook {
   createdAt: string;
 }
 
-interface FakeAccount {
+export interface FakeAccount {
   code: string;
   name: string;
   type: "asset" | "liability" | "equity" | "income" | "expense";
+  active?: boolean;
 }
 
 interface FakeLine {
@@ -621,4 +622,9 @@ export function makeAccountingActionToolResult(opts: {
       data: { action: opts.action, bookId: opts.bookId, ...(opts.data ?? {}) },
     },
   };
+}
+
+/** Resolves once the page has drawn what it last received. */
+export async function repainted(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }

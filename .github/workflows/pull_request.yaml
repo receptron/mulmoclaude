@@ -179,12 +179,11 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    # Split the 268-test e2e suite across 2 parallel runners via
-    # Playwright's --shard. Wall clock drops from ~8 min to ~4-5 min
-    # at the cost of running twice the runner-minutes (no impact for
-    # OSS / free tier). fail-fast off so a flake on shard 1 doesn't
-    # mask a real failure on shard 2.
+    timeout-minutes: 25
+    # Split the suite across 2 parallel runners via Playwright's --shard.
+    # More shards are not free: jobs queue under the account's concurrency
+    # cap (#3870). fail-fast off so a flake on shard 1 doesn't mask a real
+    # failure on shard 2.
     strategy:
       fail-fast: false
       matrix:
@@ -230,7 +229,7 @@ jobs:
     # Download only — `--with-deps` would fold apt into this step, and then the
     # tight cap the apt part needs would also apply to a 392 MB download that
     # the comment above has measured at ~13 min on a bad CDN day. Deliberately
-    # uncapped: the job's own 15 minutes already bound it, and any step cap
+    # uncapped: the job's own limit already bounds it, and any step cap
     # above the known worst case would be decoration.
     - name: Install Playwright browsers
       if: steps.playwright-cache.outputs.cache-hit != 'true'

@@ -9,6 +9,7 @@ const esMessages: AccountingMessages = {
     common: {
       cancel: "Cancelar",
       loading: "Cargando…",
+      retry: "Reintentar",
       error: "Error: {error}",
       empty: "Aún no hay entradas.",
     },
@@ -86,6 +87,8 @@ const esMessages: AccountingMessages = {
       success: "Entrada asentada.",
       editSuccess: "Entrada actualizada.",
       editVoidReason: "editado",
+      voidedElsewhere:
+        "Esta entrada se anuló en otro lugar mientras la editaba, por lo que ya no se puede actualizar. Copie los cambios que aún necesite antes de cancelar y compruebe si el diario ya tiene una entrada que la sustituya antes de añadir una nueva.",
       imbalance: "Descuadre: {amount}",
       balanced: "Cuadrada ✓",
     },
@@ -98,6 +101,7 @@ const esMessages: AccountingMessages = {
       explainer2: "Solo cuentas de balance.",
       submit: "Guardar saldos de apertura",
       replaceWarning: "Al guardar se reemplaza la apertura existente (la anterior se anula en el diario).",
+      changedElsewhere: "La apertura guardada se modificó en otro lugar mientras escribía. Al guardar se reemplaza por lo que se muestra aquí.",
       none: "Aún no hay saldos de apertura.",
       setBy: "Establecido al {date}",
       success: "Saldos guardados.",

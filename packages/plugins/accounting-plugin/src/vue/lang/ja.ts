@@ -9,6 +9,7 @@ const jaMessages: AccountingMessages = {
     common: {
       cancel: "キャンセル",
       loading: "読み込み中…",
+      retry: "再試行",
       error: "エラー: {error}",
       empty: "まだエントリがありません。",
     },
@@ -85,6 +86,8 @@ const jaMessages: AccountingMessages = {
       success: "起票しました。",
       editSuccess: "仕訳を更新しました。",
       editVoidReason: "編集",
+      voidedElsewhere:
+        "編集中に、この仕訳が別の場所で取り消されたため、更新できません。必要な変更はキャンセルする前に控えてください。新しい仕訳を追加する前に、置き換えの仕訳がすでにないか確認してください。",
       imbalance: "差額: {amount}",
       balanced: "バランス OK ✓",
     },
@@ -97,6 +100,7 @@ const jaMessages: AccountingMessages = {
       explainer2: "B/S 科目のみ。",
       submit: "期首残高を保存",
       replaceWarning: "保存すると既存の期首残高は journal で取り消されます。",
+      changedElsewhere: "入力中に、保存済みの期首残高が別の場所で変更されました。保存すると、ここに表示されている内容で置き換えられます。",
       none: "期首残高は未設定です。",
       setBy: "{date} 時点で設定済み",
       success: "期首残高を保存しました。",

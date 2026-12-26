@@ -66,13 +66,8 @@ function onSelect(event: Event): void {
 }
 
 function onCreated(book: BookSummary): void {
-  // Hand the new book to the parent in one event so it can await
-  // its own refetch before setting the active selection. Splitting
-  // this into separate `books-changed` + `update:modelValue` emits
-  // races: the parent's async refetch runs concurrently with the
-  // selection update, and the stillExists guard inside refetch can
-  // snap the selection back to books[0] if the fetch happens to
-  // resolve before the new book is in the list.
+  // One event: the parent selects the new book before it reads the list
+  // again, and a list from before the book existed must not undo that.
   showNewBook.value = false;
   emit("book-created", book);
 }

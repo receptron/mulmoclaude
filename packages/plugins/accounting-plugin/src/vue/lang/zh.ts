@@ -9,6 +9,7 @@ const zhMessages: AccountingMessages = {
     common: {
       cancel: "取消",
       loading: "加载中…",
+      retry: "重试",
       error: "错误: {error}",
       empty: "尚无条目。",
     },
@@ -84,6 +85,7 @@ const zhMessages: AccountingMessages = {
       success: "已登账。",
       editSuccess: "分录已更新。",
       editVoidReason: "已编辑",
+      voidedElsewhere: "您编辑期间，此分录已在别处被冲销，无法再更新。取消之前请先复制仍需要的更改；新增分录之前，请确认日记账中是否已有替换分录。",
       imbalance: "差额: {amount}",
       balanced: "已平衡 ✓",
     },
@@ -95,6 +97,7 @@ const zhMessages: AccountingMessages = {
       explainer2: "仅 B/S 科目。",
       submit: "保存期初余额",
       replaceWarning: "保存会替换现有期初余额（旧的会在日记账中冲销）。",
+      changedElsewhere: "您输入期间，已保存的期初余额在别处被更改。保存会用此处显示的内容替换它。",
       none: "尚未设置期初余额。",
       setBy: "{date} 已设置",
       success: "期初余额已保存。",

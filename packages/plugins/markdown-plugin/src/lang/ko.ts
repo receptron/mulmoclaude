@@ -20,7 +20,7 @@ const ko: Messages = {
   copiedLabel: "복사됨!",
   codeCopyLabel: "코드 복사",
   codeCopiedLabel: "복사됨",
-  taskCountMismatch: "Markdown 원본과 렌더링 결과의 작업 수가 일치하지 않아, 파일 손상을 방지하기 위해 토글이 거부되었습니다.",
+  taskCountMismatch: "이 체크박스에 해당하는 줄을 Markdown 원본에서 찾을 수 없어 아무것도 변경하지 않았습니다.",
   marpSlidesMode: "Marp 슬라이드 · {count}",
   marpExportPdf: "PDF로 내보내기",
   marpRenderFailed: "⚠ Marp 슬라이드 렌더링 실패: {error}",

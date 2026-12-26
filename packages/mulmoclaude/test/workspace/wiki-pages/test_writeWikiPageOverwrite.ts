@@ -31,7 +31,7 @@ beforeEach(() => {
 
 afterEach(() => rmSync(base, { recursive: true, force: true }));
 
-const save = (slug: string, root = workspace): Promise<void> => writeWikiPage(slug, "# saved\n", { editor: "user" }, { workspaceRoot: root });
+const save = (slug: string, root = workspace): Promise<string> => writeWikiPage(slug, "# saved\n", { editor: "user" }, { workspaceRoot: root });
 
 const outsideFiles = (): string[] =>
   readdirSync(outside, { recursive: true, withFileTypes: true })

@@ -4,6 +4,7 @@ export * from "./markdown/marpDetect.js";
 export * from "./markdown/marpTheme.js";
 export * from "./markdown/marpCustomSize.js";
 export * from "./markdown/taskList.js";
+export * from "./markdown/taskToggle.js";
 export * from "./image/cacheBust.js";
 export * from "./image/htmlSrcAttrs.js";
 export * from "./dom/externalLink.js";

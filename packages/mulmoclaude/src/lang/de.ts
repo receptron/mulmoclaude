@@ -1010,8 +1010,7 @@ const deMessages = {
     tagFilterAll: "Alle",
     noMatches: "Keine Seiten mit dem Tag #{tag}",
     lintChat: "Wiki prüfen",
-    taskCountMismatch:
-      "Wiki-Quelle und gerendertes Ergebnis stimmen in der Anzahl der Aufgaben nicht überein. Die Umschaltung wurde abgelehnt, um eine Beschädigung der Datei zu vermeiden.",
+    taskCountMismatch: "Dieses Kontrollkästchen konnte keiner Zeile der Wiki-Quelle zugeordnet werden. Es wurde nichts geändert.",
     metadataCreated: "Erstellt",
     metadataUpdated: "Aktualisiert",
     metadataEditor: "Bearbeiter",
@@ -1035,6 +1034,7 @@ const deMessages = {
       compareCurrent: "Mit aktueller Seite vergleichen",
       comparePrevious: "Mit vorheriger Version vergleichen",
       diffNoPrevious: "Keine vorherige Version zum Vergleichen vorhanden.",
+      diffNoCurrent: "Die aktuelle Version ist nicht geladen, daher ist kein Vergleich möglich. Dies ist die vollständige gespeicherte Version.",
       diffNoChanges: "Zwischen dieser Version und dem Vergleichsobjekt gibt es keine inhaltlichen Unterschiede.",
       editorBadgeUser: "Benutzer",
       editorBadgeLLM: "LLM",

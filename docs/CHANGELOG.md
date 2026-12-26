@@ -8,6 +8,50 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
+Ships `@mulmoclaude/accounting-plugin@6.2.0`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.16.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@9.1.0`, `@mulmoclaude/markdown-utils@4.3.0`, `@mulmoclaude/mulmoscript-plugin@8.2.0`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
+
+### Fixed
+
+#### Opening a document no longer changes how the rest of the app renders Markdown (#3935)
+
+The document view added its own rules to the `marked` instance shared by the whole app. After a document had been opened, a chat reply or a wiki page with `$…$` in it lost the dollar signs and showed the formula's source as code, until the page was reloaded. The document view now has an instance of its own. An app that wants documents to follow its own rules, such as syntax colours, hands them over with `setDocumentMarkdownExtensions` from `@mulmoclaude/markdown-plugin/vue`. MulmoClaude does, so its documents look the same as before.
+
+#### Formulas in diagram labels are drawn again (#3933)
+
+Since the move to mermaid 13, a label holding `$$…$$` showed the TeX source instead of the formula, because mermaid 13 moved formulas into a plugin of its own. `@mulmoclaude/markdown-utils` now registers that plugin wherever it draws a diagram: documents, chat replies and the wiki. The typesetting code is loaded only for a diagram that has a formula.
+
+#### Opening a document no longer copies it into the browser's storage in an app without a Chat button (#3934)
+
+The document view keeps the text the agent last saw, so that the Chat button can send the difference. It also kept that copy, the document's full text, in `localStorage` in an app that shows no Chat button, where nothing ever used it. Such an app now stores nothing. Copies stored by an earlier version stay until the browser's site data is cleared.
+
+#### Accounting keeps what is being typed when the book changes elsewhere (#3917)
+
+An entry being edited in the journal went back to its saved text, and opening balances being typed were cleared, whenever another tab or an agent changed the same book. Changing the journal's account or date filter during an edit did the same. Both drafts now stay. The opening form says when the opening on file was changed elsewhere, and cannot be typed in or saved before that opening has been read. While an entry is being edited, Update is disabled once a refresh of the journal reports that the entry was voided elsewhere, and until that refresh has succeeded. Opening balances on an account that has been deactivated since are now shown and saved with the others; their rows used to disappear and saving dropped them.
+
+#### A collection form stays put while its collection reloads (#3916)
+
+A form opened while a feed's refresh, a calendar push or a record's deletion was still under way was taken down and put up again when that ended. The text stayed, but the field being typed in lost the keyboard. The reload now waits until the form is closed, as live updates already did, and so does the error of an operation that failed. A refresh that starts an agent stays on the page while a form is open and says that it has started. Cancelling a form during its save and opening another one no longer loses the second. A record or form opened while the linked records are still loading is no longer replaced by the one the page was about to open. When the view moves to another collection, the draft of the first is closed, and what arrives late for the first is ignored.
+
+#### New book and Add feed close on Escape (#3918)
+
+The New book dialog in Accounting did not answer Escape at all, and Add feed only while the keyboard was in the address field. In an app where Escape closes the screen, the key closed that instead. Both dialogs now cancel on Escape and are announced as dialogs. In New book, an Escape that ends an IME conversion leaves the dialog open. The page for creating the very first book is not a dialog and stays as it was.
+
+#### A checkbox click in the wiki could overwrite another page (#3924)
+
+After following a link in the wiki, the previous page stays on screen until the next one has loaded. Clicking a task checkbox in that time saved the previous page's text over the next page, and so did a click after the next page had failed to load. The same could happen right after restoring an old version, and when a page had been opened by a name that only roughly matches its file. A click now saves only to the file whose text is on screen. It is undone while another page is loading, and in a wiki page shown in a chat until the page's current text has been read. A click on a page that was changed elsewhere since it was loaded, for example by an agent or a restore, is refused and the current text is shown.
+
+#### The wiki's History tab did not list versions saved since the page was opened (#3927)
+
+After a checkbox click, or an edit by an agent, the new version was missing from the History tab until the page was opened again. The list is now loaded each time the tab is opened, and again when a save finishes while it is open.
+
+#### The wiki's History tab could compare a version with another page (#3926)
+
+While the next wiki page was loading, or after it had failed to load, the History tab compared an old version of that page with the page still on screen. The same happened when the address named a deleted page and a similar one was shown instead. The tab now says that the current version is not loaded and shows the whole saved version, and shows the difference once it is.
+
+#### A task checkbox click could edit another line (#3920, PR #3922)
+
+In a markdown document or wiki page, clicking a task checkbox could check a different line of the file, for example one inside an indented code block. The edit is now rendered and compared with the page before it is saved, and is refused unless the clicked checkbox is the only thing that changes. Checkboxes also work in documents with an empty `- [ ]`, a tab or wide space inside the brackets, or a task-shaped line in a code block before or after the tasks, which used to refuse every click. Needs `@mulmoclaude/markdown-utils@4.2.0` and `@mulmoclaude/markdown-plugin@9.0.3`.
+
 ## [2.27.0] - 2026-12-22
 
 **PDF export no longer puts another folder's image into a document outside the workspace.**

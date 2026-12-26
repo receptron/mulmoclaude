@@ -163,6 +163,39 @@ async function mockPubSubSocket(page: Page, events: readonly unknown[], opts: St
   );
 }
 
+export interface PubSubPublisher {
+  /** Send `data` on `channel`, once the page has subscribed to it. */
+  publish: (channel: string, data: unknown) => Promise<void>;
+}
+
+/** Accept the handshake and let the test publish on any channel itself. */
+export async function mockPubSubPublisher(page: Page): Promise<PubSubPublisher> {
+  const subscribers = new Map<string, MockSocket>();
+  await page.routeWebSocket(
+    (url) => url.pathname.startsWith("/ws/pubsub"),
+    (webSocket) => {
+      webSocket.send(ENGINE_IO_OPEN_PACKET);
+      webSocket.onMessage((msg) => {
+        const text = String(msg);
+        if (ackSocketIoConnect(text, webSocket)) return;
+        const event = parseEventPacket(text);
+        if (typeof event?.arg !== "string") return;
+        if (event.name === "subscribe") subscribers.set(event.arg, webSocket);
+        if (event.name === "unsubscribe" && subscribers.get(event.arg) === webSocket) subscribers.delete(event.arg);
+      });
+      webSocket.onClose(() => {
+        [...subscribers].filter(([, socket]) => socket === webSocket).forEach(([channel]) => subscribers.delete(channel));
+      });
+    },
+  );
+  return {
+    publish: async (channel, data) => {
+      await expect.poll(() => subscribers.has(channel), { message: `the page never subscribed to ${channel}` }).toBe(true);
+      subscribers.get(channel)?.send(`${SOCKET_IO_EVENT}${JSON.stringify(["data", { channel, data }])}`);
+    },
+  };
+}
+
 // Stub POST /api/agent so the client believes a run started.
 async function mockAgentEndpoint(page: Page): Promise<void> {
   await page.route(urlEndsWith("/api/agent"), (route: Route) => {

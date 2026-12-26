@@ -48,10 +48,10 @@
          child to actually shrink below its content height in a
          flex-col parent. -->
     <div class="flex-1 min-h-0 overflow-auto">
-      <p v-if="loading" class="text-xs text-gray-400">{{ t("pluginAccounting.common.loading") }}</p>
+      <p v-if="loading && !entryBeingEdited" class="text-xs text-gray-400">{{ t("pluginAccounting.common.loading") }}</p>
       <p v-else-if="error" class="text-xs text-red-500">{{ t("pluginAccounting.common.error", { error }) }}</p>
       <p v-else-if="visibleEntries.length === 0" class="text-xs text-gray-400">{{ t("pluginAccounting.common.empty") }}</p>
-      <table v-else class="w-full text-sm" data-testid="accounting-journal-table">
+      <table v-if="tableShown" ref="table" class="w-full text-sm" data-testid="accounting-journal-table">
         <thead>
           <tr class="text-xs text-gray-500 border-b border-gray-200">
             <!-- Per-<th> sticky (rather than `<thead class="sticky">`)
@@ -125,6 +125,8 @@
                     :currency="currency"
                     :country="country"
                     :entry-to-edit="entryBeingEdited"
+                    :original-voided="voidedEntryIds.has(entry.id)"
+                    :original-unverified="!journalIsCurrent"
                     @submitted="onFormSubmitted"
                     @cancel="onFormCancel"
                   />
@@ -198,7 +200,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useAccountingI18n } from "../lang";
 import { useAccountingApi, type Account, type JournalEntry, type JournalEntryKind, type JournalLine } from "../api";
 import { formatAmount, currentFiscalYearRange, resolveFiscalYearEnd, type DateRange, type FiscalYearEnd, type SupportedCountryCode } from "../../shared";
@@ -229,7 +231,7 @@ const props = defineProps<{
    *  appears in the fetched list — refetch can race the prop. */
   preselectEntryId?: string | undefined;
 }>();
-const emit = defineEmits<{ editOpening: []; preselectConsumed: [] }>();
+const emit = defineEmits<{ editOpening: []; preselectConsumed: []; writing: [open: boolean] }>();
 
 // Inline-form state. Two distinct surfaces, one component:
 //   • showNewForm = true → blank draft, rendered above the table
@@ -241,6 +243,11 @@ const emit = defineEmits<{ editOpening: []; preselectConsumed: [] }>();
 // submit label; the top-bar instance always passes null.
 const showNewForm = ref(false);
 const entryBeingEdited = ref<JournalEntry | null>(null);
+watch(
+  () => showNewForm.value || entryBeingEdited.value !== null,
+  (open) => emit("writing", open),
+);
+onBeforeUnmount(() => emit("writing", false));
 // Single-selection detail expansion. Clicking a row swaps the
 // selection (or collapses if it's already the selected row).
 // Cleared on book switch via the closeForm watcher; entries deleted
@@ -307,6 +314,8 @@ const accountCode = ref("");
 const entries = ref<JournalEntry[]>([]);
 const serverVoidedIds = ref<string[]>([]);
 const loading = ref(false);
+// False from the start of a read until it succeeds.
+const journalIsCurrent = ref(false);
 const error = ref<string | null>(null);
 const { begin: beginRequest, isCurrent } = useLatestRequest();
 
@@ -398,6 +407,7 @@ function entryCreditTotal(entry: JournalEntry): number {
 async function refresh(): Promise<void> {
   const token = beginRequest();
   loading.value = true;
+  journalIsCurrent.value = false;
   error.value = null;
   try {
     const result = await api.getJournalEntries({
@@ -410,11 +420,11 @@ async function refresh(): Promise<void> {
     if (!result.ok) {
       error.value = result.error;
       entries.value = [];
-      serverVoidedIds.value = [];
       return;
     }
     entries.value = result.data.entries;
     serverVoidedIds.value = result.data.voidedEntryIds;
+    journalIsCurrent.value = true;
   } finally {
     if (isCurrent(token)) loading.value = false;
   }
@@ -428,11 +438,10 @@ const filteredEntries = computed(() => entries.value);
 // in-place edit form (which is nested under the row's v-if /
 // v-for) would unmount and silently discard the user's draft when:
 //   • the user adjusts the date range or account filter,
-//   • a sibling tab / LLM tool voids the entry out-of-band and the
-//     SSE pubsub bumps `bookVersion`, refetching this list,
-//   • or a sibling tab / LLM tool deletes the underlying book.
+//   • or a sibling tab / LLM tool voids the entry out-of-band and the
+//     SSE pubsub bumps `bookVersion`, refetching this list.
 // Pinning the editing entry from the local snapshot (entryBeingEdited)
-// keeps the form mounted across all three. The pinned row sits at
+// keeps the form mounted across both. The pinned row sits at
 // the top of the table while editing; on submit / cancel the
 // snapshot clears and the list reverts to filteredEntries.
 const visibleEntries = computed<JournalEntry[]>(() => {
@@ -443,6 +452,27 @@ const visibleEntries = computed<JournalEntry[]>(() => {
   }
   return list;
 });
+
+const table = ref<HTMLTableElement | null>(null);
+
+function focusedField(): HTMLElement | null {
+  // The view can be inside a shadow root, where `document.activeElement` is its host.
+  const root = table.value?.getRootNode();
+  if (!(root instanceof Document || root instanceof ShadowRoot)) return null;
+  const active = root.activeElement;
+  return active instanceof HTMLElement && table.value?.contains(active) ? active : null;
+}
+
+// Pinning can move the row of the edit form, and a moved element loses the keyboard.
+watch(visibleEntries, async () => {
+  const field = entryBeingEdited.value ? focusedField() : null;
+  await nextTick();
+  field?.focus({ preventScroll: true });
+});
+
+// The edit form lives in a row of the table, so taking the table away for
+// "loading" or an error would discard the draft.
+const tableShown = computed(() => entryBeingEdited.value !== null || (!loading.value && !error.value && visibleEntries.value.length > 0));
 
 // Set of original entry ids that have been voided. The server
 // computes this from the *unfiltered* journal (so an account-filtered

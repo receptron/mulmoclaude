@@ -236,8 +236,9 @@
         v-if="action === 'page' && currentSlugReactive !== null"
         v-show="pageTab === PAGE_TAB.history"
         :slug="currentSlugReactive"
-        :current-body="mdDoc.body"
-        :current-meta="mdDoc.meta"
+        :current="historyCurrent"
+        :active="pageTab === PAGE_TAB.history"
+        :save-count="saveCount"
         @restored="handleRestored"
       />
     </template>
@@ -260,7 +261,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import type { ToolResultComplete } from "gui-chat-protocol/vue";
@@ -279,6 +280,7 @@ import { apiPost } from "../../utils/api";
 import { WIKI_ACTION, readWikiRouteTarget, wikiActionFor } from "@mulmoclaude/core/wiki";
 import FilterChip from "../../components/FilterChip.vue";
 import HistoryTab from "./history/HistoryTab.vue";
+import { currentTextOf } from "./history/currentPage";
 import WikiPageBody from "./components/WikiPageBody.vue";
 import WikiGraphTab from "./components/WikiGraphTab.vue";
 import WikiHeader from "./components/WikiHeader.vue";
@@ -288,6 +290,7 @@ import { PAGE_TAB, type PageTab } from "./pageTab";
 import { useWikiNavigation } from "./composables/useWikiNavigation";
 import { useTagFilter } from "./composables/useTagFilter";
 import { useWikiGraph } from "./composables/useWikiGraph";
+import { loadedPageOf, type LoadedPage } from "./loadedPage";
 import { useWikiPageSave } from "./composables/useWikiPageSave";
 import { useWikiPageEdit } from "./composables/useWikiPageEdit";
 
@@ -316,6 +319,10 @@ const emit = defineEmits<{ updateResult: [result: ToolResultComplete] }>();
 const action = ref(props.selectedResult?.data?.action ?? "index");
 const title = ref(props.selectedResult?.data?.title ?? "Wiki");
 const content = ref(props.selectedResult?.data?.content ?? "");
+// The page file `content` was read from; null until it has been read, so that an
+// edit is never saved over another page or over newer text. A chat result starts
+// at null too: its text is as old as the chat.
+const loadedPage = shallowRef<LoadedPage | null>(null);
 // Frontmatter view of the loaded page content. Drives the
 // metadata bar (Created / Updated / Editor / Tags) above the
 // rendered body. `useMarkdownDoc` is reactive so editing or
@@ -345,6 +352,8 @@ const { currentSlugReactive, currentSlug, isStandaloneWikiRoute, navigate, navig
   pageWikiRoute: PAGE_WIKI,
   pageNameFromResult: () => props.selectedResult?.data?.pageName ?? null,
 });
+
+const historyCurrent = computed(() => currentTextOf(currentSlugReactive.value, loadedPage.value, mdDoc.value));
 
 const { selectedTag, tagCounts, allTags, visibleEntries, toggleTagFilter, setTagFilter } = useTagFilter(pageEntries, action);
 
@@ -422,40 +431,14 @@ async function downloadZipFile() {
   await rawDownloadZip(content.value, filename, { baseDir: "data/wiki/pages", stripFrontmatter: true });
 }
 
-function applyWikiResult(data: WikiDataPatch | undefined): void {
+function applyWikiResult(data: WikiDataPatch | undefined, requested: string | null): void {
   action.value = data?.action ?? "index";
   title.value = data?.title ?? "Wiki";
   content.value = data?.content ?? "";
+  loadedPage.value = loadedPageOf(data, requested);
   pageEntries.value = data?.pageEntries ?? [];
   pageExists.value = data?.pageExists ?? true;
   syncGraphFromResult(data);
-}
-
-// Monotonic token so a slow POST for one navigation can't apply after the
-// user has already navigated somewhere else (rapid page ↔ tab switching):
-// the older response would otherwise render a body that disagrees with the
-// URL until the next navigation.
-let callApiSeq = 0;
-
-async function callApi(body: Record<string, unknown>) {
-  const seq = ++callApiSeq;
-  navError.value = null;
-  const response = await apiPost<{ data?: Partial<WikiData> }>(wikiEndpoints.base, body);
-  if (seq !== callApiSeq) return;
-  if (!response.ok) {
-    navError.value = response.status === 0 ? response.error : `Wiki API error ${response.status}: ${response.error}`;
-    return;
-  }
-  const result = response.data;
-  applyWikiResult(result.data);
-  if (props.selectedResult) {
-    emit("updateResult", {
-      ...props.selectedResult,
-      ...result,
-      toolName: "manageWiki",
-      uuid: props.selectedResult.uuid,
-    });
-  }
 }
 
 const { refresh, abort: abortFreshFetch } = useFreshPluginData<WikiDataPatch>({
@@ -480,21 +463,65 @@ const { refresh, abort: abortFreshFetch } = useFreshPluginData<WikiDataPatch>({
     action.value = data.action ?? "index";
     title.value = data.title ?? "Wiki";
     content.value = data.content ?? "";
+    loadedPage.value = loadedPageOf(data, currentSlug());
     pageEntries.value = data.pageEntries ?? [];
     pageExists.value = data.pageExists ?? true;
   },
 });
 
+// Monotonic token so a slow POST for one navigation can't apply after the
+// user has already navigated somewhere else (rapid page ↔ tab switching):
+// the older response would otherwise render a body that disagrees with the
+// URL until the next navigation.
+let callApiSeq = 0;
+
+async function callApi(body: { action: string; pageName?: string }) {
+  const seq = ++callApiSeq;
+  // A reload still on its way would put older text back over this response.
+  abortFreshFetch();
+  loadedPage.value = null;
+  navError.value = null;
+  const response = await apiPost<{ data?: Partial<WikiData> }>(wikiEndpoints.base, body);
+  if (seq !== callApiSeq) return;
+  if (!response.ok) {
+    navError.value = response.status === 0 ? response.error : `Wiki API error ${response.status}: ${response.error}`;
+    return;
+  }
+  const result = response.data;
+  applyWikiResult(result.data, body.pageName ?? null);
+  if (props.selectedResult) {
+    emit("updateResult", {
+      ...props.selectedResult,
+      ...result,
+      toolName: "manageWiki",
+      uuid: props.selectedResult.uuid,
+    });
+  }
+}
+
+const saveCount = ref(0);
+
+/** Base directory for wiki content, adjusted by the current view. */
+const WIKI_BASE_DIR = computed(() => (action.value === "page" || action.value === "page-edit" ? WIKI_PAGES_DIR : WIKI_DATA_DIR));
+
 const { onTaskCheckboxClick } = useWikiPageSave({
   action,
   content,
+  loadedPage,
   navError,
-  currentSlug,
   endpointBase: wikiEndpoints.base,
+  baseDir: WIKI_BASE_DIR,
   refresh,
+  onSaved: () => {
+    // The page on screen can be a similar one that the server answered with.
+    if (loadedPage.value?.pageName === currentSlugReactive.value) saveCount.value += 1;
+  },
 });
 
 onBeforeUnmount(() => {
+  // The view can be opened again and edited while a save made here is waiting.
+  callApiSeq += 1;
+  loadedPage.value = null;
   if (restoreToastTimer !== null) clearTimeout(restoreToastTimer);
 });
 
@@ -509,7 +536,10 @@ function handleRestored(): void {
   // Refresh the page content so the restored body shows up. Reload
   // the graph too — a restored version may add or drop `[[links]]`,
   // which changes this page's "Linked references".
-  void refresh();
+  if (!loadRoute()) {
+    loadedPage.value = null;
+    void refresh();
+  }
   void loadGraph();
 }
 
@@ -543,6 +573,7 @@ watch(
       action.value = data.action ?? "index";
       title.value = data.title ?? data.slug ?? "Wiki";
       content.value = data.content ?? "";
+      loadedPage.value = null;
       pageEntries.value = data.pageEntries ?? [];
       pageExists.value = data.pageExists ?? true;
     }
@@ -569,22 +600,19 @@ watch(
 // and redirected to `/wiki`; by the time the watcher fires, the
 // params are known-safe. `readWikiRouteTarget` returning `null` here
 // therefore means an unexpected shape — fall back to the index view.
-watch(
-  () => (route.name === PAGE_WIKI ? [route.params.section, route.params.slug] : null),
-  (params) => {
-    if (!params) return;
-    const target = readWikiRouteTarget({ section: params[0], slug: params[1] }) ?? { kind: "index" };
-    if (target.kind === "page") {
-      callApi({ action: WIKI_ACTION.page, pageName: target.slug });
-    } else {
-      callApi({ action: wikiActionFor(target) });
-    }
-  },
-  { immediate: true },
-);
+watch(() => (route.name === PAGE_WIKI ? [route.params.section, route.params.slug] : null), loadRoute, { immediate: true });
 
-/** Base directory for wiki content, adjusted by the current view. */
-const WIKI_BASE_DIR = computed(() => (action.value === "page" || action.value === "page-edit" ? WIKI_PAGES_DIR : WIKI_DATA_DIR));
+/** Loads what the URL names. False when the view is not the /wiki page. */
+function loadRoute(): boolean {
+  if (route.name !== PAGE_WIKI) return false;
+  const target = readWikiRouteTarget({ section: route.params.section, slug: route.params.slug }) ?? { kind: "index" };
+  if (target.kind === "page") {
+    void callApi({ action: WIKI_ACTION.page, pageName: target.slug });
+  } else {
+    void callApi({ action: wikiActionFor(target) });
+  }
+  return true;
+}
 
 // The wiki view stays mounted across wiki navigations (the router
 // just updates params and callApi swaps content.value), so the

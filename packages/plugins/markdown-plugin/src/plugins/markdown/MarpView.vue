@@ -46,6 +46,7 @@ import type { MarpThemeEntry } from "./contract";
 import { readMarpThemes } from "./contract";
 import { errorMessage } from "@mulmoclaude/common";
 import { rewriteMarkdownImageRefs } from "@mulmoclaude/markdown-utils/image/rewriteMarkdownImageRefs";
+import { lexDocumentMarkdown } from "./documentMarked";
 import { renderMarpDeck, type RenderMarpResult } from "../../render/marp";
 import { useT } from "../../lang";
 
@@ -178,7 +179,7 @@ async function prepareMarp(markdown: string): Promise<RenderMarpResult> {
   // the preview iframe can load them (the PDF export inlines instead).
   // `inlineSVG: false` (the renderMarpDeck default) → CSS-sized sections
   // for the scrollable preview.
-  const rewritten = rewriteMarkdownImageRefs(markdown, props.baseDir ?? "");
+  const rewritten = rewriteMarkdownImageRefs(markdown, props.baseDir ?? "", lexDocumentMarkdown);
   return renderMarpDeck(rewritten, { themes });
 }
 

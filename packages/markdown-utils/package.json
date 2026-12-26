@@ -1,6 +1,6 @@
 {
   "name": "@mulmoclaude/markdown-utils",
-  "version": "4.1.0",
+  "version": "4.3.0",
   "description": "Browser-safe markdown / image rendering utilities shared by the MulmoClaude host and the markdown plugin",
   "type": "module",
   "main": "./dist/index.js",
@@ -33,10 +33,11 @@
   "license": "MIT",
   "author": "Receptron Team",
   "dependencies": {
+    "@mermaid-js/plugin-math": "^13.0.0",
     "@mulmoclaude/common": "^1.6.1",
     "dompurify": "^3.4.18",
     "js-yaml": "^5.5.1",
-    "marked": "^18.4.2"
+    "marked": "^18.4.4"
   },
   "peerDependencies": {
     "mathjax-full": "^3.2.2",
@@ -47,7 +48,7 @@
     "mathjax-full": "^3.2.2",
     "mermaid": "^13.0.0",
     "typescript": "^6.0.3",
-    "vue": "^3.5.47"
+    "vue": "^3.5.48"
   },
   "homepage": "https://github.com/receptron/mulmoclaude/tree/main/packages/markdown-utils#readme",
   "repository": {

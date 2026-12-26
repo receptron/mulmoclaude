@@ -280,10 +280,20 @@ function reportsApi(call: Call) {
   };
 }
 
+function allCalls(call: Call) {
+  return { ...booksApi(call), ...accountsApi(call), ...journalApi(call), ...reportsApi(call) };
+}
+
 /** Build an api client bound to ONE project scope. */
 function makeApi(getScope: () => string | null, apiCall: AccountingApiCall = hostApiCall) {
-  const call = makeCall(getScope, apiCall);
-  return { ...booksApi(call), ...accountsApi(call), ...journalApi(call), ...reportsApi(call) };
+  /** The same calls, held to the project that is current now. For an
+   *  operation of several requests, which must not end in another project
+   *  when the surface is retargeted between them. */
+  const heldToCurrentProject = () => {
+    const scope = getScope();
+    return allCalls(makeCall(() => scope, apiCall));
+  };
+  return { ...allCalls(makeCall(getScope, apiCall)), heldToCurrentProject };
 }
 
 /** The full accounting client surface, bound to one project. */

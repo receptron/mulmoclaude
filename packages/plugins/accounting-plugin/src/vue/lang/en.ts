@@ -7,6 +7,7 @@ const enMessages = {
     common: {
       cancel: "Cancel",
       loading: "Loading…",
+      retry: "Retry",
       error: "Error: {error}",
       empty: "No entries yet.",
     },
@@ -74,6 +75,8 @@ const enMessages = {
       success: "Entry posted.",
       editSuccess: "Entry updated.",
       editVoidReason: "edited",
+      voidedElsewhere:
+        "This entry was voided elsewhere while you were editing it, so it can no longer be updated. Copy the changes you still need before you cancel, and check whether the journal already has a replacement before you add a new entry.",
       imbalance: "Imbalance: {amount}",
       balanced: "Balanced ✓",
     },
@@ -87,6 +90,7 @@ const enMessages = {
       explainer2: "Balance-sheet accounts only.",
       submit: "Save opening balances",
       replaceWarning: "Saving replaces the existing opening (the old one is voided in the journal).",
+      changedElsewhere: "The opening balances on file were changed elsewhere while you were typing. Saving replaces them with what is shown here.",
       none: "No opening balance set yet.",
       setBy: "Set as of {date}",
       success: "Opening balances saved.",

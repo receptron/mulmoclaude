@@ -41,6 +41,20 @@
         </button>
       </nav>
       <main class="flex-1 overflow-auto p-4">
+        <p v-if="bookLoadError && initialLoadDone && deletedNoticeName === null" class="text-sm text-red-500 mb-2" data-testid="accounting-load-error">
+          {{ t("pluginAccounting.common.error", { error: bookLoadError }) }}
+        </p>
+        <div v-if="accountsError && activeBookId" class="flex items-center gap-2 mb-2">
+          <p class="text-sm text-red-500" data-testid="accounting-accounts-error">{{ t("pluginAccounting.common.error", { error: accountsError }) }}</p>
+          <button
+            type="button"
+            class="h-8 px-2.5 rounded border border-gray-300 text-sm text-gray-600 hover:bg-gray-50"
+            data-testid="accounting-accounts-retry"
+            @click="refetchAccounts"
+          >
+            {{ t("pluginAccounting.common.retry") }}
+          </button>
+        </div>
         <div
           v-if="deletedNoticeName !== null"
           class="text-center text-sm text-gray-600 flex flex-col gap-2 items-center justify-center h-full"
@@ -53,7 +67,7 @@
           <p class="text-xs text-gray-500">{{ t("pluginAccounting.deletedNotice.body") }}</p>
         </div>
         <p v-else-if="loadingBooks && !initialLoadDone" class="text-sm text-gray-400">{{ t("pluginAccounting.common.loading") }}</p>
-        <p v-else-if="bookLoadError" class="text-sm text-red-500" data-testid="accounting-load-error">
+        <p v-else-if="bookLoadError && !initialLoadDone" class="text-sm text-red-500" data-testid="accounting-load-error">
           {{ t("pluginAccounting.common.error", { error: bookLoadError }) }}
         </p>
         <p v-else-if="!activeBookId" class="text-sm text-gray-500" data-testid="accounting-no-book">{{ t("pluginAccounting.noBook") }}</p>
@@ -70,14 +84,17 @@
             :preselect-entry-id="journalPreselectEntryId"
             @edit-opening="currentTab = 'opening'"
             @preselect-consumed="journalPreselectEntryId = undefined"
+            @writing="writingEntry = $event"
           />
           <OpeningBalancesForm
             v-else-if="currentTab === 'opening'"
+            :key="activeBookId"
             :book-id="activeBookId"
             :accounts="accounts"
+            :accounts-loaded="accountsLoaded"
             :currency="activeCurrency"
             :version="bookVersion"
-            @submitted="onEntrySubmitted"
+            @submitted="onOpeningSubmitted"
           />
           <AccountsList v-else-if="currentTab === 'accounts'" :book-id="activeBookId" :accounts="accounts" @select-account="onAccountSelected" />
           <Ledger
@@ -137,6 +154,7 @@ import ProfitLoss from "./components/ProfitLoss.vue";
 import BookSettings from "./components/BookSettings.vue";
 import { provideAccountingApi, type Account, type BookSummary } from "./api";
 import { useProjectScope } from "./treeHost";
+import { useLatestRequest } from "./components/useLatestRequest";
 import { ACCOUNTING_ACTIONS } from "../shared";
 import { useAccountingChannel, useAccountingBooksChannel } from "./useAccountingChannel";
 import { errorMessage } from "../shared/errors";
@@ -221,6 +239,11 @@ const currentTab = ref<TabKey>(initialTab.value);
 const books = ref<BookSummary[]>([]);
 const activeBookId = ref<string | null>(null);
 const accounts = ref<Account[]>([]);
+const accountsLoaded = ref(false);
+const accountsError = ref<string | null>(null);
+const booksRequest = useLatestRequest();
+const accountsRequest = useLatestRequest();
+const openingRequest = useLatestRequest();
 const loadingBooks = ref(true);
 // Sticky once the first books fetch lands. Lets the BookSwitcher stay
 // mounted across subsequent refetches (delete, create, pubsub-driven)
@@ -245,6 +268,7 @@ const bookLoadError = ref<string | null>(null);
 // explicit `false` so we don't disable tabs during the cold load
 // while the first getOpeningBalances request is still in flight.
 const hasOpening = ref<boolean | null>(null);
+const writingEntry = ref(false);
 // Date of the active book's opening entry, plumbed down to the
 // DateRangePicker via the children so "All" can resolve to
 // (openingDate → today). `undefined` while loading / for books
@@ -291,6 +315,34 @@ function pickInitialBookId(): string | null {
   return firstBook.id;
 }
 
+// While the deleted-notice panel is already up, leave activeBookId
+// alone — the user has to pick the next book themselves via
+// the BookSwitcher (and onBookSelected then clears the notice).
+// Otherwise pickInitialBookId would silently re-select books[0]
+// and undo the entire deletion-state UX.
+function followActiveBook(previousActive: BookSummary | null): void {
+  if (deletedNoticeName.value !== null) return;
+  const stillExists = activeBookId.value !== null && books.value.some((book) => book.id === activeBookId.value);
+  if (!stillExists) {
+    // The active book just disappeared from the server's list.
+    // Race-source possibilities, all converging here:
+    //   • local deleteBook → publishBooksChanged → SSE arrives
+    //     before the HTTP response handler can call onBookDeleted;
+    //   • a sibling tab / LLM tool deleted the book out-of-band.
+    // In all cases the user needs to know what happened — show
+    // the deleted-notice panel keyed off the previously-active
+    // book's name, rather than silently snapping to books[0].
+    // Falls back to the previous pickInitialBookId behaviour only
+    // when there was no active book to lose (cold start).
+    if (previousActive) {
+      activeBookId.value = null;
+      deletedNoticeName.value = previousActive.name;
+    } else {
+      activeBookId.value = pickInitialBookId();
+    }
+  }
+}
+
 async function refetchBooks(): Promise<void> {
   loadingBooks.value = true;
   bookLoadError.value = null;
@@ -300,8 +352,10 @@ async function refetchBooks(): Promise<void> {
   // racing ahead of the local deleteBook HTTP response would resolve
   // with `activeBook` already pointing at a now-stale entry.
   const previousActive = activeBook.value;
+  const token = booksRequest.begin();
   try {
     const result = await api.getBooks();
+    if (!booksRequest.isCurrent(token)) return;
     if (!result.ok) {
       // Surface load failures as a distinct error state so the user
       // doesn't see "No books yet" (and the auto-open modal) when
@@ -317,32 +371,7 @@ async function refetchBooks(): Promise<void> {
     // empty dropdown with a live "+ New book" path that has nothing
     // to fall back on.
     initialLoadDone.value = true;
-    // While the deleted-notice panel is already up, leave activeBookId
-    // alone — the user has to pick the next book themselves via
-    // the BookSwitcher (and onBookSelected then clears the notice).
-    // Otherwise pickInitialBookId would silently re-select books[0]
-    // and undo the entire deletion-state UX.
-    if (deletedNoticeName.value === null) {
-      const stillExists = activeBookId.value !== null && books.value.some((book) => book.id === activeBookId.value);
-      if (!stillExists) {
-        // The active book just disappeared from the server's list.
-        // Race-source possibilities, all converging here:
-        //   • local deleteBook → publishBooksChanged → SSE arrives
-        //     before the HTTP response handler can call onBookDeleted;
-        //   • a sibling tab / LLM tool deleted the book out-of-band.
-        // In all cases the user needs to know what happened — show
-        // the deleted-notice panel keyed off the previously-active
-        // book's name, rather than silently snapping to books[0].
-        // Falls back to the previous pickInitialBookId behaviour only
-        // when there was no active book to lose (cold start).
-        if (previousActive) {
-          activeBookId.value = null;
-          deletedNoticeName.value = previousActive.name;
-        } else {
-          activeBookId.value = pickInitialBookId();
-        }
-      }
-    }
+    followActiveBook(previousActive);
     // Auto-open the New Book modal exactly once on first arrival
     // when the workspace is empty. After that, the user can still
     // open it manually via the "+ New book" button.
@@ -351,16 +380,15 @@ async function refetchBooks(): Promise<void> {
       showFirstRunForm.value = true;
     }
   } catch (err) {
-    bookLoadError.value = errorMessage(err);
+    if (booksRequest.isCurrent(token)) bookLoadError.value = errorMessage(err);
   } finally {
-    loadingBooks.value = false;
+    if (booksRequest.isCurrent(token)) loadingBooks.value = false;
   }
 }
 
 async function onFirstBookCreated(book: BookSummary): Promise<void> {
   showFirstRunForm.value = false;
-  await refetchBooks();
-  activeBookId.value = book.id;
+  await onBookCreated(book);
 }
 
 // Optimistically insert the new book and set the selection
@@ -383,6 +411,9 @@ async function onBookCreated(book: BookSummary): Promise<void> {
   if (!books.value.some((existing) => existing.id === book.id)) {
     books.value = [...books.value, book];
   }
+  // The event may have come first: the book is then selected already, and
+  // known to need an opening.
+  const alreadyGated = activeBookId.value === book.id && hasOpening.value === false;
   activeBookId.value = book.id;
   // Creating a new book is also the "exit" out of the deleted-notice
   // panel — the user explicitly chose the new book, so re-enable the
@@ -392,28 +423,40 @@ async function onBookCreated(book: BookSummary): Promise<void> {
   // modal from there) — reset to journal so the openingGateActive
   // watcher's "if (currentTab.value === 'opening') return" gate
   // doesn't strand the user on settings while the gate is active.
-  currentTab.value = "journal";
+  currentTab.value = alreadyGated ? "opening" : "journal";
   await refetchBooks();
 }
 
 async function refetchAccounts(): Promise<void> {
-  if (!activeBookId.value) {
-    accounts.value = [];
-    return;
-  }
+  if (!activeBookId.value) return;
+  const token = accountsRequest.begin();
   const result = await api.getAccounts(activeBookId.value);
+  if (!accountsRequest.isCurrent(token)) return;
+  accountsError.value = result.ok ? null : result.error;
   if (!result.ok) return;
   accounts.value = result.data.accounts;
+  accountsLoaded.value = true;
+}
+
+// What was read for one book is never another's, not even while the next one loads.
+function forgetBook(): void {
+  hasOpening.value = null;
+  activeOpeningDate.value = undefined;
+  accountsRequest.begin();
+  accounts.value = [];
+  accountsLoaded.value = false;
+  accountsError.value = null;
 }
 
 async function refetchOpening(): Promise<void> {
+  const token = openingRequest.begin();
   if (!activeBookId.value) {
     hasOpening.value = null;
     activeOpeningDate.value = undefined;
     return;
   }
   const result = await api.getOpeningBalances(activeBookId.value);
-  if (!result.ok) return;
+  if (!openingRequest.isCurrent(token) || !result.ok) return;
   hasOpening.value = result.data.opening !== null;
   activeOpeningDate.value = result.data.opening?.date;
 }
@@ -465,18 +508,13 @@ function onAccountSelected(code: string): void {
   currentTab.value = "ledger";
 }
 
-function onEntrySubmitted(): void {
-  // After saving an opening, switch to the journal so the user
-  // immediately sees the unlocked tabs. The server-side
-  // publishBookChange triggers the bookVersion watcher over SSE,
-  // which refetches hasOpening, so the gate auto-lifts shortly after
-  // the tab switch — no manual unlock needed here. Normal entries
-  // are now posted from the inline form inside JournalList; that
-  // form drives its own dismissal and the journal repaints in
-  // place.
-  if (currentTab.value === "opening") {
-    currentTab.value = "journal";
-  }
+// The save itself says that there is an opening now. The read after it only
+// matters when it has been voided since, and may fail without locking the tabs.
+function onOpeningSubmitted(asOfDate: string): void {
+  hasOpening.value = true;
+  activeOpeningDate.value = asOfDate;
+  currentTab.value = "journal";
+  void refetchOpening();
 }
 
 async function onBookDeleted(deletedName: string): Promise<void> {
@@ -500,11 +538,10 @@ async function onBookDeleted(deletedName: string): Promise<void> {
 // upsert in another tab). The list is small JSON; the cost of
 // over-fetching on entry / void / opening events is negligible
 // against the staleness bug it removes.
+watch(activeBookId, forgetBook);
 watch(
   () => [activeBookId.value, bookVersion.value],
-  () => {
-    if (activeBookId.value) void refetchAccounts();
-  },
+  () => void refetchAccounts(),
   { immediate: true },
 );
 
@@ -629,8 +666,8 @@ watch(
 // transition (null → bookId) doesn't qualify: refetchBooks resolves
 // activeBookId asynchronously and would otherwise clobber a
 // preselect the addEntries watcher just set on initial mount.
-watch(activeBookId, (_next, prev) => {
-  if (!prev) return;
+watch(activeBookId, (next, prev) => {
+  if (!prev || !next) return;
   journalPreselectEntryId.value = undefined;
 });
 
@@ -655,10 +692,27 @@ watch(
 // We don't exempt "settings" here: the user can still click back
 // to it from the (gated) tab strip if they want to delete the
 // new book instead of setting it up.
-watch(openingGateActive, (active) => {
-  if (!active) return;
+// An entry being written keeps its place: leaving the journal would
+// discard it, and the opening may only be missing for a moment.
+watch([openingGateActive, writingEntry], ([active, writing], [wasActive]) => {
+  if (!active || writing) return;
+  if (wasActive && currentTab.value !== "journal") return;
   if (currentTab.value === "opening") return;
   currentTab.value = "opening";
+});
+
+// A card pointed at another project starts over. Nothing of the first one
+// may be shown or written there, and the same book id can exist in both.
+// Declared after the watchers on the payload, so it has the last word.
+watch(cardScope, () => {
+  books.value = [];
+  activeBookId.value = null;
+  pendingTargetBookId.value = null;
+  deletedNoticeName.value = null;
+  initialLoadDone.value = false;
+  showFirstRunForm.value = false;
+  firstRunHandled.value = false;
+  void refetchBooks();
 });
 
 void refetchBooks();

@@ -259,24 +259,24 @@ import { computed, ref, watch, nextTick, onMounted, onUnmounted } from "vue";
 import { useRuntime } from "gui-chat-protocol/vue";
 import { readBookmarkPattern, readDocContent } from "./contract";
 import { DEFAULT_DOCUMENT_BOOKMARK_PATTERN, compileBookmarkPattern, findDocumentBookmarks } from "./bookmarks";
-import { marked } from "marked";
 import { formatScalarField, sanitizeMarkdownHtml, useMarkdownDoc, useClipboardCopy, useFileWatch } from "@mulmoclaude/core/plugin-vue";
 import type { ToolResult } from "gui-chat-protocol";
 import { documentPathOf, type MarkdownToolData } from "./definition";
+import { lexDocumentMarkdown, parseDocumentMarkdown } from "./documentMarked";
 import { createAutoSaver } from "./autoSaver";
 import { createWriteQueue, documentKeyOf } from "./writeQueue";
 import { createOwnWrites } from "./ownWrites";
 import { createWriteTracking } from "./writeTracking";
 import { buildChatDraft, leadSafePath } from "./chatDraft";
 import { pageBaselineStore } from "./pageBaselineStore";
+import { seedBaseline, type Baseline } from "./seedBaseline";
 import { toLf } from "./lineEndings";
 import { rewriteMarkdownImageRefs } from "@mulmoclaude/markdown-utils/image/rewriteMarkdownImageRefs";
-import { findTaskLines, makeTasksInteractive, toggleTaskAt } from "@mulmoclaude/markdown-utils/markdown/taskList";
-import { mermaidExtension } from "@mulmoclaude/markdown-utils/markdown/mermaidExtension";
-import { codeCopyExtension, setCodeCopyLabelProvider } from "@mulmoclaude/markdown-utils/markdown/codeCopyExtension";
+import { makeTasksInteractive } from "@mulmoclaude/markdown-utils/markdown/taskList";
+import { toggleClickedTask } from "@mulmoclaude/markdown-utils/markdown/taskToggle";
+import { splitFrontmatter } from "@mulmoclaude/markdown-utils/markdown/frontmatter";
+import { setCodeCopyLabelProvider } from "@mulmoclaude/markdown-utils/markdown/codeCopyExtension";
 import { installCodeCopyHandler } from "@mulmoclaude/markdown-utils/markdown/codeCopyClipboard";
-import { rawHtmlPolicyExtension } from "@mulmoclaude/markdown-utils/markdown/rawHtmlPolicy";
-import { mathExtension } from "@mulmoclaude/markdown-utils/markdown/mathExtension";
 import { useMermaidRenderer } from "../../utils/markdown/useMermaid";
 import { useMathRenderer } from "../../utils/markdown/useMath";
 import { usePdfExport } from "./usePdfExport";
@@ -289,24 +289,9 @@ import MarpView from "./MarpView.vue";
 import MarpSplitEditor from "./MarpSplitEditor.vue";
 import SourceEditor from "./SourceEditor.vue";
 
-// Register the mermaid block extension once at module load. `marked`
-// in this plugin is a bundled copy (not the host's global instance),
-// so `.use()` is a plugin-local side effect — safe to call at import
-// time, but idempotent-ish: registering the same extension twice
-// would double-tokenise; module-level call fires exactly once per
-// bundle load.
-// Registered BEFORE mermaid so mermaid stays outermost: a `mermaid`
-// fence must reach its placeholder without picking up a copy button,
-// and every other fence falls through from mermaid to here.
-// Author raw HTML may carry neither `class` nor `style` — see #3151.
-marked.use(rawHtmlPolicyExtension);
-marked.use(codeCopyExtension);
-marked.use(mermaidExtension);
-marked.use(mathExtension);
-
 const t = useT();
 // `useT` reads the host runtime through `inject`, so the provider can
-// only be wired at setup scope — not beside the `marked.use` calls above.
+// only be wired at setup scope.
 const codeCopyLabels = () => ({ copy: t("codeCopyLabel"), copied: t("codeCopiedLabel") });
 setCodeCopyLabelProvider(codeCopyLabels);
 // No-op when the host already installed its own listener on this
@@ -352,17 +337,13 @@ let loadRequestId = 0;
 // replacement failed to load) is never diffed against this one. Declared before
 // the first load: an inline document loads synchronously during setup.
 const baselineStore = pageBaselineStore();
-const chatBaseline = ref<{ key: string; text: string } | null>(null);
+const chatBaseline = ref<Baseline | null>(null);
 const chatDocumentKey = (): string => documentKeyOf(props.selectedResult.uuid, documentPathOf(props.selectedResult.data));
 
-/** After a load: keep the stored baseline, or start one from what loaded.
- *  `adopt` makes the loaded text the baseline even when one is stored. */
+const canChat = computed(() => props.onDraftMessage !== undefined);
+
 function seedChatBaseline(adopt: boolean): void {
-  const key = chatDocumentKey();
-  const stored = baselineStore.get(key);
-  const text = adopt || stored === null ? markdownContent.value : stored;
-  if (text !== stored) baselineStore.set(key, text);
-  chatBaseline.value = { key, text };
+  chatBaseline.value = seedBaseline(baselineStore, { key: chatDocumentKey(), text: markdownContent.value, adopt, canChat: canChat.value });
 }
 
 /** Nothing the user saved here has been sent yet: what is on disk is what the agent saw. */
@@ -932,8 +913,7 @@ const marpPdfFilename = computed(() => {
   });
 });
 
-const renderedHtml = computed(() => {
-  if (!previewSource.value) return "";
+function renderBody(body: string): string {
   // Rewrite workspace-relative image refs BEFORE marked parses them —
   // same approach as wiki/View.vue and FilesView.vue. Markdown files
   // under `markdowns/<year>/foo.md` typically use `../images/x.png`,
@@ -941,7 +921,7 @@ const renderedHtml = computed(() => {
   // content we have no path, so basePath is empty and only rooted
   // references get rewritten.
   const basePath = documentBaseDir.value ?? "";
-  const withImages = rewriteMarkdownImageRefs(previewDoc.value.body, basePath);
+  const withImages = rewriteMarkdownImageRefs(body, basePath, lexDocumentMarkdown);
   // Strip the `disabled=""` attribute marked puts on GFM task
   // checkboxes and tag them so `onMarkdownClick` can find them
   // (#775). Inline content (no file backing) gets the same
@@ -951,8 +931,10 @@ const renderedHtml = computed(() => {
   // inserts itself isn't what DOMPurify has to judge. The document may be any
   // `.md` on disk now (presentDocument's `path`), including a file that came
   // with a cloned repo, so raw HTML in it is untrusted input to this origin.
-  return makeTasksInteractive(sanitizeMarkdownHtml(marked(withImages) as string));
-});
+  return makeTasksInteractive(sanitizeMarkdownHtml(parseDocumentMarkdown(withImages)));
+}
+
+const renderedHtml = computed(() => (previewSource.value ? renderBody(previewDoc.value.body) : ""));
 
 const markdownContainerRef = ref<HTMLElement | null>(null);
 useMermaidRenderer(markdownContainerRef, renderedHtml);
@@ -1114,7 +1096,6 @@ async function saveDraft(): Promise<boolean> {
 
 // The diff headers need a name; an inline document has no path.
 const INLINE_DOCUMENT_NAME = "document.md";
-const canChat = computed(() => props.onDraftMessage !== undefined);
 const hasUnsentEdits = computed(() => {
   const baseline = chatBaseline.value;
   return baseline !== null && baseline.key === chatDocumentKey() && loadError.value === null && toLf(editableMarkdown.value) !== toLf(baseline.text);
@@ -1167,7 +1148,7 @@ async function applyMarkdown() {
 //
 // Click delegation handler bound to the rendered viewer. When the
 // user clicks a GFM task checkbox we:
-//   1. compute the new source via `toggleTaskAt`
+//   1. compute the new source via `toggleClickedTask`
 //   2. update local state optimistically (v-html re-renders to match)
 //   3. for file-backed docs, queue a PUT through the existing
 //      `/api/markdowns/update` route
@@ -1232,38 +1213,22 @@ function onMarkdownClick(event: MouseEvent): void {
   }
 
   const root = event.currentTarget as HTMLElement;
-  const taskInputs = root.querySelectorAll<HTMLInputElement>("input.md-task");
-  const taskIndex = Array.from(taskInputs).indexOf(target);
-  if (taskIndex < 0) return;
-
-  // Cross-check: if the source-side walker sees a different number
-  // of tasks than `marked` rendered into the DOM, the index map
-  // can't be trusted. The most common cause is a `- [ ]`-shaped line
-  // inside a 4-space indented code block (the source walker treats
-  // it as a task; marked treats it as code) — toggling source by
-  // index would corrupt the file. Refuse all clicks when this
-  // happens.
   // Walk only the body (the same source `marked` rendered) so
   // frontmatter contents containing `- [ ]`-shaped YAML never
   // collide with task counting (#895 PR A). The prefix is
   // preserved byte-for-byte and re-attached after the toggle.
   const { body } = mdDoc.value;
   const prefix = markdownContent.value.slice(0, markdownContent.value.length - body.length);
-  const sourceTasks = findTaskLines(body);
-  if (sourceTasks.length !== taskInputs.length) {
+  // Split again on every render: an edit can turn the top of the body into frontmatter.
+  const render = (edited: string): string => renderBody(splitFrontmatter(prefix + edited).body);
+  const result = toggleClickedTask({ target, root, source: body, render });
+  if (result.status !== "toggled") {
     target.checked = !target.checked;
-    saveError.value = t("pluginMarkdown.taskCountMismatch");
+    if (result.status === "mismatch") saveError.value = t("pluginMarkdown.taskCountMismatch");
     return;
   }
 
-  const updatedBody = toggleTaskAt(body, taskIndex);
-  if (updatedBody === null) {
-    // Source/DOM drift — refuse to write something we can't trace.
-    target.checked = !target.checked;
-    return;
-  }
-
-  const updated = prefix + updatedBody;
+  const updated = prefix + result.content;
   // Optimistic local update — v-html will re-render and the
   // editor (if anyone opens it next) sees the same content.
   markdownContent.value = updated;

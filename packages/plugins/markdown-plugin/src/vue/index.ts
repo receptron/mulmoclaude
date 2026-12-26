@@ -20,6 +20,7 @@ export type { MarkdownHostApp, MarkdownDispatchArgs, MarkdownDispatchResult, Exp
 export { TOOL_DEFINITION, executeDocument, pluginCore } from "../core/plugin";
 export { isFilePath, isDocumentPath, documentPathOf, TOOL_NAME } from "../plugins/markdown/definition";
 export { setFilesRawUrl } from "@mulmoclaude/markdown-utils/image/resolve";
+export { setDocumentMarkdownExtensions } from "../plugins/markdown/documentMarked";
 
 // MarpView / MarpSplitEditor are also consumed standalone by hosts that
 // render Marp outside the plugin canvas (e.g. MulmoClaude's File
