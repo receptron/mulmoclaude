@@ -64,7 +64,7 @@ describe("parseDocumentMarkdown", () => {
     assert.match(parseDocumentMarkdown(resolved), /data-math-pending[^>]*>n!\[k\]\(x\.png\)</);
   });
 
-  it("lets no host extension undo the raw-HTML rule", () => {
+  it("lets no host renderer undo the raw-HTML rule", () => {
     setDocumentMarkdownExtensions([{ renderer: { html: ({ text }) => text } }]);
     assert.doesNotMatch(parseDocumentMarkdown(DOCUMENT), /class="overlay"/);
   });

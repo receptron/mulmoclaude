@@ -10,6 +10,8 @@ const DOC_CONTENT = [
   "",
   "Energy $E=mc^2$",
   "",
+  "Factorial $n![k](x.png)$",
+  "",
   "```js",
   "const answer = 42;",
   "```",
@@ -42,6 +44,12 @@ test("a presented document gets the host's syntax colours, file links and wiki e
   await expect(page.locator('a[data-workspace-path="artifacts/a/report.pdf"]').first()).toBeVisible();
   await expect(page.locator("[data-code-copy]").first()).toBeAttached();
   await expect(page.locator('a[href*="B00ICN066A"]').first()).toBeAttached();
+});
+
+test("an image-shaped part of a formula is not resolved as an image", async ({ page }) => {
+  await mockPresentDocument(page, { content: DOC_CONTENT });
+  await openSession(page);
+  await expect(page.locator(".math-inline").filter({ hasText: "n![k](x.png)" }).first()).toBeAttached();
 });
 
 test("a reply reads the same after a document has been opened", async ({ page }) => {

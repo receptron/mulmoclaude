@@ -48,7 +48,8 @@ import { setDocumentMarkdownExtensions } from "@mulmoclaude/markdown-plugin/vue"
 setDocumentMarkdownExtensions([markedHighlightExtension]);
 ```
 
-Extensions must be synchronous. The plugin's own rules win over the host's.
+Extensions must be synchronous. A host `renderer` cannot replace the plugin's, but
+a host `tokenizer` for `html` bypasses the raw-HTML rule.
 
 ## Dev loop
 

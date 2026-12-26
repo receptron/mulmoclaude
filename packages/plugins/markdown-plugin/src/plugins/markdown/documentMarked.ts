@@ -8,7 +8,7 @@ import { mermaidExtension } from "@mulmoclaude/markdown-utils/markdown/mermaidEx
 import { rawHtmlPolicyExtension } from "@mulmoclaude/markdown-utils/markdown/rawHtmlPolicy";
 
 function createDocumentMarked(hostExtensions: readonly MarkedExtension[]): Marked {
-  // The latest registered is asked first, so the plugin's own rules win over the host's.
+  // The latest registered renderer is asked first, so a host `renderer` cannot replace the plugin's.
   const instance = new Marked(...hostExtensions);
   // Author raw HTML may carry neither `class` nor `style` — see #3151.
   instance.use(rawHtmlPolicyExtension);

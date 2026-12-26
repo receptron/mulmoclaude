@@ -7,7 +7,7 @@
 ## Fix
 
 - `documentMarked.ts` owns a `Marked` instance with the raw-HTML rule, copy buttons, mermaid and maths.
-- Documents in MulmoClaude used to get syntax colours, workspace links and wiki embeds only through the shared instance. `setDocumentMarkdownExtensions` hands those over explicitly; `setupMarked()` calls it. The plugin's own rules are registered after the host's, so the host cannot undo the raw-HTML rule.
+- Documents in MulmoClaude used to get syntax colours, workspace links and wiki embeds only through the shared instance. `setDocumentMarkdownExtensions` hands those over explicitly; `setupMarked()` calls it. The plugin's own rules are registered after the host's, so a host `renderer` cannot replace them. A host `tokenizer` for `html` would still bypass the raw-HTML rule.
 - `rewriteMarkdownImageRefs` runs before the parser and reads the text with a lexer of its own. It takes an optional lexer now, and documents and slides pass the document instance's, so an image-shaped part of a formula is left alone.
 - `[[wiki links]]` are not handed over: outside a wiki page that extension does nothing.
 
