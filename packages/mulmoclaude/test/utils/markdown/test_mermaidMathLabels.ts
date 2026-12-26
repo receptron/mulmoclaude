@@ -39,6 +39,7 @@ describe("formulas in diagram labels", () => {
 
   it("leave a price and invalid TeX readable", async () => {
     const host = await draw('graph TD\n  A["$5 and $6"] --> B["$$\\frac{$$"]');
+    assert.equal(host.querySelectorAll(".mermaid-diagram svg").length, 1, "a failed render shows the same source in its error box");
     assert.match(host.textContent ?? "", /\$5 and \$6/);
     assert.match(host.textContent ?? "", /\$\$\\frac\{\$\$/);
   });

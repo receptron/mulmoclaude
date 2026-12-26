@@ -6,7 +6,7 @@ mermaid 13 draws `$$…$$` in a label only while `@mermaid-js/plugin-math` is re
 
 ## Fix
 
-- `loadMermaid()` in `packages/markdown-utils/src/markdown/mermaidRender.ts` registers the plugin after `initialize`, once per page. Every surface that draws diagrams goes through this function.
+- `loadMermaid()` in `packages/markdown-utils/src/markdown/mermaidRender.ts` registers the plugin after `initialize`, once per page. Every surface that draws diagrams in markdown goes through this function.
 - The plugin is a regular dependency of `@mulmoclaude/markdown-utils`. A peer dependency would be a breaking change for every host.
 - The `initialize` options stay the two that the appearance pin allows.
 
