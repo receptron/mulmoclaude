@@ -24,6 +24,7 @@ import { mermaidExtension } from "@mulmoclaude/markdown-utils/markdown/mermaidEx
 import { codeCopyExtension, setCodeCopyLabelProvider, type CodeCopyLabels } from "@mulmoclaude/markdown-utils/markdown/codeCopyExtension";
 import { installCodeCopyHandler } from "@mulmoclaude/markdown-utils/markdown/codeCopyClipboard";
 import { rawHtmlPolicyExtension } from "@mulmoclaude/markdown-utils/markdown/rawHtmlPolicy";
+import { setDocumentMarkdownExtensions } from "@mulmoclaude/markdown-plugin/vue";
 
 let installed = false;
 
@@ -80,6 +81,9 @@ export function setupMarked(): void {
   // placeholder, untouched by the copy wrapper; any other fence → falls
   // through to the copy wrapper around highlight.js output.
   marked.use(mermaidExtension);
+  // A presented document renders through the plugin's own instance, which has
+  // the copy buttons, mermaid and the raw-HTML rule already but none of these.
+  setDocumentMarkdownExtensions([wikiEmbedExtension, workspaceLinkifyExtension, markedHighlightExtension]);
   // One delegated listener for every copy button the extension emits,
   // now and after each streamed re-render. Idempotent, so the markdown
   // plugin's own install is a no-op on this document — which is exactly

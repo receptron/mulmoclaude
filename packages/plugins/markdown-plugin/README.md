@@ -35,6 +35,22 @@ A pattern that does not compile, is empty, or is over 200 characters is ignored
 in favour of the default; the rail is hidden entirely in documents with no
 matches.
 
+## Markdown extensions of the host
+
+Documents render through a `marked` instance of the plugin's own. It has code
+copy buttons, mermaid diagrams, formulas and the raw-HTML rule, and nothing that
+the host adds to the global `marked`. To have documents follow the host's rules
+too, hand its extensions over once at start-up:
+
+```ts
+import { setDocumentMarkdownExtensions } from "@mulmoclaude/markdown-plugin/vue";
+
+setDocumentMarkdownExtensions([markedHighlightExtension]);
+```
+
+Extensions must be synchronous. A host `renderer` cannot replace the plugin's, but
+a host `tokenizer` for `html` bypasses the raw-HTML rule.
+
 ## Dev loop
 
 ```bash
