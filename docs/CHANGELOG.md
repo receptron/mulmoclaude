@@ -12,6 +12,10 @@ Ships `@mulmoclaude/accounting-plugin@6.2.0`, `@mulmoclaude/chart-plugin@6.0.3`,
 
 ### Fixed
 
+#### Formulas in diagram labels are drawn again (#3933)
+
+Since the move to mermaid 13, a label holding `$$…$$` showed the TeX source instead of the formula, because mermaid 13 moved formulas into a plugin of its own. `@mulmoclaude/markdown-utils` now registers that plugin wherever it draws a diagram: documents, chat replies and the wiki. The typesetting code is loaded only for a diagram that has a formula.
+
 #### Opening a document no longer copies it into the browser's storage in an app without a Chat button (#3934)
 
 The document view keeps the text the agent last saw, so that the Chat button can send the difference. It also kept that copy, the document's full text, in `localStorage` in an app that shows no Chat button, where nothing ever used it. Such an app now stores nothing. Copies stored by an earlier version stay until the browser's site data is cleared.

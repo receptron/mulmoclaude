@@ -2151,6 +2151,11 @@
   dependencies:
     "@mermaid-js/core" "13.0.0"
 
+"@mermaid-js/plugin-math@^13.0.0":
+  version "13.0.0"
+  resolved "https://registry.yarnpkg.com/@mermaid-js/plugin-math/-/plugin-math-13.0.0.tgz#04094b2f838b46c1396677c7c8c36ba5c79f0bdd"
+  integrity sha512-apcVIOPwJk7DCNhQHU3U0FHKwVvazHmNFErZ2XykETLRlujIWwOKDpRjueDncBzi1uZgENf4hxMmnT9Pfo0PSQ==
+
 "@mermaid-js/shared@13.0.0":
   version "13.0.0"
   resolved "https://registry.yarnpkg.com/@mermaid-js/shared/-/shared-13.0.0.tgz#3e5e171d71aa13d02f211a6c98c7f790af8db9a8"
