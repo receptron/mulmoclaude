@@ -39,7 +39,7 @@ import { EVENT_TYPES } from "../../../src/types/events.js";
 import { env } from "../../system/env.js";
 import { claudeBinPath } from "../../utils/claudeBin.js";
 import { requireSandboxTokenFile } from "../../api/auth/token.js";
-import { refreshCredentials, sandboxAccessToken } from "../../system/credentials.js";
+import { refreshCredentials, readSandboxLogin } from "../../system/credentials.js";
 import {
   assertMountBoundary,
   dockerSpawnEnv,
@@ -49,6 +49,7 @@ import {
   removeSandboxClaudeStaging,
   type PreparedSandboxClaudeConfig,
 } from "../sandboxClaudeConfig.js";
+import { sandboxLoginEnv, type SandboxLogin } from "../../utils/claudeOauthEnv.js";
 import type { DockerMountSpec } from "../dockerMount.js";
 import type { AgentInput, LLMBackend } from "./types.js";
 
@@ -65,7 +66,7 @@ function closeOf(proc: ClaudeProc): Promise<ProcessClose> {
   return new Promise((resolve) => proc.on("close", (code, sig) => resolve({ code, signal: sig })));
 }
 
-function spawnClaude(useDocker: boolean, workspacePath: string, cliArgs: string[], chatSessionId: string, oauthToken: string | null): ClaudeProc {
+function spawnClaude(useDocker: boolean, workspacePath: string, cliArgs: string[], chatSessionId: string, login: SandboxLogin | null): ClaudeProc {
   if (!useDocker) {
     // MULMOCLAUDE_CHAT_SESSION_ID is the chat-session id our wiki-history
     // PostToolUse hook needs to publish a `page-edit` toolResult back to
@@ -99,7 +100,7 @@ function spawnClaude(useDocker: boolean, workspacePath: string, cliArgs: string[
           workspacePath,
           cliArgs,
           chatSessionId,
-          oauthToken,
+          login,
           authArgs: [...sandboxAuth.args, ...refDirArgs, ...pluginLedger.args],
           pluginLedgerStaging: stagingDir,
         },
@@ -116,7 +117,7 @@ interface SandboxSpawn {
   workspacePath: string;
   cliArgs: string[];
   chatSessionId: string;
-  oauthToken: string | null;
+  login: SandboxLogin | null;
   authArgs: string[];
   pluginLedgerStaging: string | null;
 }
@@ -132,10 +133,7 @@ function spawnSandbox(spawnParams: SandboxSpawn, claudeConfig: PreparedSandboxCl
   return proc;
 }
 
-function spawnSandboxWithConfig(
-  { workspacePath, cliArgs, chatSessionId, oauthToken, authArgs }: SandboxSpawn,
-  claudeConfigMounts: DockerMountSpec[],
-): ClaudeProc {
+function spawnSandboxWithConfig({ workspacePath, cliArgs, chatSessionId, login, authArgs }: SandboxSpawn, claudeConfigMounts: DockerMountSpec[]): ClaudeProc {
   const sandbox = withSandboxEnv({
     workspacePath,
     cliArgs,
@@ -147,10 +145,10 @@ function spawnSandboxWithConfig(
     sshAgentForward: env.sandboxSshAgentForward,
     sandboxTokenFile: requireSandboxTokenFile(),
     claudeConfigMounts,
-    passOauthToken: oauthToken !== null,
+    loginEnvNames: Object.keys(sandboxLoginEnv(login)),
   });
   assertMountBoundary(sandbox.dockerArgs, SANDBOX_IMAGE);
-  return spawnDocker(sandbox.dockerArgs, sandbox.envFileText, dockerSpawnEnv(process.env, oauthToken, process.platform));
+  return spawnDocker(sandbox.dockerArgs, sandbox.envFileText, dockerSpawnEnv(process.env, login, process.platform));
 }
 
 const isClaudeProc = (proc: ChildProcess): proc is ClaudeProc => proc.stdin !== null && proc.stdout !== null && proc.stderr !== null;
@@ -536,9 +534,9 @@ export async function writeSystemPromptFile(input: AgentInput): Promise<string> 
 
 // The sandbox gets the host's access token and never its refresh token (#3865),
 // so the host renews it first. Only here: a fake or host-run turn needs no login.
-async function sandboxLogin(): Promise<string | null> {
+async function sandboxLogin(): Promise<SandboxLogin | null> {
   await refreshCredentials();
-  const login = await sandboxAccessToken();
+  const login = await readSandboxLogin();
   if (login === null)
     log.warn(
       "sandbox",
@@ -569,11 +567,11 @@ async function sendUserTurn(proc: ReturnType<typeof spawnClaude>, input: AgentIn
 export interface TurnStart {
   /** Yielded first; the turn ends after them when there is nothing to launch. */
   endWith: AgentEvent[];
-  launch: { cliArgs: string[]; oauthToken: string | null } | null;
+  launch: { cliArgs: string[]; login: SandboxLogin | null } | null;
 }
 
 /** What has to hold before the CLI starts. `login` is a seam for tests: the real one can bill. */
-export async function prepareTurnStart(input: AgentInput, login: () => Promise<string | null> = sandboxLogin): Promise<TurnStart> {
+export async function prepareTurnStart(input: AgentInput, login: () => Promise<SandboxLogin | null> = sandboxLogin): Promise<TurnStart> {
   const cliArgs = buildCliArgs(cliArgsForInput(input, await writeSystemPromptFile(input)));
   const stopped: TurnStart = { endWith: [], launch: null };
   // Before the login: renewing it can launch a billed CLI session.
@@ -581,16 +579,16 @@ export async function prepareTurnStart(input: AgentInput, login: () => Promise<s
   // Also before it: a renewal replaces the login file, hiding what the identity checks look for.
   const configRefusal = input.useDocker ? sandboxConfigRefusal(input.workspacePath) : null;
   if (configRefusal !== null) return { endWith: [{ type: EVENT_TYPES.error, message: `Cannot start the sandbox: ${configRefusal}` }], launch: null };
-  const oauthToken = input.useDocker ? await login() : null;
+  const hostLogin = input.useDocker ? await login() : null;
   // Renewal can take a while; a Stop pressed meanwhile must not still send the turn.
-  return input.abortSignal?.aborted ? stopped : { endWith: [], launch: { cliArgs, oauthToken } };
+  return input.abortSignal?.aborted ? stopped : { endWith: [], launch: { cliArgs, login: hostLogin } };
 }
 
 async function* runClaudeAgent(input: AgentInput): AsyncGenerator<AgentEvent> {
   const start = await prepareTurnStart(input);
   yield* start.endWith;
   if (start.launch === null) return;
-  const { cliArgs, oauthToken } = start.launch;
+  const { cliArgs, login } = start.launch;
   // spawnClaude can throw synchronously when `claudeBinPath()` fails
   // to locate `claude.exe` on Windows — surface that through the same
   // AgentEvent error channel as the post-spawn "error" event so the
@@ -598,7 +596,7 @@ async function* runClaudeAgent(input: AgentInput): AsyncGenerator<AgentEvent> {
   // "install with npm install -g …" hint.
   let proc: ReturnType<typeof spawnClaude>;
   try {
-    proc = spawnClaude(input.useDocker, input.workspacePath, cliArgs, input.sessionId, oauthToken);
+    proc = spawnClaude(input.useDocker, input.workspacePath, cliArgs, input.sessionId, login);
   } catch (err) {
     const target = input.useDocker ? "docker" : "claude";
     const message = err instanceof Error ? err.message : String(err);

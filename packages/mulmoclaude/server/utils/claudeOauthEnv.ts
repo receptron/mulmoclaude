@@ -2,6 +2,24 @@
  *  reads its login from it (#3865), and the host's renewal CLI must not see it. */
 export const CLAUDE_OAUTH_TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN";
 
+/** The scopes that token was issued with, space-separated. Without it the CLI takes
+ *  a token from the environment to be inference-only and loads no claude.ai connectors. */
+export const CLAUDE_OAUTH_SCOPES_ENV = "CLAUDE_CODE_OAUTH_SCOPES";
+
+/** A host login as the sandbox gets it: never the refresh token. */
+export interface SandboxLogin {
+  accessToken: string;
+  /** As the host's login records them; empty when it records none. */
+  scopes: readonly string[];
+}
+
+/** The variables that carry `login`, by name. */
+export function sandboxLoginEnv(login: SandboxLogin | null): Record<string, string> {
+  if (login === null) return {};
+  const scopes = login.scopes.length === 0 ? {} : { [CLAUDE_OAUTH_SCOPES_ENV]: login.scopes.join(" ") };
+  return { [CLAUDE_OAUTH_TOKEN_ENV]: login.accessToken, ...scopes };
+}
+
 /** Whether an environment entry is the variable `target`. Windows matches names
  *  ignoring case, so `claude_code_oauth_token` is the same variable there. */
 export function isEnvName(name: string, target: string, platform: typeof process.platform): boolean {
@@ -32,9 +50,4 @@ export function onlyEnvNames(
   const allowed = (name: string): boolean =>
     names.some((target) => isEnvName(name, target, platform)) || prefixes.some((prefix) => fold(name).startsWith(fold(prefix)));
   return Object.fromEntries(Object.entries(hostEnv).filter((entry): entry is [string, string] => allowed(entry[0]) && typeof entry[1] === "string"));
-}
-
-/** The host environment without the OAuth variable. */
-export function withoutOauthTokenEnv(hostEnv: Readonly<Record<string, string | undefined>>, platform: typeof process.platform): Record<string, string> {
-  return withoutEnvNames(hostEnv, [CLAUDE_OAUTH_TOKEN_ENV], platform);
 }

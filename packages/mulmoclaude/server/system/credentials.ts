@@ -23,8 +23,9 @@ import {
   renewalEnv,
   settingsAuthCheck,
   type SettingsAuthCheck,
-  validAccessToken,
+  validSandboxLogin,
 } from "./credentialsState.js";
+import type { SandboxLogin } from "../utils/claudeOauthEnv.js";
 import { claudeBinPath } from "../utils/claudeBin.js";
 import { shortenHome } from "../utils/diagnostics/report.js";
 import { pollUntil } from "../utils/pollUntil.js";
@@ -358,10 +359,10 @@ export async function refreshCredentials(): Promise<boolean> {
   return sharedRefresh();
 }
 
-/** The access token the sandbox runs with (#3865): the host keeps the refresh
+/** The access token the sandbox runs with, and its scopes (#3865): the host keeps the refresh
  *  token, so nothing in the container can rotate the login. Null when the store
  *  holds no valid token. */
-export async function sandboxAccessToken(): Promise<string | null> {
+export async function readSandboxLogin(): Promise<SandboxLogin | null> {
   const credentials = await store.read();
-  return credentials === null ? null : validAccessToken(credentials, Date.now());
+  return credentials === null ? null : validSandboxLogin(credentials, Date.now());
 }

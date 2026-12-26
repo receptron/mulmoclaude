@@ -724,11 +724,12 @@ describe("buildDockerSpawnArgs", () => {
     );
   });
 
-  it("passes the OAuth token by name only, and only when asked", async () => {
+  it("passes the login variables by name only, and only when asked", async () => {
     assert.equal(buildDockerSpawnArgs(baseParams()).includes("CLAUDE_CODE_OAUTH_TOKEN"), false);
-    const args = buildDockerSpawnArgs({ ...baseParams(), passOauthToken: true });
+    const args = buildDockerSpawnArgs({ ...baseParams(), loginEnvNames: ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_SCOPES"] });
     const tokenFlag = args.indexOf("CLAUDE_CODE_OAUTH_TOKEN");
     assert.equal(args[tokenFlag - 1], "-e");
+    assert.equal(args[args.indexOf("CLAUDE_CODE_OAUTH_SCOPES") - 1], "-e");
     assert.ok(args.every((arg) => !arg.startsWith("CLAUDE_CODE_OAUTH_TOKEN=")));
   });
 

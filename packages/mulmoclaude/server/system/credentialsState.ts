@@ -1,6 +1,6 @@
 import { isRecord } from "../utils/types.js";
 import { ONE_MINUTE_MS } from "../utils/time.js";
-import { CLAUDE_OAUTH_TOKEN_ENV, onlyEnvNames } from "../utils/claudeOauthEnv.js";
+import { CLAUDE_OAUTH_TOKEN_ENV, onlyEnvNames, type SandboxLogin } from "../utils/claudeOauthEnv.js";
 
 /** Safety margin — treat tokens as expired 60s before actual expiry. */
 const EXPIRY_MARGIN_MS = ONE_MINUTE_MS;
@@ -207,6 +207,14 @@ export function validAccessToken(raw: string, nowMs: number): string | null {
   if (classifyCredentials(raw, nowMs).kind !== "valid") return null;
   const accessToken = readOauth(raw)?.accessToken;
   return isUsableToken(accessToken) ? accessToken : null;
+}
+
+/** The valid access token with the scopes recorded beside it. */
+export function validSandboxLogin(raw: string, nowMs: number): SandboxLogin | null {
+  const accessToken = validAccessToken(raw, nowMs);
+  if (accessToken === null) return null;
+  const scopes = readOauth(raw)?.scopes;
+  return { accessToken, scopes: Array.isArray(scopes) ? scopes.filter(isUsableToken) : [] };
 }
 
 export function renewalDecision(history: RenewalHistory, nowMs: number): RenewalDecision {

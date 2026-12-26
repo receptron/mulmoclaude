@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { AgentInput } from "../../server/agent/backend/types.js";
 import type { TurnStart } from "../../server/agent/backend/claude-code.js";
+import type { SandboxLogin } from "../../server/utils/claudeOauthEnv.js";
 import { ROLES } from "../../src/config/roles.js";
 
 const root = mkdtempSync(path.join(tmpdir(), "claude-overlap-"));
@@ -16,7 +17,9 @@ const apart = path.join(root, "workspace");
 const configJson = path.join(root, "configured.json");
 after(() => rmSync(root, { recursive: true, force: true }));
 
-type Prepare = (input: AgentInput, login: () => Promise<string | null>) => Promise<TurnStart>;
+const LOGIN: SandboxLogin = { accessToken: "token", scopes: ["user:inference"] };
+
+type Prepare = (input: AgentInput, login: () => Promise<SandboxLogin | null>) => Promise<TurnStart>;
 const backend: { prepare: Prepare | null } = { prepare: null };
 // The config dir is read once, when the env module loads: set it before the backend is imported.
 before(async () => {
@@ -39,14 +42,14 @@ const input = (workspacePath: string, abortSignal = new AbortController().signal
   useDocker: true,
 });
 
-async function prepare(workspacePath: string, login: () => Promise<string | null>, abortSignal?: AbortSignal): Promise<TurnStart> {
+async function prepare(workspacePath: string, login: () => Promise<SandboxLogin | null>, abortSignal?: AbortSignal): Promise<TurnStart> {
   assert.ok(backend.prepare);
   return backend.prepare(input(workspacePath, abortSignal), login);
 }
 
 describe("prepareTurnStart — host config inside the workspace", () => {
   it("refuses the turn without logging in", async () => {
-    const login = mock.fn(async () => "token");
+    const login = mock.fn(async () => LOGIN);
     const start = await prepare(holdsConfig, login);
     assert.equal(login.mock.callCount(), 0);
     assert.equal(start.launch, null);
@@ -54,11 +57,11 @@ describe("prepareTurnStart — host config inside the workspace", () => {
   });
 
   it("logs in and launches when the config is elsewhere", async () => {
-    const login = mock.fn(async () => "token");
+    const login = mock.fn(async () => LOGIN);
     const start = await prepare(apart, login);
     assert.equal(login.mock.callCount(), 1);
     assert.deepEqual(start.endWith, []);
-    assert.equal(start.launch?.oauthToken, "token");
+    assert.deepEqual(start.launch?.login, LOGIN);
   });
 });
 
@@ -66,7 +69,7 @@ describe("prepareTurnStart — Stop around the login", () => {
   it("does not log in for a turn already stopped", async () => {
     const controller = new AbortController();
     controller.abort();
-    const login = mock.fn(async () => "token");
+    const login = mock.fn(async () => LOGIN);
     const start = await prepare(apart, login, controller.signal);
     assert.equal(login.mock.callCount(), 0);
     assert.deepEqual(start, { endWith: [], launch: null });
@@ -76,7 +79,7 @@ describe("prepareTurnStart — Stop around the login", () => {
     const controller = new AbortController();
     const login = mock.fn(async () => {
       controller.abort();
-      return "token";
+      return LOGIN;
     });
     const start = await prepare(apart, login, controller.signal);
     assert.equal(login.mock.callCount(), 1);
@@ -101,7 +104,7 @@ describe("prepareTurnStart — the login reachable by another name", () => {
     }
   };
   const refusedWithoutLogin = async (pattern: RegExp): Promise<void> => {
-    const login = mock.fn(async () => "token");
+    const login = mock.fn(async () => LOGIN);
     const start = await prepare(apart, login);
     assert.equal(login.mock.callCount(), 0);
     assert.equal(start.launch, null);

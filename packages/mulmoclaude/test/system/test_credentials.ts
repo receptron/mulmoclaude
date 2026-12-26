@@ -24,6 +24,7 @@ import {
   readBestCredentials,
   settingsAuthCheck,
   validAccessToken,
+  validSandboxLogin,
 } from "../../server/system/credentialsState.js";
 
 describe("readExpiresAt", () => {
@@ -233,6 +234,31 @@ describe("validAccessToken", () => {
 
   it("never hands out the refresh token", () => {
     assert.notEqual(validAccessToken(blob({}), NOW_MS), "sk-ant-ort");
+  });
+});
+
+// #3940: the CLI loads claude.ai connectors only for a token whose scopes it is told.
+describe("validSandboxLogin", () => {
+  const scopesOf = (scopes: unknown): readonly string[] | undefined => validSandboxLogin(blob({ scopes }), NOW_MS)?.scopes;
+
+  it("returns the access token with the scopes recorded beside it, and nothing else", () => {
+    const scopes = ["user:inference", "user:mcp_servers"];
+    assert.deepEqual(validSandboxLogin(blob({ scopes }), NOW_MS), { accessToken: "sk-ant-oat", scopes });
+  });
+
+  it("keeps a login that records no usable list of scopes", () => {
+    [undefined, null, "user:inference", 42, {}, []].forEach((scopes) => assert.deepEqual(scopesOf(scopes), [], JSON.stringify(scopes)));
+  });
+
+  it("drops entries that cannot be one scope", () => {
+    assert.deepEqual(scopesOf(["user:inference", "", 42, null, "two scopes", "nul\u0000", "user:mcp_servers"]), ["user:inference", "user:mcp_servers"]);
+  });
+
+  it("returns null when the access token cannot be used, whatever the scopes", () => {
+    const scopes = ["user:mcp_servers"];
+    assert.equal(validSandboxLogin(blob({ scopes, expiresAt: NOW_MS - ONE_HOUR_MS }), NOW_MS), null);
+    assert.equal(validSandboxLogin(blob({ scopes, accessToken: "" }), NOW_MS), null);
+    assert.equal(validSandboxLogin("not json", NOW_MS), null);
   });
 });
 
