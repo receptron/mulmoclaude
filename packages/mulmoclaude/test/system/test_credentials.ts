@@ -206,7 +206,7 @@ describe("pickCredentials", () => {
   });
 });
 
-// #3865: the sandbox gets the access token alone, and only while it is valid.
+// #3865: the sandbox gets the access token, never the refresh token, and only while it is valid.
 describe("validAccessToken", () => {
   it("returns the access token of a valid login", () => {
     assert.equal(validAccessToken(blob({}), NOW_MS), "sk-ant-oat");

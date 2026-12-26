@@ -1,4 +1,5 @@
 import { describe, it, afterEach } from "node:test";
+import type { SandboxLogin } from "../../server/utils/claudeOauthEnv.js";
 import assert from "node:assert/strict";
 import { existsSync, unlinkSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "fs";
 import { tmpdir } from "os";
@@ -467,6 +468,7 @@ describe("buildDockerSpawnArgs", () => {
       // layout" test below covers that case.
       packageRoot: "/proj",
       claudeConfigMounts: CLAUDE_CONFIG_MOUNTS,
+      login: null,
       sandboxTokenFile: "/home/user/.mulmoclaude/sandbox-token-3001",
       chatSessionId: "chat-test-session",
     };
@@ -699,6 +701,7 @@ describe("buildDockerSpawnArgs", () => {
         platform: HOST_PLATFORM,
         chatSessionId: "test",
         claudeConfigMounts: CLAUDE_CONFIG_MOUNTS,
+        login: null,
         sandboxTokenFile: "/home/user/.mulmoclaude/sandbox-token-3001",
       });
       const nmMount = args.find((arg) => typeof arg === "string" && arg.endsWith(":/app/node_modules:ro"));
@@ -724,13 +727,15 @@ describe("buildDockerSpawnArgs", () => {
     );
   });
 
-  it("passes the login variables by name only, and only when asked", async () => {
-    assert.equal(buildDockerSpawnArgs(baseParams()).includes("CLAUDE_CODE_OAUTH_TOKEN"), false);
-    const args = buildDockerSpawnArgs({ ...baseParams(), loginEnvNames: ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_SCOPES"] });
-    const tokenFlag = args.indexOf("CLAUDE_CODE_OAUTH_TOKEN");
-    assert.equal(args[tokenFlag - 1], "-e");
-    assert.equal(args[args.indexOf("CLAUDE_CODE_OAUTH_SCOPES") - 1], "-e");
-    assert.ok(args.every((arg) => !arg.startsWith("CLAUDE_CODE_OAUTH_TOKEN=")));
+  it("passes the login's variables by name only, and only those the login has", () => {
+    const oauthFlags = (login: SandboxLogin | null): string[] => {
+      const args = buildDockerSpawnArgs({ ...baseParams(), login });
+      assert.ok(args.every((arg) => !arg.includes("access-token") && !arg.includes("user:mcp_servers")));
+      return args.filter((arg, index) => args[index - 1] === "-e" && arg.startsWith("CLAUDE_CODE_OAUTH"));
+    };
+    assert.deepEqual(oauthFlags({ accessToken: "access-token", scopes: ["user:mcp_servers"] }), ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_SCOPES"]);
+    assert.deepEqual(oauthFlags({ accessToken: "access-token", scopes: [] }), ["CLAUDE_CODE_OAUTH_TOKEN"]);
+    assert.deepEqual(oauthFlags(null), []);
   });
 
   it("adds host.docker.internal mapping on linux", async () => {
@@ -1309,6 +1314,7 @@ describe("dockerBindMountArgs", () => {
     packageRoot: "/pkg",
     workspacePath: "/ws",
     claudeConfigMounts: CLAUDE_CONFIG_MOUNTS,
+    login: null,
     sandboxTokenFile: "/home/u/.mulmoclaude/sandbox-token-3001",
     packagesMount: ["-v", "/pkg/packages:/app/packages:ro"],
     platform: HOST_PLATFORM,

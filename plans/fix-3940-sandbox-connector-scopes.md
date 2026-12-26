@@ -14,7 +14,7 @@ Pass the scopes the host login records (`claudeAiOauth.scopes`) as
 `CLAUDE_CODE_OAUTH_SCOPES`, beside the token and from the same read of the login.
 
 - The recorded scopes, not a fixed list: the CLI must not be told of a scope the token lacks.
-- A login that records none is passed as before, without the variable.
+- A login that records none adds no scopes variable; one forwarded through `SANDBOX_ENV` still gets through.
 - By name in the docker argv, like the token. The login file and the refresh token stay on the host.
 
 ## Rejected

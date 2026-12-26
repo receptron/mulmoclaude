@@ -186,8 +186,9 @@ invalid`), what to check depends on the sandbox:
   MulmoClaude**; a new terminal does not change the running server.
 - **Sandbox on** — the container never sees the host's login file. Before each turn
   MulmoClaude reads the host login (on macOS the better of the Keychain and the credentials file;
-  elsewhere `.credentials.json` in the Claude config dir) and hands the container its access token alone as
-  `CLAUDE_CODE_OAUTH_TOKEN` (and that login's scopes as `CLAUDE_CODE_OAUTH_SCOPES`), which takes the place of any token set in the server's
+  elsewhere `.credentials.json` in the Claude config dir) and hands the container its access token as
+  `CLAUDE_CODE_OAUTH_TOKEN`, with the scopes that login records as `CLAUDE_CODE_OAUTH_SCOPES`;
+  the refresh token stays on the host. They take the place of any set in the server's
   own environment. Do not chase the environment variable here — the host login is the one that
   counts. (Only with no valid host login does a token the server itself has reach the
   container, and only when `SANDBOX_ENV` or `SANDBOX_ENV_FILE` passes the variable.) The server log line `no valid Claude login on the host to hand the sandbox`

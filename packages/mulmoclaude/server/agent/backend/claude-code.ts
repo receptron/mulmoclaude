@@ -49,7 +49,7 @@ import {
   removeSandboxClaudeStaging,
   type PreparedSandboxClaudeConfig,
 } from "../sandboxClaudeConfig.js";
-import { sandboxLoginEnv, type SandboxLogin } from "../../utils/claudeOauthEnv.js";
+import type { SandboxLogin } from "../../utils/claudeOauthEnv.js";
 import type { DockerMountSpec } from "../dockerMount.js";
 import type { AgentInput, LLMBackend } from "./types.js";
 
@@ -145,7 +145,7 @@ function spawnSandboxWithConfig({ workspacePath, cliArgs, chatSessionId, login, 
     sshAgentForward: env.sandboxSshAgentForward,
     sandboxTokenFile: requireSandboxTokenFile(),
     claudeConfigMounts,
-    loginEnvNames: Object.keys(sandboxLoginEnv(login)),
+    login,
   });
   assertMountBoundary(sandbox.dockerArgs, SANDBOX_IMAGE);
   return spawnDocker(sandbox.dockerArgs, sandbox.envFileText, dockerSpawnEnv(process.env, login, process.platform));

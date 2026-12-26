@@ -10,6 +10,7 @@ import type { McpServerSpec, PreparedMcpServerSpec } from "../system/config.js";
 import type { ChatModel, EffortLevel } from "../../src/config/models.js";
 import { startStdioHttpShim, type ShimHandle } from "./stdioHttpShim.js";
 import { requiredMountArgs, toDockerSource, type DockerMountSpec } from "./dockerMount.js";
+import { sandboxLoginEnv, type SandboxLogin } from "../utils/claudeOauthEnv.js";
 import { getCurrentToken, getSandboxToken } from "../api/auth/token.js";
 import { ONE_MINUTE_MS } from "../utils/time.js";
 import type { Attachment } from "@mulmobridge/protocol";
@@ -941,9 +942,9 @@ export interface DockerSpawnArgsParams {
   sshAgentForward?: boolean;
   /** The sandbox's Claude config mounts, from `prepareSandboxClaudeConfig` (#3865). */
   claudeConfigMounts: readonly DockerMountSpec[];
-  /** The variables that carry the host login, passed through by name; docker takes
-   *  their values from its own environment, so the token never appears in the argv. */
-  loginEnvNames?: readonly string[];
+  /** The host login the sandbox runs with. Only its variables' names enter the argv;
+   *  docker takes the values from its own environment (`dockerSpawnEnv`). */
+  login: SandboxLogin | null;
 }
 
 // Every workspace-package dir under `packages/`, matching the root manifest's
@@ -1152,7 +1153,7 @@ export function buildDockerSpawnArgs(params: DockerSpawnArgsParams): string[] {
     sandboxAuthArgs = [],
     sshAgentForward = false,
     claudeConfigMounts,
-    loginEnvNames = [],
+    login,
   } = params;
   const extraHosts: string[] = platform === "linux" ? ["--add-host", "host.docker.internal:host-gateway"] : [];
   // `packages/` ships in the dev monorepo but NOT in the published
@@ -1200,7 +1201,7 @@ export function buildDockerSpawnArgs(params: DockerSpawnArgsParams): string[] {
     // knob was unreachable in the one environment that needs it (#2234).
     "-e",
     `MCP_CONNECT_TIMEOUT_MS=${MCP_CONNECT_TIMEOUT_MS}`,
-    ...loginEnvNames.flatMap((name) => ["-e", name]),
+    ...Object.keys(sandboxLoginEnv(login)).flatMap((name) => ["-e", name]),
     ...dockerBindMountArgs({ projectRoot, packageRoot, codeRoot, workspaceRoot, workspacePath, packagesMount, platform, sandboxTokenFile, claudeConfigMounts }),
     ...sandboxAuthArgs,
     ...extraHosts,
