@@ -33,6 +33,7 @@
   "license": "MIT",
   "author": "Receptron Team",
   "dependencies": {
+    "@mermaid-js/plugin-math": "^13.0.0",
     "@mulmoclaude/common": "^1.6.1",
     "dompurify": "^3.4.18",
     "js-yaml": "^5.5.1",
