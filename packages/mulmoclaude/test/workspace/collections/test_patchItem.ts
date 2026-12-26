@@ -5,7 +5,7 @@ import "../../../server/workspace/collections/configure.js"; // configure @mulmo
 
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -83,7 +83,8 @@ describe("patchItem", () => {
   });
 
   it("does not write over what lands through another collection on the same folder", async () => {
-    writeSkill("same-notes", SCHEMA);
+    symlinkSync(path.join(workdir, "data/notes"), path.join(workdir, "data/linked"), "junction");
+    writeSkill("same-notes", { ...SCHEMA, dataPath: "data/linked/items" });
     await Promise.all([patch("first", { title: "Oat milk" }), patch("first", { effort: 5 }, [], "same-notes")]);
     assert.deepEqual(onFile("first"), { id: "first", title: "Oat milk", effort: 5, source: "imported" });
     const other = await loadCollection("same-notes", { workspaceRoot: workdir, userSkillsDir: emptyUserDir });

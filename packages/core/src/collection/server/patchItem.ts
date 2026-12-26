@@ -1,8 +1,8 @@
 import { applyRecordPatch, type RecordPatch } from "../core/recordPatch";
 import { COMPUTED_TYPES, type CollectionItem, type CollectionSchema } from "../core/schema";
 import type { LoadedCollection } from "./discoveredCollection";
-import type { IoOptions } from "./io";
-import { storeFor, type UpdateItemResult } from "./store";
+import type { IoOptions, UpdateItemResult } from "./io";
+import { storeFor } from "./store";
 
 export type PatchItemResult = UpdateItemResult | { kind: "read-only" };
 

@@ -596,9 +596,9 @@ const inlineError = ref<string | null>(null);
 const enumOriginallyEmpty = ref<Set<string>>(new Set());
 /** Rows with an inline cell save in flight (by `rowId`). While a row is
  *  here its inline controls are disabled, so two quick edits to the same
- *  row can't race two full-record PUTs — an older PUT landing last would
- *  otherwise clobber the newer field on disk while the UI shows the
- *  newer optimistic value (Codex PR #1599 P2). */
+ *  row can't race — in a host without `patchItem` each is a full-record
+ *  PUT, and an older one landing last would clobber the newer field on
+ *  disk while the UI shows the newer optimistic value (Codex PR #1599 P2). */
 const inlineSavingRows = ref<Set<string>>(new Set());
 
 // Shared rendering + linked-data layer: owns the ref/embed caches and
@@ -1514,7 +1514,7 @@ async function commitInlineEdit(item: CollectionItem, key: string, field: FieldS
 }
 
 /** Flip a `toggle`: write the projected enum field to `offValue` when
- *  currently checked, else `onValue`. Reuses the inline-edit PUT path
+ *  currently checked, else `onValue`. Reuses the inline-edit path
  *  (optimistic + rollback) — the toggle has no value of its own. */
 function commitToggle(item: CollectionItem, field: FieldSpec): void {
   if (field.type !== "toggle" || !collection.value) return;
@@ -1710,7 +1710,7 @@ function closeRecordSurfaces(): void {
 
 /** Kanban card dropped in a column → set the record's group field to the
  *  column value (the empty string clears it for the Uncategorized column).
- *  Reuses the inline-edit path (optimistic write + PUT + rollback). */
+ *  Reuses the inline-edit path (optimistic write + save + rollback). */
 function onKanbanMove(itemId: string, value: string): void {
   const item = findItemById(itemId);
   const key = kanbanGroupField.value;

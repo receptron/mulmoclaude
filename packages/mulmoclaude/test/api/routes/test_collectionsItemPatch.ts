@@ -92,6 +92,14 @@ describe("PATCH /api/collections/:slug/items/:itemId", () => {
     assert.equal((await patch({ set: { title: "x" } }, "nothing/items/first")).status, 404);
   });
 
+  it("does not call a record gone when it is there and cannot be read", async () => {
+    for (const broken of ["[]", "{ half"]) {
+      writeFileSync(recordFile, broken);
+      assert.equal((await patch({ set: { title: "x" } })).status, 500);
+      assert.equal(readFileSync(recordFile, "utf8"), broken);
+    }
+  });
+
   it("refuses a body that is not a patch, a bad id and a read-only collection", async () => {
     assert.equal((await patch({ set: [] })).status, 400);
     assert.equal((await patch({ set: { title: "x" } }, "notes/items/..%2Ffirst")).status, 400);

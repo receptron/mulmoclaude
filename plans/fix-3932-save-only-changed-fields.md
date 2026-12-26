@@ -15,7 +15,8 @@ A save says what was changed, and the server puts that into the record as it is 
 - `draftPatch` compares the draft with the draft as the form was opened. Both go through `draftToRecord` with the schema of
   now, so neither a value the form reads differently nor a field that left the schema counts as a change.
 - `CollectionStore.update(itemId, change)` reads, changes and writes without anything landing in between: a lock per record
-  shared with `write` and `delete` in the file store, a transaction in SQLite and Firestore. A record that is gone is refused.
+  shared with `write` and `delete` in the file store, a transaction in SQLite and Firestore. A record that is gone is refused; one that is
+  there but cannot be read is an error, not a record that is gone.
 - `patchItem` (core, server side) applies the patch through it.
 - `PATCH` on the item route, with 410 for a record that is gone, so that a missing collection or route is not taken for it. `PUT` stays as it was, for hosts and scripts that use it.
 - `CollectionUi.patchItem` is optional. A host without it gets the whole record through `updateItem`, as before.

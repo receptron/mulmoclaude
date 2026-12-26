@@ -469,6 +469,20 @@ describe("file update()", () => {
 });
 
 describe("sqlite update()", () => {
+  it("refuses a row it cannot read, and leaves it as it is", async () => {
+    const { DatabaseSync } = await import("node:sqlite");
+    const store = await sqliteStoreFixture();
+    assert.ok(store.update);
+    const database = new DatabaseSync(path.join(workdir, "data/notes.db"));
+    try {
+      database.prepare("UPDATE records SET record = ? WHERE id = ?").run("[]", "n1");
+      await assert.rejects(async () => store.update?.("n1", (stored) => stored), /cannot be read/);
+      assert.deepEqual({ ...Object(database.prepare("SELECT record FROM records WHERE id = ?").get("n1")) }, { record: "[]" });
+    } finally {
+      database.close();
+    }
+  });
+
   it("lets no other connection write between its read and its write", async () => {
     const { DatabaseSync } = await import("node:sqlite");
     const store = await sqliteStoreFixture();
@@ -520,6 +534,8 @@ describe("storage schema gates (sqlite)", () => {
 });
 
 describe("shared (firestore) collections", () => {
+  const SEEDED = { seconds: SEEDED_SECONDS, nanoseconds: SEEDED_NANOSECONDS };
+
   it("puts records at apps/{aid}/collections/{cid}/items — cid is the slug", async () => {
     writeSkill("notescloud", FIRESTORE_SCHEMA);
     writeAppManifest();
@@ -683,17 +699,23 @@ describe("shared (firestore) collections", () => {
     );
   });
 
-  it("update() hands a stored instant back as the instant it was", async () => {
+  it("update() leaves an instant it did not touch as stored, with whatever else its map holds", async () => {
     const { docs, store, itemsPath } = await stampedStoreFixture();
     assert.ok(store.update);
-    await docs.set(itemsPath, "n1", { id: "n1", title: "T", submittedAt: { seconds: SEEDED_SECONDS, nanoseconds: SEEDED_NANOSECONDS } });
+    await docs.set(itemsPath, "n1", { id: "n1", title: "T", submittedAt: { ...SEEDED, source: "import" } });
     const result = await store.update("n1", (stored) => ({ ...stored, title: "new" }));
     assert.equal(result.kind, "ok");
-    assert.deepEqual(await docs.get(itemsPath, "n1"), {
-      id: "n1",
-      title: "new",
-      submittedAt: { seconds: SEEDED_SECONDS, nanoseconds: SEEDED_NANOSECONDS, via: FAKE_STAMP },
-    });
+    assert.deepEqual(await docs.get(itemsPath, "n1"), { id: "n1", title: "new", submittedAt: { ...SEEDED, source: "import" } });
+  });
+
+  it("update() writes an instant that was changed as an instant, and drops one that was cleared", async () => {
+    const { docs, store, itemsPath } = await stampedStoreFixture();
+    assert.ok(store.update);
+    await docs.set(itemsPath, "n1", { id: "n1", title: "T", submittedAt: SEEDED });
+    await store.update("n1", (stored) => ({ ...stored, submittedAt: "1970-01-01T00:00:05.000000007Z" }));
+    assert.deepEqual(await docs.get(itemsPath, "n1"), { id: "n1", title: "T", submittedAt: { seconds: 5, nanoseconds: 7, via: FAKE_STAMP } });
+    await store.update("n1", ({ submittedAt: __cleared, ...rest }) => rest);
+    assert.deepEqual(await docs.get(itemsPath, "n1"), { id: "n1", title: "T" });
   });
 
   it("re-encodes a frozen instant THROUGH the seam — the store never builds the SDK value itself", async () => {

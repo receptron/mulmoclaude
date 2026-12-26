@@ -33,11 +33,11 @@ import path from "node:path";
 import { hasNumberProp, isErrorWithCode, isRecord } from "@mulmoclaude/common";
 import type { CollectionItem } from "../core/schema";
 import type { LoadedCollection } from "./discoveredCollection";
-import type { DeleteItemResult, IoOptions, WriteItemResult } from "./io";
+import { unreadableRecord, type DeleteItemResult, type IoOptions, type RecordChange, type UpdateItemResult, type WriteItemResult } from "./io";
 import { collectionChangePayload, getWorkspaceRoot, log, publishCollectionChange } from "./host";
 import { isContainedInRoot, safeRecordId } from "./paths";
 import { projectItemFields, type ListOptions, type ListPage, type WriteOptions } from "./storePage";
-import type { CollectionStore, RecordChange, UpdateItemResult } from "./store";
+import type { CollectionStore } from "./store";
 
 // Minimal structural view of node:sqlite — typed locally so the build does
 // not depend on @types/node shipping the (still experimental) module types.
@@ -293,7 +293,9 @@ async function sqliteWrite(
 function updateRow(database: SqliteDatabase, safeId: string, change: RecordChange): UpdateItemResult {
   database.exec("BEGIN IMMEDIATE");
   try {
-    const stored = parseRow(readColumn(database.prepare("SELECT record FROM records WHERE id = ?").get(safeId), "record"));
+    const row = database.prepare("SELECT record FROM records WHERE id = ?").get(safeId);
+    const stored = parseRow(readColumn(row, "record"));
+    if (row && !stored) throw unreadableRecord(safeId);
     const item = stored && change(stored);
     if (item) database.prepare("UPDATE records SET record = ? WHERE id = ?").run(JSON.stringify(item), safeId);
     database.exec("COMMIT");

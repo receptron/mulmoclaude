@@ -49,10 +49,10 @@ import { BackendUnavailableError } from "./backendAvailability";
 import type { LoadedCollection } from "./discoveredCollection";
 import { backoffDelayMs, classifyListenerError } from "../../firestore/listen";
 import { firestoreHandle, log, publishCollectionChange, sharedCollectionChangePayload, type FirestoreHandle } from "./host";
-import type { DeleteItemResult, IoOptions, WriteItemResult } from "./io";
+import type { DeleteItemResult, IoOptions, RecordChange, UpdateItemResult, WriteItemResult } from "./io";
 import { safeRecordId } from "./paths";
 import { projectItemFields, type ListOptions, type ListPage, type WriteOptions } from "./storePage";
-import type { CollectionStore, StoreChangeListener, StoreUnsubscribe, RecordChange, UpdateItemResult } from "./store";
+import type { CollectionStore, StoreChangeListener, StoreUnsubscribe } from "./store";
 
 /** What every operation throws when there is no live session. Worded as an
  *  instruction because it surfaces straight to the user and the agent. */
@@ -267,8 +267,15 @@ async function firestoreWrite(
   );
 }
 
-/** The document `change` is given is the one the write replaces, so the instants
- *  in it are kept as `firestoreWrite` keeps them. */
+/** The instants `change` left alone, as the document holds them: read as a
+ *  string and written back, one would lose whatever else its map carries. */
+function untouchedTimes(data: unknown, stored: CollectionItem, item: CollectionItem, schema: CollectionSchema): Record<string, unknown> {
+  const isUntouched = (key: string): boolean => schema.fields[key]?.type === "datetime" && Object.hasOwn(item, key) && item[key] === stored[key];
+  return Object.fromEntries(Object.entries(isRecord(data) ? data : {}).filter(([key]) => isUntouched(key)));
+}
+
+/** The document `change` is given is the one the write replaces, so an instant
+ *  in it stays one, as in `firestoreWrite`. */
 async function firestoreUpdate(
   key: SharedCollectionKey,
   itemId: string,
@@ -285,7 +292,9 @@ async function firestoreUpdate(
       const changeDocument = (data: unknown): Record<string, unknown> | null => {
         const stored = toItem(data, safeId, schema);
         written.item = stored && change(stored);
-        return written.item && encodeRecordTimes(written.item, isRecord(data) ? data : null, asTimestamp);
+        if (!stored || !written.item) return null;
+        const encoded = encodeRecordTimes(written.item, isRecord(data) ? data : null, asTimestamp);
+        return { ...encoded, ...untouchedTimes(data, stored, written.item, schema) };
       };
       const updated = await guarded(key, email, () => docs.update(sharedItemsPath(key), safeId, changeDocument));
       if (!updated || !written.item) return { kind: "not-found", itemId: safeId };

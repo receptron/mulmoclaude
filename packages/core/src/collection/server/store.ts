@@ -46,8 +46,19 @@ import type { CollectionItem, CollectionStorageKind } from "../core/schema";
 import type { CollectionQuery } from "../core/queryZ";
 import { isReadOnlySchema, storageKindFor } from "../core/schema";
 import type { LoadedCollection } from "./discoveredCollection";
-import { deleteItem, listItems, readItem, storedItemIds, writeItem, type DeleteItemResult, type IoOptions, type WriteItemResult } from "./io";
-import { safeRecordId } from "./paths";
+import {
+  deleteItem,
+  listItems,
+  readItem,
+  storedItemIds,
+  updateItem,
+  writeItem,
+  type DeleteItemResult,
+  type IoOptions,
+  type RecordChange,
+  type UpdateItemResult,
+  type WriteItemResult,
+} from "./io";
 import { withRecordLock } from "./recordLock";
 import { csvList, csvRead, csvRunQuery } from "./csvStore";
 import { sqliteStoreFor } from "./sqliteStore";
@@ -101,9 +112,6 @@ export type StoreChangeListener = (change: StoreChange) => void;
 /** Detaches a `watch` subscription. */
 export type StoreUnsubscribe = () => void;
 
-export type RecordChange = (stored: CollectionItem) => CollectionItem;
-export type UpdateItemResult = WriteItemResult | { kind: "not-found"; itemId: string };
-
 export interface CollectionStore {
   readonly capabilities: CollectionStoreCapabilities;
   /** Every record, in the store's stable order. CSV store: capped at
@@ -129,7 +137,7 @@ export interface CollectionStore {
   delete?: ((itemId: string) => Promise<DeleteItemResult>) | undefined;
   /** Change a stored record from what it holds NOW: no write or delete made
    *  through a store lands between the read and the write, and a record that is
-   *  gone is not created. `change` may run more than once. */
+   *  gone is not created. Throws when it is there but cannot be read. `change` may run more than once. */
   update?: ((itemId: string, change: RecordChange) => Promise<UpdateItemResult>) | undefined;
   /** Subscribe to changes made OUTSIDE this process — a file edited by the
    *  agent, a CSV replaced by the user, a db written by another tool.
@@ -211,12 +219,6 @@ function csvStoreFor(collection: LoadedCollection, opts: IoOptions): CollectionS
   };
 }
 
-async function updateItemFile(collection: LoadedCollection, itemId: string, change: RecordChange, opts: IoOptions): Promise<UpdateItemResult> {
-  if (safeRecordId(itemId) === null) return { kind: "invalid-id", itemId };
-  const stored = await readItem(collection.dataDir, itemId, opts);
-  return stored ? writeItem(collection.dataDir, itemId, change(stored), opts) : { kind: "not-found", itemId };
-}
-
 /** The classic file store over `<dataDir>/<itemId>.json` records. */
 function fileStoreFor(collection: LoadedCollection, opts: IoOptions): CollectionStore {
   const key = collection.schema.primaryKey;
@@ -231,7 +233,7 @@ function fileStoreFor(collection: LoadedCollection, opts: IoOptions): Collection
     write: (itemId: string, item: CollectionItem, writeOpts: WriteOptions = {}) =>
       alone(itemId, () => writeItem(collection.dataDir, itemId, item, { ...ioOpts, refuseOverwrite: writeOpts.refuseOverwrite })),
     delete: (itemId: string) => alone(itemId, () => deleteItem(collection.dataDir, itemId, ioOpts)),
-    update: (itemId: string, change: RecordChange) => alone(itemId, () => updateItemFile(collection, itemId, change, ioOpts)),
+    update: (itemId: string, change: RecordChange) => alone(itemId, () => updateItem(collection.dataDir, itemId, change, ioOpts)),
     // One file per record, so an event names the record that changed —
     // reported at `item` granularity, which is what lets the watcher
     // reconcile just that record instead of the whole collection. Dot-

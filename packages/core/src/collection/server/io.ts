@@ -211,6 +211,25 @@ export async function writeItem(dataDir: string, itemId: string, item: Collectio
   return { kind: "ok", itemId: safeId, item };
 }
 
+export type RecordChange = (stored: CollectionItem) => CollectionItem;
+export type UpdateItemResult = WriteItemResult | { kind: "not-found"; itemId: string };
+
+/** Kept apart from `not-found`: the record is there, and has to be repaired. */
+export function unreadableRecord(itemId: string): Error {
+  return new Error(`the stored record '${itemId}' cannot be read, so it was not changed`);
+}
+
+/** Read a record, change it and write it. The caller keeps other writers out. */
+export async function updateItem(dataDir: string, itemId: string, change: RecordChange, opts: IoOptions = {}): Promise<UpdateItemResult> {
+  const safeId = safeRecordId(itemId);
+  if (safeId === null) return { kind: "invalid-id", itemId };
+  if (escapesWorkspace(dataDir, opts.workspaceRoot ?? getWorkspaceRoot(), safeId, "updateItem")) return { kind: "path-escape", itemId: safeId };
+  const stored = await readItem(dataDir, safeId, opts);
+  if (stored) return writeItem(dataDir, safeId, change(stored), opts);
+  if ((await storedItemIds(dataDir)).includes(safeId)) throw unreadableRecord(safeId);
+  return { kind: "not-found", itemId: safeId };
+}
+
 export type DeleteItemResult =
   { kind: "ok"; itemId: string } | { kind: "invalid-id"; itemId: string } | { kind: "not-found"; itemId: string } | { kind: "path-escape"; itemId: string };
 

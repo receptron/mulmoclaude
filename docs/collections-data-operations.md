@@ -79,7 +79,7 @@ Writers call `io.ts` free functions with a `dataDir` **string**:
 
 | Writer | Call site |
 | --- | --- |
-| HTTP POST/PUT/DELETE | `packages/mulmoclaude/server/api/routes/collections.ts:265,310,341` |
+| HTTP POST/PUT/PATCH/DELETE | `packages/mulmoclaude/server/api/routes/collections.ts:265,310,341` |
 | Agent `putItems` | `manageTool.ts:244,280` |
 | `mutate` actions | `mutate.ts:69,91` |
 | `spawn` successors | `spawn.ts:235` |
@@ -172,7 +172,7 @@ rediscovery (`watcher.ts:32`) and a 60s clock tick (`watcher.ts:40`). Its `onEve
 
 | Layer | Reads via | Writes via |
 | --- | --- | --- |
-| Frontend (`packages/mulmoclaude/src/`) | HTTP `/api/collections` → `storeFor` | HTTP POST/PUT/DELETE → `io.ts` |
+| Frontend (`packages/mulmoclaude/src/`) | HTTP `/api/collections` → `storeFor` | HTTP POST/PUT/PATCH/DELETE → `io.ts` |
 | Agent | `manageCollection` **or** raw Read | `manageCollection.putItems` / `deleteItems` **or** raw Write / unlink |
 | Server internals | `storeFor` | `io.ts` free functions, path-keyed |
 | Feeds / spawn / mutate | `storeFor` | `io.ts` free functions |

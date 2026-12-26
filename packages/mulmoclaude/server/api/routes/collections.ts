@@ -6,7 +6,7 @@
 //   GET    /api/collections/:slug                 → { collection, items }
 //   POST   /api/collections/:slug/items           → { item, itemId }
 //   PUT    /api/collections/:slug/items/:itemId   → { item, itemId }
-//   PATCH  /api/collections/:slug/items/:itemId   → { item, itemId }, body { set, unset }
+//   PATCH  /api/collections/:slug/items/:itemId   → { item, itemId }, body { set?, unset?, fill? }
 //   DELETE /api/collections/:slug/items/:itemId   → { deleted: true }
 
 import { Router, Request, Response, NextFunction } from "express";
