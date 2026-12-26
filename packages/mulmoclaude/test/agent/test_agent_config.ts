@@ -1314,7 +1314,6 @@ describe("dockerBindMountArgs", () => {
     packageRoot: "/pkg",
     workspacePath: "/ws",
     claudeConfigMounts: CLAUDE_CONFIG_MOUNTS,
-    login: null,
     sandboxTokenFile: "/home/u/.mulmoclaude/sandbox-token-3001",
     packagesMount: ["-v", "/pkg/packages:/app/packages:ro"],
     platform: HOST_PLATFORM,
