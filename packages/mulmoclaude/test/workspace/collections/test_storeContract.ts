@@ -449,6 +449,25 @@ for (const fixture of FIXTURES) {
   });
 }
 
+describe("file update()", () => {
+  it("lets a delete or a write that starts between its read and its write have the last word", async () => {
+    const { read, update, write, delete: remove } = await fileStoreFixture();
+    assert.ok(update && write && remove);
+    const updateDuring = async (itemId: string, interrupt: () => Promise<unknown>): Promise<void> => {
+      const started: Promise<unknown>[] = [];
+      await update(itemId, (stored) => {
+        started.push(interrupt());
+        return { ...stored, title: "new" };
+      });
+      await Promise.all(started);
+    };
+    await updateDuring("n1", () => remove("n1"));
+    assert.equal(await read("n1"), null);
+    await updateDuring("n2", () => write("n2", { id: "n2", title: "whole" }));
+    assert.deepEqual(await read("n2"), { id: "n2", title: "whole" });
+  });
+});
+
 describe("sqlite update()", () => {
   it("lets no other connection write between its read and its write", async () => {
     const { DatabaseSync } = await import("node:sqlite");
@@ -457,7 +476,7 @@ describe("sqlite update()", () => {
     const other = new DatabaseSync(path.join(workdir, "data/notes.db"));
     try {
       const result = await store.update("n1", (stored) => {
-        assert.throws(() => other.prepare("DELETE FROM records WHERE id = ?").run("n1"), /locked/);
+        assert.throws(() => other.exec("BEGIN IMMEDIATE"), /locked/);
         return { ...stored, title: "new" };
       });
       assert.equal(result.kind, "ok");
