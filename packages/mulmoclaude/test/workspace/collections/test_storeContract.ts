@@ -468,6 +468,22 @@ describe("file update()", () => {
   });
 });
 
+describe("firestore update()", () => {
+  it("is refused, and changes nothing, on a connection whose docs have no update", async () => {
+    const store = await firestoreStoreFixture();
+    assert.ok(store.update && connectedDocs);
+    const { update: __update, ...olderDocs } = connectedDocs;
+    const docs: FirestoreDocs = olderDocs;
+    setFirestoreAccessor(() => ({ docs, email: "owner@example.com", uid: "uid_owner" }));
+    await assert.rejects(
+      store.update("n1", (stored) => ({ ...stored, title: "new" })),
+      /has no `update`/,
+    );
+    assert.equal((await store.read("n1"))?.title, "T-n1");
+    assert.equal((await store.write?.("n1", { id: "n1", title: "whole" }))?.kind, "ok");
+  });
+});
+
 describe("sqlite update()", () => {
   it("refuses a row it cannot read, and leaves it as it is", async () => {
     const { DatabaseSync } = await import("node:sqlite");
