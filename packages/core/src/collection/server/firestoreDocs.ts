@@ -53,8 +53,10 @@ export interface FirestoreDocs {
   create: (collectionPath: string, docId: string, data: Record<string, unknown>) => Promise<boolean>;
   /** Replace an existing document with what `change` makes of it, or leave it
    *  when `change` returns null. Returns false when nothing was written. Atomic:
-   *  `change` runs again when another client wrote in between. */
-  update: (collectionPath: string, docId: string, change: DocumentChange) => Promise<boolean>;
+   *  `change` runs again when another client wrote in between. Optional, because
+   *  an adapter written before it existed has none: changing single fields is
+   *  then refused, and never done as a read followed by a write. */
+  update?: (collectionPath: string, docId: string, change: DocumentChange) => Promise<boolean>;
   /** Delete. Returns false when the id didn't exist, so a caller can tell a
    *  real delete from a typo'd id. */
   delete: (collectionPath: string, docId: string) => Promise<boolean>;

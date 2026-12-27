@@ -287,6 +287,8 @@ async function firestoreUpdate(
     itemId,
     () => Promise.resolve({ kind: "invalid-id", itemId }),
     async (safeId, { docs, email }) => {
+      const update = docs.update?.bind(docs);
+      if (!update) throw new Error("this host's Firestore connection cannot change single fields: its `FirestoreDocs` has no `update`");
       const asTimestamp = (parts: { seconds: number; nanoseconds: number }): unknown => docs.timestamp(parts.seconds, parts.nanoseconds);
       const written: { item: CollectionItem | null } = { item: null };
       const changeDocument = (data: unknown): Record<string, unknown> | null => {
@@ -296,7 +298,7 @@ async function firestoreUpdate(
         const encoded = encodeRecordTimes(written.item, isRecord(data) ? data : null, asTimestamp);
         return { ...encoded, ...untouchedTimes(data, stored, written.item, schema) };
       };
-      const updated = await guarded(key, email, () => docs.update(sharedItemsPath(key), safeId, changeDocument));
+      const updated = await guarded(key, email, () => update(sharedItemsPath(key), safeId, changeDocument));
       if (!updated || !written.item) return { kind: "not-found", itemId: safeId };
       if (opts.slug) publishShared(key, [safeId], "upsert");
       return { kind: "ok", itemId: safeId, item: written.item };

@@ -430,7 +430,10 @@ for (const fixture of FIXTURES) {
         await Promise.all([update("n2", (stored) => ({ ...stored, title: "new" })), remove("n2")]);
         assert.equal(await store.read("n2"), null);
         await Promise.all([update("n3", (stored) => ({ ...stored, title: "new" })), write("n3", { id: "n3", title: "whole" })]);
-        assert.deepEqual(await store.read("n3"), { id: "n3", title: "whole" });
+        const both = await store.read("n3");
+        // Either may run first. The old score coming back would mean the whole write was lost.
+        assert.ok(both?.title === "whole" || both?.title === "new");
+        assert.deepEqual(both, { id: "n3", title: both.title });
       });
 
       it("update() leaves the record alone when the change throws, and goes on working", async () => {
@@ -465,6 +468,22 @@ describe("file update()", () => {
     assert.equal(await read("n1"), null);
     await updateDuring("n2", () => write("n2", { id: "n2", title: "whole" }));
     assert.deepEqual(await read("n2"), { id: "n2", title: "whole" });
+  });
+});
+
+describe("firestore update()", () => {
+  it("is refused, and changes nothing, on a connection whose docs have no update", async () => {
+    const store = await firestoreStoreFixture();
+    assert.ok(store.update && connectedDocs);
+    const { update: __update, ...olderDocs } = connectedDocs;
+    const docs: FirestoreDocs = olderDocs;
+    setFirestoreAccessor(() => ({ docs, email: "owner@example.com", uid: "uid_owner" }));
+    await assert.rejects(
+      store.update("n1", (stored) => ({ ...stored, title: "new" })),
+      /has no `update`/,
+    );
+    assert.equal((await store.read("n1"))?.title, "T-n1");
+    assert.equal((await store.write?.("n1", { id: "n1", title: "whole" }))?.kind, "ok");
   });
 });
 
