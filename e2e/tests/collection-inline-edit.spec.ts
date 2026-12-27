@@ -8,6 +8,7 @@
 //   3. a failed PATCH rolls the cell back and surfaces an error banner.
 
 import { test, expect, type Page } from "@playwright/test";
+import { applyRecordPatch, parseRecordPatch, type CollectionItem } from "@mulmoclaude/core/collection";
 import { mockAllApis } from "../fixtures/api";
 
 const ROUTINE = {
@@ -46,6 +47,14 @@ async function mockCollection(page: Page): Promise<void> {
   );
 }
 
+/** The record as the route answers it: whole, with the patch applied. */
+function patchedItem(itemId: string, body: unknown): CollectionItem {
+  const stored = ROUTINE.items.find((item) => item.id === itemId);
+  const patch = parseRecordPatch(body);
+  if (!stored || !patch) throw new Error(`not a patch of a known item: ${itemId}`);
+  return applyRecordPatch(stored, patch);
+}
+
 /** Mock the item PATCH endpoint. `ok` toggles success vs a 500 so the
  *  rollback path can be exercised. Awaits route registration and returns
  *  `{ body }`, where `body` resolves with the first PATCH's parsed request
@@ -63,7 +72,7 @@ async function mockItemPatch(page: Page, ok: boolean): Promise<{ body: Promise<R
       resolveBody(parsed);
       const itemId = decodeURIComponent(route.request().url().split("/items/").pop() ?? "");
       if (!ok) return route.fulfill({ status: 500, json: { error: "boom" } });
-      return route.fulfill({ json: { itemId, item: parsed } });
+      return route.fulfill({ json: { itemId, item: patchedItem(itemId, parsed) } });
     },
   );
   return { body };
@@ -120,7 +129,7 @@ test.describe("collection inline cell editing", () => {
     // unchecked, so `.check()` (which asserts a final checked state) would
     // race the rollback. A single click + explicit assertions is stable.
     await checkbox.click();
-    await expect(page.getByTestId("collections-inline-error")).toBeVisible();
+    await expect(page.getByTestId("collections-inline-error")).toContainText("Couldn't save change: boom");
     await expect(checkbox).not.toBeChecked();
   });
 
@@ -137,7 +146,7 @@ test.describe("collection inline cell editing", () => {
         if (route.request().method() !== "PATCH") return route.fallback();
         await gate;
         const itemId = decodeURIComponent(route.request().url().split("/items/").pop() ?? "");
-        return route.fulfill({ json: { itemId, item: JSON.parse(route.request().postData() ?? "{}") } });
+        return route.fulfill({ json: { itemId, item: patchedItem(itemId, route.request().postDataJSON()) } });
       },
     );
     await page.goto("/collections/daily-routine");

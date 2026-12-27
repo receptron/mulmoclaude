@@ -71,8 +71,8 @@ Every display path routes through it — `routes/collections.ts:191,475,527,983`
 
 A new writer goes through the store: `storeFor(collection)` has `write`, `delete` and `update`
 where the collection can be written. `update(itemId, change)` reads, changes and writes one
-record with nothing landing in between; the file store holds a lock per record, SQLite and
-Firestore a transaction. The `io.ts` functions underneath take no lock, so calling them directly
+record with nothing landing in between; the file store holds a lock per record, which
+other processes do not see; SQLite and Firestore use a transaction. The `io.ts` functions underneath take no lock, so calling them directly
 can write over somebody else's change. HTTP PATCH is `patchItem` → `CollectionStore.update`.
 
 The table is from before the store had these methods. Its line numbers, and which function a

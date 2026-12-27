@@ -2,13 +2,14 @@
 // rest of the stored record as it is.
 
 import { isRecord, isStringArray } from "@mulmoclaude/common";
+import { isEmptyValue } from "./emptyValue";
 import type { CollectionItem } from "./schema";
 
 export interface RecordPatch {
   set: CollectionItem;
   /** Fields to remove. JSON drops `undefined`, so `set` cannot say it. */
   unset: string[];
-  /** Fields to write only where the stored record has none. */
+  /** Values for fields that hold nothing in the stored record. */
   fill?: CollectionItem;
 }
 
@@ -35,6 +36,7 @@ export function fieldPatch(key: string, value: unknown): RecordPatch {
 
 export function applyRecordPatch(stored: CollectionItem, patch: RecordPatch): CollectionItem {
   const removed = new Set(patch.unset);
-  const kept = Object.entries({ ...patch.fill, ...stored }).filter(([key]) => !removed.has(key));
+  const missing = Object.entries(patch.fill ?? {}).filter(([key]) => !Object.hasOwn(stored, key) || isEmptyValue(stored[key]));
+  const kept = [...Object.entries(stored), ...missing].filter(([key]) => !removed.has(key));
   return { ...Object.fromEntries(kept), ...patch.set };
 }

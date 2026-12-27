@@ -11,7 +11,7 @@ deleted record back, and (from the form) dropped keys that the schema does not d
 A save says what was changed, and the server puts that into the record as it is stored now.
 
 - `core/recordPatch.ts`: `{ set, unset, fill }`. `unset` names cleared fields, because JSON drops `undefined`; `fill` holds
-  values to write only where the record has none.
+  values for fields that hold nothing in the record.
 - `draftPatch` compares the draft with the draft as the form was opened. Both go through `draftToRecord` with the schema of
   now, so neither a value the form reads differently nor a field that left the schema counts as a change.
 - `CollectionStore.update(itemId, change)` reads, changes and writes without anything landing in between: a lock per record
@@ -33,7 +33,7 @@ When the record is gone, the form says so and keeps what was typed.
 
 ## Left out
 
-- An agent that writes the file itself can still land between the read and the write.
+- An agent that writes the file itself, or another process with the same workspace open, can still land between the read and the write.
 - A mutate action, `manageCollection` with `mode: "merge"`, a feed refresh and a phone view's update read, merge and write by themselves. They can
   still write over a save that lands in between; `update` is there for them.
 - A number that a double cannot hold is rounded when its record is saved, as by every other writer of records.

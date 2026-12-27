@@ -135,8 +135,9 @@ export interface CollectionStore {
   write?: ((itemId: string, item: CollectionItem, opts?: WriteOptions) => Promise<WriteItemResult>) | undefined;
   delete?: ((itemId: string) => Promise<DeleteItemResult>) | undefined;
   /** Change a stored record from what it holds NOW: no write or delete made
-   *  through a store lands between the read and the write, and a record that is
-   *  gone is not created. Throws when it is there but cannot be read. `change` may run more than once. */
+   *  through a store lands between the read and the write. For the file store
+   *  that covers this process only. A record that is gone is not created. Throws
+   *  when it is there but cannot be read. `change` may run more than once. */
   update?: ((itemId: string, change: RecordChange) => Promise<UpdateItemResult>) | undefined;
   /** Subscribe to changes made OUTSIDE this process — a file edited by the
    *  agent, a CSV replaced by the user, a db written by another tool.

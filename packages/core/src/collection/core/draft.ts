@@ -4,6 +4,7 @@
 // implementation. No Vue, no I/O — every function maps a draft + schema
 // to a value, so the omission/validation semantics are unit-testable.
 
+import { isEmptyValue } from "./emptyValue";
 import { fieldText } from "./fieldText";
 import { fieldVisible } from "./actionVisible";
 import { COMPUTED_TYPES } from "./schema";
@@ -146,19 +147,13 @@ export function buildUpdatedRecord(item: CollectionItem, key: string, value: unk
   return { ...item, [key]: value };
 }
 
-/** Empty for required-field validation — NOT a truthiness check (a
- *  numeric `0` is a filled value). */
-function isMissingDraftValue(value: unknown): boolean {
-  return value === undefined || value === null || value === "";
-}
-
 /** Label of the first required table sub-field empty in any row, else null. */
 function firstMissingTableSubField(field: FieldSpec, rows: TableRowDraft[] | undefined): string | null {
   if (field.type !== "table" || !rows) return null;
   for (const [rowIdx, row] of rows.entries()) {
     for (const [subKey, subField] of Object.entries(field.of)) {
       if (!subField.required || subField.type === "boolean") continue;
-      if (isMissingDraftValue(row.text[subKey])) return `${field.label} #${rowIdx + 1}: ${subField.label}`;
+      if (isEmptyValue(row.text[subKey])) return `${field.label} #${rowIdx + 1}: ${subField.label}`;
     }
   }
   return null;
@@ -181,7 +176,7 @@ function validateOneField(key: string, field: FieldSpec, draft: EditState, recor
   if (!field.required) return null;
   if (draft.mode === "create" && field.primary === true) return null; // server auto-generates id
   if (NEVER_MISSING_TYPES.has(field.type)) return null;
-  return isMissingDraftValue(draft.text[key]) ? field.label : null;
+  return isEmptyValue(draft.text[key]) ? field.label : null;
 }
 
 /** Human-readable label of the first missing required field, or null. */

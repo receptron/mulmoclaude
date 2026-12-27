@@ -165,6 +165,7 @@ test("a required boolean that was missing and left alone is written only when it
   );
   assert.deepEqual(patch, { set: { title: "Oat milk" }, unset: [], fill: { agreed: false } });
   assert.deepEqual(applyRecordPatch({ id: "a", title: "Milk" }, patch), { id: "a", title: "Oat milk", agreed: false });
+  [null, ""].forEach((agreed) => assert.equal(applyRecordPatch({ id: "a", title: "Milk", agreed }, patch).agreed, false));
   assert.deepEqual(applyRecordPatch({ id: "a", title: "Milk", agreed: true }, patch), { id: "a", title: "Oat milk", agreed: true });
 });
 
