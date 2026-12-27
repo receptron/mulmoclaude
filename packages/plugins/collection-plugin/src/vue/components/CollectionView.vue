@@ -78,6 +78,26 @@
 
     <CollectionRepairBanner v-if="collection && dataIssues.length > 0" :count="dataIssues.length" @repair="repairCollection" />
 
+    <!-- Above every body, the empty ones included: the refresh that takes the
+         last row away can come before the failure of an edit made in it. -->
+    <div
+      v-if="collection && inlineError"
+      class="m-3 mb-0 rounded-xl border border-red-200 bg-red-50/50 p-4 text-sm text-red-800 shadow-sm flex items-center gap-3"
+      role="alert"
+      data-testid="collections-inline-error"
+    >
+      <span class="material-icons text-red-600">error</span>
+      <span class="flex-1">{{ t("collectionsView.inlineSaveFailed", { error: inlineError }) }}</span>
+      <button
+        type="button"
+        class="h-8 w-8 flex items-center justify-center rounded text-red-600 hover:bg-red-100"
+        :aria-label="t('common.close')"
+        @click="inlineError = null"
+      >
+        <span class="material-icons text-base">close</span>
+      </button>
+    </div>
+
     <div class="flex-1 overflow-auto">
       <div v-if="loading" class="flex flex-col items-center justify-center py-20 text-sm text-[var(--text-muted,var(--color-slate-500))] gap-3">
         <div
@@ -171,26 +191,6 @@
            collections. The board groups records into columns by the chosen
            enum field; dragging a card between columns writes that field. -->
       <div v-else-if="kanbanActive" class="h-full flex flex-col">
-        <!-- Inline-edit failure banner: a card drop (group-field write) was
-             rolled back. The detail panel's `saveError` isn't shown during a
-             drag, so inline edits surface their own — same as the table. -->
-        <div
-          v-if="inlineError"
-          class="m-3 mb-0 rounded-xl border border-red-200 bg-red-50/50 p-4 text-sm text-red-800 shadow-sm flex items-center gap-3"
-          role="alert"
-          data-testid="collections-inline-error"
-        >
-          <span class="material-icons text-red-600">error</span>
-          <span class="flex-1">{{ t("collectionsView.inlineSaveFailed", { error: inlineError }) }}</span>
-          <button
-            type="button"
-            class="h-8 w-8 flex items-center justify-center rounded text-red-600 hover:bg-red-100"
-            :aria-label="t('common.close')"
-            @click="inlineError = null"
-          >
-            <span class="material-icons text-base">close</span>
-          </button>
-        </div>
         <div class="flex-1 min-h-0 px-3 py-2">
           <CollectionKanbanView
             :schema="collection.schema"
@@ -256,26 +256,6 @@
       </div>
 
       <div v-else class="overflow-x-auto [container-type:inline-size]">
-        <!-- Inline-edit failure banner: a cell write (checkbox/dropdown)
-             was rolled back; the detail panel's `saveError` isn't visible
-             here so inline edits surface their own. -->
-        <div
-          v-if="inlineError"
-          class="m-4 rounded-xl border border-red-200 bg-red-50/50 p-4 text-sm text-red-800 shadow-sm flex items-center gap-3"
-          role="alert"
-          data-testid="collections-inline-error"
-        >
-          <span class="material-icons text-red-600">error</span>
-          <span class="flex-1">{{ t("collectionsView.inlineSaveFailed", { error: inlineError }) }}</span>
-          <button
-            type="button"
-            class="h-8 w-8 flex items-center justify-center rounded text-red-600 hover:bg-red-100"
-            :aria-label="t('common.close')"
-            @click="inlineError = null"
-          >
-            <span class="material-icons text-base">close</span>
-          </button>
-        </div>
         <CollectionTable
           v-model:hovered-sort-key="hoveredSortKey"
           :collection="collection"
@@ -386,7 +366,8 @@ import {
   type BuiltInViewAvailability,
   type CollectionViewMode,
 } from "../collectionViewMode";
-import type { CollectionApiResult, CollectionConfirmOptions, CollectionPushResult } from "../uiContext";
+import { saveChanges } from "../saveChanges";
+import type { CollectionConfirmOptions, CollectionPushResult } from "../uiContext";
 import { useCollectionUi } from "../scopedUi";
 import { pushKeptDeletes, pushMessage, pushProblems } from "../calendarPushResult";
 import { useTableSort } from "../composables/useTableSort";
@@ -421,8 +402,6 @@ import {
   type CollectionRecordIssue,
   type CollectionNotifySeverity,
   type EditState,
-  type ItemMutationResponse,
-  type RecordPatch,
   type TableRowDraft,
 } from "@mulmoclaude/core/collection";
 
@@ -1440,11 +1419,6 @@ const liveDerived = computed<CollectionItem | null>(() => {
   return render.deriveRecord(liveRecord.value);
 });
 
-/** Sends only what changed, where the host can take it. */
-function saveChanges(slug: string, itemId: string, patch: RecordPatch, wholeRecord: CollectionItem): Promise<CollectionApiResult<ItemMutationResponse>> {
-  return cui.patchItem ? cui.patchItem(slug, itemId, patch) : cui.updateItem(slug, itemId, wholeRecord);
-}
-
 function saveFailureText(failure: { error: string; status: number }): string {
   return failure.status === HTTP_GONE ? t("collectionsView.recordGone") : failure.error;
 }
@@ -1467,7 +1441,7 @@ async function saveEditor(): Promise<void> {
   saving.value = true;
   const record = draftToRecord(draft, schema);
   const isCreate = draft.mode === "create";
-  const result = isCreate ? await cui.createItem(slug, record) : await saveChanges(slug, draft.originalId ?? "", draftPatch(draft, schema), record);
+  const result = isCreate ? await cui.createItem(slug, record) : await saveChanges(cui, slug, draft.originalId ?? "", draftPatch(draft, schema), record);
   if (!isShowing(slug)) return;
   // The form was closed or replaced during the save: leave what is open alone.
   if (editing.value !== draft) {
@@ -1505,7 +1479,7 @@ async function commitInlineEdit(item: CollectionItem, key: string, field: FieldS
   applyInlineValue(item, key, coerced);
   inlineError.value = null;
   inlineSavingRows.value.add(itemId);
-  const result = await saveChanges(slug, itemId, fieldPatch(key, coerced), buildUpdatedRecord(item, key, coerced));
+  const result = await saveChanges(cui, slug, itemId, fieldPatch(key, coerced), buildUpdatedRecord(item, key, coerced));
   inlineSavingRows.value.delete(itemId);
   if (!result.ok) {
     applyInlineValue(item, key, previous);

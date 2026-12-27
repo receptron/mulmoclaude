@@ -37,5 +37,6 @@ export function fieldPatch(key: string, value: unknown): RecordPatch {
 
 export function applyRecordPatch(stored: CollectionItem, patch: RecordPatch): CollectionItem {
   const removed = new Set(patch.unset);
-  return { ...patch.fill, ...Object.fromEntries(Object.entries(stored).filter(([key]) => !removed.has(key))), ...patch.set };
+  const kept = Object.entries({ ...patch.fill, ...stored }).filter(([key]) => !removed.has(key));
+  return { ...Object.fromEntries(kept), ...patch.set };
 }

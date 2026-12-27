@@ -67,28 +67,26 @@ Every display path routes through it — `routes/collections.ts:191,475,527,983`
 `manageTool.ts:163,308`, `derive.ts:64`, `ontology.ts:92`, `dynamicIcon.ts:46`,
 `getCollection.ts:33`, `remoteView.ts:299`.
 
-## The write path: deliberately *not* through the store
+## The write path
 
-`store.ts:9-13` says so outright:
+A new writer goes through the store: `storeFor(collection)` has `write`, `delete` and `update`
+where the collection can be written. `update(itemId, change)` reads, changes and writes one
+record with nothing landing in between; the file store holds a lock per record, SQLite and
+Firestore a transaction. The `io.ts` functions underneath take no lock, so calling them directly
+can write over somebody else's change. HTTP PATCH is `patchItem` → `CollectionStore.update`.
 
-> write paths keep calling `writeItem`/`deleteItem` directly but MUST refuse read-only
-> collections first (`collectionWritable`) — the store deliberately exposes no write methods,
-> so a "write through the store" can't be authored by accident.
-
-Writers call `io.ts` free functions with a `dataDir` **string**:
+The table is from before the store had these methods. Its line numbers, and which function a
+writer calls, may have moved:
 
 | Writer | Call site |
 | --- | --- |
-| HTTP POST/PUT/PATCH/DELETE | `packages/mulmoclaude/server/api/routes/collections.ts:265,310,341` |
+| HTTP POST/PUT/DELETE | `packages/mulmoclaude/server/api/routes/collections.ts:265,310,341` |
 | Agent `putItems` | `manageTool.ts:244,280` |
 | `mutate` actions | `mutate.ts:69,91` |
 | `spawn` successors | `spawn.ts:235` |
 | Feed ingest | `feeds/server/engine.ts:38,82` |
 | Remote / mobile views | `remoteView.ts:143,171,174` |
 | Watcher reconcile | `reconciler.ts:226,274,312` |
-
-One module (`io.ts`), but **not one interface** — the caller resolves the path, so signatures
-are `(dataDir, itemId)` rather than `(collection, itemId)`.
 
 Three readers skip `io.ts` entirely and hit `fs` on record files directly:
 `validate.ts:9,45-52` (`readdir` + `readFile`), `ontology.ts:10` (`readdir` count),
@@ -172,13 +170,12 @@ rediscovery (`watcher.ts:32`) and a 60s clock tick (`watcher.ts:40`). Its `onEve
 
 | Layer | Reads via | Writes via |
 | --- | --- | --- |
-| Frontend (`packages/mulmoclaude/src/`) | HTTP `/api/collections` → `storeFor` | HTTP POST/PUT/PATCH/DELETE → `io.ts` |
+| Frontend (`packages/mulmoclaude/src/`) | HTTP `/api/collections` → `storeFor` | HTTP POST/PUT/PATCH/DELETE → `storeFor` |
 | Agent | `manageCollection` **or** raw Read | `manageCollection.putItems` / `deleteItems` **or** raw Write / unlink |
-| Server internals | `storeFor` | `io.ts` free functions, path-keyed |
-| Feeds / spawn / mutate | `storeFor` | `io.ts` free functions |
+| Server internals, feeds, spawn, mutate | `storeFor` | `storeFor` |
 
-The asymmetry is the thing to remember: **reads are abstracted, writes are not, and the agent
-is outside both by design.**
+The asymmetry is the thing to remember: **the server reads and writes through the
+store, and an agent that touches the files is outside it by design.**
 
 ## Consequences for adding a non-file backend
 

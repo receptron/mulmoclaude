@@ -42,3 +42,7 @@ test("parseRecordPatch takes any part alone and refuses any other shape", () => 
     (body) => assert.equal(parseRecordPatch(body), null, JSON.stringify(body)),
   );
 });
+
+test("a removed field stays removed when `fill` names it too", () => {
+  assert.deepEqual(applyRecordPatch({ id: "a", agreed: true }, { set: {}, unset: ["agreed"], fill: { agreed: false } }), { id: "a" });
+});

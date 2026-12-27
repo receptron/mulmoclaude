@@ -100,6 +100,13 @@ describe("PATCH /api/collections/:slug/items/:itemId", () => {
     }
   });
 
+  it("does not call it gone under another case either, where the disk ignores case", async (context) => {
+    writeFileSync(recordFile, "[]");
+    const isCaseIgnored = existsSync(recordFile.replace("first.json", "FIRST.json"));
+    if (isCaseIgnored) assert.equal((await patch({ set: { title: "x" } }, "notes/items/FIRST")).status, 500);
+    else context.skip("this disk tells the names apart");
+  });
+
   it("refuses a body that is not a patch, a bad id and a read-only collection", async () => {
     assert.equal((await patch({ set: [] })).status, 400);
     assert.equal((await patch({ set: { title: "x" } }, "notes/items/..%2Ffirst")).status, 400);

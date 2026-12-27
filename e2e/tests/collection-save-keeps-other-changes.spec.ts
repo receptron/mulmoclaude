@@ -127,4 +127,27 @@ test.describe("saving a record that was changed elsewhere meanwhile", () => {
     await expect(page.getByTestId("collections-inline-error")).toContainText("This record no longer exists.");
     await expect(status).toHaveValue("done");
   });
+
+  test("says so when the row went away before the table's save failed", async ({ page }) => {
+    const updates = await mockPubSubPublisher(page);
+    const stored = await mockNotes(page);
+    let answer: () => void = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route(
+      (url) => url.pathname === `/api/collections/${SLUG}/items/${RECORD.id}`,
+      async (route) => {
+        await answered;
+        await route.fulfill({ status: 410, json: { error: "item 'first' no longer exists" } });
+      },
+    );
+    await page.goto(`/collections/${SLUG}`);
+    await page.getByTestId(`collections-inline-enum-status-${RECORD.id}`).selectOption("done");
+    stored.record = null;
+    await updates.publish(`collection:${SLUG}`, { slug: SLUG, ids: [RECORD.id], op: "delete" });
+    await expect(page.getByTestId(`collections-row-${RECORD.id}`)).toHaveCount(0);
+    answer();
+    await expect(page.getByRole("alert").filter({ hasText: "This record no longer exists." })).toBeInViewport();
+  });
 });

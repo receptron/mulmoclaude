@@ -714,6 +714,8 @@ describe("shared (firestore) collections", () => {
     await docs.set(itemsPath, "n1", { id: "n1", title: "T", submittedAt: SEEDED });
     await store.update("n1", (stored) => ({ ...stored, submittedAt: "1970-01-01T00:00:05.000000007Z" }));
     assert.deepEqual(await docs.get(itemsPath, "n1"), { id: "n1", title: "T", submittedAt: { seconds: 5, nanoseconds: 7, via: FAKE_STAMP } });
+    await store.update("n1", (stored) => Object.assign(stored, { submittedAt: "1970-01-01T00:00:06.000000008Z" }));
+    assert.deepEqual(await docs.get(itemsPath, "n1"), { id: "n1", title: "T", submittedAt: { seconds: 6, nanoseconds: 8, via: FAKE_STAMP } });
     await store.update("n1", ({ submittedAt: __cleared, ...rest }) => rest);
     assert.deepEqual(await docs.get(itemsPath, "n1"), { id: "n1", title: "T" });
   });

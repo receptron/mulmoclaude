@@ -34,8 +34,9 @@ When the record is gone, the form says so and keeps what was typed.
 ## Left out
 
 - An agent that writes the file itself can still land between the read and the write.
-- A mutate action, `manageCollection` with `mode: "merge"` and a feed refresh read, merge and write by themselves. They can
+- A mutate action, `manageCollection` with `mode: "merge"`, a feed refresh and a phone view's update read, merge and write by themselves. They can
   still write over a save that lands in between; `update` is there for them.
+- A number that a double cannot hold is rounded when its record is saved, as by every other writer of records.
 - The patch is not checked against the schema, like `PUT`.
 - MulmoTerminal has its own item route and binding. It needs both before this reaches it.
 

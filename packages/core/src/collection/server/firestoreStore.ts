@@ -291,7 +291,7 @@ async function firestoreUpdate(
       const written: { item: CollectionItem | null } = { item: null };
       const changeDocument = (data: unknown): Record<string, unknown> | null => {
         const stored = toItem(data, safeId, schema);
-        written.item = stored && change(stored);
+        written.item = stored && change({ ...stored });
         if (!stored || !written.item) return null;
         const encoded = encodeRecordTimes(written.item, isRecord(data) ? data : null, asTimestamp);
         return { ...encoded, ...untouchedTimes(data, stored, written.item, schema) };

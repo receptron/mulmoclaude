@@ -219,6 +219,16 @@ export function unreadableRecord(itemId: string): Error {
   return new Error(`the stored record '${itemId}' cannot be read, so it was not changed`);
 }
 
+async function hasEntry(filePath: string): Promise<boolean> {
+  try {
+    await lstat(filePath);
+    return true;
+  } catch (err) {
+    if (isErrorWithCode(err) && err.code === "ENOENT") return false;
+    throw err;
+  }
+}
+
 /** Read a record, change it and write it. The caller keeps other writers out. */
 export async function updateItem(dataDir: string, itemId: string, change: RecordChange, opts: IoOptions = {}): Promise<UpdateItemResult> {
   const safeId = safeRecordId(itemId);
@@ -226,7 +236,7 @@ export async function updateItem(dataDir: string, itemId: string, change: Record
   if (escapesWorkspace(dataDir, opts.workspaceRoot ?? getWorkspaceRoot(), safeId, "updateItem")) return { kind: "path-escape", itemId: safeId };
   const stored = await readItem(dataDir, safeId, opts);
   if (stored) return writeItem(dataDir, safeId, change(stored), opts);
-  if ((await storedItemIds(dataDir)).includes(safeId)) throw unreadableRecord(safeId);
+  if (await hasEntry(itemFilePath(dataDir, safeId))) throw unreadableRecord(safeId);
   return { kind: "not-found", itemId: safeId };
 }
 
