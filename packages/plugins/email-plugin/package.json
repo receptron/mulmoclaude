@@ -46,9 +46,9 @@
   },
   "license": "MIT",
   "dependencies": {
-    "imapflow": "^2.11.0",
-    "mailparser": "^3.15.9",
-    "nodemailer": "^10.6.11"
+    "imapflow": "^2.15.2",
+    "mailparser": "^3.15.14",
+    "nodemailer": "^11.4.0"
   },
   "homepage": "https://github.com/receptron/mulmoclaude/tree/main/packages/plugins/email-plugin#readme",
   "repository": {
