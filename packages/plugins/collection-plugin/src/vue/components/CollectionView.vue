@@ -87,7 +87,7 @@
       data-testid="collections-inline-error"
     >
       <span class="material-icons text-red-600">error</span>
-      <span class="flex-1">{{ t("collectionsView.inlineSaveFailed", { error: inlineError }) }}</span>
+      <span class="flex-1">{{ inlineError }}</span>
       <button
         type="button"
         class="h-8 w-8 flex items-center justify-center rounded text-red-600 hover:bg-red-100"
@@ -1483,7 +1483,7 @@ async function commitInlineEdit(item: CollectionItem, key: string, field: FieldS
   inlineSavingRows.value.delete(itemId);
   if (!result.ok) {
     applyInlineValue(item, key, previous);
-    inlineError.value = saveFailureText(result);
+    inlineError.value = t("collectionsView.inlineSaveFailed", { error: saveFailureText(result) });
   }
 }
 

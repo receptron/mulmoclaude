@@ -14,9 +14,8 @@
 // PRESENCE: `write`/`delete` exist only on writable stores, so "write
 // through a read-only store" is a type error, not a runtime surprise —
 // entry points refuse with `readOnlyRefusal` when the methods are absent.
-// (`io.ts#writeItem`/`deleteItem` remain the file-store implementation and
-// the change-event choke point; only callers WITHOUT a `LoadedCollection`
-// in hand — e.g. `spawn.ts` — still call them directly.)
+// (`io.ts` is the file store's implementation. It takes no lock, so nothing
+// but the file store should write through it.)
 //
 // BACKWARD COMPATIBILITY — read before evolving this interface.
 // This store is INTERNAL and may change shape, but two user-facing

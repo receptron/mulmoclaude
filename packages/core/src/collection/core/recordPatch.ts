@@ -1,6 +1,7 @@
 // A change to one record as the fields it touches, so that a save leaves the
 // rest of the stored record as it is.
 
+import { isRecord, isStringArray } from "@mulmoclaude/common";
 import type { CollectionItem } from "./schema";
 
 export interface RecordPatch {
@@ -11,14 +12,11 @@ export interface RecordPatch {
   fill?: CollectionItem;
 }
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-const isStringList = (value: unknown): value is string[] => Array.isArray(value) && value.every((entry) => typeof entry === "string");
-
 /** The patch in a request body, or null when the body is not one. */
 export function parseRecordPatch(body: unknown): RecordPatch | null {
-  if (!isPlainObject(body)) return null;
+  if (!isRecord(body)) return null;
   const { set = {}, unset = [], fill = {} } = body;
-  return isPlainObject(set) && isStringList(unset) && isPlainObject(fill) ? { set, unset, fill } : null;
+  return isRecord(set) && isStringArray(unset) && isRecord(fill) ? { set, unset, fill } : null;
 }
 
 /** What turns `before` into `after`. Both must come from the same builder: a
