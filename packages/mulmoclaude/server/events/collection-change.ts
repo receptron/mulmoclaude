@@ -3,12 +3,11 @@
 // startup that bridges the collection-plugin's host-agnostic
 // `publishCollectionChange` to MulmoClaude's WebSocket pub/sub.
 //
-// The package's write path (`io.ts#writeItem`/`deleteItem`) calls
-// `publishCollectionChange({ slug, ids, op })` after a successful write/delete,
-// but the package can't reach the host's pubsub directly — so the host installs
-// a publisher via `setCollectionChangePublisher`. This catches EVERY writer
-// (agent `manageCollection`, UI routes, feed refresh, host-driven `spawn`)
-// because all of them funnel through `writeItem`/`deleteItem`.
+// The package calls `publishCollectionChange({ slug, ids, op })` after a record
+// changed, but it can't reach the host's pubsub directly — so the host installs
+// a publisher via `setCollectionChangePublisher`. Every writer is covered
+// already, so none has to publish: each store does it for what goes through it,
+// and the file watcher for a record file somebody wrote directly.
 //
 // Channel name + payload shape come from `src/config/pubsubChannels.ts` so the
 // publisher can't drift from the View-side subscribers.

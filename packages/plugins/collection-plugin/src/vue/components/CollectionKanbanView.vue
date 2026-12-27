@@ -127,8 +127,8 @@ const groupSpec = computed(() => {
 /** Declared enum values become columns in order, with a trailing
  *  Uncategorized column for empty/unknown values (also a drop target that
  *  clears the field). The Uncategorized column is omitted when the group
- *  field is `required` — there's no valid "no value" state to drop into,
- *  and clearing via it would only produce a rejected PUT. */
+ *  field is `required` — there's no valid "no value" state to drop into.
+ *  The server does not check that, so this is what keeps it filled. */
 const columns = computed<KanbanColumn[]>(() => {
   const values = groupSpec.value?.values ?? [];
   const declared = values.map((value) => ({ value, label: value }));

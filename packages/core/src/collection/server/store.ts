@@ -14,9 +14,8 @@
 // PRESENCE: `write`/`delete` exist only on writable stores, so "write
 // through a read-only store" is a type error, not a runtime surprise —
 // entry points refuse with `readOnlyRefusal` when the methods are absent.
-// (`io.ts#writeItem`/`deleteItem` remain the file-store implementation and
-// the change-event choke point; only callers WITHOUT a `LoadedCollection`
-// in hand — e.g. `spawn.ts` — still call them directly.)
+// (`io.ts` is the file store's implementation. It takes no lock, so nothing
+// but the file store should write through it.)
 //
 // BACKWARD COMPATIBILITY — read before evolving this interface.
 // This store is INTERNAL and may change shape, but two user-facing
@@ -46,7 +45,20 @@ import type { CollectionItem, CollectionStorageKind } from "../core/schema";
 import type { CollectionQuery } from "../core/queryZ";
 import { isReadOnlySchema, storageKindFor } from "../core/schema";
 import type { LoadedCollection } from "./discoveredCollection";
-import { deleteItem, listItems, readItem, storedItemIds, writeItem, type DeleteItemResult, type IoOptions, type WriteItemResult } from "./io";
+import {
+  deleteItem,
+  listItems,
+  readItem,
+  storedItemIds,
+  updateItem,
+  writeItem,
+  type DeleteItemResult,
+  type IoOptions,
+  type RecordChange,
+  type UpdateItemResult,
+  type WriteItemResult,
+} from "./io";
+import { withRecordLock } from "./recordLock";
 import { csvList, csvRead, csvRunQuery } from "./csvStore";
 import { sqliteStoreFor } from "./sqliteStore";
 import { firestoreStoreFor } from "./firestoreStore";
@@ -122,6 +134,11 @@ export interface CollectionStore {
    *  collection's slug into the publish hook, so no writer can forget it. */
   write?: ((itemId: string, item: CollectionItem, opts?: WriteOptions) => Promise<WriteItemResult>) | undefined;
   delete?: ((itemId: string) => Promise<DeleteItemResult>) | undefined;
+  /** Change a stored record from what it holds NOW: no write or delete made
+   *  through a store lands between the read and the write. For the file store
+   *  that covers this process only. A record that is gone is not created. Throws
+   *  when it is there but cannot be read. `change` may run more than once. */
+  update?: ((itemId: string, change: RecordChange) => Promise<UpdateItemResult>) | undefined;
   /** Subscribe to changes made OUTSIDE this process — a file edited by the
    *  agent, a CSV replaced by the user, a db written by another tool.
    *
@@ -206,6 +223,7 @@ function csvStoreFor(collection: LoadedCollection, opts: IoOptions): CollectionS
 function fileStoreFor(collection: LoadedCollection, opts: IoOptions): CollectionStore {
   const key = collection.schema.primaryKey;
   const ioOpts: IoOptions = { ...opts, slug: opts.slug ?? collection.slug };
+  const alone = <T>(itemId: string, run: () => Promise<T>) => withRecordLock(collection.dataDir, itemId, run);
   return {
     capabilities: { writable: true, nativeQuery: false, nativePaging: false },
     list: () => listItems(collection.dataDir, opts),
@@ -213,8 +231,9 @@ function fileStoreFor(collection: LoadedCollection, opts: IoOptions): Collection
     page: async (pageOpts = {}) => pageFromFullRead(sortByRecordId(await listItems(collection.dataDir, opts), key), pageOpts, key, false),
     read: (itemId: string) => readItem(collection.dataDir, itemId, opts),
     write: (itemId: string, item: CollectionItem, writeOpts: WriteOptions = {}) =>
-      writeItem(collection.dataDir, itemId, item, { ...ioOpts, refuseOverwrite: writeOpts.refuseOverwrite }),
-    delete: (itemId: string) => deleteItem(collection.dataDir, itemId, ioOpts),
+      alone(itemId, () => writeItem(collection.dataDir, itemId, item, { ...ioOpts, refuseOverwrite: writeOpts.refuseOverwrite })),
+    delete: (itemId: string) => alone(itemId, () => deleteItem(collection.dataDir, itemId, ioOpts)),
+    update: (itemId: string, change: RecordChange) => alone(itemId, () => updateItem(collection.dataDir, itemId, change, ioOpts)),
     // One file per record, so an event names the record that changed —
     // reported at `item` granularity, which is what lets the watcher
     // reconcile just that record instead of the whole collection. Dot-

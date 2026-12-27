@@ -65,6 +65,7 @@ const enMessages = {
     notFound: "Collection not found",
     loadFailed: "Failed to load",
     requiredField: "This field is required",
+    recordGone: "This record no longer exists.",
     selectPlaceholder: "Select…",
     inlineSaveFailed: "Couldn't save change: {error}",
     addRow: "Add row",

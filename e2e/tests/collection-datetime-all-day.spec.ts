@@ -102,9 +102,11 @@ test.describe("datetime field holding an all-day bare date", () => {
     );
     await openEditor(page, "standup");
     await page.getByTestId("collections-all-day-at").check();
-    const saved = page.waitForRequest((request) => request.method() === "PUT" && new URL(request.url()).pathname === "/api/collections/meetings/items/standup");
+    const saved = page.waitForRequest(
+      (request) => request.method() === "PATCH" && new URL(request.url()).pathname === "/api/collections/meetings/items/standup",
+    );
     await page.getByTestId("collections-editor-save").click();
-    expect(JSON.stringify((await saved).postDataJSON())).toContain(`"at":"${ALL_DAY}"`);
+    expect((await saved).postDataJSON()).toEqual({ set: { at: ALL_DAY }, unset: [] });
   });
   test("refuses All day for a value the date picker cannot hold", async ({ page }) => {
     await openEditor(page, "broken");

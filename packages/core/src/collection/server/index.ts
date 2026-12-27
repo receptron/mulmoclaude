@@ -111,6 +111,7 @@ export { CollectionQueryZ, MAX_QUERY_ROWS, DEFAULT_QUERY_ROWS } from "../core/qu
 export type { CollectionQuery, CollectionQueryAggregate, CollectionQueryOrder, CollectionQueryWhere } from "../core/queryZ";
 export * from "./validate";
 export * from "./mutate";
+export * from "./patchItem";
 export * from "./discovery";
 export * from "./ontology";
 export * from "./derive";

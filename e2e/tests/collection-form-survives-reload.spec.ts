@@ -1026,6 +1026,7 @@ test.describe("what a collection view shows once a reload is done", () => {
     await expect(page.getByTestId("collections-push-calendar")).toBeEnabled();
     await page.getByTestId("collections-editor-cancel").click();
     await expect(page.getByTestId("collections-inline-error")).toContainText("account not linked");
+    await expect(page.getByTestId("collections-inline-error")).not.toContainText("Couldn't save change");
   });
 
   test("another operation's error is still shown after the held reload", async ({ page }) => {

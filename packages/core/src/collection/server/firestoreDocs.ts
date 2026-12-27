@@ -39,6 +39,8 @@ export interface FirestoreDoc {
   data: unknown;
 }
 
+export type DocumentChange = (data: unknown) => Record<string, unknown> | null;
+
 export interface FirestoreDocs {
   /** Every document under `collectionPath`, ordered by document id. */
   list: (collectionPath: string) => Promise<FirestoreDoc[]>;
@@ -49,6 +51,10 @@ export interface FirestoreDocs {
   /** Create only. Returns false when the id already exists — atomic, so two
    *  concurrent creates can't both observe "missing". */
   create: (collectionPath: string, docId: string, data: Record<string, unknown>) => Promise<boolean>;
+  /** Replace an existing document with what `change` makes of it, or leave it
+   *  when `change` returns null. Returns false when nothing was written. Atomic:
+   *  `change` runs again when another client wrote in between. */
+  update: (collectionPath: string, docId: string, change: DocumentChange) => Promise<boolean>;
   /** Delete. Returns false when the id didn't exist, so a caller can tell a
    *  real delete from a typo'd id. */
   delete: (collectionPath: string, docId: string) => Promise<boolean>;
@@ -78,6 +84,17 @@ export interface FirestoreDocs {
    *  consumer of that entry — including hosts with no Firestore at all. Typed
    *  `unknown` so no SDK type crosses back out. */
   timestamp: (seconds: number, nanoseconds: number) => unknown;
+}
+
+function updateDocument(database: Firestore, collectionPath: string, docId: string, change: DocumentChange): Promise<boolean> {
+  return runTransaction(database, async (transaction) => {
+    const ref = doc(database, collectionPath, docId);
+    const existing = await transaction.get(ref);
+    const changed = existing.exists() ? change(existing.data()) : null;
+    if (changed === null) return false;
+    transaction.set(ref, changed);
+    return true;
+  });
 }
 
 /** The real implementation over the modular SDK.
@@ -116,6 +133,7 @@ export function createFirestoreDocs(database: Firestore): FirestoreDocs {
         transaction.set(ref, data);
         return true;
       }),
+    update: (collectionPath, docId, change) => updateDocument(database, collectionPath, docId, change),
     // Firestore's deleteDoc succeeds on a missing document, so an existence
     // check is what makes "deleted" distinguishable from "there was nothing".
     // It runs INSIDE the transaction (like `create`): a plain get-then-delete

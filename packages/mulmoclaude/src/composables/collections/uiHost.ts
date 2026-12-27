@@ -24,7 +24,7 @@ import {
 // styles into this file rather than injecting them, and node_modules isn't in
 // this host's Tailwind content scan, so the classes must be loaded explicitly.
 import "@mulmoclaude/collection-plugin/style.css";
-import { apiDelete, apiFetchRaw, apiGet, apiPost, apiPut } from "../../utils/api";
+import { apiDelete, apiFetchRaw, apiGet, apiPatch, apiPost, apiPut } from "../../utils/api";
 import { usePubSub } from "../usePubSub";
 import { collectionChannel } from "../../config/pubsubChannels";
 import { API_ROUTES } from "../../config/apiRoutes";
@@ -192,6 +192,7 @@ configureCollectionUi({
   // record CRUD + actions
   createItem: (slug, record) => apiPost<ItemMutationResponse>(withSlug(API_ROUTES.collections.items, slug), record),
   updateItem: (slug, itemId, record) => apiPut<ItemMutationResponse>(itemUrl(slug, itemId), record),
+  patchItem: (slug, itemId, patch) => apiPatch<ItemMutationResponse>(itemUrl(slug, itemId), patch),
   deleteItem: (slug, itemId) => apiDelete(itemUrl(slug, itemId)),
   deleteCollection: (slug) => apiDelete(withSlug(API_ROUTES.collections.detail, slug)),
   deleteFeed: (slug) => apiDelete(withSlug(API_ROUTES.feeds.detail, slug)),

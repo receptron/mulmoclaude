@@ -30,6 +30,7 @@ import { isRecord } from "@mulmoclaude/common";
 import { z } from "zod";
 import { coerceNumeric } from "./backlinks";
 import { parseIsoDate, parseIsoDateTime } from "./calendarGrid";
+import { isEmptyValue } from "./emptyValue";
 import { isCanonicalServerTime } from "./serverTime";
 import { COMPUTED_TYPES } from "./schema";
 import type { CollectionFieldSpec, CollectionItem, CollectionSchema, CollectionSubFieldSpec } from "./schema";
@@ -41,10 +42,6 @@ export { COMPUTED_TYPES };
 export type RecordCheckTier = "enforced" | "strict";
 
 type AnyFieldSpec = CollectionFieldSpec | CollectionSubFieldSpec;
-
-/** The emptiness rule shared by `required` and the "only check present
- *  values" gate. NOT a truthiness check — `0` and `false` are filled. */
-const isEmptyValue = (value: unknown): boolean => value === undefined || value === null || value === "";
 
 /** The historical write-gate checks, verbatim: required non-empty, enum
  *  membership (compared as strings, so a numeric `5` satisfies `"5"`). */

@@ -66,6 +66,7 @@ const zhMessages: CollectionMessages = {
     notFound: "未找到集合",
     loadFailed: "加载失败",
     requiredField: "此字段为必填项",
+    recordGone: "该记录已不存在。",
     selectPlaceholder: "请选择…",
     inlineSaveFailed: "无法保存更改：{error}",
     addRow: "添加行",
