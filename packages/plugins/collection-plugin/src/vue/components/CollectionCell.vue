@@ -4,7 +4,7 @@
     <template v-if="fieldVisible(field, item)">
       <!-- Toggle → inline checkbox projecting an enum field.
            Stores nothing itself; toggling writes onValue/
-           offValue to the projected field via the same PUT. -->
+           offValue to the projected field via the same save. -->
       <input
         v-if="field.type === 'toggle'"
         type="checkbox"

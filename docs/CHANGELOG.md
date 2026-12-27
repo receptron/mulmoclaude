@@ -8,9 +8,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
-Ships `@mulmoclaude/accounting-plugin@6.2.0`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.16.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@9.1.0`, `@mulmoclaude/markdown-utils@4.3.0`, `@mulmoclaude/mulmoscript-plugin@8.2.0`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
+Ships `@mulmoclaude/accounting-plugin@6.2.0`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.3.1`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.17.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@9.1.0`, `@mulmoclaude/markdown-utils@4.3.0`, `@mulmoclaude/mulmoscript-plugin@8.2.0`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
 
 ### Fixed
+
+#### Saving a collection record keeps what was changed in it elsewhere (#3932)
+
+Saving the edit form wrote the whole record back as it was when the form was opened. A status or note changed meanwhile by an agent or in another tab was undone, a deleted record came back, and data the schema does not declare was dropped. A save now sends only the fields that were changed, and the rest of the record stays as it is stored. The checkboxes and choices in the table do the same. When the record has been deleted, the form says so and keeps what was typed. When both sides changed the same field, the later save wins.
+
+For hosts: `CollectionUi` has a new optional `patchItem`, sent as `PATCH /api/collections/:slug/items/:itemId` with `{ set, unset, fill }`; the answer is 410 when the record is gone. `patchItem` in `@mulmoclaude/core/collection/server` applies it, through the new `CollectionStore.update`. A host that does not provide it keeps the old behaviour. A host with its own `FirestoreDocs` has to add `update`: read, change and write in one transaction.
 
 #### claude.ai connectors work in the Docker sandbox again (#3940)
 

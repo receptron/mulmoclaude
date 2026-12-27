@@ -95,6 +95,12 @@ export function conflict<TRes extends ErrorSendable>(res: TRes, error: string): 
   return sendError(res, 409, error);
 }
 
+/** 410 Gone — the record a change was made to no longer exists, told apart from
+ *  a 404 for the collection or the route. */
+export function gone<TRes extends ErrorSendable>(res: TRes, error: string): TRes {
+  return sendError(res, 410, error);
+}
+
 /** 500 Internal Server Error — unexpected failure on the server side.
  *
  *  Generic for `asyncHandler`'s benefit: its catch path holds a response typed

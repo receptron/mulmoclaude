@@ -68,6 +68,7 @@ const deMessages: CollectionMessages = {
     notFound: "Sammlung nicht gefunden",
     loadFailed: "Laden fehlgeschlagen",
     requiredField: "Dieses Feld ist erforderlich",
+    recordGone: "Dieser Datensatz ist nicht mehr vorhanden.",
     selectPlaceholder: "Auswählen…",
     inlineSaveFailed: "Änderung konnte nicht gespeichert werden: {error}",
     addRow: "Zeile hinzufügen",

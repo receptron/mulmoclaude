@@ -562,9 +562,9 @@ export default [
           paths: [
             {
               name: "@mulmoclaude/core/collection/server",
-              importNames: ["listItems", "readItem", "writeItem", "deleteItem"],
+              importNames: ["listItems", "readItem", "writeItem", "updateItem", "deleteItem"],
               message:
-                "Access records through `storeFor(collection)` — `.list()`/`.page()`/`.read()`, and `.write()`/`.delete()` (present only on writable stores). The raw io functions bypass the storage seam (plans/done/refactor-storage-virtualization.md).",
+                "Access records through `storeFor(collection)` — `.list()`/`.page()`/`.read()`, and `.write()`/`.update()`/`.delete()` (present only on writable stores). The raw io functions bypass the storage seam (plans/done/refactor-storage-virtualization.md).",
             },
           ],
         },

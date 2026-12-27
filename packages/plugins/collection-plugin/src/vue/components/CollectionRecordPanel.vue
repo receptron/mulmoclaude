@@ -567,7 +567,12 @@
         </div>
       </template>
 
-      <p v-if="editing && saveError" class="col-span-full text-xs font-semibold text-red-600 bg-red-50 border border-red-100 p-2.5 rounded-xl">
+      <p
+        v-if="editing && saveError"
+        ref="saveErrorLine"
+        role="alert"
+        class="col-span-full text-xs font-semibold text-red-600 bg-red-50 border border-red-100 p-2.5 rounded-xl"
+      >
         {{ saveError }}
       </p>
     </div>
@@ -610,7 +615,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, useTemplateRef, watch } from "vue";
 import { IconGlyph } from "@mulmoclaude/core/plugin-vue";
 import { useCollectionI18n } from "../lang";
 import CollectionBacklinksView from "./CollectionBacklinksView.vue";
@@ -689,6 +694,10 @@ const { t } = useCollectionI18n();
 // typed for one record never carries over to the next.
 const DATETIME_INPUT_CLASS =
   "flex-1 min-w-0 rounded-xl border border-[var(--border,var(--color-slate-200))] px-3 py-2 text-xs focus:border-[var(--accent,var(--color-indigo-500))] focus:ring-2 focus:ring-[var(--accent,var(--color-indigo-500))]/20 focus:outline-none disabled:bg-[var(--bg-elevated,var(--color-slate-100))] disabled:text-[var(--text-dim,var(--color-slate-400))] font-medium text-[var(--text-secondary,var(--color-slate-700))] transition-all";
+
+// Save is at the top of a form that scrolls, and the message is at its end.
+const saveErrorLine = useTemplateRef<HTMLParagraphElement>("saveErrorLine");
+watch(saveErrorLine, (line) => line?.scrollIntoView({ block: "nearest" }));
 
 // Fields the user switched to All day in this draft. An empty value cannot say
 // "all day" by its shape, so the choice is kept here until a date is picked.

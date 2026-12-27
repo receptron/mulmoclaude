@@ -669,6 +669,11 @@ function makeFakeDocs(seed: Record<string, unknown>[]): FakeDocs {
       rows.set(docId, data);
       return Promise.resolve(true);
     },
+    update: (_path, docId, change) => {
+      const changed = rows.has(docId) ? change(rows.get(docId)) : null;
+      if (changed) rows.set(docId, changed);
+      return Promise.resolve(changed !== null);
+    },
     delete: (_path, docId) => Promise.resolve(rows.delete(docId)),
     watch: (_path, onChanged) => {
       listeners.push(onChanged);

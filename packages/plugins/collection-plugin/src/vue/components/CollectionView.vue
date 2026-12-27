@@ -78,6 +78,26 @@
 
     <CollectionRepairBanner v-if="collection && dataIssues.length > 0" :count="dataIssues.length" @repair="repairCollection" />
 
+    <!-- Above every body, the empty ones included: the refresh that takes the
+         last row away can come before the failure of an edit made in it. -->
+    <div
+      v-if="collection && inlineError"
+      class="m-3 mb-0 rounded-xl border border-red-200 bg-red-50/50 p-4 text-sm text-red-800 shadow-sm flex items-center gap-3"
+      role="alert"
+      data-testid="collections-inline-error"
+    >
+      <span class="material-icons text-red-600">error</span>
+      <span class="flex-1">{{ inlineError }}</span>
+      <button
+        type="button"
+        class="h-8 w-8 flex items-center justify-center rounded text-red-600 hover:bg-red-100"
+        :aria-label="t('common.close')"
+        @click="inlineError = null"
+      >
+        <span class="material-icons text-base">close</span>
+      </button>
+    </div>
+
     <div class="flex-1 overflow-auto">
       <div v-if="loading" class="flex flex-col items-center justify-center py-20 text-sm text-[var(--text-muted,var(--color-slate-500))] gap-3">
         <div
@@ -171,25 +191,6 @@
            collections. The board groups records into columns by the chosen
            enum field; dragging a card between columns writes that field. -->
       <div v-else-if="kanbanActive" class="h-full flex flex-col">
-        <!-- Inline-edit failure banner: a card drop (group-field write) was
-             rolled back. The detail panel's `saveError` isn't shown during a
-             drag, so inline edits surface their own — same as the table. -->
-        <div
-          v-if="inlineError"
-          class="m-3 mb-0 rounded-xl border border-red-200 bg-red-50/50 p-4 text-sm text-red-800 shadow-sm flex items-center gap-3"
-          data-testid="collections-inline-error"
-        >
-          <span class="material-icons text-red-600">error</span>
-          <span class="flex-1">{{ t("collectionsView.inlineSaveFailed", { error: inlineError }) }}</span>
-          <button
-            type="button"
-            class="h-8 w-8 flex items-center justify-center rounded text-red-600 hover:bg-red-100"
-            :aria-label="t('common.close')"
-            @click="inlineError = null"
-          >
-            <span class="material-icons text-base">close</span>
-          </button>
-        </div>
         <div class="flex-1 min-h-0 px-3 py-2">
           <CollectionKanbanView
             :schema="collection.schema"
@@ -255,25 +256,6 @@
       </div>
 
       <div v-else class="overflow-x-auto [container-type:inline-size]">
-        <!-- Inline-edit failure banner: a cell write (checkbox/dropdown)
-             was rolled back; the detail panel's `saveError` isn't visible
-             here so inline edits surface their own. -->
-        <div
-          v-if="inlineError"
-          class="m-4 rounded-xl border border-red-200 bg-red-50/50 p-4 text-sm text-red-800 shadow-sm flex items-center gap-3"
-          data-testid="collections-inline-error"
-        >
-          <span class="material-icons text-red-600">error</span>
-          <span class="flex-1">{{ t("collectionsView.inlineSaveFailed", { error: inlineError }) }}</span>
-          <button
-            type="button"
-            class="h-8 w-8 flex items-center justify-center rounded text-red-600 hover:bg-red-100"
-            :aria-label="t('common.close')"
-            @click="inlineError = null"
-          >
-            <span class="material-icons text-base">close</span>
-          </button>
-        </div>
         <CollectionTable
           v-model:hovered-sort-key="hoveredSortKey"
           :collection="collection"
@@ -384,6 +366,7 @@ import {
   type BuiltInViewAvailability,
   type CollectionViewMode,
 } from "../collectionViewMode";
+import { saveChanges } from "../saveChanges";
 import type { CollectionConfirmOptions, CollectionPushResult } from "../uiContext";
 import { useCollectionUi } from "../scopedUi";
 import { pushKeptDeletes, pushMessage, pushProblems } from "../calendarPushResult";
@@ -405,7 +388,9 @@ import {
   COMPUTED_TYPES,
   buildUpdatedRecord,
   coerceInlineValue,
+  draftPatch,
   draftToRecord,
+  fieldPatch,
   firstMissingRequiredField,
   rowFromItem,
   type Ymd,
@@ -506,6 +491,8 @@ const collection = ref<CollectionDetail | null>(null);
 const items = ref<CollectionItem[]>([]);
 const loading = ref(true);
 const NOT_FOUND = "not-found";
+const HTTP_NOT_FOUND = 404;
+const HTTP_GONE = 410;
 const loadErrors = ref<string[]>([]);
 // Record files the server flagged as malformed/invalid (silently skipped
 // at read time). When non-empty the view shows a Repair banner whose
@@ -588,9 +575,9 @@ const inlineError = ref<string | null>(null);
 const enumOriginallyEmpty = ref<Set<string>>(new Set());
 /** Rows with an inline cell save in flight (by `rowId`). While a row is
  *  here its inline controls are disabled, so two quick edits to the same
- *  row can't race two full-record PUTs — an older PUT landing last would
- *  otherwise clobber the newer field on disk while the UI shows the
- *  newer optimistic value (Codex PR #1599 P2). */
+ *  row can't race — in a host without `patchItem` each is a full-record
+ *  PUT, and an older one landing last would clobber the newer field on
+ *  disk while the UI shows the newer optimistic value (Codex PR #1599 P2). */
 const inlineSavingRows = ref<Set<string>>(new Set());
 
 // Shared rendering + linked-data layer: owns the ref/embed caches and
@@ -895,13 +882,13 @@ async function loadCollection(slug: string, detailToOpen?: DetailToOpen): Promis
   loading.value = false;
   if (!result.ok) {
     endLoad(load);
-    reportError(result.status === 404 ? NOT_FOUND : result.error);
+    reportError(result.status === HTTP_NOT_FOUND ? NOT_FOUND : result.error);
     // Dead-click safety net: a pinned shortcut for a collection/feed
     // deleted out-of-band (e.g. via chat) lands here. Self-prune it so
     // the launcher doesn't keep a button that 404s. Standalone only
     // (embedded cards carry no shortcut), and only if we're still on the
     // slug that triggered this fetch.
-    if (result.status === 404 && !embedded.value && activeSlug.value === slug) {
+    if (result.status === HTTP_NOT_FOUND && !embedded.value && activeSlug.value === slug) {
       void unpin(requestedKind, slug);
     }
     return;
@@ -1296,7 +1283,8 @@ function openEdit(item: CollectionItem): void {
   const table = draftSlots(fields, isTableField, (key, field): TableRowDraft[] => tableRowsFromItem(item[key], field));
   const primaryRaw = item[collection.value.schema.primaryKey];
   const originalId = typeof primaryRaw === "string" ? primaryRaw : String(primaryRaw ?? "");
-  openDraft({ mode: "edit", text, bool, boolOriginallyPresent, boolTouched, table, originalId });
+  const draft: EditState = { mode: "edit", text, bool, boolOriginallyPresent, boolTouched, table, originalId };
+  openDraft({ ...draft, asOpened: structuredClone(draft) });
 }
 
 function closeEditor(): void {
@@ -1431,6 +1419,10 @@ const liveDerived = computed<CollectionItem | null>(() => {
   return render.deriveRecord(liveRecord.value);
 });
 
+function saveFailureText(failure: { error: string; status: number }): string {
+  return failure.status === HTTP_GONE ? t("collectionsView.recordGone") : failure.error;
+}
+
 async function saveEditor(): Promise<void> {
   if (!collection.value || !editing.value) return;
   // Snapshot mutable refs before any await — route changes during
@@ -1449,17 +1441,17 @@ async function saveEditor(): Promise<void> {
   saving.value = true;
   const record = draftToRecord(draft, schema);
   const isCreate = draft.mode === "create";
-  const result = isCreate ? await cui.createItem(slug, record) : await cui.updateItem(slug, draft.originalId ?? "", record);
+  const result = isCreate ? await cui.createItem(slug, record) : await saveChanges(cui, slug, draft.originalId ?? "", draftPatch(draft, schema), record);
   if (!isShowing(slug)) return;
   // The form was closed or replaced during the save: leave what is open alone.
   if (editing.value !== draft) {
     if (result.ok) await reloadAfterDetachedSave(slug);
-    else reportError(result.error);
+    else reportError(saveFailureText(result));
     return;
   }
   saving.value = false;
   if (!result.ok) {
-    saveError.value = result.error;
+    saveError.value = saveFailureText(result);
     return;
   }
   await showSaved(slug, result.data.itemId);
@@ -1468,13 +1460,13 @@ async function saveEditor(): Promise<void> {
 /** Write a single cell's value directly onto the live `items` entry.
  *  Reactive in Vue 3 (proxy), so the bound checkbox/select re-renders.
  *  `undefined` (enum cleared to the placeholder) renders as the empty
- *  option; the PUT body omits the key via `buildUpdatedRecord`. */
+ *  option; the patch names the key in `unset`. */
 function applyInlineValue(item: CollectionItem, key: string, value: unknown): void {
   item[key] = value;
 }
 
 /** Inline table-cell edit (boolean checkbox / enum dropdown): optimistic
- *  update, then PUT the full record. Gated per row so a second edit can't
+ *  update, then save that field. Gated per row so a second edit can't
  *  race the in-flight one. On failure, roll the cell back and surface the
  *  error. Bypasses the detail/edit panel entirely. */
 async function commitInlineEdit(item: CollectionItem, key: string, field: FieldSpec, raw: boolean | string): Promise<void> {
@@ -1487,16 +1479,16 @@ async function commitInlineEdit(item: CollectionItem, key: string, field: FieldS
   applyInlineValue(item, key, coerced);
   inlineError.value = null;
   inlineSavingRows.value.add(itemId);
-  const result = await cui.updateItem(slug, itemId, buildUpdatedRecord(item, key, coerced));
+  const result = await saveChanges(cui, slug, itemId, fieldPatch(key, coerced), buildUpdatedRecord(item, key, coerced));
   inlineSavingRows.value.delete(itemId);
   if (!result.ok) {
     applyInlineValue(item, key, previous);
-    inlineError.value = result.error;
+    inlineError.value = t("collectionsView.inlineSaveFailed", { error: saveFailureText(result) });
   }
 }
 
 /** Flip a `toggle`: write the projected enum field to `offValue` when
- *  currently checked, else `onValue`. Reuses the inline-edit PUT path
+ *  currently checked, else `onValue`. Reuses the inline-edit path
  *  (optimistic + rollback) — the toggle has no value of its own. */
 function commitToggle(item: CollectionItem, field: FieldSpec): void {
   if (field.type !== "toggle" || !collection.value) return;
@@ -1692,7 +1684,7 @@ function closeRecordSurfaces(): void {
 
 /** Kanban card dropped in a column → set the record's group field to the
  *  column value (the empty string clears it for the Uncategorized column).
- *  Reuses the inline-edit path (optimistic write + PUT + rollback). */
+ *  Reuses the inline-edit path (optimistic write + save + rollback). */
 function onKanbanMove(itemId: string, value: string): void {
   const item = findItemById(itemId);
   const key = kanbanGroupField.value;

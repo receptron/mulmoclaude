@@ -67,6 +67,7 @@ const koMessages: CollectionMessages = {
     notFound: "컬렉션을 찾을 수 없습니다",
     loadFailed: "불러오기에 실패했습니다",
     requiredField: "이 필드는 필수입니다",
+    recordGone: "이 레코드는 더 이상 존재하지 않습니다.",
     selectPlaceholder: "선택…",
     inlineSaveFailed: "변경 사항을 저장하지 못했습니다: {error}",
     addRow: "행 추가",

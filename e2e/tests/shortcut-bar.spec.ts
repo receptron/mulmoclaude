@@ -75,4 +75,19 @@ test.describe("launcher shortcut bar", () => {
     await page.getByTestId("pin-toggle-collection-reading-list").first().click();
     await expect(pill).toHaveCount(0);
   });
+
+  test("opening a pinned collection that is gone says so and removes its shortcut", async ({ page }) => {
+    await page.goto("/collections");
+    await page.getByTestId("pin-toggle-collection-reading-list").click();
+    const pill = page.getByTestId("plugin-launcher-shortcut-collection-reading-list");
+    await expect(pill).toBeVisible();
+    await page.route(
+      (url) => url.pathname === "/api/collections/reading-list",
+      (route) => route.fulfill({ status: 404, json: { error: "collection 'reading-list' not found" } }),
+    );
+
+    await pill.click();
+    await expect(page.getByText("Collection not found")).toBeVisible();
+    await expect(pill).toHaveCount(0);
+  });
 });

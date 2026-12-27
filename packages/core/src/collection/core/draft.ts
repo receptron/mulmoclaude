@@ -4,10 +4,12 @@
 // implementation. No Vue, no I/O — every function maps a draft + schema
 // to a value, so the omission/validation semantics are unit-testable.
 
+import { isEmptyValue } from "./emptyValue";
 import { fieldText } from "./fieldText";
 import { fieldVisible } from "./actionVisible";
 import { COMPUTED_TYPES } from "./schema";
 import type { CollectionFieldSpec as FieldSpec, CollectionFieldType as FieldType, CollectionItem, CollectionSchema } from "./schema";
+import { recordPatchBetween, type RecordPatch } from "./recordPatch";
 import type { EditState, TableRowDraft } from "./uiTypes";
 
 /** Build a row draft, reading each sub-field's persisted value via
@@ -109,6 +111,23 @@ export function draftToRecord(state: EditState, schema: CollectionSchema): Colle
   return Object.fromEntries(entries);
 }
 
+/** A required boolean that the record had no value for when the form was opened,
+ *  and that nobody touched: shown as `false`, which is not a choice. */
+function isImpliedBoolean(state: EditState, key: string): boolean {
+  return Object.hasOwn(state.bool, key) && !ownFlag(state.boolOriginallyPresent, key) && !ownFlag(state.boolTouched, key);
+}
+
+/** What was changed in the form since it was opened. Both sides are read with the
+ *  schema of now, so a field that left it meanwhile is not taken for cleared. */
+export function draftPatch(draft: EditState, schema: CollectionSchema): RecordPatch {
+  const opened = draft.asOpened;
+  const entries = Object.entries(draftToRecord(draft, schema));
+  const chosen = Object.fromEntries(entries.filter(([key]) => !isImpliedBoolean(draft, key)));
+  const implied = Object.fromEntries(entries.filter(([key]) => isImpliedBoolean(draft, key)));
+  const before = opened ? Object.entries(draftToRecord(opened, schema)).filter(([key]) => !isImpliedBoolean(opened, key)) : [];
+  return { ...recordPatchBetween(Object.fromEntries(before), chosen), ...(Object.keys(implied).length > 0 ? { fill: implied } : {}) };
+}
+
 /** Normalise a raw inline-edit input (table-cell checkbox/select) to its
  *  persisted form. Mirrors `draftToRecord`'s boolean strictness; an empty
  *  enum selection (the placeholder option) clears the field via `undefined`. */
@@ -128,19 +147,13 @@ export function buildUpdatedRecord(item: CollectionItem, key: string, value: unk
   return { ...item, [key]: value };
 }
 
-/** Empty for required-field validation — NOT a truthiness check (a
- *  numeric `0` is a filled value). */
-function isMissingDraftValue(value: unknown): boolean {
-  return value === undefined || value === null || value === "";
-}
-
 /** Label of the first required table sub-field empty in any row, else null. */
 function firstMissingTableSubField(field: FieldSpec, rows: TableRowDraft[] | undefined): string | null {
   if (field.type !== "table" || !rows) return null;
   for (const [rowIdx, row] of rows.entries()) {
     for (const [subKey, subField] of Object.entries(field.of)) {
       if (!subField.required || subField.type === "boolean") continue;
-      if (isMissingDraftValue(row.text[subKey])) return `${field.label} #${rowIdx + 1}: ${subField.label}`;
+      if (isEmptyValue(row.text[subKey])) return `${field.label} #${rowIdx + 1}: ${subField.label}`;
     }
   }
   return null;
@@ -163,7 +176,7 @@ function validateOneField(key: string, field: FieldSpec, draft: EditState, recor
   if (!field.required) return null;
   if (draft.mode === "create" && field.primary === true) return null; // server auto-generates id
   if (NEVER_MISSING_TYPES.has(field.type)) return null;
-  return isMissingDraftValue(draft.text[key]) ? field.label : null;
+  return isEmptyValue(draft.text[key]) ? field.label : null;
 }
 
 /** Human-readable label of the first missing required field, or null. */
