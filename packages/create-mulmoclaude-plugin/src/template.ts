@@ -76,7 +76,7 @@ const PACKAGE_JSON = `{
     "vite-plugin-dts": "^5.1.2",
     "vue": "^3.5.48",
     "vue-eslint-parser": "^10.0.0",
-    "vue-tsc": "^3.4.4",
+    "vue-tsc": "^3.4.5",
     "zod": "^4.6.7"
   },
   "license": "MIT"
