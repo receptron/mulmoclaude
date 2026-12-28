@@ -199,9 +199,15 @@ const BLOCK_ONE_LINE = /^ {0,3}\$\$([^\n]+?)\$\$[ \t]*(?:\n+|$)/;
  *  would split the prose around an inline formula. Only a line-leading
  *  `$$` can possibly satisfy the block tokenizer, so only those are
  *  worth stopping for — mid-paragraph display math is picked up by the
- *  inline extension instead. */
+ *  inline extension instead.
+ *
+ *  The search stops at the first blank line, where the paragraph ends:
+ *  marked passes the whole rest of the document for every paragraph, so
+ *  reading further makes the cost grow with the square of its size. */
 export function findMathBlockStart(src: string): number | undefined {
-  const match = /(^|\n) {0,3}\$\$/.exec(src);
+  const paragraphEnd = src.indexOf("\n\n");
+  const paragraph = paragraphEnd < 0 ? src : src.slice(0, paragraphEnd);
+  const match = /(^|\n) {0,3}\$\$/.exec(paragraph);
   if (!match) return undefined;
   // Point at the `$$` itself, not at the newline that precedes it.
   return match.index + match[0].length - 2;

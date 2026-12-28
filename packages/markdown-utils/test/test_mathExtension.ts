@@ -174,6 +174,20 @@ describe("findMathBlockStart", () => {
   it("ignores a mid-sentence `$$` so the paragraph is not split", () => {
     assert.equal(findMathBlockStart("See $$a^2$$ inline."), undefined);
   });
+
+  it("does not read past the end of the paragraph", () => {
+    assert.equal(findMathBlockStart("text\nmore\n\n$$\nx\n$$"), undefined);
+    assert.equal(findMathBlockStart("text\n$$\nx\n$$\n\nmore"), 5);
+  });
+
+  it("still leaves math after a blank line to its own paragraph", () => {
+    const html = render("text\n\n$$\nx\n$$\n\nmore\n$$y$$\n\nend");
+    assert.deepEqual(
+      [...html.matchAll(/<div class="math-block"[^>]*>([^<]*)</g)].map((match) => match[1]),
+      ["x", "y"],
+    );
+    assert.match(html, /<p>text<\/p>[\s\S]*<p>more<\/p>[\s\S]*<p>end<\/p>/);
+  });
 });
 
 describe("isPlausibleInlineMath", () => {
