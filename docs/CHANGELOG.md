@@ -8,6 +8,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
+Ships `@mulmoclaude/accounting-plugin@6.2.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.4.0`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.17.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@9.1.0`, `@mulmoclaude/markdown-utils@4.3.1`, `@mulmoclaude/mulmoscript-plugin@8.2.0`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
+
+This release publishes `@mulmoclaude/markdown-utils@4.3.1`; the others are unchanged.
+
+### Fixed
+
+#### Large Markdown documents with the math extension render fast again (#3945, PR #3946)
+
+`@mulmoclaude/markdown-utils@4.3.1`: `mathExtension` searched the whole rest of a document for `$$` again and again, even when the document had no math. The search now stops at the end of the paragraph, and the output stays the same. `findMathBlockStart` returns `undefined` when the next `$$` comes after a blank line; before, it returned that position. Patch: every consumer's `^4.3.0` range already reaches it. Declared ranges are swept to `^4.3.1`.
+
 ## [2.28.0] - 2026-12-27
 
 **Saving a collection record keeps the other fields as they were changed elsewhere, a wiki checkbox no longer overwrites another page, and claude.ai connectors work in the Docker sandbox again.**
