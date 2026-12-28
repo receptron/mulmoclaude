@@ -177,6 +177,7 @@ describe("findMathBlockStart", () => {
 
   it("does not read past the end of the paragraph", () => {
     assert.equal(findMathBlockStart("text\nmore\n\n$$\nx\n$$"), undefined);
+    assert.equal(findMathBlockStart("text\n \t\n$$\nx\n$$"), undefined);
     assert.equal(findMathBlockStart("text\n$$\nx\n$$\n\nmore"), 5);
   });
 

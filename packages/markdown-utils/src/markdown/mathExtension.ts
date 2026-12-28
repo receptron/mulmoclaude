@@ -193,6 +193,8 @@ export function mathPlaceholder(tex: string, opts: { display: boolean; block: bo
 const BLOCK_FENCED = /^ {0,3}\$\$[ \t]*\n([\s\S]*?)\n {0,3}\$\$[ \t]*(?:\n+|$)/;
 const BLOCK_ONE_LINE = /^ {0,3}\$\$([^\n]+?)\$\$[ \t]*(?:\n+|$)/;
 
+const MATH_START_OR_BLANK_LINE = /(?:^|\n) {0,3}\$\$|\n[ \t]*\n/;
+
 /** Index of the first `$$` that begins a line (up to 3 leading spaces),
  *  or `undefined`. A block-level `start()` truncates the paragraph
  *  marked is accumulating, so pointing it at a mid-sentence `$$…$$`
@@ -202,13 +204,11 @@ const BLOCK_ONE_LINE = /^ {0,3}\$\$([^\n]+?)\$\$[ \t]*(?:\n+|$)/;
  *  inline extension instead.
  *
  *  The search stops at the first blank line, where the paragraph ends:
- *  marked passes the whole rest of the document for every paragraph, so
- *  reading further makes the cost grow with the square of its size. */
+ *  marked passes the whole rest of the document each time, so reading
+ *  further makes the cost grow with the square of its size. */
 export function findMathBlockStart(src: string): number | undefined {
-  const paragraphEnd = src.indexOf("\n\n");
-  const paragraph = paragraphEnd < 0 ? src : src.slice(0, paragraphEnd);
-  const match = /(^|\n) {0,3}\$\$/.exec(paragraph);
-  if (!match) return undefined;
+  const match = MATH_START_OR_BLANK_LINE.exec(src);
+  if (!match?.[0].endsWith("$$")) return undefined;
   // Point at the `$$` itself, not at the newline that precedes it.
   return match.index + match[0].length - 2;
 }
