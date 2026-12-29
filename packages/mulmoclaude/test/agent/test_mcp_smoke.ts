@@ -223,9 +223,11 @@ describe("MCP server subprocess smoke test", () => {
       { SESSION_ID: "test-smoke-unknown-method", PORT: "0", PLUGIN_NAMES: TOOL_NAMES.manageSkills },
     );
 
-    const errors = responses.filter((response) => response.error);
-    assert.deepEqual(errors, [{ jsonrpc: "2.0", id: 0, error: { code: -32601, message: "Method not found" } }]);
-    assert.ok(responses.find((response) => response.id === 1)?.result, "initialize must still be answered after the probe");
+    // Exactly two replies: any reply to the notification would show up as a third.
+    assert.equal(responses.length, 2, `expected 2 responses, got: ${JSON.stringify(responses)}`);
+    assert.deepEqual(responses[0], { jsonrpc: "2.0", id: 0, error: { code: -32601, message: "Method not found" } });
+    assert.equal(responses[1]?.id, 1);
+    assert.ok(responses[1]?.result, "initialize must still be answered after the probe");
   });
 
   // `name` comes from the model, so it can be any JSON type. It used to be read
