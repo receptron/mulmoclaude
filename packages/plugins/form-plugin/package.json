@@ -35,7 +35,7 @@
     "test": "echo 'no in-package tests; presentForm logic is covered by host integration tests'"
   },
   "peerDependencies": {
-    "gui-chat-protocol": "^2.3.0",
+    "gui-chat-protocol": "^2.4.0",
     "vue": "^3.5.0"
   },
   "devDependencies": {

@@ -40,7 +40,7 @@
     "@mulmoclaude/common": "^1.6.1",
     "@mulmoclaude/core": "^7.17.0",
     "express": "^5.2.1",
-    "gui-chat-protocol": "^2.3.0",
+    "gui-chat-protocol": "^2.4.0",
     "vue": "^3.5.0",
     "vue-i18n": "^11.4.4"
   },

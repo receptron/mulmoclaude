@@ -57,7 +57,7 @@ const PACKAGE_JSON = `{
     "dev": "vite build --watch"
   },
   "peerDependencies": {
-    "gui-chat-protocol": "^2.3.0",
+    "gui-chat-protocol": "^2.4.0",
     "vue": "^3.5.0",
     "zod": "^4.3.6"
   },

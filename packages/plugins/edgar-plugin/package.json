@@ -25,7 +25,7 @@
     "lint": "eslint src test"
   },
   "peerDependencies": {
-    "gui-chat-protocol": "^2.3.0",
+    "gui-chat-protocol": "^2.4.0",
     "zod": "^4.3.6"
   },
   "peerDependenciesMeta": {

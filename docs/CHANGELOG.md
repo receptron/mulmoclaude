@@ -10,13 +10,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 Ships `@mulmoclaude/accounting-plugin@6.2.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.4.0`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.17.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@9.1.0`, `@mulmoclaude/markdown-utils@4.3.1`, `@mulmoclaude/mulmoscript-plugin@8.2.0`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
 
-This release publishes `@mulmoclaude/markdown-utils@4.3.1`; the others are unchanged.
+This release publishes `@mulmoclaude/markdown-utils@4.3.1` and `create-mulmoclaude-plugin@0.2.4`; the others are unchanged.
 
 ### Fixed
 
 #### Large Markdown documents with the math extension render fast again (#3945, PR #3946)
 
 `@mulmoclaude/markdown-utils@4.3.1`: `mathExtension` searched the whole rest of a document for `$$` again and again, even when the document had no math. The search now stops at the end of the paragraph, and the output stays the same. `findMathBlockStart` returns `undefined` when the next `$$` comes after a blank line; before, it returned that position. Patch: every consumer's `^4.3.0` range already reaches it. Declared ranges are swept to `^4.3.1`.
+
+### Changed
+
+#### Everything here is on `gui-chat-protocol` 2.4.0 (PR #3950)
+
+The app, the packages and the plugins declare `^2.4.0`. The release only adds optional parts, so nothing behaves differently yet. `create-mulmoclaude-plugin@0.2.4` scaffolds new plugins against it. The published plugins keep working: their `^2.3.0` range already accepts 2.4.0.
 
 ## [2.28.0] - 2026-12-27
 
