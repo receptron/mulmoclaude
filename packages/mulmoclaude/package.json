@@ -53,7 +53,7 @@
     "fast-xml-parser": "^5.12.2",
     "firebase": "^13.5.1",
     "graphai": "^2.0.18",
-    "gui-chat-protocol": "^2.3.1",
+    "gui-chat-protocol": "^2.4.0",
     "heic-convert": "^2.1.0",
     "ignore": "^7.0.18",
     "js-yaml": "^5.6.1",

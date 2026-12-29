@@ -6406,10 +6406,10 @@ groq-sdk@^1.6.0:
   resolved "https://registry.yarnpkg.com/groq-sdk/-/groq-sdk-1.6.0.tgz#6938848229935425e29aa5a9b225b50f4fbc89a9"
   integrity sha512-ggMgo6n84aZdNObgkSbSxWrdAq4wABsViIRb5e4N15bMUtDLZVhqlgZOI7X4TeqdBMdaVUOuUdZxAZIp06u0vw==
 
-gui-chat-protocol@^2.3.1:
-  version "2.3.1"
-  resolved "https://registry.yarnpkg.com/gui-chat-protocol/-/gui-chat-protocol-2.3.1.tgz#dd587382990869f872b0179851f069db8f3877da"
-  integrity sha512-EPM/7J0cbkVaEmTvG2v15YTq5/pDLLCNviMSCNDTH9W03Xs1iW9xgUUWsyXPUpaOuUUmtabqCKhMi5ahCaA86w==
+gui-chat-protocol@^2.4.0:
+  version "2.4.0"
+  resolved "https://registry.yarnpkg.com/gui-chat-protocol/-/gui-chat-protocol-2.4.0.tgz#9ddf46fa768176d7cce6e2a201f8d5801e23f968"
+  integrity sha512-rIXZ2KJbWbpYB9DKtR/L5CpW63KOlHAPQs0uUaI9zu4NbksxqLIlbGq0izz4VQwF/d4xQUC+i3B9bJvGl23H8w==
 
 has-bigints@^1.0.2:
   version "1.1.0"
