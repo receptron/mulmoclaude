@@ -712,6 +712,9 @@ function dispatchRpc(msg: JsonRpcMessage): void {
   else if (method === "tools/call") handleToolsCall(requestId, params);
   else if (method === "ping") respond({ jsonrpc: "2.0", id: requestId, result: {} });
   else if (method === "notifications/initialized") handleInitialized();
+  // Claude CLI probes with `server/discover` before `initialize`, and waits about
+  // 3 seconds for a reply, so an unknown request must not go unanswered.
+  else if (requestId !== undefined) respond({ jsonrpc: "2.0", id: requestId, error: { code: -32601, message: "Method not found" } });
   // other notifications: no response needed
 }
 

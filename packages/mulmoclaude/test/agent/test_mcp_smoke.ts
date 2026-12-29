@@ -211,6 +211,23 @@ describe("MCP server subprocess smoke test", () => {
     assert.ok(toolNames.includes("handlePermission"), `handlePermission not in tools: ${toolNames.join(", ")}`);
   });
 
+  // Claude CLI probes with `server/discover` before `initialize`. Left unanswered,
+  // it waits about 3 seconds before moving on, on every single turn.
+  it("answers an unknown request with Method not found, and stays silent on an unknown notification", async () => {
+    const responses = await sendAndReceive(
+      [
+        JSON.stringify({ jsonrpc: "2.0", id: 0, method: "server/discover", params: {} }),
+        JSON.stringify({ jsonrpc: "2.0", method: "notifications/unknown" }),
+        initializeRequest,
+      ],
+      { SESSION_ID: "test-smoke-unknown-method", PORT: "0", PLUGIN_NAMES: TOOL_NAMES.manageSkills },
+    );
+
+    const errors = responses.filter((response) => response.error);
+    assert.deepEqual(errors, [{ jsonrpc: "2.0", id: 0, error: { code: -32601, message: "Method not found" } }]);
+    assert.ok(responses.find((response) => response.id === 1)?.result, "initialize must still be answered after the probe");
+  });
+
   // `name` comes from the model, so it can be any JSON type. It used to be read
   // as `String(args.name ?? "")`, which turns an object into the literal
   // "[object Object]" — POSTed to /api/skills as a skill name and read back to
