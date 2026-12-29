@@ -51,7 +51,7 @@
     "@codemirror/view": "^6.44.2",
     "@mulmoclaude/common": "^1.6.1",
     "@mulmoclaude/core": "^7.17.0",
-    "gui-chat-protocol": "^2.3.0",
+    "gui-chat-protocol": "^2.4.0",
     "vue": "^3.5.0"
   },
   "peerDependenciesMeta": {
@@ -78,7 +78,7 @@
     "eslint": "^10.17.0",
     "eslint-plugin-vue": "^10.14.0",
     "globals": "^17.15.1",
-    "gui-chat-protocol": "^2.3.1",
+    "gui-chat-protocol": "^2.4.0",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",
     "typescript": "~6.0.3",

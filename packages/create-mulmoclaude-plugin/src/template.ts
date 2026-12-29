@@ -57,7 +57,7 @@ const PACKAGE_JSON = `{
     "dev": "vite build --watch"
   },
   "peerDependencies": {
-    "gui-chat-protocol": "^2.3.0",
+    "gui-chat-protocol": "^2.4.0",
     "vue": "^3.5.0",
     "zod": "^4.3.6"
   },
@@ -69,7 +69,7 @@ const PACKAGE_JSON = `{
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.1.2",
     "eslint": "^9.0.0",
-    "gui-chat-protocol": "^2.3.1",
+    "gui-chat-protocol": "^2.4.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.0.0",
     "vite": "^8.4.6",

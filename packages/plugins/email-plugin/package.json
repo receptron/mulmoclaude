@@ -26,7 +26,7 @@
     "lint": "eslint src test"
   },
   "peerDependencies": {
-    "gui-chat-protocol": "^2.3.0",
+    "gui-chat-protocol": "^2.4.0",
     "zod": "^4.3.6"
   },
   "peerDependenciesMeta": {
@@ -37,7 +37,7 @@
   "devDependencies": {
     "@types/mailparser": "^3.10.0",
     "@types/node": "^26.6.12",
-    "gui-chat-protocol": "^2.3.1",
+    "gui-chat-protocol": "^2.4.0",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3",
     "vite": "^8.4.6",

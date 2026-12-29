@@ -37,7 +37,7 @@
   "peerDependencies": {
     "@mulmoclaude/core": "^7.17.0",
     "echarts": "^6.0.0",
-    "gui-chat-protocol": "^2.3.0",
+    "gui-chat-protocol": "^2.4.0",
     "vue": "^3.5.0"
   },
   "devDependencies": {
@@ -52,7 +52,7 @@
     "eslint": "^10.17.0",
     "eslint-plugin-vue": "^10.14.0",
     "globals": "^17.15.1",
-    "gui-chat-protocol": "^2.3.1",
+    "gui-chat-protocol": "^2.4.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
     "vite": "^8.4.6",

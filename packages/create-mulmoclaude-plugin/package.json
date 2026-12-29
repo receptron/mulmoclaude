@@ -1,6 +1,6 @@
 {
   "name": "create-mulmoclaude-plugin",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Scaffold a new MulmoClaude runtime plugin: `npx create-mulmoclaude-plugin <name>`.",
   "type": "module",
   "bin": {
