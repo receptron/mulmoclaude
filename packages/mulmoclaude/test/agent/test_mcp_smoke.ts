@@ -30,7 +30,7 @@ const BROKER_EXIT_TIMEOUT_MS = 30 * ONE_SECOND_MS;
 
 interface JsonRpcResponse {
   jsonrpc: string;
-  id: number;
+  id: string | number;
   result?: {
     protocolVersion?: string;
     capabilities?: { tools?: { listChanged?: boolean } };
@@ -209,6 +209,30 @@ describe("MCP server subprocess smoke test", () => {
     // tools/list, so an ask-mode permission check at session start never
     // hits "MCP tool mcp__mulmoclaude__handlePermission ... not found" (#1698).
     assert.ok(toolNames.includes("handlePermission"), `handlePermission not in tools: ${toolNames.join(", ")}`);
+  });
+
+  // Claude CLI's probe carries a string id and its first request carries 0, so both must be answered.
+  it("answers unknown requests with Method not found and stays silent on an unknown notification", async () => {
+    const probeId = "server-discover-probe-1";
+    const { responses } = await runBroker(
+      [
+        JSON.stringify({ jsonrpc: "2.0", id: probeId, method: "server/discover", params: {} }),
+        JSON.stringify({ jsonrpc: "2.0", id: 0, method: "no/such/method" }),
+        JSON.stringify({ jsonrpc: "2.0", method: "notifications/unknown" }),
+        initializeRequest,
+      ],
+      { SESSION_ID: "test-smoke-unknown-method", PORT: "0", PLUGIN_NAMES: TOOL_NAMES.manageSkills, LOG_CONSOLE_STREAM: "stderr" },
+    );
+
+    const error = { code: -32601, message: "Method not found" };
+    // Three, not four: a reply to the notification would be the extra one.
+    assert.equal(responses.length, 3, `expected 3 replies, got: ${JSON.stringify(responses).slice(0, 400)}`);
+    assert.deepEqual(responses.slice(0, 2), [
+      { jsonrpc: "2.0", id: probeId, error },
+      { jsonrpc: "2.0", id: 0, error },
+    ]);
+    assert.equal(responses[2]?.id, 1);
+    assert.equal(responses[2]?.result?.serverInfo?.name, "mulmoclaude", "initialize must still be answered after the probe");
   });
 
   // `name` comes from the model, so it can be any JSON type. It used to be read

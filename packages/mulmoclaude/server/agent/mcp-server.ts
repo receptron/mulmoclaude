@@ -705,6 +705,8 @@ function handleInitialized(): void {
   }
 }
 
+const METHOD_NOT_FOUND_ERROR = { code: -32601, message: "Method not found" } as const;
+
 function dispatchRpc(msg: JsonRpcMessage): void {
   const { id: requestId, method, params } = msg;
   if (method === "initialize") handleInitialize(requestId);
@@ -712,6 +714,8 @@ function dispatchRpc(msg: JsonRpcMessage): void {
   else if (method === "tools/call") handleToolsCall(requestId, params);
   else if (method === "ping") respond({ jsonrpc: "2.0", id: requestId, result: {} });
   else if (method === "notifications/initialized") handleInitialized();
+  // Claude CLI sends `server/discover` before `initialize` and stalls ~3s if it goes unanswered.
+  else if (requestId !== undefined) respond({ jsonrpc: "2.0", id: requestId, error: METHOD_NOT_FOUND_ERROR });
   // other notifications: no response needed
 }
 
