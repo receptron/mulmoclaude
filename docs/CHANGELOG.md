@@ -26,7 +26,7 @@ Claude Code 2.1.358 asks an MCP server `server/discover` before `initialize`, an
 
 #### `presentSpreadsheet` is on `@gui-chat-plugin/spreadsheet` 6.3.0
 
-A small `.xlsx` or `.ods` can no longer unpack to gigabytes when it is opened. The tool also takes a `data` argument that shows and lists datasets with a description; importing one needs a conditional write this app does not have yet, so an import is refused.
+A small `.xlsx` or `.ods` can no longer unpack to gigabytes when it is opened. New functions cover graph matching and flow, matrix square root and logarithm, statistical tests and small models, among others; the spreadsheet help lists them. The tool also takes a `data` argument that shows and lists datasets with a description; importing one needs a conditional write this app does not have yet, so an import is refused.
 
 #### Everything here is on `gui-chat-protocol` 2.4.0 (PR #3950)
 
