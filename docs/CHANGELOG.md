@@ -18,6 +18,10 @@ This release publishes `@mulmoclaude/markdown-utils@4.3.1` and `create-mulmoclau
 
 `@mulmoclaude/markdown-utils@4.3.1`: `mathExtension` searched the whole rest of a document for `$$` again and again, even when the document had no math. The search now stops at the end of the paragraph, and the output stays the same. `findMathBlockStart` returns `undefined` when the next `$$` comes after a blank line; before, it returned that position. Patch: every consumer's `^4.3.0` range already reaches it. Declared ranges are swept to `^4.3.1`.
 
+#### No three-second wait before each answer with a recent Claude Code (#3949)
+
+Claude Code 2.1.358 asks an MCP server `server/discover` before `initialize`, and waits about three seconds when nothing comes back. The app's own MCP server ignored requests it did not know, so every turn started with that wait. It now answers them with `Method not found`.
+
 ### Changed
 
 #### Everything here is on `gui-chat-protocol` 2.4.0 (PR #3950)

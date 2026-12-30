@@ -211,6 +211,28 @@ describe("MCP server subprocess smoke test", () => {
     assert.ok(toolNames.includes("handlePermission"), `handlePermission not in tools: ${toolNames.join(", ")}`);
   });
 
+  // A string id, because that is what Claude CLI's probe carries.
+  it("answers an unknown request with Method not found and stays silent on an unknown notification", async () => {
+    const probeId = "server-discover-probe-1";
+    const { stdout } = await runBroker(
+      [
+        JSON.stringify({ jsonrpc: "2.0", id: probeId, method: "server/discover", params: {} }),
+        JSON.stringify({ jsonrpc: "2.0", method: "notifications/unknown" }),
+        initializeRequest,
+      ],
+      { SESSION_ID: "test-smoke-unknown-method", PORT: "0", PLUGIN_NAMES: TOOL_NAMES.manageSkills, LOG_CONSOLE_STREAM: "stderr" },
+    );
+
+    const replies: unknown[] = stdout
+      .split("\n")
+      .filter((line) => line.trim())
+      .map((line) => JSON.parse(line));
+    // Two, not three: a reply to the notification would be the extra one.
+    assert.equal(replies.length, 2, `expected 2 replies, got: ${stdout.slice(0, 400)}`);
+    assert.deepEqual(replies[0], { jsonrpc: "2.0", id: probeId, error: { code: -32601, message: "Method not found" } });
+    assert.match(JSON.stringify(replies[1]), /"id":1,"result"/, "initialize must still be answered after the probe");
+  });
+
   // `name` comes from the model, so it can be any JSON type. It used to be read
   // as `String(args.name ?? "")`, which turns an object into the literal
   // "[object Object]" — POSTed to /api/skills as a skill name and read back to
