@@ -30,7 +30,7 @@ const BROKER_EXIT_TIMEOUT_MS = 30 * ONE_SECOND_MS;
 
 interface JsonRpcResponse {
   jsonrpc: string;
-  id: number;
+  id: string | number;
   result?: {
     protocolVersion?: string;
     capabilities?: { tools?: { listChanged?: boolean } };
