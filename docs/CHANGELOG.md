@@ -8,9 +8,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
-Ships `@mulmoclaude/accounting-plugin@6.2.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.4.0`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.17.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@9.1.0`, `@mulmoclaude/markdown-utils@4.3.1`, `@mulmoclaude/mulmoscript-plugin@8.2.0`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
+## [2.29.0] - 2026-12-31
 
-This release publishes `@mulmoclaude/markdown-utils@4.3.1` and `create-mulmoclaude-plugin@0.2.4`; the others are unchanged.
+**Answers start about three seconds sooner with a recent Claude Code, large Markdown documents render fast again, and spreadsheets and 3D scenes gain many functions.**
+
+Ships `@mulmoclaude/accounting-plugin@6.2.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.4.0`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.18.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@9.1.0`, `@mulmoclaude/markdown-utils@4.3.1`, `@mulmoclaude/mulmoscript-plugin@8.2.0`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
+
+This release publishes `@mulmoclaude/core@7.18.0`, `@mulmoclaude/markdown-utils@4.3.1` and `create-mulmoclaude-plugin@0.2.4`; the others are unchanged.
 
 ### Fixed
 
@@ -18,19 +22,27 @@ This release publishes `@mulmoclaude/markdown-utils@4.3.1` and `create-mulmoclau
 
 `@mulmoclaude/markdown-utils@4.3.1`: `mathExtension` searched the whole rest of a document for `$$` again and again, even when the document had no math. The search now stops at the end of the paragraph, and the output stays the same. `findMathBlockStart` returns `undefined` when the next `$$` comes after a blank line; before, it returned that position. Patch: every consumer's `^4.3.0` range already reaches it. Declared ranges are swept to `^4.3.1`.
 
-#### No three-second wait before each answer with a recent Claude Code (#3949)
+#### No three-second wait before each answer with a recent Claude Code (#3949, PR #3951)
 
 Claude Code 2.1.358 asks an MCP server `server/discover` before `initialize`, and waits about three seconds when nothing comes back. The app's own MCP server ignored requests it did not know, so every turn started with that wait. It now answers them with `Method not found`.
 
 ### Changed
 
-#### `presentSpreadsheet` is on `@gui-chat-plugin/spreadsheet` 6.3.0
+#### `presentSpreadsheet` is on `@gui-chat-plugin/spreadsheet` 6.3.0 (PR #3952)
 
 A small `.xlsx` or `.ods` can no longer unpack to gigabytes when it is opened. New functions cover graph matching and flow, matrix square root and logarithm, statistical tests and small models, among others; the spreadsheet help lists them. The tool also takes a `data` argument that shows and lists datasets with a description; importing one needs a conditional write this app does not have yet, so an import is refused.
 
+#### `presentShapeScript` is on `@gui-chat-plugin/shapescript` 8.106.0 (PR #3954)
+
+Scenes can use volumetric clouds, fog and smoke, water with reflection and refraction, reusable materials and particle effects, toon shading, and sound effects, among others. See the package's changelog from 8.45 to 8.106.
+
+#### Dependencies are updated (PR #3954)
+
+Within the current major versions, among them `vue-i18n` 11.7, `marked` 18.4.5 and `@marp-team/marp-core` 4.4.1.
+
 #### Everything here is on `gui-chat-protocol` 2.4.0 (PR #3950)
 
-The app, the packages and the plugins declare `^2.4.0`. The release only adds optional parts, so nothing behaves differently yet. `create-mulmoclaude-plugin@0.2.4` scaffolds new plugins against it. The published plugins keep working: their `^2.3.0` range already accepts 2.4.0.
+The app, the packages and the plugins declare `^2.4.0`. The release only adds optional parts, so nothing behaves differently yet. `@mulmoclaude/core@7.18.0` therefore asks its host for `gui-chat-protocol` 2.4.0 or later, where 7.17.0 accepted 2.3; a host that pins 2.3 has to raise it together with core. `create-mulmoclaude-plugin@0.2.4` scaffolds new plugins against it. The published plugins keep working: their `^2.3.0` range already accepts 2.4.0.
 
 ## [2.28.0] - 2026-12-27
 

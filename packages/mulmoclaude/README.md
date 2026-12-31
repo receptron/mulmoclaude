@@ -23,6 +23,7 @@ Your browser opens to `http://localhost:3001`. That's it. A fresh workspace open
 | ---------------------------------------- | ----------------------------------------------------------------------------------------- |
 | "Write a project proposal"               | Rich markdown document in the canvas                                                      |
 | "Chart last quarter's revenue"           | Interactive ECharts visualization                                                         |
+| "Compare these budgets in a spreadsheet" | Editable workbook with formulas; opens `.xlsx` / `.ods` files                             |
 | "Create a trip plan for Kyoto"           | Illustrated guide with images                                                             |
 | "Set up a todo list"                     | Schema-driven collection with table / kanban / calendar                                   |
 | "Ingest this article: URL"               | Wiki page with `[[links]]` for long-term memory                                           |
@@ -57,7 +58,7 @@ npx mulmoclaude --version                    # Show version
 npx mulmoclaude --help                       # Full flag list
 ```
 
-Each boolean flag mirrors an environment variable, so `--disable-sandbox` and `DISABLE_SANDBOX=1` do the same thing. `--help` lists the rest: `--disable-macos-reminders` (skip the macOS Reminder notification sink), `--allow-multiple-instances` (start even when one is already running against this workspace — refused by default), plus the `--journal-force-run`, `--chat-index-force-run`, and `--persist-tool-calls` debugging toggles.
+Apart from `--no-open`, each boolean flag that configures the server mirrors an environment variable, so `--disable-sandbox` and `DISABLE_SANDBOX=1` do the same thing. `--help` lists the rest: `--disable-macos-reminders` (skip the macOS Reminder notification sink), `--allow-multiple-instances` (start even when one is already running against this workspace — refused by default), plus the `--journal-force-run`, `--chat-index-force-run`, and `--persist-tool-calls` debugging toggles.
 
 ## Start from an icon (macOS / Windows)
 
@@ -77,7 +78,7 @@ A GUI launch gets none of your shell's `PATH`, so the bundle asks your login she
 
 It also starts the server from your home directory rather than the `/` macOS hands a GUI app, so the `.env` it loads is `~/.env`.
 
-The launcher writes `~/Library/Logs/MulmoClaude/launcher.log`. The bundle carries its own copy of the launcher code, so re-run the command after upgrading. Windows is not supported yet.
+The launcher writes `~/Library/Logs/MulmoClaude/launcher.log` on macOS and `%LOCALAPPDATA%\MulmoClaude\logs\launcher.log` on Windows. It carries its own copy of the launcher code, so re-run the command after upgrading.
 
 ## How it works
 
@@ -117,7 +118,7 @@ npx mulmoclaude --disable-sandbox
 
 ## Bridges — talk to MulmoClaude from messaging apps
 
-Bridges are separate npx-able processes that connect a messaging platform to the running server via socket.io. Each bridge supports real-time text streaming; CLI / Telegram also support file attachments.
+Bridges are separate npx-able processes that connect a messaging platform to the running server via socket.io. CLI / Telegram show the reply while it is being written and support file attachments; the others send it once it is complete.
 
 ```bash
 # Run the server first (any terminal)

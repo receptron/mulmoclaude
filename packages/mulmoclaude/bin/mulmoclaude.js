@@ -91,8 +91,8 @@ Usage: npx mulmoclaude [options]
        npx mulmoclaude plugin add <source> [--yes] | remove <name> | list
 
 Commands:
-  create-shortcut      Create a clickable MulmoClaude.app (macOS) so the
-                       app can be started without a terminal
+  create-shortcut      Create a clickable MulmoClaude.app (macOS) or Start
+                       Menu shortcut (Windows) to start without a terminal
   token                Issue, list or revoke a named token for a bridge or
                        script; each can be revoked without touching the others
   plugin               Install, remove or list the workspace's plugins
