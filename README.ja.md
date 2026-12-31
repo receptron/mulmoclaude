@@ -134,7 +134,7 @@ npx @mulmobridge/twilio-sms@latest   # SMS via Twilio
 npx @mulmobridge/email@latest        # Email bridge (IMAP + SMTP)
 ```
 
-すべてのブリッジは **リアルタイムテキストストリーミング** (エージェントが書き込むのに合わせて入力中表示が更新される) をサポートします。CLI と Telegram はさらに **ファイル添付** (画像、PDF、DOCX、XLSX、PPTX) もサポートしています。対応プラットフォームの全一覧とセットアップ方法は [`docs/mulmobridge-guide.md`](docs/mulmobridge-guide.md) を参照してください。
+CLI と Telegram は **リアルタイムテキストストリーミング** (エージェントが書くのに合わせて返信が表示される) をサポートします。ほかのブリッジは、返信が完成してから送ります。**ファイル添付** (画像、PDF、DOCX、XLSX、PPTX) は Telegram と Discord が受け付け、LINE と Mastodon は画像だけを受け付けます。対応プラットフォームの全一覧とセットアップ方法は [`docs/mulmobridge-guide.md`](docs/mulmobridge-guide.md) を参照してください。
 
 #### 長期運用ブリッジの認証トークン保持
 
@@ -144,12 +144,15 @@ MulmoClaude サーバは起動するたびに新しい bearer トークンを生
 
 トークンの固定が今も有用なのは、ブリッジが**サーバと別のマシン**で動く場合です（workspace をそもそも読めないため）。サーバとブリッジの両方に同じ長いランダム文字列を `MULMOCLAUDE_AUTH_TOKEN` で渡すと、サーバは自動生成ではなくこの値をそのまま使います。
 
+サーバは `127.0.0.1` でしか待ち受けないので、ブリッジ側のマシンからサーバに届く経路も必要です。たとえば SSH のポート転送を使います (`ssh -N -L 3001:127.0.0.1:3001 user@server`。ポートはサーバの `.server-port` の値)。転送先のアドレスを `MULMOCLAUDE_API_URL` に設定してください。サーバと同じマシンで動かす場合は不要です。
+
 ```bash
 # サーバ (起動毎に同じ値を渡す)
 MULMOCLAUDE_AUTH_TOKEN=長めのランダム文字列 yarn dev
 
-# ブリッジ (別プロセス / 別マシン、同じ値)
+# ブリッジ (別マシン、同じ値、ポート転送経由)
 MULMOCLAUDE_AUTH_TOKEN=長めのランダム文字列 \
+  MULMOCLAUDE_API_URL=http://127.0.0.1:3001 \
   TELEGRAM_BOT_TOKEN=... \
   npx @mulmobridge/telegram@latest
 ```

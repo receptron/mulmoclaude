@@ -152,7 +152,7 @@ npx @mulmobridge/twilio-sms@latest   # SMS via Twilio
 npx @mulmobridge/email@latest        # Email bridge (IMAP + SMTP)
 ```
 
-All bridges support **real-time text streaming** (typing updates as the agent writes). CLI and Telegram also support **file attachments** (images, PDFs, DOCX, XLSX, PPTX). See [`docs/mulmobridge-guide.md`](docs/mulmobridge-guide.md) for the full platform list and setup instructions.
+CLI and Telegram support **real-time text streaming** (the reply appears as the agent writes it); the other bridges send it once it is complete. Telegram and Discord accept **file attachments** (images, PDFs, DOCX, XLSX, PPTX), LINE and Mastodon images only. See [`docs/mulmobridge-guide.md`](docs/mulmobridge-guide.md) for the full platform list and setup instructions.
 
 #### Auth token persistence for long-running bridges
 
@@ -162,12 +162,15 @@ The MulmoClaude server regenerates a fresh bearer token on every startup and wri
 
 Pinning the token is still useful when the bridge runs **on a different machine** from the server, where it cannot read the workspace at all: set `MULMOCLAUDE_AUTH_TOKEN` to the same long random value on both sides. The server then uses it verbatim instead of regenerating.
 
+The server listens on `127.0.0.1` only, so the bridge's machine also needs a way to reach it, for example an SSH port forward (`ssh -N -L 3001:127.0.0.1:3001 user@server`, with the port from the server's `.server-port`). Set `MULMOCLAUDE_API_URL` to the forwarded address; it is not needed when the bridge runs on the server's machine.
+
 ```bash
 # Server (one-time setup — same value across restarts)
 MULMOCLAUDE_AUTH_TOKEN=long-random-string yarn dev
 
-# Bridge (separate process / machine — same value)
+# Bridge (on the other machine — same value, through the port forward)
 MULMOCLAUDE_AUTH_TOKEN=long-random-string \
+  MULMOCLAUDE_API_URL=http://127.0.0.1:3001 \
   TELEGRAM_BOT_TOKEN=... \
   npx @mulmobridge/telegram@latest
 ```
