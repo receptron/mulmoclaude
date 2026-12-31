@@ -105,12 +105,15 @@ The MulmoClaude server regenerates a fresh bearer token on every startup and wri
 
 Pinning the token is still useful when the bridge runs **on a different machine** from the server, where it cannot read the workspace at all: set `MULMOCLAUDE_AUTH_TOKEN` to the same long random value on both sides. The server then uses it verbatim instead of regenerating.
 
+The server listens on `127.0.0.1` only, so the bridge's machine also needs a way to reach it, for example an SSH port forward (`ssh -N -L 3001:127.0.0.1:3001 user@server`, with the port from the server's `.server-port`). Set `MULMOCLAUDE_API_URL` to the forwarded address; it is not needed when the bridge runs on the server's machine.
+
 ```bash
 # Server (one-time setup — same value across restarts)
 MULMOCLAUDE_AUTH_TOKEN=long-random-string yarn dev
 
-# Bridge (separate process / machine — same value)
+# Bridge (on the other machine — same value, through the port forward)
 MULMOCLAUDE_AUTH_TOKEN=long-random-string \
+  MULMOCLAUDE_API_URL=http://127.0.0.1:3001 \
   <bridge-specific-envs> \
   npx <this-package>@latest
 ```

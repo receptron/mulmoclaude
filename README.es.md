@@ -133,7 +133,7 @@ npx @mulmobridge/twilio-sms@latest   # SMS via Twilio
 npx @mulmobridge/email@latest        # Email bridge (IMAP + SMTP)
 ```
 
-Todos los puentes admiten **streaming de texto en tiempo real** (actualizaciones tipo "escribiendo" a medida que el agente escribe). CLI y Telegram también admiten **archivos adjuntos** (imágenes, PDF, DOCX, XLSX, PPTX). Consulta [`docs/mulmobridge-guide.md`](docs/mulmobridge-guide.md) para ver la lista completa de plataformas e instrucciones de configuración.
+CLI y Telegram admiten **streaming de texto en tiempo real** (la respuesta aparece a medida que el agente la escribe); los demás puentes la envían cuando está completa. Telegram y Discord aceptan **archivos adjuntos** (imágenes, PDF, DOCX, XLSX, PPTX); LINE y Mastodon, solo imágenes. Consulta [`docs/mulmobridge-guide.md`](docs/mulmobridge-guide.md) para ver la lista completa de plataformas e instrucciones de configuración.
 
 ### ¿Por qué necesitas una clave de API de Gemini?
 

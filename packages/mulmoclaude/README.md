@@ -74,9 +74,9 @@ Creates a real app bundle on macOS (no Electron — an `Info.plist` and a shell 
 2. checks Node.js, `npx`, and Claude Code, and explains in your system language what to do when one is missing,
 3. shows a progress page while `npx mulmoclaude@latest` starts, then switches to the app.
 
-A GUI launch gets none of your shell's `PATH`, so the bundle asks your login shell for it before looking for anything — this is why a version manager (nodebrew / nvm / asdf / Volta) still works from the icon.
+On macOS, a GUI launch gets none of your shell's `PATH`, so the bundle asks your login shell for it before looking for anything — this is why a version manager (nodebrew / nvm / asdf / Volta) still works from the icon. On Windows, the shortcut uses the `PATH` it inherits from Explorer.
 
-It also starts the server from your home directory rather than the `/` macOS hands a GUI app, so the `.env` it loads is `~/.env`.
+On both, the server starts from your home directory (macOS would otherwise hand a GUI app `/`), so the `.env` it loads is `~/.env`.
 
 The launcher writes `~/Library/Logs/MulmoClaude/launcher.log` on macOS and `%LOCALAPPDATA%\MulmoClaude\logs\launcher.log` on Windows. It carries its own copy of the launcher code, so re-run the command after upgrading.
 
@@ -118,7 +118,7 @@ npx mulmoclaude --disable-sandbox
 
 ## Bridges — talk to MulmoClaude from messaging apps
 
-Bridges are separate npx-able processes that connect a messaging platform to the running server via socket.io. CLI / Telegram show the reply while it is being written and support file attachments; the others send it once it is complete.
+Bridges are separate npx-able processes that connect a messaging platform to the running server via socket.io. CLI and Telegram show the reply while it is being written; the others send it once it is complete. Telegram and Discord pass on files you attach, LINE and Mastodon images only; the other bridges are text only.
 
 ```bash
 # Run the server first (any terminal)
@@ -148,12 +148,15 @@ The server regenerates a fresh bearer token on every startup and writes it to `<
 
 Pinning the token is still useful when the bridge runs on a **different machine** from the server, where it cannot read the workspace at all: set `MULMOCLAUDE_AUTH_TOKEN` to the same long random value on both sides. The server then uses it verbatim instead of regenerating.
 
+The server listens on `127.0.0.1` only, so the bridge's machine also needs a way to reach it, for example an SSH port forward (`ssh -N -L 3001:127.0.0.1:3001 user@server`, with the port from the server's `.server-port`). Set `MULMOCLAUDE_API_URL` to the forwarded address; it is not needed when the bridge runs on the server's machine.
+
 ```bash
 # Server (one-time setup — pin a strong random value)
 MULMOCLAUDE_AUTH_TOKEN=long-random-string npx mulmoclaude
 
-# Bridge (separate process / machine — same value)
+# Bridge (on the other machine — same value, through the port forward)
 MULMOCLAUDE_AUTH_TOKEN=long-random-string \
+  MULMOCLAUDE_API_URL=http://127.0.0.1:3001 \
   TELEGRAM_BOT_TOKEN=… \
   npx @mulmobridge/telegram@latest
 ```

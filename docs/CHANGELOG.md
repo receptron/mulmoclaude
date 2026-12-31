@@ -34,7 +34,7 @@ A small `.xlsx` or `.ods` can no longer unpack to gigabytes when it is opened. N
 
 #### `presentShapeScript` is on `@gui-chat-plugin/shapescript` 8.106.0 (PR #3954)
 
-Scenes can use volumetric clouds, fog and smoke, water with reflection and refraction, reusable materials and particle effects, toon shading, and sound effects, among others. See the package's changelog from 8.45 to 8.106.
+Scenes can use volumetric clouds, fog and smoke, water with reflection and refraction, reusable materials and particle effects, toon shading, and sound effects, among others. See the package's changelog for the changes since 8.44.0.
 
 #### Dependencies are updated (PR #3954)
 

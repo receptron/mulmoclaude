@@ -134,7 +134,7 @@ npx @mulmobridge/twilio-sms@latest   # SMS via Twilio
 npx @mulmobridge/email@latest        # Email bridge (IMAP + SMTP)
 ```
 
-所有桥接都支持 **实时文本流式传输**（代理输入时即时更新）。CLI 和 Telegram 还支持 **文件附件**（图片、PDF、DOCX、XLSX、PPTX）。完整平台列表和设置说明请参考 [`docs/mulmobridge-guide.md`](docs/mulmobridge-guide.md)。
+CLI 和 Telegram 支持 **实时文本流式传输**（回复随代理的书写即时显示），其他桥接在回复完成后才发送。Telegram 和 Discord 接受 **文件附件**（图片、PDF、DOCX、XLSX、PPTX），LINE 和 Mastodon 仅接受图片。完整平台列表和设置说明请参考 [`docs/mulmobridge-guide.md`](docs/mulmobridge-guide.md)。
 
 ### 为什么需要 Gemini API 密钥？
 

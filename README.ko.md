@@ -134,7 +134,7 @@ npx @mulmobridge/twilio-sms@latest   # Twilio를 통한 SMS
 npx @mulmobridge/email@latest        # 이메일 브릿지 (IMAP + SMTP)
 ```
 
-모든 브릿지는 **실시간 텍스트 스트리밍**을 지원합니다 (에이전트가 작성하는 대로 타이핑 업데이트). CLI와 Telegram은 **파일 첨부** (이미지, PDF, DOCX, XLSX, PPTX)도 지원합니다. 전체 플랫폼 목록과 설정 방법은 [`docs/mulmobridge-guide.md`](docs/mulmobridge-guide.md) 를 참고하세요.
+CLI와 Telegram은 **실시간 텍스트 스트리밍**을 지원합니다 (에이전트가 작성하는 대로 답변이 표시됨). 다른 브릿지는 답변이 완성된 후에 보냅니다. **파일 첨부** (이미지, PDF, DOCX, XLSX, PPTX)는 Telegram과 Discord가 지원하며, LINE과 Mastodon은 이미지만 지원합니다. 전체 플랫폼 목록과 설정 방법은 [`docs/mulmobridge-guide.md`](docs/mulmobridge-guide.md) 를 참고하세요.
 
 ### Gemini API 키가 왜 필요한가요?
 
