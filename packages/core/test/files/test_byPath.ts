@@ -2,7 +2,7 @@
 
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { renameSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -98,6 +98,32 @@ describe("createByPathFileOps", () => {
 
   it("keeps the filesystem's own message when a path cannot be looked at", async () => {
     await assert.rejects(opsAt(root).stat("a.md/below.md"), (err: unknown) => err instanceof Error && !err.message.includes("no file exists"));
+  });
+
+  it("hands a write to the host's turn-taking, and checks the file again when its turn comes", async () => {
+    const real = await realpath(root);
+    const file = path.join(root, "turn.md");
+    const turns: string[] = [];
+    const opsTaking = (onTurn: () => Promise<void>, beforeRename?: () => Promise<void>) =>
+      createByPathFileOps({
+        rootFor: () => root,
+        extensions: EXTENSIONS,
+        inTurn: async (directory, replace) => {
+          turns.push(directory);
+          await onTurn();
+          await replace(beforeRename);
+        },
+      });
+    const nothing = async (): Promise<void> => {};
+    await writeFile(file, "old");
+    await opsTaking(nothing).write("turn.md", "new");
+    assert.equal(await readFile(file, "utf-8"), "new");
+    await assert.rejects(opsTaking(nothing, () => Promise.reject(new Error("lost the turn"))).write("turn.md", "late"), /lost the turn/);
+    assert.equal(await readFile(file, "utf-8"), "new");
+    await assert.rejects(opsTaking(() => unlink(file)).write("turn.md", "late"), /no file exists/);
+    await assert.rejects(readFile(file), { code: "ENOENT" });
+    await assert.rejects(opsTaking(nothing).write("turn.md", "late"), /no file exists/);
+    assert.deepEqual(turns, [real, real, real]);
   });
 
   // The host's rule runs after the path is resolved and before the file is opened.

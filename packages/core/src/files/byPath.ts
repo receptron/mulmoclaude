@@ -75,12 +75,17 @@ export async function existsAsFile(root: string, value: string, extensions: read
 /** A host's own rule about files a path may not reach, asked about the RESOLVED file. */
 export type RefusesTarget = (target: string) => boolean;
 
+/** Runs `replace` when nothing else is changing files in `directory`. `replace` awaits `beforeRename` last, so a throw from it leaves the file as it was. */
+type ReplaceInTurn = (directory: string, replace: (beforeRename?: () => Promise<void>) => Promise<void>) => Promise<void>;
+
 export interface ByPathOptions {
   /** The root relative values resolve against, read PER CALL — hosts inject the
    *  workspace after these ops are already bound into plugin closures. */
   rootFor: () => string;
   extensions: readonly string[];
   refusesTarget?: RefusesTarget | undefined;
+  /** How a host makes these writes take turns with its other writers of the same files. */
+  inTurn?: ReplaceInTurn | undefined;
 }
 
 /** The options for one call: its root is fixed, so a host changing workspace cannot split it over two. */
@@ -156,7 +161,13 @@ async function statDocument(options: CallOptions, rel: string): Promise<{ mtimeM
 
 async function overwriteDocument(options: CallOptions, rel: string, content: string | Uint8Array): Promise<void> {
   const target = await existingFileFor(options, rel);
-  await writeFileVerifiedInScope(await scopeOf(options.root, target), path.dirname(target), path.basename(target), content);
+  const directory = path.dirname(target);
+  const replace = async (beforeRename?: () => Promise<void>): Promise<void> => {
+    // Asked again, since the turn may have been long in coming: the file can be gone, or the path lead elsewhere.
+    if ((await existingFileFor(options, rel)) !== target) throw noFileAt(rel);
+    await writeFileVerifiedInScope(await scopeOf(options.root, target), directory, path.basename(target), content, beforeRename ? { beforeRename } : {});
+  };
+  await (options.inTurn ? options.inTurn(directory, replace) : replace());
 }
 
 /** Browsing and deleting are NOT part of this capability: it exists so a view
@@ -170,7 +181,12 @@ function unsupported(operation: string): () => Promise<never> {
  *  for plugins whose `path` argument may leave their artifact directory. Every
  *  method takes the same value the tool call carried, not a scope-relative one. */
 export function createByPathFileOps(options: ByPathOptions): ByPathFileOps {
-  const thisCall = (): CallOptions => ({ root: options.rootFor(), extensions: options.extensions, refusesTarget: options.refusesTarget });
+  const thisCall = (): CallOptions => ({
+    root: options.rootFor(),
+    extensions: options.extensions,
+    refusesTarget: options.refusesTarget,
+    inTurn: options.inTurn,
+  });
   return {
     read: async (rel) => (await readDocument(thisCall(), rel)).toString("utf-8"),
     readBytes: async (rel) => {

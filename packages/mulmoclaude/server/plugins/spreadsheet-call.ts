@@ -9,10 +9,21 @@ import { isRecord } from "../utils/types.js";
 
 export const isSpreadsheetToolCall = (body: unknown): body is SpreadsheetArgs | SpreadsheetEditArgs => isRecord(body) && !isSpreadsheetDispatchArgs(body);
 
+type WriteIf = NonNullable<FileOps["writeIf"]>;
+
+const reportingWriteIf =
+  (writeIf: WriteIf, onChange: (relPath: string) => void): WriteIf =>
+  async (relPath, content, expect) => {
+    const stored = await writeIf(relPath, content, expect);
+    onChange(relPath);
+    return stored;
+  };
+
 /** `files`, reporting each file a write or delete has finished changing. A call writes the
  *  workbook first and its exports after, so a later failure still leaves earlier files changed. */
 export const reportingChanges = (files: FileOps, onChange: (relPath: string) => void): FileOps => ({
   ...files,
+  ...(files.writeIf === undefined ? {} : { writeIf: reportingWriteIf(files.writeIf, onChange) }),
   write: async (relPath, content) => {
     await files.write(relPath, content);
     onChange(relPath);

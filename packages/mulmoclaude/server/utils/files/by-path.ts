@@ -13,6 +13,7 @@ import { workspacePath } from "../../workspace/workspace.js";
 import { agentRunsOnHost } from "../../system/docker.js";
 import { log } from "../../system/logger/index.js";
 import { errorMessage } from "../errors.js";
+import { withDirectoryLock } from "./directory-lock.js";
 import { isProtectedHostFile } from "../../agent/protectedHostFiles.js";
 
 export { HTML_EXTENSIONS, MARKDOWN_EXTENSIONS } from "@mulmoclaude/core/files";
@@ -54,5 +55,5 @@ export async function readResolvedText(target: string): Promise<string | null> {
 
 /** `FileOps` over caller-supplied paths — the host's `files.byPath` capability. */
 export function makeByPathFileOps(extensions: readonly string[]): FileOps {
-  return createByPathFileOps({ rootFor, extensions, refusesTarget });
+  return createByPathFileOps({ rootFor, extensions, refusesTarget, inTurn: withDirectoryLock });
 }
