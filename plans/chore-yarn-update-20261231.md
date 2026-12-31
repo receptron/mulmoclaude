@@ -3,7 +3,7 @@
 ## Goal
 
 Bring the root and every workspace to the latest versions before the next `mulmoclaude` release,
-together with `@gui-chat-plugin/spreadsheet` 6.3.0 (#3952, merged into this branch).
+on top of `@gui-chat-plugin/spreadsheet` 6.3.0 (#3952).
 
 ## Approach
 
