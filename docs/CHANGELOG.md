@@ -24,6 +24,10 @@ Claude Code 2.1.358 asks an MCP server `server/discover` before `initialize`, an
 
 ### Changed
 
+#### `presentSpreadsheet` is on `@gui-chat-plugin/spreadsheet` 6.3.0
+
+A small `.xlsx` or `.ods` can no longer unpack to gigabytes when it is opened. New functions cover graph matching and flow, matrix square root and logarithm, statistical tests and small models, among others; the spreadsheet help lists them. The tool also takes a `data` argument that shows and lists datasets with a description; importing one needs a conditional write this app does not have yet, so an import is refused.
+
 #### Everything here is on `gui-chat-protocol` 2.4.0 (PR #3950)
 
 The app, the packages and the plugins declare `^2.4.0`. The release only adds optional parts, so nothing behaves differently yet. `create-mulmoclaude-plugin@0.2.4` scaffolds new plugins against it. The published plugins keep working: their `^2.3.0` range already accepts 2.4.0.
