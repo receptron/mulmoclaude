@@ -371,7 +371,7 @@ interface FileOps {
 }
 ```
 
-`writeIf` writes only when the stored file is still the one `expect` names (`{ sha256 }`, or `"absent"` for no file), and returns the hash of what it stored. Otherwise it writes nothing and rejects with an error `isWriteConflictError` (from `gui-chat-protocol`) recognises. Compare and write are one step with respect to every other `write`, `writeIf` and `unlink` made through `FileOps`; an edit made outside it, such as the agent's own file tools, is not held back. A path that is a symlink is refused rather than replaced. It is optional in the protocol, so check for it before calling.
+`writeIf` writes only when the stored file is still the one `expect` names (`{ sha256 }`, or `"absent"` for no file), and returns the hash of what it stored. Otherwise it writes nothing and rejects with an error `isWriteConflictError` (from `gui-chat-protocol`) recognises. Compare and write are one step with respect to every other `write`, `writeIf` and `unlink` this server makes through a `FileOps`, `files.byPath` included; an edit made any other way, such as with the agent's own file tools, is not held back. A path that is a symlink is refused rather than replaced. It is optional in the protocol, so check for it before calling.
 
 ```ts
 // Browser side (gui-chat-protocol/vue)

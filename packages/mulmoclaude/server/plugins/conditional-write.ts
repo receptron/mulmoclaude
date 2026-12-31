@@ -1,29 +1,17 @@
-// The compare half of FileOps.writeIf, and the lock that makes compare and write one step for
-// every write and delete made through FileOps in this process.
+// The compare half of FileOps.writeIf. The lock that joins it to the write is utils/files/directory-lock.ts.
 
 import { createHash } from "node:crypto";
-import { lstat, stat } from "node:fs/promises";
+import { lstat } from "node:fs/promises";
 import { WriteConflictError, type WriteExpectation } from "gui-chat-protocol";
 import { openVerifiedWithinScope, type VerifiedScope } from "@mulmoclaude/core/files";
-import { withKeyedLock } from "@mulmoclaude/core/utils";
 import { isEnoent } from "../utils/files/safe.js";
-
-const directoryLocks = new Map<string, Promise<unknown>>();
-
-/** Runs `run` alone among the holders of the directory's lock. Keyed by the directory's identity, not by the
- *  file's name: which names are one file (case, Unicode form, trailing dots) depends on the file system. */
-export async function withDirectoryLock<T>(directory: string, run: () => Promise<T>): Promise<T> {
-  const { dev, ino } = await stat(directory, { bigint: true });
-  return withKeyedLock(directoryLocks, `${dev}:${ino}`, run);
-}
 
 export const sha256Of = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
 export interface ConditionalTarget {
   scope: VerifiedScope;
-  /** The file's path relative to the scope root, in host-native form. */
-  relative: string;
-  /** Where the write lands: the parent's realpath and the file's own name. */
+  /** Where the write lands: the parent's realpath and the file's own name. The hash is read here too, not
+   *  through the path the plugin gave, which may lead elsewhere by the time the lock is held. */
   target: string;
   /** The path as the plugin gave it, for errors. */
   rel: string;
@@ -39,8 +27,8 @@ async function lstatIfPresent(absPath: string) {
 }
 
 /** Null when the scope no longer holds the file. */
-async function storedSha256({ scope, relative }: ConditionalTarget): Promise<string | null> {
-  const handle = await openVerifiedWithinScope(scope, relative);
+async function storedSha256({ scope, target }: ConditionalTarget): Promise<string | null> {
+  const handle = await openVerifiedWithinScope(scope, target);
   if (handle === null) return null;
   try {
     const hash = createHash("sha256");

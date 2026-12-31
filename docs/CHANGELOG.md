@@ -12,7 +12,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 #### `presentSpreadsheet` can keep a CSV or TSV as a dataset (#3957)
 
-A call with `data: {"import": "artifacts/uploads/sales.csv"}` copies the file into `artifacts/data/` beside a description of how it reads; before, every import was refused. An import never replaces a file: when the name is taken it uses the next free one. Plugins get the same conditional write as `writeIf` on `runtime.files.data`, `config` and `artifacts`.
+A call with `data: {"import": "artifacts/uploads/sales.csv"}` copies the file into `artifacts/data/` beside a description of how it reads; before, every import was refused. When the name is already taken, the import uses the next free one. Plugins get the same conditional write as `writeIf` on `runtime.files.data`, `config` and `artifacts`.
 
 ## [2.29.0] - 2026-12-31
 

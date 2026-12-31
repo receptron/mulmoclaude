@@ -5,7 +5,7 @@
 
 import path from "node:path";
 import { mkdir, readdir, realpath, stat as fsStat, unlink as fsUnlink } from "node:fs/promises";
-import type { FileOps, WriteExpectation } from "gui-chat-protocol";
+import { WriteConflictError, type FileOps, type WriteExpectation } from "gui-chat-protocol";
 import {
   openVerifiedWithinScope,
   realpathIfPresent,
@@ -15,8 +15,9 @@ import {
   type VerifiedScope,
 } from "@mulmoclaude/core/files";
 import { isEnoent, resolveWriteWithinRoot } from "../utils/files/safe.js";
+import { withDirectoryLock } from "../utils/files/directory-lock.js";
 import { ensureInsideBase } from "@mulmoclaude/core/runtime-plugins";
-import { assertStoredAsExpected, sha256Of, withDirectoryLock } from "./conditional-write.js";
+import { assertStoredAsExpected, sha256Of } from "./conditional-write.js";
 
 // ─────────────────────────────────────────────────────────────────────
 // Path normalisation contract (see plans/done/feat-plugin-runtime-extensions-1110.md)
@@ -123,7 +124,7 @@ const writeVerified = async (scope: FileScope, rel: string, content: string | Ui
   if (target === null || verified === null) throw new Error(`refusing to write outside the scope: ${rel}`);
   const directory = path.dirname(target);
   await withDirectoryLock(directory, async () => {
-    if (expect !== undefined) await assertStoredAsExpected({ scope: verified, relative, target, rel }, expect);
+    if (expect !== undefined) await assertStoredAsExpected({ scope: verified, target, rel }, expect);
     await writeFileVerifiedInScope(verified, directory, path.basename(target), content);
   });
 };
@@ -131,6 +132,8 @@ const writeVerified = async (scope: FileScope, rel: string, content: string | Ui
 const writeVerifiedIf = async (scope: FileScope, rel: string, content: string | Uint8Array, expect: WriteExpectation): Promise<{ sha256: string }> => {
   // Copied, so the hash returned is of the bytes written even if the caller reuses its buffer while this waits.
   const bytes = typeof content === "string" ? Buffer.from(content, "utf-8") : Buffer.from(content);
+  // Before writeVerified, which creates the folders on the way: a conflict leaves nothing behind.
+  if (expect !== "absent" && (await existingPath(scope, rel)) === null) throw new WriteConflictError(rel);
   await writeVerified(scope, rel, bytes, expect);
   return { sha256: sha256Of(bytes) };
 };

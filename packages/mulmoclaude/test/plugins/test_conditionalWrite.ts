@@ -1,18 +1,26 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { setImmediate } from "node:timers/promises";
 import { isWriteConflictError, type FileOps, type WriteExpectation } from "gui-chat-protocol";
 import { makeConfinedFileOps } from "../../server/plugins/confined-file-ops.js";
+import { withDirectoryLock } from "../../server/utils/files/directory-lock.js";
+import { startWhileHeld } from "../helpers/heldDirectory.js";
 
 const CONTENDERS = 20;
-const FOLDS_CASE = existsSync(tmpdir().toUpperCase());
-const SLOW_WRITE_BYTES = 64 * 1024 * 1024;
 const sha256 = (content: string | Uint8Array): string => createHash("sha256").update(content).digest("hex");
 const contenders = Array.from({ length: CONTENDERS }, (_unused, index) => `writer ${index}`);
+
+/** Asked of a file made for it: the temp folder's own path may have no letter whose case can change. */
+const foldsCase = (): boolean => {
+  const probe = mkdtempSync(path.join(tmpdir(), "folds-case-"));
+  writeFileSync(path.join(probe, "name"), "");
+  const folds = existsSync(path.join(probe, "NAME"));
+  rmSync(probe, { recursive: true, force: true });
+  return folds;
+};
 
 let base = "";
 let root = "";
@@ -31,22 +39,6 @@ const onlyWinner = (results: PromiseSettledResult<{ sha256: string }>[]): string
   const winners = contenders.filter((_content, index) => results[index]?.status === "fulfilled");
   assert.equal(winners.length, 1);
   return winners[0];
-};
-
-/** A conditional replacement caught after its comparison and before its rename: its staging file is on disk. */
-const startSlowReplacement = async (rel: string): Promise<{ done: Promise<unknown> }> => {
-  const directory = path.dirname(path.join(root, rel));
-  const token = await writeIf(rel, "start", "absent");
-  const before = readdirSync(directory).length;
-  const progress = { finished: false };
-  const done = writeIf(rel, new Uint8Array(SLOW_WRITE_BYTES), token).finally(() => {
-    progress.finished = true;
-  });
-  while (readdirSync(directory).length === before) {
-    assert.equal(progress.finished, false, "the write finished before its staging file was seen");
-    await setImmediate();
-  }
-  return { done };
 };
 
 describe("FileOps.writeIf", () => {
@@ -113,23 +105,69 @@ describe("FileOps.writeIf", () => {
     assert.equal(onlyWinner(await Promise.allSettled(attempts)), onDisk("data/a.csv"));
   });
 
-  it("treats names the file system folds together as the same file", { skip: !FOLDS_CASE }, async () => {
+  it("treats names the file system folds together as the same file", { skip: !foldsCase() }, async () => {
     const attempts = contenders.map((content, index) => writeIf(index % 2 === 0 ? "data/a.csv" : "data/A.CSV", content, "absent"));
     assert.equal(onlyWinner(await Promise.allSettled(attempts)), onDisk("data/a.csv"));
   });
 
-  it("makes a plain write wait for a conditional one already under way", async () => {
-    const pending = await startSlowReplacement("data/a.csv");
-    await ops.write("data/a.csv", "plain");
-    await pending.done;
-    assert.equal(onDisk("data/a.csv"), "plain");
+  it("makes every write and delete wait for the directory's lock", async () => {
+    const data = path.join(root, "data");
+    const token = await writeIf("data/a.csv", "start", "absent");
+    const operations: [() => Promise<unknown>, string | null][] = [
+      [() => writeIf("data/a.csv", "conditional", token), "conditional"],
+      [() => ops.write("data/a.csv", "plain"), "plain"],
+      [() => ops.unlink("data/a.csv"), null],
+    ];
+    for (const [operation, expected] of operations) {
+      const before = onDisk("data/a.csv");
+      const outcome = await startWhileHeld(data, operation, () => {
+        assert.deepEqual(readdirSync(data), ["a.csv"]);
+        assert.equal(onDisk("data/a.csv"), before);
+      });
+      assert.equal(outcome.status, "fulfilled");
+      assert.equal(existsSync(path.join(data, "a.csv")) ? onDisk("data/a.csv") : null, expected);
+    }
   });
 
-  it("makes a delete wait for a conditional write already under way", async () => {
-    const pending = await startSlowReplacement("data/a.csv");
-    await ops.unlink("data/a.csv");
-    await pending.done;
-    assert.equal(existsSync(path.join(root, "data", "a.csv")), false);
+  it("compares the file it would replace, not the one a folder link leads to by then", async () => {
+    const link = path.join(root, "alias");
+    ["one", "two"].forEach((name) => {
+      mkdirSync(path.join(root, name));
+      writeFileSync(path.join(root, name, "a.csv"), name);
+    });
+    symlinkSync(path.join(root, "one"), link, "junction");
+    await startWhileHeld(
+      path.join(root, "one"),
+      () => writeIf("alias/a.csv", "new", { sha256: sha256("two") }),
+      () => {
+        rmSync(link);
+        symlinkSync(path.join(root, "two"), link, "junction");
+      },
+    );
+    assert.equal(onDisk("one/a.csv"), "one");
+  });
+
+  it("refuses when another folder takes the directory's place during the wait", async () => {
+    const data = path.join(root, "data");
+    const ran: string[] = [];
+    const outcome = await startWhileHeld(
+      data,
+      () => withDirectoryLock(data, async () => ran.push("ran")),
+      () => {
+        renameSync(data, path.join(root, "moved"));
+        mkdirSync(data);
+      },
+    );
+    assert.equal(outcome.status, "rejected");
+    assert.deepEqual(ran, []);
+  });
+
+  it("leaves no folder behind when a hash names a file that is not there", async () => {
+    await conflicts(writeIf("unused/nested/a.csv", "x", { sha256: sha256("") }));
+    assert.equal(existsSync(path.join(root, "unused")), false);
+    const unmade = path.join(base, "unmade");
+    await conflicts(writeIf("a.csv", "x", { sha256: sha256("") }, makeConfinedFileOps({ root: unmade, trustedRoot: base })));
+    assert.equal(existsSync(unmade), false);
   });
 
   it("stores and hashes the bytes it was given, even if the caller reuses the buffer", async () => {

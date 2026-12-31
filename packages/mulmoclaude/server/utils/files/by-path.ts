@@ -7,12 +7,15 @@
 // call cannot mean two different things in the two apps. This file only supplies
 // the root, and which host files stay out of reach while the agent is sandboxed.
 
+import path from "node:path";
+import { realpath } from "node:fs/promises";
 import { createByPathFileOps, existsAsFile as coreExistsAsFile, openResolvedFile, resolveByPath as coreResolveByPath } from "@mulmoclaude/core/files";
 import type { FileOps } from "gui-chat-protocol";
 import { workspacePath } from "../../workspace/workspace.js";
 import { agentRunsOnHost } from "../../system/docker.js";
 import { log } from "../../system/logger/index.js";
 import { errorMessage } from "../errors.js";
+import { withDirectoryLock } from "./directory-lock.js";
 import { isProtectedHostFile } from "../../agent/protectedHostFiles.js";
 
 export { HTML_EXTENSIONS, MARKDOWN_EXTENSIONS } from "@mulmoclaude/core/files";
@@ -52,7 +55,25 @@ export async function readResolvedText(target: string): Promise<string | null> {
   }
 }
 
+/** The folder of the file a write to `value` replaces: a link's target, as the write follows it. Null when there is no such file. */
+async function folderWrittenTo(value: string, extensions: readonly string[]): Promise<string | null> {
+  const absPath = resolveByPath(value, extensions);
+  const target = absPath === null ? null : await realpath(absPath).catch(() => null);
+  return target === null ? null : path.dirname(target);
+}
+
 /** `FileOps` over caller-supplied paths — the host's `files.byPath` capability. */
 export function makeByPathFileOps(extensions: readonly string[]): FileOps {
-  return createByPathFileOps({ rootFor, extensions, refusesTarget });
+  const files = createByPathFileOps({ rootFor, extensions, refusesTarget });
+  const write: FileOps["write"] = async (value, content) => {
+    const folder = await folderWrittenTo(value, extensions);
+    // With no file there, the write itself refuses, and says why.
+    if (folder === null) return files.write(value, content);
+    return withDirectoryLock(folder, async () => {
+      const folderNow = await folderWrittenTo(value, extensions);
+      if (folderNow !== null && folderNow !== folder) throw new Error(`refusing to write: ${value} leads to another folder now`);
+      await files.write(value, content);
+    });
+  };
+  return { ...files, write };
 }

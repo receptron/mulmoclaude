@@ -8,10 +8,11 @@
 
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync } from "fs";
+import { mkdirSync, readFileSync, rmSync, symlinkSync } from "fs";
 import { link, lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import path from "path";
+import { startWhileHeld } from "../../helpers/heldDirectory.js";
 import { isolateHome } from "../../helpers/isolatedHome.js";
 
 type ByPathModule = typeof import("../../../server/utils/files/by-path.js");
@@ -100,6 +101,52 @@ describe("makeByPathFileOps — refused operations", () => {
 
   it("refuses to read a directory named like a document", async () => {
     await assert.rejects(() => fileOps.read("docs-dir.md"), /no file exists/);
+  });
+});
+
+// A save shares its files with the plugins' FileOps, whose conditional write must not be overtaken by one.
+describe("makeByPathFileOps — the directory's lock", () => {
+  async function folderWith(name: string, content: string): Promise<string> {
+    const folder = path.join(workspaceDir, name);
+    await mkdir(folder);
+    await writeFile(path.join(folder, "a.md"), content, "utf-8");
+    return folder;
+  }
+
+  it("makes a save wait for it, by name and through a folder link", async () => {
+    const folder = await folderWith("held", "start");
+    const file = path.join(folder, "a.md");
+    symlinkSync(folder, path.join(workspaceDir, "held-link"), "junction");
+    const saveWhileHeld = async (value: string, stored: string): Promise<void> => {
+      const outcome = await startWhileHeld(
+        folder,
+        () => fileOps.write(value, `through ${value}`),
+        () => assert.equal(readFileSync(file, "utf-8"), stored),
+      );
+      assert.equal(outcome.status, "fulfilled");
+      assert.equal(await readFile(file, "utf-8"), `through ${value}`);
+    };
+    await saveWhileHeld("held/a.md", "start");
+    await saveWhileHeld(file, "through held/a.md");
+    await saveWhileHeld("held-link/a.md", `through ${file}`);
+  });
+
+  it("refuses a save whose path leads to another folder after the wait", async () => {
+    const first = await folderWith("first", "one");
+    const second = await folderWith("second", "two");
+    const alias = path.join(workspaceDir, "moving");
+    symlinkSync(first, alias, "junction");
+    const outcome = await startWhileHeld(
+      first,
+      () => fileOps.write("moving/a.md", "new"),
+      () => {
+        rmSync(alias);
+        symlinkSync(second, alias, "junction");
+      },
+    );
+    assert.equal(outcome.status, "rejected");
+    assert.equal(await readFile(path.join(first, "a.md"), "utf-8"), "one");
+    assert.equal(await readFile(path.join(second, "a.md"), "utf-8"), "two");
   });
 });
 
