@@ -11,7 +11,7 @@
 //   MATTERMOST_ALLOWED_CHANNELS — CSV of channel IDs (empty = all)
 
 import "dotenv/config";
-import WebSocket from "ws";
+import WebSocket, { type RawData } from "ws";
 import { createBridgeClient, chunkText, asJsonRecord, installProcessGuards } from "@mulmobridge/client";
 import { isRecord, parseCsvSet } from "@mulmoclaude/common";
 
@@ -134,9 +134,14 @@ function parsePostedMessage(raw: string): PostedMessage | null {
   };
 }
 
-async function onWebSocketMessage(data: { toString: () => string }): Promise<void> {
+function frameText(data: RawData): string {
+  if (Array.isArray(data)) return Buffer.concat(data).toString();
+  return Buffer.isBuffer(data) ? data.toString() : Buffer.from(data).toString();
+}
+
+async function onWebSocketMessage(data: RawData): Promise<void> {
   try {
-    const posted = parsePostedMessage(data.toString());
+    const posted = parsePostedMessage(frameText(data));
     if (!posted) return;
     const { userId, channelId, message } = posted;
 
