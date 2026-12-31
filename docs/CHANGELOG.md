@@ -12,9 +12,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 **Answers start about three seconds sooner with a recent Claude Code, large Markdown documents render fast again, and spreadsheets and 3D scenes gain many functions.**
 
-Ships `@mulmoclaude/accounting-plugin@6.2.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.4.0`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.17.1`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@9.1.0`, `@mulmoclaude/markdown-utils@4.3.1`, `@mulmoclaude/mulmoscript-plugin@8.2.0`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
+Ships `@mulmoclaude/accounting-plugin@6.2.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.4.0`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.18.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@9.1.0`, `@mulmoclaude/markdown-utils@4.3.1`, `@mulmoclaude/mulmoscript-plugin@8.2.0`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
 
-This release publishes `@mulmoclaude/core@7.17.1`, `@mulmoclaude/markdown-utils@4.3.1` and `create-mulmoclaude-plugin@0.2.4`; the others are unchanged.
+This release publishes `@mulmoclaude/core@7.18.0`, `@mulmoclaude/markdown-utils@4.3.1` and `create-mulmoclaude-plugin@0.2.4`; the others are unchanged.
 
 ### Fixed
 
@@ -42,7 +42,7 @@ Within the current major versions, among them `vue-i18n` 11.7, `marked` 18.4.5 a
 
 #### Everything here is on `gui-chat-protocol` 2.4.0 (PR #3950)
 
-The app, the packages and the plugins declare `^2.4.0`. The release only adds optional parts, so nothing behaves differently yet. `create-mulmoclaude-plugin@0.2.4` scaffolds new plugins against it. The published plugins keep working: their `^2.3.0` range already accepts 2.4.0.
+The app, the packages and the plugins declare `^2.4.0`. The release only adds optional parts, so nothing behaves differently yet. `@mulmoclaude/core@7.18.0` therefore asks its host for `gui-chat-protocol` 2.4.0 or later, where 7.17.0 accepted 2.3; a host that pins 2.3 has to raise it together with core. `create-mulmoclaude-plugin@0.2.4` scaffolds new plugins against it. The published plugins keep working: their `^2.3.0` range already accepts 2.4.0.
 
 ## [2.28.0] - 2026-12-27
 
