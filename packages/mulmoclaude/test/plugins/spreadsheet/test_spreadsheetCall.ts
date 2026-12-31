@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import type { FileOps } from "gui-chat-protocol";
+import { WriteConflictError, type FileOps } from "gui-chat-protocol";
 import { isSpreadsheetToolCall, partialChangeReply, reportingChanges } from "../../../server/plugins/spreadsheet-call.js";
 
 const SAVED = "artifacts/spreadsheets/2026/12/abc.json";
@@ -66,6 +66,26 @@ describe("reportingChanges", () => {
     await reporting.write("a.json", "1");
     await assert.rejects(reporting.write("b.csv", "2"), /cannot write b\.csv/);
     assert.deepEqual(changed, ["a.json"]);
+  });
+
+  it("reports a conditional write that stored the file, and not one that lost", async () => {
+    const { files } = memoryFiles(undefined);
+    const changed: string[] = [];
+    const conditional: FileOps = {
+      ...files,
+      writeIf: async (rel) => {
+        if (rel === "taken.csv") throw new WriteConflictError(rel);
+        return { sha256: "stored" };
+      },
+    };
+    const reporting = reportingChanges(conditional, (rel) => changed.push(rel));
+    assert.deepEqual(await reporting.writeIf?.("a.csv", "1", "absent"), { sha256: "stored" });
+    await assert.rejects(async () => reporting.writeIf?.("taken.csv", "1", "absent"), { name: "WriteConflictError" });
+    assert.deepEqual(changed, ["a.csv"]);
+  });
+
+  it("offers no conditional write when the files have none", () => {
+    assert.equal(reportingChanges(memoryFiles(undefined).files, () => {}).writeIf, undefined);
   });
 
   it("passes reads through untouched", async () => {
