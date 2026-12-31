@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, promises, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { isWriteConflictError, type FileOps, type WriteExpectation } from "gui-chat-protocol";
@@ -190,6 +191,28 @@ describe("FileOps.writeIf", () => {
     const unmade = path.join(base, "unmade");
     await conflicts(writeIf("a.csv", "x", { sha256: sha256("") }, makeConfinedFileOps({ root: unmade, trustedRoot: base })));
     assert.equal(existsSync(unmade), false);
+  });
+
+  it("never tries to make a folder when given a hash, even for a file that is there", async (context) => {
+    const token = await writeIf("data/a.csv", "one", "absent");
+    const made = context.mock.method(promises, "mkdir");
+    syncBuiltinESMExports();
+    try {
+      await writeIf("data/a.csv", "two", token);
+      assert.equal(made.mock.callCount(), 0);
+      await ops.write("data/a.csv", "three");
+      assert.notEqual(made.mock.callCount(), 0, "the mock does not see the folders a plain write makes");
+    } finally {
+      made.mock.restore();
+      syncBuiltinESMExports();
+    }
+  });
+
+  it("refuses a missing expectation instead of writing unconditionally", async () => {
+    await writeIf("data/a.csv", "old", "absent");
+    // What a plugin written in plain JavaScript can send.
+    await assert.rejects(async () => Reflect.apply(ops.writeIf ?? assert.fail, ops, ["data/a.csv", "new", undefined]));
+    assert.equal(onDisk("data/a.csv"), "old");
   });
 
   it("stores and hashes the bytes it was given, even if the caller reuses the buffer", async () => {

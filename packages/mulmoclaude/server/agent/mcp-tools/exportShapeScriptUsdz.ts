@@ -29,9 +29,9 @@ import {
 import { mkdir, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { isWithinRoot } from "@mulmoclaude/core/files";
-import { writeFileAtomic } from "../../utils/files/atomic.js";
 import { resolveWithinRoot, resolveWriteWithinRoot } from "../../utils/files/safe.js";
 import { makeByPathFileOps } from "../../utils/files/by-path.js";
+import { makeConfinedFileOps } from "../../plugins/confined-file-ops.js";
 import { workspacePath } from "../../workspace/workspace.js";
 import { log } from "../../system/logger/index.js";
 import type { McpTool } from "./index.js";
@@ -83,9 +83,11 @@ export function makeArtifactsShapeFiles(workspaceFor: () => string): ShapeFileOp
       }
     },
     write: async (rel, content) => {
-      const abs = await resolveWriteWithinRoot(await artifactsRootReal(workspaceFor()), rel);
+      const workspace = workspaceFor();
+      const abs = await resolveWriteWithinRoot(await artifactsRootReal(workspace), rel);
       if (abs === null) throw new Error(`path escapes artifacts/: ${rel}`);
-      await writeFileAtomic(abs, content);
+      // The write itself is the plugins' own, so it takes turns with theirs on the same files.
+      await makeConfinedFileOps({ root: path.join(workspace, "artifacts"), trustedRoot: workspace }).write(rel, content);
     },
   };
 }

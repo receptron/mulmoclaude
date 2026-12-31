@@ -13,6 +13,8 @@ every `data.import` was refused.
 - `server/plugins/confined-file-ops.ts`: `writeIf`, and `write` / `unlink` take the same lock.
 - `packages/core/src/files/byPath.ts`: `createByPathFileOps` takes an optional `inTurn`, and the host passes the lock, since a
   save through `files.byPath` can name the same files.
+- `server/agent/mcp-tools/exportShapeScriptUsdz.ts`: the ShapeScript tools' own artifacts adapter writes through
+  `makeConfinedFileOps`, so it takes the lock too.
 - `server/plugins/spreadsheet-call.ts`: `reportingChanges` also reports `writeIf`, so an imported
   file is announced, and a call that fails after storing the data file names it.
 
@@ -26,8 +28,9 @@ every `data.import` was refused.
 - **`"absent"` still writes through a staging file and a rename**, not an exclusive create, so a
   crash cannot leave a half-written file under the final name.
 
-- **A path that leads to another folder after waiting for the lock is refused**, since the lock held is not that
-  folder's; the folder is checked again right before the rename. The hash is read from the file about to be replaced,
+- **A folder replaced by another one during a call is refused**, since the lock held is not that folder's; it is checked
+  after the wait and right before the rename. A plugin's write goes to the folder its path led to when the call began; a
+  by-path save is refused if its path leads elsewhere after the wait. The hash is read from the file about to be replaced,
   not through the path the plugin gave.
 - **The by-path lock is taken inside core's write**, where the path is already resolved. Wrapping the write from outside
   resolved it twice, and the two answers could differ.
@@ -37,7 +40,7 @@ every `data.import` was refused.
 
 - Writes that do not go through `FileOps`: the file editor's route and the agent's own tools. One that
   lands between the comparison and the rename is overwritten.
-- MulmoTerminal, the other host: it passes no `inTurn`, so its writes are as before.
+- MulmoTerminal, the other host: it passes no `inTurn`, so its by-path saves take no lock.
 
 ## Release
 

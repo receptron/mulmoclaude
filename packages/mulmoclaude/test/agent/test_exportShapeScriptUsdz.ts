@@ -5,9 +5,11 @@
 
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { startWhileHeld } from "../helpers/heldDirectory.js";
 import { makeArtifactsShapeFiles } from "../../server/agent/mcp-tools/exportShapeScriptUsdz.js";
 
 const CUBE = "cube { size 1 }";
@@ -44,6 +46,17 @@ describe("exportShapeScriptUsdz artifacts adapter", () => {
     assert.equal(await files.exists("shapes/missing.shape"), false);
     await files.write("shapes/lamp.usdz", new Uint8Array([1, 2, 3]));
     assert.deepEqual([...(await readFile(path.join(artifacts, "shapes", "lamp.usdz")))], [1, 2, 3]);
+  });
+
+  it("makes a write wait for the directory's lock, as the plugins' own writes do", async () => {
+    const file = path.join(artifacts, "shapes", "waits.usdz");
+    const outcome = await startWhileHeld(
+      path.dirname(file),
+      () => makeArtifactsShapeFiles(() => workspace).write("shapes/waits.usdz", new Uint8Array([1])),
+      () => assert.equal(existsSync(file), false),
+    );
+    assert.equal(outcome.status, "fulfilled");
+    assert.equal(existsSync(file), true);
   });
 
   it("refuses to read through a symlink that leaves the root", async () => {

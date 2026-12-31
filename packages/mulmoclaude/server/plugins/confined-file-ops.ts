@@ -127,16 +127,11 @@ const targetInExistingFolder = async (scope: FileScope, rel: string): Promise<st
   return parentReal === null ? null : path.join(parentReal, path.basename(relative));
 };
 
-interface Replacement {
-  rel: string;
-  content: string | Uint8Array;
-  expect?: WriteExpectation | undefined;
-}
-
-const replaceInTurn = async (scope: VerifiedScope, target: string, { rel, content, expect }: Replacement): Promise<void> => {
+/** `compare` throws to refuse the write; it runs with the directory's lock held. */
+const replaceInTurn = async (scope: VerifiedScope, target: string, content: string | Uint8Array, compare?: () => Promise<void>): Promise<void> => {
   const directory = path.dirname(target);
   await withDirectoryLock(directory, async (assertHeld) => {
-    if (expect !== undefined) await assertStoredAsExpected({ scope, target, rel }, expect);
+    await compare?.();
     await writeFileVerifiedInScope(scope, directory, path.basename(target), content, { beforeRename: assertHeld });
   });
 };
@@ -147,7 +142,7 @@ const writeVerified = async (scope: FileScope, rel: string, content: string | Ui
   const target = await resolveWriteWithinRoot(rootReal, relative);
   const verified = await verifiedScopeOf(scope);
   if (target === null || verified === null) throw new Error(`refusing to write outside the scope: ${rel}`);
-  await replaceInTurn(verified, target, { rel, content, expect });
+  await replaceInTurn(verified, target, content, expect && (() => assertStoredAsExpected({ scope: verified, target, rel }, expect)));
 };
 
 // Unlike writeVerified it makes no folders: a file that is not there is a conflict, and a conflict leaves nothing behind.
@@ -155,7 +150,7 @@ const replaceStored = async (scope: FileScope, rel: string, content: Uint8Array,
   const target = await targetInExistingFolder(scope, rel);
   const verified = await verifiedScopeOf(scope);
   if (target === null || verified === null) throw new WriteConflictError(rel);
-  await replaceInTurn(verified, target, { rel, content, expect });
+  await replaceInTurn(verified, target, content, () => assertStoredAsExpected({ scope: verified, target, rel }, expect));
 };
 
 const writeVerifiedIf = async (scope: FileScope, rel: string, content: string | Uint8Array, expect: WriteExpectation): Promise<{ sha256: string }> => {
