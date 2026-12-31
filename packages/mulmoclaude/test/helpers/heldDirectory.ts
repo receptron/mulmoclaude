@@ -1,22 +1,8 @@
 // Starts a write or delete while the test itself holds the directory's lock.
 
 import assert from "node:assert/strict";
-import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { withDirectoryLock } from "../../server/utils/files/directory-lock.js";
-
-const UNHELD_WRITES = 50;
-
-/** Long enough for an operation that does not wait for the lock to finish: many whole writes, one after another. */
-async function letUnheldWorkFinish(): Promise<void> {
-  const elsewhere = await mkdtemp(path.join(tmpdir(), "unheld-"));
-  for (let index = 0; index < UNHELD_WRITES; index += 1) {
-    await writeFile(path.join(elsewhere, "staging"), "x");
-    await rename(path.join(elsewhere, "staging"), path.join(elsewhere, "file"));
-  }
-  await rm(elsewhere, { recursive: true, force: true });
-}
+import { setImmediate } from "node:timers/promises";
+import { directoryLocks, withDirectoryLock } from "../../server/utils/files/directory-lock.js";
 
 async function howItEnds(work: Promise<unknown>): Promise<PromiseSettledResult<unknown>> {
   try {
@@ -26,13 +12,21 @@ async function howItEnds(work: Promise<unknown>): Promise<PromiseSettledResult<u
   }
 }
 
-/** Runs `whileWaiting` once `operation` has had its chance to run and before the lock is released; then reports how it ended.
- *  A slow machine can only hide a missing lock, never fail a correct one. */
+const lastInLine = (): Promise<unknown> | undefined => [...directoryLocks.values()].at(-1);
+
+/** Runs `whileWaiting` once `operation` is in line for the lock the test holds, or has ended without waiting for it;
+ *  then releases the lock and reports how the operation ended. No other lock may be in use. */
 export async function startWhileHeld(directory: string, operation: () => Promise<unknown>, whileWaiting: () => void): Promise<PromiseSettledResult<unknown>> {
   const started: Promise<PromiseSettledResult<unknown>>[] = [];
   await withDirectoryLock(directory, async () => {
-    started.push(howItEnds(operation()));
-    await letUnheldWorkFinish();
+    const held = lastInLine();
+    assert.ok(held);
+    const progress = { ended: false };
+    const ending = howItEnds(operation()).finally(() => {
+      progress.ended = true;
+    });
+    started.push(ending);
+    while (!progress.ended && [...directoryLocks.values()].includes(held)) await setImmediate();
     whileWaiting();
   });
   const [outcome] = await Promise.all(started);

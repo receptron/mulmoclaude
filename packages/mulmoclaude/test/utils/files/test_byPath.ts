@@ -8,7 +8,7 @@
 
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, rmSync, symlinkSync } from "fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from "fs";
 import { link, lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import path from "path";
@@ -129,6 +129,18 @@ describe("makeByPathFileOps — the directory's lock", () => {
     await saveWhileHeld("held/a.md", "start");
     await saveWhileHeld(file, "through held/a.md");
     await saveWhileHeld("held-link/a.md", `through ${file}`);
+  });
+
+  it("does not bring back a document deleted during the wait", async () => {
+    const folder = await folderWith("deleted", "start");
+    const file = path.join(folder, "a.md");
+    const outcome = await startWhileHeld(
+      folder,
+      () => fileOps.write("deleted/a.md", "new"),
+      () => rmSync(file),
+    );
+    assert.ok(outcome.status === "rejected" && /no file exists/.test(String(outcome.reason)));
+    assert.equal(existsSync(file), false);
   });
 
   it("refuses a save whose path leads to another folder after the wait", async () => {

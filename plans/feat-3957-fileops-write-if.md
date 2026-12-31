@@ -11,7 +11,8 @@ every `data.import` was refused.
 - `server/plugins/conditional-write.ts` (new): the comparison.
 - `server/utils/files/directory-lock.ts` (new): the lock.
 - `server/plugins/confined-file-ops.ts`: `writeIf`, and `write` / `unlink` take the same lock.
-- `server/utils/files/by-path.ts`: a save through `files.byPath` takes it too, since it can name the same files.
+- `packages/core/src/files/byPath.ts`: `createByPathFileOps` takes an optional `inTurn`, and the host passes the lock, since a
+  save through `files.byPath` can name the same files.
 - `server/plugins/spreadsheet-call.ts`: `reportingChanges` also reports `writeIf`, so an imported
   file is announced, and a call that fails after storing the data file names it.
 
@@ -26,11 +27,19 @@ every `data.import` was refused.
   crash cannot leave a half-written file under the final name.
 
 - **A path that leads to another folder after waiting for the lock is refused**, since the lock held is not that
-  folder's. The hash is read from the file about to be replaced, not through the path the plugin gave.
-- **A hash for a missing file is a conflict before any folder is made.**
+  folder's; the folder is checked again right before the rename. The hash is read from the file about to be replaced,
+  not through the path the plugin gave.
+- **The by-path lock is taken inside core's write**, where the path is already resolved. Wrapping the write from outside
+  resolved it twice, and the two answers could differ.
+- **A hash for a missing file is a conflict, and that path never makes a folder.**
 
 ## Out of scope
 
 - Writes that do not go through `FileOps`: the file editor's route and the agent's own tools. One that
   lands between the comparison and the rename is overwritten.
-- MulmoTerminal, the other host, and `createByPathFileOps` in core, which it shares: the lock is this host's.
+- MulmoTerminal, the other host: it passes no `inTurn`, so its writes are as before.
+
+## Release
+
+`@mulmoclaude/core` must be published before `mulmoclaude`: with an older core, `inTurn` is ignored and by-path saves do
+not take the lock.

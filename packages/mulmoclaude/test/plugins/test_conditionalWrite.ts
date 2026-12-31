@@ -136,7 +136,7 @@ describe("FileOps.writeIf", () => {
       writeFileSync(path.join(root, name, "a.csv"), name);
     });
     symlinkSync(path.join(root, "one"), link, "junction");
-    await startWhileHeld(
+    const outcome = await startWhileHeld(
       path.join(root, "one"),
       () => writeIf("alias/a.csv", "new", { sha256: sha256("two") }),
       () => {
@@ -144,7 +144,9 @@ describe("FileOps.writeIf", () => {
         symlinkSync(path.join(root, "two"), link, "junction");
       },
     );
+    assert.ok(outcome.status === "rejected" && isWriteConflictError(outcome.reason));
     assert.equal(onDisk("one/a.csv"), "one");
+    assert.equal(onDisk("two/a.csv"), "two");
   });
 
   it("refuses when another folder takes the directory's place during the wait", async () => {
@@ -160,6 +162,26 @@ describe("FileOps.writeIf", () => {
     );
     assert.equal(outcome.status, "rejected");
     assert.deepEqual(ran, []);
+  });
+
+  it("refuses when another folder takes the directory's place after the comparison read the file", async () => {
+    const data = path.join(root, "data");
+    const { sha256: stored } = await writeIf("data/a.csv", "one", "absent");
+    const swaps: string[] = [];
+    // Read once the stored file is hashed, so the swap lands between the comparison and the write.
+    const expectation = {
+      get sha256(): string {
+        swaps.push("swapped");
+        renameSync(data, path.join(root, "moved"));
+        mkdirSync(data);
+        writeFileSync(path.join(data, "a.csv"), "other");
+        return stored;
+      },
+    };
+    await assert.rejects(writeIf("data/a.csv", "new", expectation), /replaced by another folder/);
+    assert.deepEqual(swaps, ["swapped"]);
+    assert.equal(onDisk("data/a.csv"), "other");
+    assert.deepEqual(readdirSync(data), ["a.csv"]);
   });
 
   it("leaves no folder behind when a hash names a file that is not there", async () => {
