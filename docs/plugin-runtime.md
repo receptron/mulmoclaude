@@ -367,7 +367,7 @@ interface FileOps {
   stat(rel): Promise<{ mtimeMs; size }>;
   exists(rel): Promise<boolean>;
   unlink(rel): Promise<void>;
-  writeIf?(rel, content, expect): Promise<{ sha256 }>;  // see below
+  writeIf?: (rel, content, expect: WriteExpectation) => Promise<{ sha256 }>;  // see below
 }
 ```
 

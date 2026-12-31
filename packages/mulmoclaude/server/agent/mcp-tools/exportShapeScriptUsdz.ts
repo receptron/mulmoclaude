@@ -28,6 +28,7 @@ import {
 } from "@gui-chat-plugin/shapescript";
 import { mkdir, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
+import { ARTIFACTS_ROOT } from "gui-chat-protocol";
 import { isWithinRoot } from "@mulmoclaude/core/files";
 import { resolveWithinRoot, resolveWriteWithinRoot } from "../../utils/files/safe.js";
 import { makeByPathFileOps } from "../../utils/files/by-path.js";
@@ -46,7 +47,7 @@ import type { McpTool } from "./index.js";
  *  workspace laid out that way gets a clear error naming the cause. */
 async function artifactsRootReal(workspace: string): Promise<string> {
   const workspaceReal = await realpath(workspace);
-  const artifacts = path.join(workspaceReal, "artifacts");
+  const artifacts = path.join(workspaceReal, ARTIFACTS_ROOT);
   await mkdir(artifacts, { recursive: true });
   const artifactsReal = await realpath(artifacts);
   if (artifactsReal !== artifacts && (artifactsReal === workspaceReal || !isWithinRoot(workspaceReal, artifactsReal))) {
@@ -87,7 +88,7 @@ export function makeArtifactsShapeFiles(workspaceFor: () => string): ShapeFileOp
       const abs = await resolveWriteWithinRoot(await artifactsRootReal(workspace), rel);
       if (abs === null) throw new Error(`path escapes artifacts/: ${rel}`);
       // The write itself is the plugins' own, so it takes turns with theirs on the same files.
-      await makeConfinedFileOps({ root: path.join(workspace, "artifacts"), trustedRoot: workspace }).write(rel, content);
+      await makeConfinedFileOps({ root: path.join(workspace, ARTIFACTS_ROOT), trustedRoot: workspace }).write(rel, content);
     },
   };
 }
