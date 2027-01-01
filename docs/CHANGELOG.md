@@ -8,6 +8,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [Unreleased]
 
+### Changed
+
+#### `presentSpreadsheet` is on `@gui-chat-plugin/spreadsheet` 6.4.0
+
+A dataset's description can be paged through its exclusions as well, and a view that is cut ends with the request that goes on. Importing a file whose name would be too long to store beside its description is refused before anything is written.
+
 ## [2.30.0] - 2027-01-01
 
 **A CSV or TSV can be kept as a dataset from a chat, and saves from plugins and the document view take turns within a folder.**

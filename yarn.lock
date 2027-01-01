@@ -1398,10 +1398,10 @@
     three-bvh-csg "^0.0.19"
     three-mesh-bvh "0.9.18"
 
-"@gui-chat-plugin/spreadsheet@^6.3.0":
-  version "6.3.0"
-  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/spreadsheet/-/spreadsheet-6.3.0.tgz#be96257c2268e1ee7e68d7b2efa49cf1beea626e"
-  integrity sha512-FOXC46RqkHMKgfInwI/aP5avx568G54yU9+ffkv51xHoc+sSec6m3MScpsN0yQqqX9hZ3clkw0DeOZXekY7pbQ==
+"@gui-chat-plugin/spreadsheet@^6.4.0":
+  version "6.4.0"
+  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/spreadsheet/-/spreadsheet-6.4.0.tgz#71b213a967713ecf6be7deae0ce56df54f2ef500"
+  integrity sha512-zL3G2i3uYR3cOMbo2hGJjBFdygqnHGPodZoz8+A+CQcyg2CTL2xXHF782baScKL7CXB0iaDv/VpxWyRrKdalYQ==
   dependencies:
     agentcalc "1.5.0"
     hyparquet "^1.35.3"
