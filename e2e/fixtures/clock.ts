@@ -1,15 +1,18 @@
 import type { Page } from "@playwright/test";
+import { toLocalIsoDate } from "../../packages/mulmoclaude/server/utils/date.ts";
 
 const YEAR = 2026;
 const JUNE_INDEX = 5;
 const DAY_OF_MONTH = 12;
 const NOON_HOUR = 12;
 
-/** Noon, mid-month: no time zone or long run can move it into another day or month. */
-export const FIXED_NOW = new Date(YEAR, JUNE_INDEX, DAY_OF_MONTH, NOON_HOUR);
+const noonOn = (day: number): Date => new Date(YEAR, JUNE_INDEX, day, NOON_HOUR);
+
+/** Noon, mid-month. The browser must run in this process's time zone, as Playwright does by default. */
+export const FIXED_NOW = noonOn(DAY_OF_MONTH);
 
 /** `YYYY-MM-DD` for a day in the month of `FIXED_NOW`. */
-export const fixedMonthDay = (day: number): string => `${YEAR}-${String(JUNE_INDEX + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+export const fixedMonthDay = (day: number): string => toLocalIsoDate(noonOn(day));
 
 export const FIXED_TODAY = fixedMonthDay(DAY_OF_MONTH);
 

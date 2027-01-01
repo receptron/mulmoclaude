@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mockAllApis } from "../fixtures/api";
 import { FIXED_NOW, fixedMonthDay, fixPageClock } from "../fixtures/clock";
+import { ONE_HOUR_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 
 test.beforeEach(({ page }) => fixPageClock(page));
 
@@ -343,7 +344,7 @@ async function setupWithCustomView(page: Page) {
     (url) => url.pathname === "/api/collections/watchlist/view-token",
     (route) =>
       route.fulfill({
-        json: { token: "view-token-1", exp: FIXED_NOW.getTime() + 60 * 60 * 1000, dataUrl: "/api/collections/watchlist/view-data", capabilities: ["read"] },
+        json: { token: "view-token-1", exp: FIXED_NOW.getTime() + ONE_HOUR_MS, dataUrl: "/api/collections/watchlist/view-data", capabilities: ["read"] },
       }),
   );
   await page.route(
