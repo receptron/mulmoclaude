@@ -10,16 +10,15 @@
 // the floor, so its value proves nothing; only the re-anchored calendar and
 // the re-grouped board prove the emit reached the parent.
 //
-// Records sit in the *current* month so they land on the calendar's
-// default-visible grid without mocking the clock.
+// Records sit in the month of the page's fixed clock, so they land on the
+// calendar's default-visible grid.
 
 import { test, expect, type Page } from "@playwright/test";
 import { mockAllApis } from "../fixtures/api";
+import { fixedMonthDay, fixPageClock } from "../fixtures/clock";
 
-const today = new Date();
-const monthPrefix = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
-const DUE_DAY = `${monthPrefix}-15`;
-const STARTED_DAY = `${monthPrefix}-05`;
+const DUE_DAY = fixedMonthDay(15);
+const STARTED_DAY = fixedMonthDay(5);
 
 const TASKS = {
   collection: {
@@ -57,6 +56,8 @@ async function setup(page: Page): Promise<void> {
     (route) => route.fulfill({ json: TASKS }),
   );
 }
+
+test.beforeEach(({ page }) => fixPageClock(page));
 
 test.describe("collection toolbar field choosers", () => {
   test.beforeEach(async ({ page }) => {

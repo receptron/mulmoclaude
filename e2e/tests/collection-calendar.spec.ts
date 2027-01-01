@@ -7,14 +7,14 @@
 // blocks / single lines / all-day chips. Selecting a record shows its detail in
 // the day view's right pane and mirrors the selection into `?selected=`.
 //
-// Records are placed on the 15th of the *current* month so they land on
-// the calendar's default-visible grid without mocking the clock.
+// Records are placed on the 15th of the month of the page's fixed clock, so
+// they land on the calendar's default-visible grid.
 
 import { test, expect, type Page } from "@playwright/test";
 import { mockAllApis } from "../fixtures/api";
+import { fixedMonthDay, fixPageClock } from "../fixtures/clock";
 
-const today = new Date();
-const MID = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-15`;
+const MID = fixedMonthDay(15);
 
 const EVENTS = {
   collection: {
@@ -237,6 +237,8 @@ async function mockCollections(page: Page): Promise<void> {
   );
 }
 
+test.beforeEach(({ page }) => fixPageClock(page));
+
 test.describe("collection calendar view", () => {
   test.beforeEach(async ({ page }) => {
     await mockAllApis(page);
@@ -323,7 +325,7 @@ test.describe("collection calendar view", () => {
     await page.goto("/collections/events");
     await page.getByTestId("collection-view-toggle-calendar").click();
     // Any day cell is a keyboard-operable button that opens the day view.
-    const empty = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-20`;
+    const empty = fixedMonthDay(20);
     const cell = page.getByTestId(`collection-calendar-day-${empty}`);
     await expect(cell).toHaveAttribute("role", "button");
     await expect(cell).toHaveAttribute("tabindex", "0");
@@ -343,7 +345,7 @@ test.describe("collection calendar view", () => {
   test("closing the day popup mid-create does not re-open the draft in the shared modal", async ({ page }) => {
     await page.goto("/collections/events");
     await page.getByTestId("collection-view-toggle-calendar").click();
-    const empty = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-20`;
+    const empty = fixedMonthDay(20);
     await page.getByTestId(`collection-calendar-day-${empty}`).click();
     await page.getByTestId("collection-day-view-create").click();
     await expect(page.getByTestId("collections-create")).toBeVisible();
@@ -516,7 +518,7 @@ test.describe("collection calendar view", () => {
     await page.getByTestId("collection-view-toggle-calendar").click();
     await expect(page.getByTestId("collection-calendar")).toBeVisible();
     // …and the day view's create affordance bootstraps the first record.
-    const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-10`;
+    const day = fixedMonthDay(10);
     await page.getByTestId(`collection-calendar-day-${day}`).click();
     await page.getByTestId("collection-day-view-create").click();
     await expect(page.getByTestId("collections-create")).toBeVisible();

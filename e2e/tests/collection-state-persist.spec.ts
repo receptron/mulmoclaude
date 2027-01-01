@@ -17,6 +17,7 @@
 
 import { test, expect, type Page } from "@playwright/test";
 import { mockAllApis } from "../fixtures/api";
+import { fixedMonthDay, fixPageClock } from "../fixtures/clock";
 
 const SESSION_PATH = "/chat/watchlist-session";
 
@@ -47,10 +48,9 @@ const SCORES = {
 };
 
 // A date-bearing collection used by the standalone view-mode reload
-// test. The 15th of the current month keeps records on the default-
-// visible calendar grid without mocking the clock.
-const today = new Date();
-const MID = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-15`;
+// test. The 15th of the fixed clock's month keeps records on the
+// default-visible calendar grid.
+const MID = fixedMonthDay(15);
 
 const EVENTS = {
   collection: {
@@ -155,6 +155,8 @@ async function expectRowOrder(page: Page, order: string[]): Promise<void> {
     await expect(rows.nth(index)).toHaveAttribute("data-testid", `collections-row-${order[index]}`);
   }
 }
+
+test.beforeEach(({ page }) => fixPageClock(page));
 
 test.describe("standalone /collections/:slug — shared state stores", () => {
   test("standalone table sort persists across a reload", async ({ page }) => {

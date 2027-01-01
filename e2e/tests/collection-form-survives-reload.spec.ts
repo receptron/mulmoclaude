@@ -4,12 +4,12 @@
 
 import { test, expect, type Locator, type Page, type Route } from "@playwright/test";
 import { mockAllApis } from "../fixtures/api";
+import { FIXED_NOW, FIXED_TODAY, fixPageClock } from "../fixtures/clock";
 import { ONE_HOUR_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
 
 const SLUG = "news";
 const FIRST_RECORD = { id: "first", title: "First story" };
 const LATE_RECORD = { id: "late", title: "Late story" };
-const TODAY = new Date().toLocaleDateString("sv-SE");
 
 const schema = {
   title: "News",
@@ -127,11 +127,13 @@ async function moveTo(page: Page, address: string): Promise<void> {
 }
 
 async function openTodaysForm(page: Page): Promise<void> {
-  const day = page.getByTestId(`collection-calendar-day-${TODAY}`);
+  const day = page.getByTestId(`collection-calendar-day-${FIXED_TODAY}`);
   await day.focus();
   await day.press("Enter");
   await page.getByTestId("collection-day-view-create").click();
 }
+
+test.beforeEach(({ page }) => fixPageClock(page));
 
 test.describe("a collection form open while its collection is reloaded", () => {
   test.beforeEach(async ({ page }) => {
@@ -270,7 +272,7 @@ test.describe("a collection form open while its collection is reloaded", () => {
   });
 
   test("a form in the calendar's day popup stays when the operation fails, and the error shows after it", async ({ page }) => {
-    await mockCollection(page, { collection: CALENDAR, items: [{ ...FIRST_RECORD, day: TODAY }], reads: 0 });
+    await mockCollection(page, { collection: CALENDAR, items: [{ ...FIRST_RECORD, day: FIXED_TODAY }], reads: 0 });
     const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => ({ error: "google is down" }), 500);
     await page.goto(`/collections/${SLUG}`);
     await page.getByTestId("collection-view-toggle-calendar").click();
@@ -383,7 +385,7 @@ test.describe("a collection form open while its collection is reloaded", () => {
   });
 
   test("a second form from the day popup can be saved while the first one's save is under way", async ({ page }) => {
-    await mockCollection(page, { collection: CALENDAR, items: [{ ...FIRST_RECORD, day: TODAY }], reads: 0 });
+    await mockCollection(page, { collection: CALENDAR, items: [{ ...FIRST_RECORD, day: FIXED_TODAY }], reads: 0 });
     const save = await holdRoute(page, `/api/collections/${SLUG}/items`, () => ({ itemId: LATE_RECORD.id, item: LATE_RECORD }));
     await page.goto(`/collections/${SLUG}`);
     await page.getByTestId("collection-view-toggle-calendar").click();
@@ -420,10 +422,10 @@ test.describe("a collection form open while its collection is reloaded", () => {
   });
 
   test("the record and the day an edit was started from are open again after a held reload", async ({ page }) => {
-    const stored: StoredCollection = { collection: CALENDAR, items: [{ ...FIRST_RECORD, day: TODAY }], reads: 0 };
+    const stored: StoredCollection = { collection: CALENDAR, items: [{ ...FIRST_RECORD, day: FIXED_TODAY }], reads: 0 };
     await mockCollection(page, stored);
     const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => {
-      stored.items = [{ ...FIRST_RECORD, title: "Pushed story", day: TODAY }];
+      stored.items = [{ ...FIRST_RECORD, title: "Pushed story", day: FIXED_TODAY }];
       return { pushed: true, created: 1, updated: 0, conflicts: 0, localDeletes: 0, skipped: [], errors: [] };
     });
     await page.goto(`/collections/${SLUG}`);
@@ -441,7 +443,7 @@ test.describe("a collection form open while its collection is reloaded", () => {
   });
 
   test("a form opened while linked records are still being read stays where it is", async ({ page }) => {
-    const stored: StoredCollection = { collection: LINKED, items: [{ ...FIRST_RECORD, day: TODAY }, LATE_RECORD], reads: 0 };
+    const stored: StoredCollection = { collection: LINKED, items: [{ ...FIRST_RECORD, day: FIXED_TODAY }, LATE_RECORD], reads: 0 };
     await mockCollection(page, stored);
     const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => PUSHED);
     await page.goto(`/collections/${SLUG}`);
@@ -693,7 +695,7 @@ test.describe("a collection view whose saves, reloads and failures overlap", () 
 
   for (const isEdit of [false, true]) {
     test(`a saved record opens although the save of ${isEdit ? "an edit" : "a new record"} begun earlier ends first`, async ({ page }) => {
-      const dated = { ...FIRST_RECORD, day: TODAY };
+      const dated = { ...FIRST_RECORD, day: FIXED_TODAY };
       await mockCollection(page, { collection: LINKED, items: [dated, LATE_RECORD], reads: 0 });
       const path = isEdit ? `/api/collections/${SLUG}/items/${dated.id}` : `/api/collections/${SLUG}/items`;
       const early = await holdRoute(page, path, () => ({ itemId: dated.id, item: dated }));
@@ -755,7 +757,7 @@ test.describe("a collection view whose saves, reloads and failures overlap", () 
   });
 
   test("an address left and asked for again wins over a saved record whose read failed", async ({ page }) => {
-    const stored: StoredCollection = { collection: CALENDAR, items: [{ ...FIRST_RECORD, day: TODAY }, LATE_RECORD], reads: 0 };
+    const stored: StoredCollection = { collection: CALENDAR, items: [{ ...FIRST_RECORD, day: FIXED_TODAY }, LATE_RECORD], reads: 0 };
     await mockCollection(page, stored);
     const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => {
       stored.readsFail = false;
@@ -786,7 +788,7 @@ test.describe("a collection view whose saves, reloads and failures overlap", () 
   });
 
   test("a record picked in the calendar stays in the day popup when a cancelled form's save ends", async ({ page }) => {
-    await mockCollection(page, { collection: LINKED, items: [{ ...FIRST_RECORD, day: TODAY }], reads: 0 });
+    await mockCollection(page, { collection: LINKED, items: [{ ...FIRST_RECORD, day: FIXED_TODAY }], reads: 0 });
     const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => PUSHED);
     const save = await holdRoute(page, `/api/collections/${SLUG}/items`, () => ({ itemId: LATE_RECORD.id, item: LATE_RECORD }));
     await page.goto(`/collections/${SLUG}`);
@@ -809,7 +811,7 @@ test.describe("a collection view whose saves, reloads and failures overlap", () 
       (url) => url.pathname === "/api/collections/people",
       (route) => route.fulfill({ json: { collection: { ...CALENDAR, slug: "people" }, items: [] } }),
     );
-    await reads[0]?.fulfill({ json: { collection: LINKED, items: [{ ...FIRST_RECORD, day: TODAY }, LATE_RECORD] } });
+    await reads[0]?.fulfill({ json: { collection: LINKED, items: [{ ...FIRST_RECORD, day: FIXED_TODAY }, LATE_RECORD] } });
     await expect(page.getByTestId("collection-day-view-detail")).toBeVisible();
   });
 });
@@ -820,7 +822,7 @@ test.describe("what a collection view shows once a reload is done", () => {
   });
 
   test("a record picked in the day popup over a form stays there after the held reload", async ({ page }) => {
-    const dated = { ...FIRST_RECORD, day: TODAY };
+    const dated = { ...FIRST_RECORD, day: FIXED_TODAY };
     await mockCollection(page, { collection: CALENDAR, items: [dated], reads: 0 });
     const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => PUSHED);
     await page.goto(`/collections/${SLUG}`);
@@ -869,7 +871,7 @@ test.describe("what a collection view shows once a reload is done", () => {
   }
 
   test("a new form cancelled in the day popup leaves the day open after a held reload", async ({ page }) => {
-    await mockCollection(page, { collection: CALENDAR, items: [{ ...FIRST_RECORD, day: TODAY }], reads: 0 });
+    await mockCollection(page, { collection: CALENDAR, items: [{ ...FIRST_RECORD, day: FIXED_TODAY }], reads: 0 });
     const push = await holdRoute(page, `/api/collections/${SLUG}/calendar-push`, () => PUSHED);
     await page.goto(`/collections/${SLUG}`);
     await page.getByTestId("collection-view-toggle-calendar").click();
@@ -922,7 +924,9 @@ test.describe("what a collection view shows once a reload is done", () => {
     await page.route(
       (url) => url.pathname === `/api/collections/${SLUG}/view-token`,
       (route) =>
-        route.fulfill({ json: { token: "tok", exp: Date.now() + ONE_HOUR_MS, dataUrl: `/api/collections/${SLUG}/view-data`, capabilities: ["read"] } }),
+        route.fulfill({
+          json: { token: "tok", exp: FIXED_NOW.getTime() + ONE_HOUR_MS, dataUrl: `/api/collections/${SLUG}/view-data`, capabilities: ["read"] },
+        }),
     );
     let framesLoaded = 0;
     await page.route(
