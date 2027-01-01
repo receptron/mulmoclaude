@@ -10,7 +10,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 ## [2.30.0] - 2027-01-01
 
-**A CSV or TSV can be kept as a dataset from a chat, and the app's own saves in a folder take turns.**
+**A CSV or TSV can be kept as a dataset from a chat, and saves from plugins and the document view take turns within a folder.**
 
 Ships `@mulmoclaude/accounting-plugin@6.2.1`, `@mulmoclaude/chart-plugin@6.0.3`, `@mulmoclaude/collection-plugin@7.4.0`, `@mulmoclaude/common@1.6.1`, `@mulmoclaude/core@7.19.0`, `@mulmoclaude/form-plugin@2.3.0`, `@mulmoclaude/google-plugin@6.0.3`, `@mulmoclaude/html-plugin@7.1.1`, `@mulmoclaude/markdown-plugin@9.1.0`, `@mulmoclaude/markdown-utils@4.3.1`, `@mulmoclaude/mulmoscript-plugin@8.2.0`, `@mulmoclaude/spotify-plugin@2.0.5`, `@mulmoclaude/x-plugin@1.0.6`, `@receptron/task-scheduler@2.0.0`.
 
@@ -20,13 +20,13 @@ This release publishes `@mulmoclaude/core@7.19.0`; the others are unchanged.
 
 #### `presentSpreadsheet` can keep a CSV or TSV as a dataset (#3957, PR #3958)
 
-A call with `data: {"import": "artifacts/uploads/sales.csv"}` copies the file into `artifacts/data/` beside a description of how it reads; before, every import was refused. When the name is already taken, the import uses the next free one. Plugins get the same conditional write as `writeIf` on `runtime.files.data`, `config` and `artifacts`.
+A call with `data: {"import": "artifacts/uploads/sales.csv"}` copies the file into `artifacts/data/` beside a description of how it reads; before, every import was refused. When the name is already taken, the import uses the next free one. If saving the description fails, the reply names the copy that is already there. Plugins get the same conditional write as `writeIf` on `runtime.files.data`, `config` and `artifacts`.
 
 ### Changed
 
 #### Saves from plugins and from the document view take turns (#3957, PR #3958)
 
-Writes that the server makes for plugins, for the ShapeScript exports and for a document saved on screen now go one at a time within a folder, so a save cannot slip in between another one's check and its write. Edits made any other way, such as by Claude's own file tools, are not held back.
+Writes that the server makes for plugins, for the ShapeScript exports and for a document saved on screen now go one at a time within a folder, and so do deletions by plugins, so none of them can slip in between another one's check and its write. A write is refused when its folder is replaced by another one meanwhile. Edits made any other way, such as in the Files editor or by Claude's own file tools, are not held back.
 
 `@mulmoclaude/core@7.19.0`: `createByPathFileOps` takes an optional `inTurn`, with which a host makes these saves take turns with its other writers. Without it nothing takes turns, as before. A save now also checks its path again right before writing, and is refused when the file is gone or the path leads elsewhere. Declared ranges are swept to `^7.19.0`; the app needs this version for its document saves to take turns.
 
