@@ -1,5 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mockAllApis } from "../fixtures/api";
+import { FIXED_NOW, fixedMonthDay, fixPageClock } from "../fixtures/clock";
+import { ONE_HOUR_MS } from "../../packages/mulmoclaude/server/utils/time.ts";
+
+test.beforeEach(({ page }) => fixPageClock(page));
 
 // Throwaway reproduction spec for the presentCollection render crash.
 // Captures the FIRST thrown exception (page.on("pageerror")) which the
@@ -205,10 +209,7 @@ test("chatting about a record sends into the session AND dismisses the modal", a
 // that opened it. The standalone page cannot assert the second, because
 // `startChat` navigates to /chat and takes the cell with it; here the seed goes
 // into the running session and nothing moves.
-const DATED_DAY = (() => {
-  const today = new Date();
-  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-15`;
-})();
+const DATED_DAY = fixedMonthDay(15);
 
 const DATED_DETAIL = {
   collection: {
@@ -343,7 +344,7 @@ async function setupWithCustomView(page: Page) {
     (url) => url.pathname === "/api/collections/watchlist/view-token",
     (route) =>
       route.fulfill({
-        json: { token: "view-token-1", exp: Date.now() + 60 * 60 * 1000, dataUrl: "/api/collections/watchlist/view-data", capabilities: ["read"] },
+        json: { token: "view-token-1", exp: FIXED_NOW.getTime() + ONE_HOUR_MS, dataUrl: "/api/collections/watchlist/view-data", capabilities: ["read"] },
       }),
   );
   await page.route(
