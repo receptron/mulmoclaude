@@ -1,6 +1,6 @@
 {
   "name": "mulmoclaude",
-  "version": "2.29.0",
+  "version": "2.30.0",
   "description": "MulmoClaude — GUI-chat with Claude Code + long-term memory. One command to start.",
   "type": "module",
   "bin": {
@@ -37,7 +37,7 @@
     "@mulmoclaude/chart-plugin": "^6.0.3",
     "@mulmoclaude/collection-plugin": "^7.4.0",
     "@mulmoclaude/common": "^1.6.1",
-    "@mulmoclaude/core": "^7.18.0",
+    "@mulmoclaude/core": "^7.19.0",
     "@mulmoclaude/form-plugin": "^2.3.0",
     "@mulmoclaude/google-plugin": "^6.0.3",
     "@mulmoclaude/html-plugin": "^7.1.1",

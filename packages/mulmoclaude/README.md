@@ -23,7 +23,7 @@ Your browser opens to `http://localhost:3001`. That's it. A fresh workspace open
 | ---------------------------------------- | ----------------------------------------------------------------------------------------- |
 | "Write a project proposal"               | Rich markdown document in the canvas                                                      |
 | "Chart last quarter's revenue"           | Interactive ECharts visualization                                                         |
-| "Compare these budgets in a spreadsheet" | Editable workbook with formulas; opens `.xlsx` / `.ods` files                             |
+| "Compare these budgets in a spreadsheet" | Editable workbook with formulas; opens `.xlsx` / `.ods`, keeps a CSV / TSV as a dataset   |
 | "Create a trip plan for Kyoto"           | Illustrated guide with images                                                             |
 | "Set up a todo list"                     | Schema-driven collection with table / kanban / calendar                                   |
 | "Ingest this article: URL"               | Wiki page with `[[links]]` for long-term memory                                           |
