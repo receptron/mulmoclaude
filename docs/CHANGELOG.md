@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 A dataset's description can be paged through its exclusions as well, and a view that is cut ends with the request that goes on. Importing a file whose name would be too long to store beside its description is refused before anything is written.
 
+#### The Teams bridge is on the Microsoft 365 Agents SDK (#3960)
+
+`@mulmobridge/teams` used `botbuilder`, which Microsoft has archived with known vulnerabilities in its dependencies. Environment variables and the Azure setup stay as they are, and the bridge now needs Node.js 22. `MICROSOFT_APP_TYPE=UserAssignedMSI` works without a password; before, no combination of settings could start it.
+
 ## [2.30.0] - 2027-01-01
 
 **A CSV or TSV can be kept as a dataset from a chat, and saves from plugins and the document view take turns within a folder.**

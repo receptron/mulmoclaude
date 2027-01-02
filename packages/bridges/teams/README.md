@@ -2,7 +2,7 @@
 
 > **Experimental** — please test and [report issues](https://github.com/receptron/mulmoclaude/issues/new).
 
-Microsoft Teams bridge for [MulmoClaude](https://github.com/receptron/mulmoclaude). Uses the official [Bot Framework](https://learn.microsoft.com/en-us/azure/bot-service/) webhook protocol via the `botbuilder` SDK. Teams posts activities to the bridge's `/api/messages` endpoint — so this bridge **requires a public URL** (ngrok / Cloudflare Tunnel / reverse proxy).
+Microsoft Teams bridge for [MulmoClaude](https://github.com/receptron/mulmoclaude). Uses the official [Bot Framework](https://learn.microsoft.com/en-us/azure/bot-service/) webhook protocol via the [Microsoft 365 Agents SDK](https://github.com/microsoft/Agents-for-js) (`@microsoft/agents-hosting`). Node.js 22 or later is required. Teams posts activities to the bridge's `/api/messages` endpoint — so this bridge **requires a public URL** (ngrok / Cloudflare Tunnel / reverse proxy).
 
 ## Setup
 
@@ -82,16 +82,16 @@ Message your bot in Teams — DM or @mention in a channel — and you'll get a r
 
 ## Environment variables
 
-| Variable                  | Required    | Default                                              | Description                                                        |
-| ------------------------- | ----------- | ---------------------------------------------------- | ------------------------------------------------------------------ |
-| `MICROSOFT_APP_ID`        | yes         | —                                                    | Azure Bot App ID (aka MicrosoftAppId)                              |
-| `MICROSOFT_APP_PASSWORD`  | yes         | —                                                    | Azure Bot client secret                                            |
-| `MICROSOFT_APP_TYPE`      | no          | `MultiTenant`                                        | `MultiTenant` / `SingleTenant` / `UserAssignedMSI`                 |
-| `MICROSOFT_APP_TENANT_ID` | conditional | —                                                    | Required when `MICROSOFT_APP_TYPE=SingleTenant`                    |
-| `TEAMS_BRIDGE_PORT`       | no          | `3006`                                               | HTTP port to listen on (`0` asks the OS for a free port)           |
-| `TEAMS_ALLOWED_USERS`     | no          | (all)                                                | CSV of AAD user object IDs — empty = accept everyone in the tenant |
-| `MULMOCLAUDE_AUTH_TOKEN`  | no          | auto                                                 | MulmoClaude bearer token override                                  |
-| `MULMOCLAUDE_API_URL`     | no          | auto (`.server-port`; waits if nothing is published) | MulmoClaude server URL                                             |
+| Variable                  | Required    | Default                                              | Description                                                                       |
+| ------------------------- | ----------- | ---------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `MICROSOFT_APP_ID`        | yes         | —                                                    | Azure Bot App ID (aka MicrosoftAppId)                                             |
+| `MICROSOFT_APP_PASSWORD`  | conditional | —                                                    | Azure Bot client secret. Leave it unset when `MICROSOFT_APP_TYPE=UserAssignedMSI` |
+| `MICROSOFT_APP_TYPE`      | no          | `MultiTenant`                                        | `MultiTenant` / `SingleTenant` / `UserAssignedMSI`                                |
+| `MICROSOFT_APP_TENANT_ID` | conditional | —                                                    | Required when `MICROSOFT_APP_TYPE` is `SingleTenant` or `UserAssignedMSI`         |
+| `TEAMS_BRIDGE_PORT`       | no          | `3006`                                               | HTTP port to listen on (`0` asks the OS for a free port)                          |
+| `TEAMS_ALLOWED_USERS`     | no          | (all)                                                | CSV of AAD user object IDs — empty = accept everyone in the tenant                |
+| `MULMOCLAUDE_AUTH_TOKEN`  | no          | auto                                                 | MulmoClaude bearer token override                                                 |
+| `MULMOCLAUDE_API_URL`     | no          | auto (`.server-port`; waits if nothing is published) | MulmoClaude server URL                                                            |
 
 An unusable value (a typo, a number outside 0-65535) stops the bridge with a message naming
 the variable, rather than silently starting on the default. A port already in use is reported
@@ -122,19 +122,19 @@ Recommended: at least 32 characters of random data (the server logs a warning at
 
 ## How it works
 
-1. Teams sends every user activity to `POST /api/messages` signed with a Bearer JWT issued by Azure AD. The Bot Framework SDK validates the token against Azure's JWKS using the configured `MICROSOFT_APP_ID` + `MICROSOFT_APP_PASSWORD`.
+1. Teams sends every user activity to `POST /api/messages` with a signed Bearer JWT. The SDK verifies its signature against the Bot Framework's published keys and its audience against `MICROSOFT_APP_ID`; the bridge then refuses it unless the Bot Framework issued it for the activity's own service URL.
 2. For `type=message` activities, the bridge caches a conversation reference (needed for server-initiated pushes), then forwards `activity.text` to MulmoClaude keyed by `activity.conversation.id`.
 3. Replies go back via `TurnContext.sendActivity`, chunked at ~28 k chars.
-4. When MulmoClaude pushes an event (e.g. scheduler notification), the bridge uses `adapter.continueConversationAsync` with the cached reference to deliver it to Teams.
+4. When MulmoClaude pushes an event (e.g. scheduler notification), the bridge uses `adapter.continueConversation` with the cached reference to deliver it to Teams.
 
 ## Troubleshooting
 
-| Symptom                        | Cause                                          | Fix                                                                      |
-| ------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------ |
-| 401 on `/api/messages`         | Wrong app ID / password                        | Double-check Azure Bot → Configuration                                   |
-| Bot doesn't reply in Teams     | Messaging endpoint not set or tunnel URL stale | Update Azure Bot → Configuration → Messaging endpoint                    |
-| `ngrok` URL changes on restart | Free ngrok plan assigns random URLs            | Use a reserved domain, Cloudflare Tunnel, or static ingress              |
-| Push messages dropped          | No conversation reference yet cached           | User must message the bot first — push works from the second turn onward |
+| Symptom                        | Cause                                                            | Fix                                                                      |
+| ------------------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| 401 on `/api/messages`         | Wrong app ID, or the request did not come from the Bot Framework | `MICROSOFT_APP_ID` must match Azure Bot → Configuration                  |
+| Bot doesn't reply in Teams     | Messaging endpoint not set or tunnel URL stale                   | Update Azure Bot → Configuration → Messaging endpoint                    |
+| `ngrok` URL changes on restart | Free ngrok plan assigns random URLs                              | Use a reserved domain, Cloudflare Tunnel, or static ingress              |
+| Push messages dropped          | No conversation reference yet cached                             | User must message the bot first — push works from the second turn onward |
 
 ## Security notes
 

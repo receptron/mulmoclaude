@@ -1,12 +1,12 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import type { Activity } from "botbuilder";
+import type { Activity } from "@microsoft/agents-activity";
 import { extractIncomingMessage } from "../src/parse.js";
 
 /** `Partial<Activity>` rejects `{ from: undefined }` under
  *  `exactOptionalPropertyTypes` — an absent key and an explicit `undefined` are
- *  different types. The tests below pass the latter on purpose: the Bot
- *  Framework hands us activities with these fields present and undefined, and
+ *  different types. The tests below pass the latter on purpose: the SDK
+ *  hands us activities with these fields present and undefined, and
  *  that is the case `extractIncomingMessage` has to survive. */
 type ActivityOverrides = { [K in keyof Activity]?: Activity[K] | undefined };
 
