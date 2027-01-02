@@ -18,12 +18,12 @@
 //   TEAMS_ALLOWED_USERS    — CSV of AAD user object IDs (empty = all)
 
 import "dotenv/config";
-import { CloudAdapter } from "@microsoft/agents-hosting";
 import { createBridgeClient, installProcessGuards } from "@mulmobridge/client";
 import { listenWebhook } from "@mulmobridge/webhook-runtime";
 import { parseCsvSet } from "@mulmoclaude/common";
+import { createTeamsAdapter } from "./adapter.js";
 import { createTeamsApp } from "./app.js";
-import { asOnlyConnection, readTeamsAuth, type TeamsAuth } from "./auth.js";
+import { readTeamsAuth, type TeamsAuth } from "./auth.js";
 import { startTeamsBot } from "./bot.js";
 
 const TRANSPORT_ID = "teams";
@@ -42,16 +42,7 @@ const auth = readAuthOrExit();
 
 const allowedUsers = parseCsvSet(process.env.TEAMS_ALLOWED_USERS);
 
-const adapter = new CloudAdapter(asOnlyConnection(auth));
-
-adapter.onTurnError = async (context, err) => {
-  console.error(`[teams] turn error: ${err instanceof Error ? err.message : String(err)}`);
-  try {
-    await context.sendActivity("Error: bridge encountered an internal error.");
-  } catch {
-    /* swallow — secondary failures shouldn't crash the process */
-  }
-};
+const adapter = createTeamsAdapter(auth);
 
 const mulmo = createBridgeClient({ transportId: TRANSPORT_ID });
 

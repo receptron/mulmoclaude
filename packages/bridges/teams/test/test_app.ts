@@ -4,14 +4,19 @@ import { generateKeyPairSync, sign, type KeyObject } from "node:crypto";
 import http, { type Server } from "node:http";
 import https from "node:https";
 import { CloudAdapter } from "@microsoft/agents-hosting";
+import { createTeamsAdapter } from "../src/adapter.js";
 import { createTeamsApp } from "../src/app.js";
-import { asOnlyConnection, readTeamsAuth } from "../src/auth.js";
+import { readTeamsAuth } from "../src/auth.js";
 
 type Adapter = Parameters<typeof createTeamsApp>[0]["adapter"];
 type OnTurn = Parameters<typeof createTeamsApp>[0]["onTurn"];
 
 const SERVICE_URL = "https://smba.trafficmanager.net/emea/";
 const CHANNEL_CLAIMS = { iss: "https://api.botframework.com", serviceurl: SERVICE_URL };
+const SECOND_MS = 1_000;
+const ONE_MINUTE_S = 60;
+const ONE_HOUR_S = 60 * ONE_MINUTE_S;
+const secondsFromNow = (offset_s: number) => Math.floor(Date.now() / SECOND_MS) + offset_s;
 const servers: Server[] = [];
 after(() => servers.forEach((server) => server.close()));
 
@@ -145,8 +150,7 @@ describe("createTeamsApp with signed tokens", () => {
   const entraKey = generateKeyPairSync("rsa", { modulusLength: 2048 });
 
   const signToken = (privateKey: KeyObject, claims: Record<string, unknown> = {}) => {
-    const now = Math.floor(Date.now() / 1000);
-    const payload = { ...CHANNEL_CLAIMS, aud: "app-id", nbf: now - 60, exp: now + 600, ...claims };
+    const payload = { ...CHANNEL_CLAIMS, aud: "app-id", nbf: secondsFromNow(-ONE_MINUTE_S), exp: secondsFromNow(ONE_HOUR_S), ...claims };
     const unsigned = [{ alg: "RS256", typ: "JWT", kid: KEY_ID }, payload].map((part) => Buffer.from(JSON.stringify(part)).toString("base64url")).join(".");
     return `${unsigned}.${sign("RSA-SHA256", Buffer.from(unsigned), privateKey).toString("base64url")}`;
   };
@@ -169,7 +173,7 @@ describe("createTeamsApp with signed tokens", () => {
   it("accepts only a current token for this app that the Bot Framework signed", async () => {
     const result = readTeamsAuth({ MICROSOFT_APP_ID: "app-id", MICROSOFT_APP_PASSWORD: "app-secret" });
     assert.ok(result.ok);
-    const adapter = new CloudAdapter(asOnlyConnection(result.auth));
+    const adapter = createTeamsAdapter(result.auth);
     let processed = 0;
     adapter.process = async (__req, res) => {
       processed += 1;
@@ -179,11 +183,10 @@ describe("createTeamsApp with signed tokens", () => {
     const statusFor = async (token: string) => (await postActivity(baseUrl, { authorization: `Bearer ${token}` })).status;
 
     assert.equal(await statusFor(signToken(channelKey.privateKey)), 200);
-    const anHourAgo = Math.floor(Date.now() / 1000) - 3600;
     const refused = {
       "another key": signToken(entraKey.privateKey),
       "another app": signToken(channelKey.privateKey, { aud: "other-app" }),
-      expired: signToken(channelKey.privateKey, { exp: anHourAgo }),
+      expired: signToken(channelKey.privateKey, { exp: secondsFromNow(-ONE_HOUR_S) }),
       "another service URL": signToken(channelKey.privateKey, { serviceurl: "https://elsewhere.example/" }),
       "another issuer": signToken(entraKey.privateKey, { iss: "https://login.microsoftonline.com/tenant/v2.0" }),
     };
