@@ -54,7 +54,11 @@ export function createTeamsBot({ adapter, clientId, allowedUsers, send }: TeamsB
       console.warn(`[teams] push dropped — no conversation reference for chatId=${chatId}`);
       return;
     }
-    await adapter.continueConversation(clientId, ref, (context) => sendChunked(context, message));
+    try {
+      await adapter.continueConversation(clientId, ref, (context) => sendChunked(context, message));
+    } catch (err) {
+      console.error(`[teams] push send failed: ${err}`);
+    }
   };
 
   return { onTurn, onPush };

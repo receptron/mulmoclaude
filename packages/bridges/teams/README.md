@@ -85,16 +85,17 @@ Message your bot in Teams — DM or @mention in a channel — and you'll get a r
 
 ## Environment variables
 
-| Variable                  | Required    | Default                                              | Description                                                                       |
-| ------------------------- | ----------- | ---------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `MICROSOFT_APP_ID`        | yes         | —                                                    | Azure Bot App ID (aka MicrosoftAppId)                                             |
-| `MICROSOFT_APP_PASSWORD`  | conditional | —                                                    | Azure Bot client secret. Leave it unset when `MICROSOFT_APP_TYPE=UserAssignedMSI` |
-| `MICROSOFT_APP_TYPE`      | no          | `MultiTenant`                                        | `MultiTenant` / `SingleTenant` / `UserAssignedMSI`                                |
-| `MICROSOFT_APP_TENANT_ID` | conditional | —                                                    | Required when `MICROSOFT_APP_TYPE` is `SingleTenant` or `UserAssignedMSI`         |
-| `TEAMS_BRIDGE_PORT`       | no          | `3006`                                               | HTTP port to listen on (`0` asks the OS for a free port)                          |
-| `TEAMS_ALLOWED_USERS`     | no          | (all)                                                | CSV of AAD user object IDs — empty = accept everyone in the tenant                |
-| `MULMOCLAUDE_AUTH_TOKEN`  | no          | auto                                                 | MulmoClaude bearer token override                                                 |
-| `MULMOCLAUDE_API_URL`     | no          | auto (`.server-port`; waits if nothing is published) | MulmoClaude server URL                                                            |
+| Variable                  | Required    | Default                                              | Description                                                                                                                                                                        |
+| ------------------------- | ----------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MICROSOFT_APP_ID`        | yes         | —                                                    | Azure Bot App ID (aka MicrosoftAppId)                                                                                                                                              |
+| `MICROSOFT_APP_PASSWORD`  | conditional | —                                                    | Azure Bot client secret. Leave it unset when `MICROSOFT_APP_TYPE=UserAssignedMSI`                                                                                                  |
+| `MICROSOFT_APP_TYPE`      | no          | `MultiTenant`                                        | `MultiTenant` / `SingleTenant` / `UserAssignedMSI`                                                                                                                                 |
+| `MICROSOFT_APP_TENANT_ID` | conditional | —                                                    | Required when `MICROSOFT_APP_TYPE` is `SingleTenant` or `UserAssignedMSI`                                                                                                          |
+| `TEAMS_BRIDGE_PORT`       | no          | `3006`                                               | HTTP port to listen on (`0` asks the OS for a free port)                                                                                                                           |
+| `TEAMS_ALLOWED_USERS`     | no          | (all)                                                | CSV of AAD user object IDs — empty = accept everyone in the tenant                                                                                                                 |
+| `BRIDGE_TRUST_PROXY`      | no          | `false`                                              | Requests are limited to 120 a minute per address, and behind a tunnel or proxy they all share one. Set to the number of proxies in front (e.g. `1`) to count real client addresses |
+| `MULMOCLAUDE_AUTH_TOKEN`  | no          | auto                                                 | MulmoClaude bearer token override                                                                                                                                                  |
+| `MULMOCLAUDE_API_URL`     | no          | auto (`.server-port`; waits if nothing is published) | MulmoClaude server URL                                                                                                                                                             |
 
 An unusable value (a typo, a number outside 0-65535) stops the bridge with a message naming
 the variable, rather than silently starting on the default. A port already in use is reported

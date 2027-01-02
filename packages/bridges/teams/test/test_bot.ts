@@ -29,10 +29,10 @@ class RecordingAdapter extends CloudAdapter {
   }
 }
 
-const message = (text: string, aadObjectId = "user-1") =>
+const message = (text: string, { aadObjectId = "user-1", activityId = "activity-1" } = {}) =>
   Activity.fromObject({
     type: "message",
-    id: "activity-1",
+    id: activityId,
     channelId: "msteams",
     serviceUrl: SERVICE_URL,
     from: { id: "29:x", aadObjectId },
@@ -75,22 +75,34 @@ describe("createTeamsBot", () => {
 
   it("ignores a user who is not allowed, and keeps no reference for a push", async () => {
     const bot = makeBot(["user-1"]);
-    await bot.onTurn(new TurnContext(adapter, message("hello", "user-2")));
+    await bot.onTurn(new TurnContext(adapter, message("hello", { aadObjectId: "user-2" })));
     await bot.onPush({ chatId: "conv-1", message: "news" });
     assert.deepEqual(asked, []);
     assert.deepEqual(adapter.sent, []);
   });
 
-  it("sends a push to a conversation it has seen, as this app", async () => {
+  it("sends a push to a conversation it has seen, as this app, in reply to its latest message", async () => {
     const bot = makeBot();
     await bot.onTurn(new TurnContext(adapter, message("hello")));
+    await bot.onTurn(new TurnContext(adapter, message("again", { activityId: "activity-2" })));
     adapter.sent = [];
     await bot.onPush({ chatId: "conv-1", message: "news" });
     await bot.onPush({ chatId: "conv-2", message: "lost" });
     assert.deepEqual(adapter.resumedAs, [CLIENT_ID]);
-    assert.deepEqual(
-      adapter.sent.map(({ text, conversationId, serviceUrl }) => [text, conversationId, serviceUrl]),
-      [["news", "conv-1", SERVICE_URL]],
-    );
+    assert.deepEqual(adapter.sent, [{ text: "news", conversationId: "conv-1", serviceUrl: SERVICE_URL, replyToId: "activity-2" }]);
+  });
+
+  it("survives a failure to ask, to answer or to push", async () => {
+    const unreachable = async () => {
+      throw new Error("unreachable");
+    };
+    const deps = { adapter, clientId: CLIENT_ID, allowedUsers: new Set<string>() };
+    await createTeamsBot({ ...deps, send: unreachable }).onTurn(new TurnContext(adapter, message("hello")));
+
+    const bot = makeBot();
+    adapter.sendActivities = unreachable;
+    await bot.onTurn(new TurnContext(adapter, message("hello")));
+    await bot.onPush({ chatId: "conv-1", message: "news" });
+    assert.deepEqual(adapter.resumedAs, [CLIENT_ID]);
   });
 });

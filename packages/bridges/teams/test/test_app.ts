@@ -81,7 +81,15 @@ describe("createTeamsApp", () => {
     const fail = async () => {
       throw new Error("secret detail");
     };
-    const failing = [verifiedAdapter(CHANNEL_CLAIMS, fail), { authorizeRequest: fail, process: fail }];
+    const failAtOnce = () => {
+      throw new Error("secret detail");
+    };
+    const failing = [
+      verifiedAdapter(CHANNEL_CLAIMS, fail),
+      verifiedAdapter(CHANNEL_CLAIMS, failAtOnce),
+      { authorizeRequest: fail, process: fail },
+      { authorizeRequest: failAtOnce, process: fail },
+    ];
     for (const adapter of failing) {
       const res = await postActivity(await listen(adapter));
       assert.equal(res.status, 500);

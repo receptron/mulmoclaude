@@ -63,7 +63,7 @@ const bot = createTeamsBot({
 });
 
 mulmo.onPush((pushEvent) => {
-  bot.onPush(pushEvent).catch((err) => console.error(`[teams] push send failed: ${err}`));
+  void bot.onPush(pushEvent);
 });
 
 const app = createTeamsApp({ adapter, transportId: TRANSPORT_ID, onTurn: bot.onTurn });
