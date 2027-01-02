@@ -1,18 +1,22 @@
-import { after, describe, it } from "node:test";
+import { after, before, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
-import type { Server } from "node:http";
+import { generateKeyPairSync, sign, type KeyObject } from "node:crypto";
+import http, { type Server } from "node:http";
+import https from "node:https";
 import { CloudAdapter } from "@microsoft/agents-hosting";
 import { createTeamsApp } from "../src/app.js";
+import { asOnlyConnection, readTeamsAuth } from "../src/auth.js";
 
 type Adapter = Parameters<typeof createTeamsApp>[0]["adapter"];
+type OnTurn = Parameters<typeof createTeamsApp>[0]["onTurn"];
 
 const SERVICE_URL = "https://smba.trafficmanager.net/emea/";
 const CHANNEL_CLAIMS = { iss: "https://api.botframework.com", serviceurl: SERVICE_URL };
 const servers: Server[] = [];
 after(() => servers.forEach((server) => server.close()));
 
-async function listen(adapter: Adapter): Promise<string> {
-  const app = createTeamsApp({ adapter, transportId: "teams", onTurn: async () => {} });
+async function listen(adapter: Adapter, onTurn: OnTurn = async () => {}): Promise<string> {
+  const app = createTeamsApp({ adapter, transportId: "teams", onTurn });
   const server = app.listen(0, "127.0.0.1");
   servers.push(server);
   await new Promise((resolve) => server.once("listening", resolve));
@@ -43,8 +47,9 @@ describe("createTeamsApp", () => {
   it("refuses a request without a usable bearer token", async () => {
     const adapter = new CloudAdapter({ clientId: "app-id", clientSecret: "app-secret" });
     let processed = 0;
-    adapter.process = async () => {
+    adapter.process = async (__req, res) => {
       processed += 1;
+      res.status(200).end();
     };
     const baseUrl = await listen(adapter);
     const statuses = await Promise.all([
@@ -68,13 +73,15 @@ describe("createTeamsApp", () => {
     assert.equal(processed, 0);
   });
 
-  it("hands a channel request to the adapter", async () => {
-    const baseUrl = await listen(
-      verifiedAdapter(CHANNEL_CLAIMS, async (__req, res) => {
-        res.status(200).end();
-      }),
-    );
-    assert.equal((await postActivity(baseUrl)).status, 200);
+  it("hands a channel request to the adapter, with the bot's own handler", async () => {
+    const handlers: unknown[] = [];
+    const onTurn: OnTurn = async () => {};
+    const adapter = verifiedAdapter(CHANNEL_CLAIMS, async (__req, res, logic) => {
+      handlers.push(logic);
+      res.status(200).end();
+    });
+    assert.equal((await postActivity(await listen(adapter, onTurn))).status, 200);
+    assert.deepEqual(handlers, [onTurn]);
   });
 
   it("answers an error without details, wherever it is raised", async () => {
@@ -128,5 +135,61 @@ describe("createTeamsApp", () => {
     const baseUrl = await listen(verifiedAdapter({}, async () => {}));
     const res = await fetch(`${baseUrl}/health`);
     assert.deepEqual(await res.json(), { status: "ok", transport: "teams" });
+  });
+});
+
+describe("createTeamsApp with signed tokens", () => {
+  const KEY_ID = "key-1";
+  const CHANNEL_KEYS_HOST = "login.botframework.com";
+  const channelKey = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const entraKey = generateKeyPairSync("rsa", { modulusLength: 2048 });
+
+  const signToken = (privateKey: KeyObject, claims: Record<string, unknown> = {}) => {
+    const now = Math.floor(Date.now() / 1000);
+    const payload = { ...CHANNEL_CLAIMS, aud: "app-id", nbf: now - 60, exp: now + 600, ...claims };
+    const unsigned = [{ alg: "RS256", typ: "JWT", kid: KEY_ID }, payload].map((part) => Buffer.from(JSON.stringify(part)).toString("base64url")).join(".");
+    return `${unsigned}.${sign("RSA-SHA256", Buffer.from(unsigned), privateKey).toString("base64url")}`;
+  };
+
+  before(async () => {
+    const keyServer = http.createServer((req, res) => {
+      const { publicKey } = req.headers["x-key-host"] === CHANNEL_KEYS_HOST ? channelKey : entraKey;
+      res.end(JSON.stringify({ keys: [{ ...publicKey.export({ format: "jwk" }), kid: KEY_ID, use: "sig", alg: "RS256" }] }));
+    });
+    servers.push(keyServer);
+    await new Promise<void>((resolve) => keyServer.listen(0, "127.0.0.1", resolve));
+    const address = keyServer.address();
+    assert.ok(address !== null && typeof address === "object");
+    mock.method(https, "request", (options: https.RequestOptions, onResponse: (res: http.IncomingMessage) => void) =>
+      http.request({ host: "127.0.0.1", port: address.port, headers: { "x-key-host": options.hostname ?? "" } }, onResponse),
+    );
+  });
+  after(() => mock.restoreAll());
+
+  it("accepts only a current token for this app that the Bot Framework signed", async () => {
+    const result = readTeamsAuth({ MICROSOFT_APP_ID: "app-id", MICROSOFT_APP_PASSWORD: "app-secret" });
+    assert.ok(result.ok);
+    const adapter = new CloudAdapter(asOnlyConnection(result.auth));
+    let processed = 0;
+    adapter.process = async (__req, res) => {
+      processed += 1;
+      res.status(200).end();
+    };
+    const baseUrl = await listen(adapter);
+    const statusFor = async (token: string) => (await postActivity(baseUrl, { authorization: `Bearer ${token}` })).status;
+
+    assert.equal(await statusFor(signToken(channelKey.privateKey)), 200);
+    const anHourAgo = Math.floor(Date.now() / 1000) - 3600;
+    const refused = {
+      "another key": signToken(entraKey.privateKey),
+      "another app": signToken(channelKey.privateKey, { aud: "other-app" }),
+      expired: signToken(channelKey.privateKey, { exp: anHourAgo }),
+      "another service URL": signToken(channelKey.privateKey, { serviceurl: "https://elsewhere.example/" }),
+      "another issuer": signToken(entraKey.privateKey, { iss: "https://login.microsoftonline.com/tenant/v2.0" }),
+    };
+    for (const [reason, token] of Object.entries(refused)) {
+      assert.equal(await statusFor(token), 401, reason);
+    }
+    assert.equal(processed, 1);
   });
 });

@@ -24,7 +24,7 @@ import { listenWebhook } from "@mulmobridge/webhook-runtime";
 import { parseCsvSet } from "@mulmoclaude/common";
 import { createTeamsApp } from "./app.js";
 import { asOnlyConnection, readTeamsAuth, type TeamsAuth } from "./auth.js";
-import { createTeamsBot } from "./bot.js";
+import { startTeamsBot } from "./bot.js";
 
 const TRANSPORT_ID = "teams";
 
@@ -55,18 +55,9 @@ adapter.onTurnError = async (context, err) => {
 
 const mulmo = createBridgeClient({ transportId: TRANSPORT_ID });
 
-const bot = createTeamsBot({
-  adapter,
-  clientId: auth.clientId,
-  allowedUsers,
-  send: (chatId, text) => mulmo.send(chatId, text),
-});
+const onTurn = startTeamsBot({ adapter, clientId: auth.clientId, allowedUsers, mulmo });
 
-mulmo.onPush((pushEvent) => {
-  void bot.onPush(pushEvent);
-});
-
-const app = createTeamsApp({ adapter, transportId: TRANSPORT_ID, onTurn: bot.onTurn });
+const app = createTeamsApp({ adapter, transportId: TRANSPORT_ID, onTurn });
 
 listenWebhook(app, { envVar: "TEAMS_BRIDGE_PORT", fallback: 3006 }, (port) => {
   console.log("MulmoClaude Teams bridge");
