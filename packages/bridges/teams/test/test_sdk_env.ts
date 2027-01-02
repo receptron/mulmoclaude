@@ -14,12 +14,13 @@ Object.assign(process.env, {
 
 it("the SDK's own environment variables do not replace the bridge's settings", async () => {
   const { CloudAdapter } = await import("@microsoft/agents-hosting");
-  const { asOnlyConnection, readTeamsAuth } = await import("../src/auth.js");
+  const { createTeamsAdapter } = await import("../src/adapter.js");
+  const { readTeamsAuth } = await import("../src/auth.js");
   const result = readTeamsAuth({ MICROSOFT_APP_ID: "my-app", MICROSOFT_APP_PASSWORD: "my-secret" });
   assert.ok(result.ok);
   assert.equal(new CloudAdapter(result.auth).getClientId(), "other-app");
 
-  const adapter = new CloudAdapter(asOnlyConnection(result.auth));
+  const adapter = createTeamsAdapter(result.auth);
   assert.equal(adapter.getClientId(), "my-app");
   const settings = adapter.connectionManager.getTokenProvider({ aud: "my-app" }, "https://smba.trafficmanager.net/emea/").connectionSettings;
   assert.equal(settings?.clientId, "my-app");
