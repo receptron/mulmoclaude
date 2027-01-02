@@ -35,6 +35,21 @@ export function readTeamsAuth(env: TeamsEnv): TeamsAuthResult {
   }
 }
 
+const CONNECTION_NAME = "serviceConnection";
+
+/**
+ * The SDK fills gaps from environment variables of its own (`clientId`,
+ * `tenantId`, `connections__*`), and a `connections__*` entry replaces the
+ * settings passed to it. Naming our connection as the only one prevents both.
+ */
+export function asOnlyConnection(auth: TeamsAuth): AuthConfiguration {
+  return {
+    ...auth,
+    connections: new Map([[CONNECTION_NAME, auth]]),
+    connectionsMap: [{ serviceUrl: "*", connection: CONNECTION_NAME }],
+  };
+}
+
 interface ChannelClaims {
   iss?: unknown;
   serviceurl?: unknown;

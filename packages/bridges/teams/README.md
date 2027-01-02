@@ -2,7 +2,7 @@
 
 > **Experimental** — please test and [report issues](https://github.com/receptron/mulmoclaude/issues/new).
 
-Microsoft Teams bridge for [MulmoClaude](https://github.com/receptron/mulmoclaude). Uses the official [Bot Framework](https://learn.microsoft.com/en-us/azure/bot-service/) webhook protocol via the [Microsoft 365 Agents SDK](https://github.com/microsoft/Agents-for-js) (`@microsoft/agents-hosting`). Node.js 22 or later is required. Teams posts activities to the bridge's `/api/messages` endpoint — so this bridge **requires a public URL** (ngrok / Cloudflare Tunnel / reverse proxy).
+Microsoft Teams bridge for [MulmoClaude](https://github.com/receptron/mulmoclaude). Uses the official [Bot Framework](https://learn.microsoft.com/en-us/azure/bot-service/) webhook protocol via the [Microsoft 365 Agents SDK](https://github.com/microsoft/Agents-for-js) (`@microsoft/agents-hosting`). Node.js 22.12 or later is required. Teams posts activities to the bridge's `/api/messages` endpoint — so this bridge **requires a public URL** (ngrok / Cloudflare Tunnel / reverse proxy).
 
 ## Setup
 
@@ -14,9 +14,10 @@ Teams is the most involved bridge because of Azure AD. Plan ~15 min.
 2. Bot handle: pick one (e.g. `mulmobridge-bot`).
 3. Subscription / Resource Group: any (free tier works).
 4. Pricing tier: **F0** (free) or **S1**.
-5. Microsoft App ID → **Create new Microsoft App ID** → **Multi-tenant** (recommended).
+5. Microsoft App ID → **Create new Microsoft App ID** → **Single Tenant**. Azure no longer creates multi-tenant bots; an existing one keeps working.
 6. Create, then open the resource → **Configuration**:
    - Copy **Microsoft App ID** → this is `MICROSOFT_APP_ID`.
+   - Copy **App Tenant ID** → this is `MICROSOFT_APP_TENANT_ID`.
    - Click **Manage Password** → **New client secret** → copy the **Value** (once only) → this is `MICROSOFT_APP_PASSWORD`.
 7. Still in **Configuration**, set **Messaging endpoint** to `https://<your-public-url>/api/messages` (fill in after you start the bridge + tunnel).
 
@@ -75,6 +76,8 @@ ngrok http 3006
 # With real MulmoClaude
 MICROSOFT_APP_ID=... \
 MICROSOFT_APP_PASSWORD=... \
+MICROSOFT_APP_TYPE=SingleTenant \
+MICROSOFT_APP_TENANT_ID=... \
 npx @mulmobridge/teams
 ```
 
@@ -141,7 +144,7 @@ Recommended: at least 32 characters of random data (the server logs a warning at
 - The client secret grants bot-impersonation in the entire AAD tenant. Store it as a proper secret (env var, vault, Azure Key Vault) and rotate on schedule.
 - Teams endpoints must be HTTPS — Azure rejects plain HTTP messaging endpoints. Use a tunnel with a valid cert.
 - Use `TEAMS_ALLOWED_USERS` (AAD user object IDs) to restrict access when deploying to a multi-user tenant.
-- Bot Framework requires Azure AD — there is no passwordless / self-hosted path. For a fully self-hosted Teams alternative, consider `@mulmobridge/mattermost` or `@mulmobridge/rocketchat`.
+- Bot Framework requires Azure AD — there is no self-hosted path. For a fully self-hosted Teams alternative, consider `@mulmobridge/mattermost` or `@mulmobridge/rocketchat`.
 
 ## Ecosystem
 

@@ -77,15 +77,43 @@ describe("createTeamsApp", () => {
     assert.equal((await postActivity(baseUrl)).status, 200);
   });
 
-  it("answers 500 without details when the adapter throws", async () => {
+  it("answers an error without details, wherever it is raised", async () => {
+    const fail = async () => {
+      throw new Error("secret detail");
+    };
+    const failing = [verifiedAdapter(CHANNEL_CLAIMS, fail), { authorizeRequest: fail, process: fail }];
+    for (const adapter of failing) {
+      const res = await postActivity(await listen(adapter));
+      assert.equal(res.status, 500);
+      assert.doesNotMatch(await res.text(), /secret detail/);
+    }
+  });
+
+  it("answers 400 without details for a body that is not JSON", async () => {
+    const baseUrl = await listen(verifiedAdapter(CHANNEL_CLAIMS, async () => {}));
+    const res = await fetch(`${baseUrl}/api/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: "{" });
+    assert.equal(res.status, 400);
+    assert.equal(await res.text(), "Bad Request");
+  });
+
+  it("closes a response that was left half written", async () => {
     const baseUrl = await listen(
-      verifiedAdapter(CHANNEL_CLAIMS, async () => {
+      verifiedAdapter(CHANNEL_CLAIMS, async (__req, res) => {
+        if ("write" in res && typeof res.write === "function") res.write("partial");
         throw new Error("secret detail");
       }),
     );
-    const res = await postActivity(baseUrl);
-    assert.equal(res.status, 500);
-    assert.doesNotMatch(await res.text(), /secret detail/);
+    assert.equal(await (await postActivity(baseUrl)).text(), "partial");
+  });
+
+  it("limits how often one address may call", async () => {
+    const baseUrl = await listen(
+      verifiedAdapter({}, async (__req, res) => {
+        res.status(200).end();
+      }),
+    );
+    const responses = await Promise.all(Array.from({ length: 121 }, () => postActivity(baseUrl)));
+    assert.equal(responses.filter((res) => res.status === 429).length, 1);
   });
 
   it("serves the health check without a token", async () => {

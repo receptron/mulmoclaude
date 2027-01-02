@@ -18,19 +18,17 @@
 //   TEAMS_ALLOWED_USERS    — CSV of AAD user object IDs (empty = all)
 
 import "dotenv/config";
-import { CloudAdapter, type TurnContext } from "@microsoft/agents-hosting";
-import type { ConversationReference } from "@microsoft/agents-activity";
-import { createBridgeClient, chunkText, formatAckReply, installProcessGuards } from "@mulmobridge/client";
+import { CloudAdapter } from "@microsoft/agents-hosting";
+import { createBridgeClient, installProcessGuards } from "@mulmobridge/client";
 import { listenWebhook } from "@mulmobridge/webhook-runtime";
 import { parseCsvSet } from "@mulmoclaude/common";
 import { createTeamsApp } from "./app.js";
-import { readTeamsAuth, type TeamsAuth } from "./auth.js";
-import { extractIncomingMessage } from "./parse.js";
+import { asOnlyConnection, readTeamsAuth, type TeamsAuth } from "./auth.js";
+import { createTeamsBot } from "./bot.js";
 
 const TRANSPORT_ID = "teams";
 
 installProcessGuards({ name: TRANSPORT_ID });
-const MAX_TEAMS_TEXT = 28_000; // Teams message limit is 40k; leave headroom for formatting
 
 function readAuthOrExit(): TeamsAuth {
   const result = readTeamsAuth(process.env);
@@ -43,9 +41,8 @@ function readAuthOrExit(): TeamsAuth {
 const auth = readAuthOrExit();
 
 const allowedUsers = parseCsvSet(process.env.TEAMS_ALLOWED_USERS);
-const allowAll = allowedUsers.size === 0;
 
-const adapter = new CloudAdapter(auth);
+const adapter = new CloudAdapter(asOnlyConnection(auth));
 
 adapter.onTurnError = async (context, err) => {
   console.error(`[teams] turn error: ${err instanceof Error ? err.message : String(err)}`);
@@ -58,63 +55,22 @@ adapter.onTurnError = async (context, err) => {
 
 const mulmo = createBridgeClient({ transportId: TRANSPORT_ID });
 
-// References to each conversation so the push handler can post back.
-const conversationRefs = new Map<string, ConversationReference>();
-
-mulmo.onPush((pushEvent) => {
-  const ref = conversationRefs.get(pushEvent.chatId);
-  if (!ref) {
-    console.warn(`[teams] push dropped — no conversation reference for chatId=${pushEvent.chatId}`);
-    return;
-  }
-  adapter
-    .continueConversation(auth.clientId, ref, async (context) => {
-      await sendChunked(context, pushEvent.message);
-    })
-    .catch((err) => console.error(`[teams] push send failed: ${err}`));
+const bot = createTeamsBot({
+  adapter,
+  clientId: auth.clientId,
+  allowedUsers,
+  send: (chatId, text) => mulmo.send(chatId, text),
 });
 
-// ── Send helpers ────────────────────────────────────────────────
+mulmo.onPush((pushEvent) => {
+  bot.onPush(pushEvent).catch((err) => console.error(`[teams] push send failed: ${err}`));
+});
 
-async function sendChunked(context: TurnContext, text: string): Promise<void> {
-  const chunks = chunkText(text, MAX_TEAMS_TEXT);
-  for (const chunk of chunks) {
-    await context.sendActivity(chunk);
-  }
-}
-
-// ── Incoming handler ────────────────────────────────────────────
-
-async function processMessage(context: TurnContext): Promise<void> {
-  const incoming = extractIncomingMessage(context.activity);
-  if (!incoming) return;
-  const { senderId, chatId, text } = incoming;
-
-  if (!allowAll && !allowedUsers.has(senderId)) {
-    console.log(`[teams] denied from=${senderId}`);
-    return;
-  }
-
-  // Cache conversation reference for server-initiated push delivery.
-  conversationRefs.set(chatId, context.activity.getConversationReference());
-
-  console.log(`[teams] message conv=${chatId} from=${senderId} len=${text.length}`);
-
-  try {
-    const ack = await mulmo.send(chatId, text);
-    await sendChunked(context, formatAckReply(ack));
-  } catch (err) {
-    console.error(`[teams] message handling failed: ${err}`);
-  }
-}
-
-// ── HTTP server ─────────────────────────────────────────────────
-
-const app = createTeamsApp({ adapter, transportId: TRANSPORT_ID, onTurn: processMessage });
+const app = createTeamsApp({ adapter, transportId: TRANSPORT_ID, onTurn: bot.onTurn });
 
 listenWebhook(app, { envVar: "TEAMS_BRIDGE_PORT", fallback: 3006 }, (port) => {
   console.log("MulmoClaude Teams bridge");
   console.log(`Webhook listening on http://localhost:${port}/api/messages`);
   console.log(`App ID: ${auth.clientId}`);
-  console.log(`Allowlist: ${allowAll ? "(all)" : [...allowedUsers].join(", ")}`);
+  console.log(`Allowlist: ${allowedUsers.size === 0 ? "(all)" : [...allowedUsers].join(", ")}`);
 });

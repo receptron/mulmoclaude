@@ -16,7 +16,7 @@ type MessageFields = Pick<Activity, "type" | "text" | "from" | "conversation">;
  * (non-message type, blank body, missing identifiers, …).
  *
  * Pure — no I/O, no allowlist check. The orchestration layer in
- * index.ts decides what to do with the parsed result.
+ * bot.ts decides what to do with the parsed result.
  */
 export function extractIncomingMessage(activity: MessageFields): IncomingTeamsMessage | null {
   if (activity.type !== "message") return null;

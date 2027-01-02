@@ -16,7 +16,7 @@ A dataset's description can be paged through its exclusions as well, and a view 
 
 #### The Teams bridge is on the Microsoft 365 Agents SDK (#3960)
 
-`@mulmobridge/teams` used `botbuilder`, which Microsoft has archived with known vulnerabilities in its dependencies. Environment variables and the Azure setup stay as they are, and the bridge now needs Node.js 22. `MICROSOFT_APP_TYPE=UserAssignedMSI` works without a password; before, no combination of settings could start it.
+`@mulmobridge/teams` used `botbuilder`, which Microsoft has archived with known vulnerabilities in its dependencies. Environment variables and the Azure setup stay as they are, and the bridge now needs Node.js 22.12. `MICROSOFT_APP_TYPE=UserAssignedMSI` no longer asks for a password, and requests are limited per address like the other webhook bridges.
 
 ## [2.30.0] - 2027-01-01
 
